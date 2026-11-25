@@ -44,7 +44,7 @@
 - the `tachi_parsers.py` ratchet is 84.2%, against its floor of 44.9;
 - the 3.9 floor passes 10,427.
 
-**W2′'s CI:** W2′'s push (`ab1e3cc`) reached the branch, but GitHub never synced PR #425: after an hour its head still read `28531ae`, and no workflow ran. This handoff commit is pushed to re-trigger the sync, as a recorded exception to H6. **Before W3′ starts, confirm that #425's head is this commit or later, and that its CI is green.** Watch it bound to the head SHA (`gh run list --commit <sha>`), because `gh pr checks` returned the previous push's green checks. T114 stays open until then.
+**W2′'s CI:** green, 12 of 12 checks in 5 workflows, at `3094827`. W2′'s first push (`ab1e3cc`) reached the branch, but GitHub never synced PR #425 to it, so the handoff commit was pushed to re-trigger the sync, as a recorded exception to H6. Watch CI bound to the head SHA (`gh run list --commit <sha>`): `gh pr checks` once returned the previous push's checks. T114 is done.
 
 ## State
 
