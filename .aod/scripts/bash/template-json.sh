@@ -10,7 +10,8 @@
 #   - aod_template_json_escape             Escape a value for JSON string embedding.
 #   - aod_template_json_kv                 Emit a "key":"value" pair.
 #   - aod_template_json_array_append       Append an element to a JSON array buffer.
-#   - aod_template_json_emit_envelope      Emit the schema_version 1.0 envelope.
+#   - aod_template_json_emit_envelope      Emit the schema_version envelope (default 1.0;
+#                                          override via AOD_TEMPLATE_JSON_SCHEMA_VERSION).
 #
 # Clean factor-out from scripts/sync-upstream.sh:54-72.
 # See contracts/library-api.md §template-json.sh and contracts/json-output-schema.md
@@ -31,9 +32,10 @@ readonly AOD_TEMPLATE_JSON_SH_SOURCED=1
 # Escape a string for inclusion in a JSON string literal (without surrounding
 # quotes). Handles: backslash, double-quote, tab. NUL is rejected (caller's
 # responsibility to validate; we simply treat it as an unsupported byte). The
-# factored-out baseline preserves sync-upstream.sh:61-63 semantics exactly —
-# newlines and other control chars are NOT escaped because the original
-# implementation documented them as unsupported (spec limitation).
+# factored-out baseline preserves sync-upstream.sh:61-63 semantics. Newlines
+# are NOT escaped (documented as unsupported; callers sanitize multi-line
+# input). All other control bytes (0x00-0x08, 0x0B-0x1F, 0x7F) are dropped so
+# the result is always valid inside a JSON string.
 #
 # Arguments:
 #   $1 — the raw string to escape
@@ -43,7 +45,10 @@ readonly AOD_TEMPLATE_JSON_SH_SOURCED=1
 #   0 always (sed never fails on well-formed input)
 # -----------------------------------------------------------------------------
 aod_template_json_escape() {
-    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g'
+    # Control bytes (other than TAB, escaped first, and LF, which sed never sees)
+    # would make the JSON string invalid (RFC 8259) and can carry terminal
+    # escapes: the last expression drops them.
+    printf '%s' "$1" | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g; s/	/\\t/g; s/[[:cntrl:]]//g'
 }
 
 # -----------------------------------------------------------------------------
@@ -98,8 +103,10 @@ aod_template_json_array_append() {
 # -----------------------------------------------------------------------------
 # aod_template_json_emit_envelope <key1> <value1> [<key2> <value2> ...]
 # -----------------------------------------------------------------------------
-# Emit a schema_version 1.0 JSON envelope. The first two fields are always
-# `schema_version` and any caller-supplied pairs follow. Pairs MUST be provided
+# Emit a schema_version JSON envelope. The first field is always `schema_version`
+# and any caller-supplied pairs follow. The version is read from the shell
+# variable AOD_TEMPLATE_JSON_SCHEMA_VERSION (plain, not exported) and defaults
+# to "1.0" when it is unset or empty (feature 225, D-4). Pairs MUST be provided
 # as alternating key/value arguments. Values may contain any bytes except NUL
 # and control chars not handled by aod_template_json_escape; the caller is
 # responsible for pre-serializing non-string values (numbers, booleans, arrays,
@@ -123,7 +130,7 @@ aod_template_json_emit_envelope() {
         return 2
     fi
 
-    local out='{"schema_version":"1.0"'
+    local out="{\"schema_version\":\"${AOD_TEMPLATE_JSON_SCHEMA_VERSION:-1.0}\""
     local key value esc_value
     while [ $# -gt 0 ]; do
         key="$1"

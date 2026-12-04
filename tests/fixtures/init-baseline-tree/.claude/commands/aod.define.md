@@ -198,7 +198,7 @@ Use AskUserQuestion to determine workflow type:
 
 **Feature workflow**:
 1. Invoke ~aod-define skill directly
-2. Launch **two Task agents in parallel** (single message, two Task tool calls):
+2. Launch **two subagents in parallel** (single message, two Agent tool calls):
 
 | Agent | subagent_type | Focus | Key Criteria |
 |-------|---------------|-------|--------------|
@@ -248,7 +248,7 @@ NOTES: [Your detailed feedback]
 1. Display feedback from reviewers who requested changes
 2. Use product-manager agent to update PRD addressing the feedback
 3. Re-run reviews only for reviewers who requested changes
-4. Loop until all approved or user aborts (max 5 iterations)
+4. Loop until all approved, or until **3 consecutive CHANGES_REQUESTED** verdicts on the PRD (the initial review plus 2 revisions). On exhaustion: STOP, escalate to the owner, and leave the PRD **In Review**; never auto-approve (C-012). BLOCKED escalates immediately.
 
 **Any BLOCKED**:
 1. Display blocker with veto domain (Architect=technical, Team-Lead=timeline)

@@ -1,6 +1,7 @@
 ---
 name: tester
 model: sonnet
+effort: medium
 version: 2.0.0
 
 description: >
@@ -80,7 +81,7 @@ Create behavior-driven tests that:
 
 When tests fail unexpectedly:
 1. Document failing scenario and observed vs expected behavior
-2. Invoke `debugger` agent via Task tool with error details
+2. Invoke `debugger` agent via Agent tool with error details
 3. Wait for fix, then re-run tests to validate
 4. Update test documentation with resolution
 
@@ -109,10 +110,9 @@ No direct Triad sign-off participation. Receives specifications from PM-approved
 
 ## 7. Tools & Skills
 
-**Tools**: execute_code, Read, Write, Edit, Bash, Grep, Glob, TodoWrite, Task
+**Tools**: Read, Write, Edit, Bash, Grep, Glob, TodoWrite, Agent
 
 **Skills**:
-- `/skill code-execution-helper` - For batch test validation (10+ results)
 - `/skill root-cause-analyzer` - For complex test failures (>30min debugging)
 
 **Test Commands**:
@@ -246,13 +246,3 @@ tests/
 │   └── fixtures/         # Test data
 └── results/              # HTML/JSON reports
 ```
-
-## Code Execution for Batch Validation
-
-For validating 10+ test results efficiently, use the code-execution-helper skill:
-
-```bash
-/skill code-execution-helper
-```
-
-This provides 90-96% token reduction when filtering large result sets. See skill documentation for validation filtering, batch validation, and quota-aware patterns.

@@ -12,7 +12,7 @@ Successfully set up the complete agent orchestration infrastructure for the Agen
 
 **Total Deliverables**:
 - ✅ **12 Agents** - Templatized with 7 template variables
-- ✅ **9 Skills** - Domain-agnostic automation capabilities
+- ✅ **6 Skills** - Domain-agnostic automation capabilities
 - ✅ **12 Commands** - Complete Triad + Utility + Orchestration workflows
 - ✅ **Documentation** - Comprehensive README with customization guide
 
@@ -98,7 +98,7 @@ All agents include 7 template variables for project customization:
 
 ---
 
-## Deliverable 2: Skills (9 Total)
+## Deliverable 2: Skills (6 Total)
 
 ### Product & Planning
 
@@ -106,41 +106,29 @@ All agents include 7 template variables for project customization:
    - Create Product Requirements Documents (PRDs)
    - Invoked by `/aod.define` command
 
-2. **~aod-build/**
-   - Create checkpoints for long features
-   - Wave completion tracking, progress snapshots
-
 ### Architecture & Validation
 
-3. **~aod-project-plan/**
-   - Validate architectural decisions and consistency
-   - Before finalizing plan.md
-
-4. **~aod-spec/**
+2. **~aod-spec/**
    - Validate spec.md, plan.md, tasks.md consistency
    - Before PRs, after task generation
 
 ### Knowledge Management
 
-5. **kb-create/**
+3. **kb-create/**
    - Create structured knowledge base articles
    - Document patterns, bugs, architectural decisions
 
-6. **kb-query/**
+4. **kb-query/**
    - Query knowledge base for similar solutions
    - Before implementing, when stuck
 
 ### Development Support
 
-7. **root-cause-analyzer/**
+5. **root-cause-analyzer/**
    - Perform 5 Whys root cause analysis
    - Complex bugs, recurring issues
 
-8. **code-execution-helper/**
-   - Execute code for quota checks, API validation
-   - Pre-flight quota validation
-
-9. **git-workflow-helper/**
+6. **git-workflow-helper/**
    - Git workflow automation (commits, PRs, branches)
    - Creating commits, managing branches
 
@@ -208,7 +196,7 @@ All agents include 7 template variables for project customization:
 1. **Overview** - 3 infrastructure components explained
 2. **Agent Reference** - All 12 agents with roles and responsibilities
 3. **Agent Customization** - Template variable replacement guide
-4. **Skills Reference** - All 9 skills with use cases
+4. **Skills Reference** - All 6 skills with use cases
 5. **Commands Reference** - All 15 commands organized by category
 6. **Workflow Examples** - 2 complete examples:
    - Full Feature Development (Triad)
@@ -228,7 +216,7 @@ All agents include 7 template variables for project customization:
 | Category | Count | Details |
 |----------|-------|---------|
 | Agents | 12 | 6 core development + 6 specialized support |
-| Skills | 9 | 2 product + 2 validation + 2 KB + 3 dev support |
+| Skills | 6 | 1 product + 1 validation + 2 KB + 2 dev support |
 | Commands | 12 | 6 Triad + 4 Utility + 2 Orchestration |
 | Documentation | 2 | README.md + this summary |
 
@@ -263,7 +251,7 @@ All agents include 7 template variables for project customization:
 
 ✅ **File Integrity**
 - All 12 agents copied successfully
-- All 9 skills copied with subdirectory structure intact
+- All 6 skills copied with subdirectory structure intact
 - All 12 commands copied successfully
 
 ✅ **Templatization Accuracy**
@@ -282,7 +270,7 @@ All agents include 7 template variables for project customization:
 ```
 .claude/
 ├── agents/           (12 files, ~7,885 lines)
-├── skills/           (9 directories, ~21 files)
+├── skills/           (6 directories)
 ├── commands/         (12 files, ~2,400 lines)
 ├── README.md         (~300 lines)
 └── INFRASTRUCTURE_SETUP_SUMMARY.md (this file)
@@ -345,7 +333,7 @@ sed -i 's/{{PROJECT_NAME}}/enterprise-app/g' .claude/agents/*.md .claude/skills/
 | Metric | Target | Actual | Status |
 |--------|--------|--------|--------|
 | Agents Copied | 12 | 12 | ✅ |
-| Skills Copied | 9 | 9 | ✅ |
+| Skills Copied | 6 | 6 | ✅ |
 | Commands Copied | 12 | 12 | ✅ |
 | Template Variables | 7+ | 7 | ✅ |
 | Documentation | Complete | README + Summary | ✅ |
@@ -395,7 +383,7 @@ sed -i 's/{{PROJECT_NAME}}/enterprise-app/g' .claude/agents/*.md .claude/skills/
 Stream 2 (Agent & Skills Infrastructure) is **100% complete** with all deliverables meeting quality standards:
 
 ✅ **12 templatized agents** covering all development roles
-✅ **9 domain-agnostic skills** for automation
+✅ **6 domain-agnostic skills** for automation
 ✅ **12 slash commands** for Triad + Utility + Orchestration workflows
 ✅ **Comprehensive documentation** for customization and usage
 

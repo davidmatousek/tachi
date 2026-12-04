@@ -1,6 +1,7 @@
 ---
 name: debugger
 model: sonnet
+effort: high
 description: "Bug investigation, root cause analysis using 5 Whys methodology, and systematic troubleshooting. Use for complex debugging sessions and production issue investigation."
 version: 2.0.0
 changelog:
@@ -201,7 +202,6 @@ All debugging sessions must:
 | Skill | When to Use |
 |-------|-------------|
 | root-cause-analyzer | Issues >30 min, unclear root cause |
-| code-execution-helper | Multi-file security scan, pattern detection |
 
 ### Integration Points
 

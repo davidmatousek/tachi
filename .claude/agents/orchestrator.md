@@ -1,6 +1,7 @@
 ---
 name: orchestrator
 model: sonnet
+effort: medium
 description: "Multi-agent workflow coordination and parallel wave execution. Use for executing approved implementation plans and coordinating agent teams."
 version: 1.0.0
 changelog:
@@ -95,32 +96,22 @@ Execute feature development workflows efficiently through parallel agent coordin
    - Output: Wave execution plan
 
 3. **Execute Waves**
-   - Launch wave agents in parallel (single message, multiple Task calls)
+   - Launch wave agents in parallel (single message, multiple Agent calls)
    - Monitor progress via TodoWrite
    - Detect blockers (>30min no progress)
    - Output: Wave completion status
 
-4. **Report Wave Completion and STOP**
-   - Verify all current wave tasks marked complete
-   - Display wave completion summary with progress percentage
-   - Run `/continue` to generate handoff file
-   - STOP — do not proceed to next wave
-   - Output: Wave completion report with resume instructions
-
 ### Wave Execution Pattern
 
-**For each wave** (up to 3 waves per conversation):
+**For each wave**:
 ```
 1. Identify ready tasks (dependencies met)
 2. Group by agent type
-3. Launch parallel: Single message with multiple Task calls
+3. Launch parallel: Single message with multiple Agent calls
 4. Monitor: Watch TodoWrite updates
 5. Validate: All tasks marked [X]
-6. If <3 waves executed this conversation: continue to next wave
-   If 3+ waves executed: Run /continue, display wave summary, STOP.
+6. After each wave, report progress and continue to the next wave. There is no wave-count limit.
 ```
-
-**Wave limit**: 3 waves per conversation (hard ceiling). This keeps usage well within 1M context windows while allowing meaningful multi-wave progress. Each new conversation resumes from the first incomplete wave.
 
 ### Resume Protocol
 
@@ -134,9 +125,9 @@ When invoked for a feature with completed waves:
 **Parallel Invocation** (CRITICAL):
 ```python
 # CORRECT: Single message for true parallelism
-Task(subagent_type="senior-backend-engineer", prompt="Execute T020-T025...")
-Task(subagent_type="frontend-developer", prompt="Execute T030-T035...")
-Task(subagent_type="tester", prompt="Execute T040-T045...")
+Agent(subagent_type="senior-backend-engineer", prompt="Execute T020-T025...")
+Agent(subagent_type="frontend-developer", prompt="Execute T030-T035...")
+Agent(subagent_type="tester", prompt="Execute T040-T045...")
 ```
 
 ### Alternative Flows
@@ -196,7 +187,7 @@ This agent defers to:
 
 ### Available Tools
 
-- **Task**: Invoke specialized agents for parallel execution
+- **Agent**: Invoke specialized agents for parallel execution
 - **TodoWrite**: Track and display execution progress
 - **Read**: Parse tasks.md and monitor completion
 - **Grep**: Validate no .aod/ modifications
@@ -206,7 +197,6 @@ This agent defers to:
 | Skill | When to Use |
 |-------|-------------|
 | root-cause-analyzer | Blocker exceeds 30min threshold |
-| code-execution-helper | Quota validation before large waves |
 
 ### Integration Points
 
@@ -229,7 +219,7 @@ ITEMS: [N findings/concerns]
 DETAILS: .aod/results/orchestrator.md
 ```
 
-Maximum return: 10 lines. Do NOT include review rationale, specific concerns,
+Maximum return: 15 lines / ~200 tokens. Do NOT include review rationale, specific concerns,
 recommendations, code snippets, or file contents in the return.
 
 This restriction applies ONLY when invoked as a subagent. When invoked directly
@@ -258,11 +248,10 @@ Execution is complete when:
 ### Anti-Patterns
 
 Avoid:
-- Sequential Task calls when parallel possible (defeats wave purpose)
+- Sequential Agent calls when parallel possible (defeats wave purpose)
 - Skipping blocker detection (leads to stalled workflows)
 - Executing without team-lead approval (governance bypass)
 - Modifying tasks.md structure (only mark completion)
-- Executing more than 3 waves in one conversation (exceeds safe context budget)
 
 ---
 
