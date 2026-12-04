@@ -1982,6 +1982,46 @@ def test_listing_a_directory_named_like_a_tree_file_exits_4_in_both_modes(assemb
     assert (world.out / "attack-trees" / "x.md").is_dir()
 
 
+def test_trees_a_directory_at_a_planned_tree_name_exits_4_before_any_tree_is_written(assembler, make):
+    """S1P-A106: a directory where ``trees`` writes a file is refused early, with its name, and the trees in front of it in manifest order are not written."""
+    world = make("trees")
+    blocked = world.ch_ids[-1]   # the last in manifest order: a write-time failure would leave every tree before it behind
+    world.tree_path(blocked).mkdir(parents=True)
+    res = run_refused(world, assembler, "trees", 4)
+    assert "FR-K5.7: attack-trees/ holds %s as a directory, where this run writes a file" % tree_name(blocked) in res.err, res.describe()
+    assert MOVE_REMEDY in res.err and "could not be written" not in res.err, res.describe()
+    assert kept_for_diagnosis(res).endswith(world.plan_id("trees")), res.describe()
+    assert [p.name for p in (world.out / "attack-trees").iterdir()] == [tree_name(blocked)] and world.tree_path(blocked).is_dir(), "no tree and no manifest, and the directory stays"
+    assert not world.manifest_path.exists() and not world.record_path("trees").exists()
+
+
+def test_trees_a_directory_at_the_manifests_name_exits_4_before_any_tree_is_written(assembler, make):
+    """S1P-A106: ``.manifest.json`` is written last, so a directory there failed after every tree was written. The early check leaves ``attack-trees/`` with no tree."""
+    world = make("trees")
+    world.manifest_path.mkdir(parents=True)
+    res = run_refused(world, assembler, "trees", 4)
+    assert "FR-K5.7: attack-trees/ holds .manifest.json as a directory, where this run writes a file" in res.err and MOVE_REMEDY in res.err, res.describe()
+    assert [p.name for p in (world.out / "attack-trees").iterdir()] == [".manifest.json"] and world.manifest_path.is_dir()
+    assert not world.record_path("trees").exists()
+
+
+def test_trees_a_link_to_a_directory_at_a_planned_tree_name_is_replaced_and_never_followed(assembler, make):
+    """S1P-A106's other half: only a directory is refused. A link, even to a directory, is replaced by the tree file, and its target is unchanged."""
+    world = make("trees")
+    target = world.root / "elsewhere-dir"
+    target.mkdir()
+    (target / "kept.txt").write_bytes(STALE)
+    (world.out / "attack-trees").mkdir()
+    try:
+        world.tree_path("S-1").symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("this platform cannot make a symlink")
+    trees_ok(world, assembler)
+    assert not world.tree_path("S-1").is_symlink() and world.tree_path("S-1").read_bytes() == world.expected_bytes("S-1")
+    assert [p.name for p in target.iterdir()] == ["kept.txt"] and (target / "kept.txt").read_bytes() == STALE
+    assert read_json(world.manifest_path) == world.expected_manifest()
+
+
 @pytest.mark.parametrize("mode", MODES)
 def test_listing_names_the_first_five_in_order_and_then_a_count(assembler, make, mode):
     world = make(mode)

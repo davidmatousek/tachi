@@ -76,7 +76,7 @@ refusal changes nothing.
   (exit 5). ``fail`` puts the file back from the pre-image. Any other file takes the rewrite above: one that appeared or changed during this run, and any
   file when the plan is missing, doesn't load or holds no pre-image for the name. The plan that ``--plan`` names is read through the strict loader, best
   effort, and its own digest isn't checked: a forged plan can only keep a true record in place of the rewrite, because the file is renamed either way.
-  Nothing is deleted, and ``render`` moves nothing: only ``check`` holds the plan and the hand-off.
+  Nothing is deleted, except that the rename replaces a file already at the quarantine name (S1P-A104), and ``render`` moves nothing: only ``check`` holds the plan and the hand-off.
 
 Exit codes are ``contracts/cli.md``'s. For ``plan``: 0 done (``written`` or ``zero``); 1 an input is missing or can't be read (``--run-dir``
 not a directory, or a ``skipped`` outcome whose input is missing, a link, not a regular file or unreadable); 2 a guard or validation failure
@@ -878,10 +878,13 @@ def _earlier_file(run_dir: str, plan_id: str, path: str) -> bool:
     return raw is not None and tp.sha256_hex(raw) == plan["preimage"].get(CHAIN_FILE)   # a null pre-image is no digest, so it never matches
 
 
-# AOD-SIMPLIFICATION: a file already at the quarantine name is replaced, as D13's rewrite always did, so a fixed output directory that alternates between outcomes keeps only the last file moved — upgrade: refuse when the name is taken, or keep each file under a name of its own, if a ruling says that nothing in a reused directory is ever replaced
+# AOD-SIMPLIFICATION (S1P-A104): the quarantine name is a one-generation slot: a file already there is replaced (a link too, never followed), as D13's rewrite always did, so a fixed output directory that alternates between outcomes keeps only the last file moved — upgrade: refuse when the name is taken, or keep each file under a name of its own, if a ruling says that nothing in a reused directory is ever replaced
 def _quarantine(run_dir: str, record: str) -> None:
     """Rename ``attack-chains.md`` to the declared name that the check keeps for it, or exit 2 and say what state the record is left in. A link is renamed,
-    never followed, and nothing is deleted: the file keeps its bytes under the new name."""
+    never followed, and nothing is deleted: the file keeps its bytes under the new name.
+
+    The name is a one-generation slot (S1P-A104): ``os.replace`` replaces a regular file already at ``QUARANTINED``, and a link there is replaced, never
+    followed, so its target is untouched. A directory there fails the rename (exit 2)."""
     try:
         os.replace(os.path.join(run_dir, CHAIN_FILE), os.path.join(run_dir, QUARANTINED))
     except OSError as exc:

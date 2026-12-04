@@ -5913,7 +5913,7 @@ def pr2r_trees_expected(name: str, root: str) -> str:
             "carried_forward item is the baseline's file byte for byte (FR-K5.3), and every other is the plan's tree under trees/." % PR2R_BASELINE_TREE_NOTE,
             "The plan's digests are the contract's: each batch input's SHA-256 is in the plan, the plan's SHA-256 is plan_digest, and params.reference_digest is "
             "tachi_parts.reference_digest of the run's reference set. The plan's inputs names (threats; for the report plan also trees_plan and tree_manifest) "
-            "follow lane T's tests (RD-4, RD-10), because no ruling names them yet: T092's planner is the one to confirm them.",
+            "are the names that T092's planner writes, which S1P-A107 rules canonical (they equal lane T's RD-4 and RD-10).",
         ],
         "trees": {
             "plan_id": PR2R_IDS["trees"], "plan_digest": stage["plan_digest"], "rule_applied": "Rule 2", "batch_size": PR2R_TREES_BATCH,

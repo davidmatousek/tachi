@@ -3037,6 +3037,48 @@ def test_check_exits_2_when_it_cannot_rename_an_earlier_runs_file_and_a_later_ch
     assert_handoff(run, "warn", plan_id, code=MOVED)
 
 
+OCCUPANT = b"the file that was already under the quarantine name\n"
+
+
+def test_check_replaces_a_regular_file_at_the_quarantine_name_when_it_moves_an_earlier_runs_file_aside(chains, planner, tmp_path):
+    """S1P-A104. The quarantine name is a one-generation slot: a regular file already at attack-chains.inconsistent.md is replaced by the earlier run's chain file
+    (exit 5, chain-outcome:earlier-file-moved), and the run gains no file but the hand-off."""
+    run, (plan_id, _) = reused_directory(chains, planner, tmp_path, zero_chains_run)
+    run.quarantined.write_bytes(OCCUPANT)
+    before = run.files()
+    result = must(run_check(chains, run, plan_id), 5, "check")
+    added, removed, modified = changed(before, run.files())
+    assert added == {".tachi-build/threat-model/%s/checks/attack-chains.json" % plan_id} and removed == {"attack-chains.md"} and modified == {"attack-chains.inconsistent.md"}
+    assert run.quarantined.read_bytes() == EARLIER_CHAIN_FILE and not run.md.exists(), "the occupant is gone and the earlier run's file holds the name"
+    assert [w["code"] for w in json.loads(result.out)["warnings"]] == [MOVED]
+
+
+def test_check_replaces_a_regular_file_at_the_quarantine_name_in_the_rewrite_branch(chains, planner, tmp_path):
+    """S1P-A104, the rewrite branch: the chain file that disagrees with its record replaces the occupant (exit 5, chain-outcome:rewritten)."""
+    run, (plan_id, _) = reused_directory(chains, planner, tmp_path, zero_chains_run)
+    run.md.write_bytes(b"a chain file that this run wrote and the record does not account for\n")   # no longer the pre-image: D13's rewrite
+    held = run.md.read_bytes()
+    run.quarantined.write_bytes(OCCUPANT)
+    result = must(run_check(chains, run, plan_id), 5, "check")
+    assert run.quarantined.read_bytes() == held and not run.md.exists()
+    assert the_record(run.text())["value"] == "skipped (attack-chains.md unexpected)"
+    assert [w["code"] for w in json.loads(result.out)["warnings"]] == ["chain-outcome:rewritten"]
+
+
+def test_check_replaces_a_link_at_the_quarantine_name_and_never_follows_it(chains, planner, tmp_path):
+    """S1P-A104: a link at the name is replaced by the moved file, and what the link named keeps its bytes."""
+    run, (plan_id, _) = reused_directory(chains, planner, tmp_path, zero_chains_run)
+    target = run.dir / "linked-target.md"
+    target.write_bytes(OCCUPANT)
+    try:
+        os.symlink(str(target), str(run.quarantined))
+    except (OSError, NotImplementedError):
+        pytest.skip("this platform cannot make a symlink")
+    must(run_check(chains, run, plan_id), 5, "check")
+    assert not run.quarantined.is_symlink() and run.quarantined.read_bytes() == EARLIER_CHAIN_FILE and not run.md.exists()
+    assert target.read_bytes() == OCCUPANT, "what the link named is untouched"
+
+
 @pytest.mark.parametrize("tamper", [
     pytest.param(lambda md: re.sub(r"(?m)^<!-- tachi-provenance: .*-->\n?", "", md), id="no-stamp"),
     pytest.param(lambda md: re.sub(r"(?m)^<!-- tachi-provenance: .*-->$", "<!-- tachi-provenance: renderer=another-script.py; version=0.0.1; "

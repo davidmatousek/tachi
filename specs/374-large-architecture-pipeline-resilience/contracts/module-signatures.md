@@ -33,6 +33,7 @@
 - **Ruled at W2′'s batch (S1′, 2026-11-25):**
   - additive: `trusted_plan(..., unpinned=(), banner=None, pinned_by=None)`, three keywords added last, so that `assemble-report.py`'s `_guard` becomes one call (S1P-A90, the section below); and `chain-outcome:earlier-file-moved` in `HANDOFF_WARNING_CODES_BY_CHECK["attack-chains"]`, after `chain-outcome:rewritten` (S1P-A91; `part-files.md`, R3). R3b writes both in its `tachi_parts` slice;
   - one removal, as `sarif-result.md` ruled at W1: `sarif_common.PREFIX_TO_RULE`, which this file never listed, goes with its last user (S1P-A84).
+- **Recorded at W3′ (lane P′, T120; 2026-12-04), additive:** `tachi_parsers.read_chain_outcome` and `tachi_parsers.chain_outcome_text`, the readers' two helpers over `parse_chain_outcome` (the section after `parse_chain_outcome`'s). No name is renamed or removed.
 
 **Shared conventions.**
 - Every module has `from __future__ import annotations` and runs on Python 3.9 (S-11). Annotations use `typing` forms, so nothing here needs 3.10.
@@ -503,6 +504,17 @@ def parse_chain_outcome(content: str) -> dict: ...  # the attack-chain outcome r
   - `detect_artifacts` and `prepare_attack_chains` (T120) fall back to the file's presence only on `absent` (D13).
   - **The writers.** `render`'s upsert and `check`'s rewrite (T117) replace the lines that `lines` names, and write `CHAIN_OUTCOME_LABEL` + OUTCOME. They never scan with a second rule.
 - **Tests** go in `tests/scripts/test_tachi_parsers.py`, the ratchet file. Any later change adds keys, last, and renames none.
+
+### Lane P′'s two helpers over `parse_chain_outcome` (T120, W3′)
+
+```python
+def read_chain_outcome(target_dir: Path) -> dict: ...  # parse_chain_outcome of target_dir's threats.md; raises nothing
+def chain_outcome_text(outcome: dict) -> Optional[str]: ...  # the line a report prints for an outcome, or None when there is no record
+```
+
+- **`read_chain_outcome(target_dir)`** returns `parse_chain_outcome` of the directory's `threats.md`: the readers' one entry to the record. A `threats.md` that is missing, can't be opened or isn't UTF-8 reads as no text, so the form is `"absent"`, and the reader then falls back to the chain file's presence. It applies no second rule to the record line.
+- **`chain_outcome_text(outcome)`** takes what `parse_chain_outcome` returned. It gives the form's own text for `written`, `zero` and `skipped`; `skipped (outcome record malformed)` and `skipped (multiple outcome records)` for `malformed` and `multiple`, the words of the check's rewrite; and `None` for `absent`, so a pre-fix input renders as before (US-2 #4).
+- **Tests** go in `tests/scripts/test_tachi_parsers.py`, the ratchet file.
 
 ## `scripts/tachi_parsers.py`: a second PR 2 addition (ruled at W2′'s entry, pass 3, S1′, 2026-11-24; S1P-A48)
 

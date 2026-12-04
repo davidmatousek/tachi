@@ -478,6 +478,11 @@ def _trees(run: Run, args: argparse.Namespace) -> int:
     if os.path.islink(directory) or not tp.under(run.out, directory):
         raise run.stop(2, "attack-trees/ is a symbolic link or lies outside --run-dir", "remove it and re-run")
     _check_listing(run, directory, {tree_name(entry["finding_id"]) for entry in manifest["trees"]}, "this run does not write")   # FR-K5.7, early (S1P-A91)
+    planned = sorted({tree_name(entry["finding_id"]) for entry in manifest["trees"]} | {os.path.basename(MANIFEST)})
+    blocked = [name for name in planned if os.path.isdir(os.path.join(directory, name)) and not os.path.islink(os.path.join(directory, name))]
+    if blocked:   # S1P-A106: a directory where this run writes a file stops the run now, with its name, not after the trees before it are written
+        raise run.stop(4, "FR-K5.7: attack-trees/ holds %s as a directory, where this run writes a file" % _named([ascii(name)[1:-1] for name in blocked]),
+                       "move the file out of attack-trees/ and re-run the command")
     try:   # the trees first and the manifest last, so the manifest that this run writes lists only trees that are already in place
         for entry in manifest["trees"]:
             tp.atomic_write(os.path.join(run.out, entry["file_path"]), found[entry["finding_id"]])
