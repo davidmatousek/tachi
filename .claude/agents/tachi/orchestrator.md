@@ -1006,7 +1006,11 @@ The values are the report plan's ID and the digest that its last `reconcile` pri
 
 Phase 5 (Report) is default-on. It can be skipped using either mechanism:
 
-1. **Flag**: `--skip-report` -- Phase 5 is skipped entirely.
+1. **Flag**: `--skip-report` -- Phase 5 is skipped entirely. The command's prompt says so in its line `Skip Phase 5 (--skip-report): yes`.
 2. **Configuration**: `report: false` in invocation context.
 
-When Phase 5 is skipped, the pipeline completes after Phase 3.7, no `threat-report.md` or `attack-trees/` files are generated, your reply has no `TACHI PLAN report` line because there is no report plan, and the Output Structural Validation Checklist Phase 5 checks are skipped.
+When Phase 5 is skipped, the pipeline completes after Phase 3.7, no `threat-report.md` or `attack-trees/` files are generated, your reply has no `TACHI PLAN report` line because there is no report plan, and the Output Structural Validation Checklist Phase 5 checks are skipped. Instead, once every agent you dispatched has finished, end your reply with this one line, and print nothing after it:
+
+```text
+TACHI PLAN skipped
+```
