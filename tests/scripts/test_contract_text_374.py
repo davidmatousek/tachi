@@ -3161,7 +3161,7 @@ def test_threat_model_routes_the_presence_check_and_the_carrier_write_by_the_exi
     assert set(carrier) == SCRIPT_EXITS["architecture-source"]
     assert carrier["0"] == "Run the ID mark (item 4)"
     assert carrier["5"].startswith("The carrier warning is on stderr. Print it and run the ID mark"), "5 prints the warning and continues (AR-T5)"
-    assert carrier["1"] == "Stop and print the error"
+    assert carrier["1"] == "Print the error, then go to Step F with `--reason check-failed`", "S1P-A116: a plan exists, so a 1 ends it too"
     assert carrier["2"] == "Go to Step F with `--reason check-failed`", "Step 1.5 made a plan, so a 2 ends it (ADR-050 D4, row 2)"
 
 
@@ -3921,6 +3921,8 @@ PR2_STEP_ANCHORS = ("## Step 1.5:", "## Step 2.7:", "## Step 2.8:", "## Step 2.9
 REPORT_PLAN_LINE = "TACHI PLAN report <plan_id> <plan_digest>"
 SKIPPED_PLAN_LINE = "TACHI PLAN skipped"   # the reply that --skip-report accepts: there is no report plan to return
 FAILED_BANNER = "TACHI THREAT MODEL FAILED"
+# S1P-A116: Step 2.7's exit 1 prints the error and then ends the run through Step F, like every other failure after Step 1.5.
+STEP_F_AFTER_ERROR = "Print the error, then go to Step F with `--reason check-failed`"
 # The re-run text of Step F (S1P-A36's erratum, S1P-PM11): stop the agents, start a new session, and take a fresh directory.
 RERUN_REMEDY = ("To re-run: stop this run's agents, then start a new session and run /tachi.threat-model again. In Claude Code, exit with "
                 "/exit and choose to stop the running tasks. The re-run writes to a fresh output directory: never point it at {output_dir}.")
@@ -3989,8 +3991,8 @@ def test_step_2_goes_on_at_the_final_reply_without_the_completion_notice_and_rou
     assert "Go on when the orchestrator's **final reply** arrives, and don't wait for its completion notice" in step
     assert "Wait for the orchestrator to complete all 5 phases" not in text, "the old wait is gone (S1P-A35)"
     rows = reply_routes(text)
-    assert len(rows) == 6, rows
-    ends, skipped, spawn, lineage, other_error, other = list(rows.items())
+    assert len(rows) == 7, rows
+    ends, skipped, spawn, lineage, batch_failed, other_error, other = list(rows.items())
     assert REPORT_PLAN_LINE in ends[0] and "`skip_report` is false" in ends[0]
     assert ends[1].startswith("Keep the two values as `report_plan_id` and `report_plan_digest`")
     assert ends[1].endswith("Go to Step 2.5")
@@ -4000,6 +4002,7 @@ def test_step_2_goes_on_at_the_final_reply_without_the_completion_notice_and_rou
     assert skipped[1] == "There is no report plan. Go to Step 2.5, and skip Step 2.9"
     assert spawn[0] == "%s: agent not spawned" % ("`" + FAILED_BANNER) + "`" and "`--reason agent-not-spawned`" in spawn[1] and "`--detail`" in spawn[1]
     assert "a Phase 2 dispatch could not be completed within the retry caps" in lineage[0] and "`--reason unrecoverable-batch`" in lineage[1]
+    assert FAILED_BANNER in batch_failed[0], "S1P-A113: a failed batch stage's error has its own row (tests below)"
     assert FAILED_BANNER in other_error[0] and other_error[1] == "Go to Step F with `--reason check-failed`"
     assert other[0] == "any other reply" and other[1] == "It is no result. Go to Step F with `--reason check-failed`", "S1P-A35"
     assert ("A reply is final when it ends with the `TACHI PLAN report` line (or, with `--skip-report`, the `TACHI PLAN skipped` line) "
@@ -4017,7 +4020,7 @@ def test_step_2_7_adds_the_id_mark_after_the_source_line_and_routes_both_scripts
     assert "`--no-baseline` in place of `--baseline '{baseline_path}'`" in step
     second = routes(text, "## Step 2.7:", THREAT_MODEL_COMMAND, nth=1)
     assert set(second) == SCRIPT_EXITS["id-mark"]
-    assert second["0"] == "Continue to Step 2.8" and second["1"] == "Stop and print the error"
+    assert second["0"] == "Continue to Step 2.8" and second["1"] == STEP_F_AFTER_ERROR
     assert second["2"] == "Go to Step F with `--reason check-failed`"
     source = STAGE_SCRIPT.read_text(encoding="utf-8")
     assert 'commands.add_parser("id-mark"' in source and 'mark.add_argument("--threats", required=True' in source
@@ -4356,6 +4359,10 @@ def test_the_orchestrators_return_line_is_the_one_the_command_accepts():
     # --skip-report (an open reading: the orchestrator's text matches at the fix pass): its reply has no report line, and the command accepts the skipped form
     assert "your reply has no `TACHI PLAN report` line because there is no report plan" in spec_text("orchestrator")
     assert SKIPPED_PLAN_LINE in step and "`skip_report` is true" in step
+    # S1P-A114 (confirmed at W3's close): the command and the orchestrator's Opt-Out Configuration agree on the skipped line
+    opt_out = section_text(spec_text("orchestrator"), "### Opt-Out Configuration", ORCHESTRATOR_SPEC, keep_fences=True)
+    skipped_lines = [f.body.strip() for f in fences(opt_out) if f.body.strip().startswith("TACHI PLAN")]
+    assert skipped_lines == [SKIPPED_PLAN_LINE], skipped_lines
 
 
 def test_the_command_passes_the_run_date_and_id_and_the_skip_flag_to_the_orchestrator():
@@ -4368,3 +4375,66 @@ def test_the_command_passes_the_run_date_and_id_and_the_skip_flag_to_the_orchest
     assert "`--skip-report`" in step0 and "skip_report = false" in step0
     nine = step_of(text, "## Step 2.9:", THREAT_MODEL_COMMAND)
     assert "When `skip_report` is true there is no report plan: skip this step and go to Step 2.10" in nine
+
+
+# --- W3's second fix pass (lane FX): S1P-A113, S1P-A115 and S1P-A116 ----------------------------------------------
+
+
+def batch_failure_row(text: str) -> Tuple[str, str]:
+    """Step 2's row for a failed batch stage's error (S1P-A113): the one row that names the three reasons together."""
+    found = [(reply, action) for reply, action in reply_routes(text).items() if "<reason>" in reply]
+    assert len(found) == 1, "expected one batch-failure row in Step 2's reply table, found %d" % len(found)
+    return found[0]
+
+
+def test_step_2_sends_a_failed_batch_stages_reason_on_to_step_f_s1p_a113():
+    text = text_of(THREAT_MODEL_COMMAND)
+    reply, action = batch_failure_row(text)
+    assert FAILED_BANNER in reply and reply.count("<reason>") == 2
+    assert action == "Go to Step F with `--reason` set to that `<reason>`", action
+
+
+def test_the_batch_failure_rows_reasons_are_the_orchestrators_less_agent_not_spawned_and_all_are_stage_reasons_s1p_a113():
+    reply, _ = batch_failure_row(text_of(THREAT_MODEL_COMMAND))
+    named = [token for token in ticks(reply) if re.fullmatch(r"[a-z]+(?:-[a-z]+)+", token)]
+    failing = section_text(spec_text("orchestrator"), "### When a Batch Stage Fails", ORCHESTRATOR_SPEC)
+    sentence = [line for line in failing.splitlines() if line.startswith("`{reason}` is ")]
+    assert len(sentence) == 1, "the orchestrator's `{reason}` sentence moved"
+    values = re.findall(r"`([a-z]+(?:-[a-z]+)+)` when", sentence[0])
+    assert len(values) == 4 and "agent-not-spawned" in values, values
+    assert named == [v for v in values if v != "agent-not-spawned"], (named, values)
+    assert set(named) <= stage_reasons(), "a reason that tachi-stage.py fail does not take: %s" % sorted(set(named) - stage_reasons())
+
+
+def test_the_specific_error_rows_come_before_the_catch_alls_in_step_2s_reply_table_s1p_a113():
+    replies = list(reply_routes(text_of(THREAT_MODEL_COMMAND)))
+    order = {name: i for i, name in enumerate(replies)}
+    specific = [r for r in replies if FAILED_BANNER in r and "any other" not in r]
+    assert len(specific) == 3, specific
+    catch_error = [r for r in replies if r.startswith("any other `%s`" % FAILED_BANNER)]
+    assert len(catch_error) == 1 and replies[-1] == "any other reply"
+    assert all(order[r] < order[catch_error[0]] < order["any other reply"] for r in specific)
+
+
+def test_the_output_directory_is_sent_in_its_abspath_form_and_the_orchestrator_adds_no_slash_s1p_a115():
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 2:", THREAT_MODEL_COMMAND)
+    assert ("in the form that `os.path.abspath` gives: no trailing `/`, no doubled `/`, no `.` or `..` part, and no link resolved") in step
+    assert "Use it exactly as given, and never append a `/` to it" in spec_text("orchestrator")
+
+
+def test_step_2_7s_two_tables_send_exit_1_and_2_to_step_f_s1p_a116():
+    text = text_of(THREAT_MODEL_COMMAND)
+    for nth in (0, 1):
+        table = routes(text, "## Step 2.7:", THREAT_MODEL_COMMAND, nth=nth)
+        assert table["1"] == STEP_F_AFTER_ERROR and table["2"] == "Go to Step F with `--reason check-failed`", (nth, table)
+
+
+def test_no_routing_row_from_step_2_to_step_2_10_stops_without_step_f_except_the_chain_checks_2_s1p_a116():
+    text = text_of(THREAT_MODEL_COMMAND)
+    rows: List[Tuple[str, str]] = [("Step 2 reply %s" % reply, action) for reply, action in reply_routes(text).items()]
+    for anchor, count in (("## Step 2.7:", 2), ("## Step 2.8:", 2), ("## Step 2.9:", 1), ("## Step 2.10:", 2)):
+        for nth in range(count):
+            rows += [("%s table %d, exit %s" % (anchor, nth, code), action) for code, action in routes(text, anchor, THREAT_MODEL_COMMAND, nth=nth).items()]
+    assert len(rows) >= 20, len(rows)
+    stops = [where for where, action in rows if "step f" not in action.lower() and "stop" in action.lower()]
+    assert stops == ["## Step 2.8: table 0, exit 2"], stops   # the chain check's 2 is a chain event, and a chain event never stops the run (R-24)

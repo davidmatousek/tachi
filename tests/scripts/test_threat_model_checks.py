@@ -372,6 +372,23 @@ def test_the_envelope_names_a_stored_path_that_is_not_the_one_the_run_dir_builds
     assert result.code == 4 and result.error["code"] == "envelope" and "dsp-007" in result.error["message"]
 
 
+def test_records_and_briefs_built_from_an_out_that_ends_in_a_slash_fail_the_envelope(world):
+    """S1P-A115: the orchestrator builds its paths by string, so an {out} with a trailing slash gives ``out//.tachi-build``. The strict
+    comparison stays, and the producer's rule (use {out} exactly as given) is what keeps a run from failing here."""
+    w = world("forms")
+    plain, doubled = str(w.run) + "/.tachi-build", str(w.run) + "//.tachi-build"
+    touched = 0
+    for place in ("records", "briefs"):
+        for path in sorted((w.build / place).glob("*.json")):
+            text = path.read_text(encoding="utf-8")
+            assert plain in text, path.name
+            path.write_text(text.replace(plain, doubled), encoding="utf-8")
+            touched += 1
+    assert touched >= 2
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope", (result.code, result.out)
+
+
 def test_the_envelope_names_a_snapshot_that_is_not_one_regular_file_directly_in_the_run_dir(world, tmp_path):
     w = world("forms")
     other = tmp_path / "elsewhere.md"
@@ -752,6 +769,21 @@ def test_a_baseline_that_cannot_be_read_is_exit_2(world):
     w.baseline.write_text("# nothing here\n", encoding="utf-8")
     result = w.check()
     assert result.code == 2 and "Section 7" in result.err and not w.handoff.exists()
+
+
+def test_a_baseline_with_a_readable_mark_line_and_a_refused_section_7_is_exit_2_and_writes_no_hand_off(world):
+    """S1P-A110: ``id-mark`` needs only the mark, but this check also needs the baseline's open set and the IDs it used (FR-N4.5, FR-E.19),
+    so a baseline whose Section 7 the reader refuses is exit 2 even when its mark line reads fine."""
+    w = world("reissue-mark")
+    text = w.baseline.read_text(encoding="utf-8")
+    mark = [line for line in text.splitlines() if line.startswith("**ID high-water mark**")]
+    assert len(mark) == 1, "the world's baseline has one mark line"
+    w.baseline.write_text("---\nk: 1\n---\n\n%s\n\n# nothing here\n" % mark[0], encoding="utf-8")
+    assert w.chk._read_mark(mark[0]), "the mark line itself reads"
+    before = tree(w.run)
+    result = w.check()
+    assert result.code == 2 and result.out == "" and "Section 7" in result.err and not w.handoff.exists()
+    assert tree(w.run) == before
 
 
 def test_a_hand_off_place_that_is_a_link_or_not_a_directory_is_exit_2_before_anything_changes(world, tmp_path):

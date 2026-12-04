@@ -151,7 +151,7 @@ The run-level plan gives `fail` and `close` something to end. It plans no units 
 
 1. Read the architecture file at `{architecture_path}`.
 
-2. Resolve `{output_dir}` to an absolute path, against the current working directory, and send that path wherever the prompt below names `{output_dir}`: the orchestrator builds every working path from it, and Read takes absolute paths.
+2. Resolve `{output_dir}` to an absolute path, against the current working directory, in the form that `os.path.abspath` gives: no trailing `/`, no doubled `/`, no `.` or `..` part, and no link resolved. Send that path wherever the prompt below names `{output_dir}`: the orchestrator builds every working path from it, and Read takes absolute paths, and the check compares the paths in the run's records with it by string.
 
 3. Invoke the `tachi-orchestrator` agent with the following prompt:
 
@@ -206,6 +206,7 @@ The run-level plan gives `fail` and `close` something to end. It plans no units 
    | `skip_report` is true and it ends with `TACHI PLAN skipped` | There is no report plan. Go to Step 2.5, and skip Step 2.9 |
    | `TACHI THREAT MODEL FAILED: agent not spawned` | Go to Step F with `--reason agent-not-spawned`, and `--detail` set to the type on the error's `Agent:` line |
    | `TACHI THREAT MODEL FAILED: a Phase 2 dispatch could not be completed within the retry caps` | Go to Step F with `--reason unrecoverable-batch` |
+   | a first line `TACHI THREAT MODEL FAILED: <reason>` where `<reason>` is `unrecoverable-batch`, `check-failed` or `render-failed` (a failed batch stage) | Go to Step F with `--reason` set to that `<reason>` |
    | any other `TACHI THREAT MODEL FAILED` error | Go to Step F with `--reason check-failed` |
    | any other reply | It is no result. Go to Step F with `--reason check-failed` |
 
@@ -274,7 +275,7 @@ python3 scripts/tachi-stage.py architecture-source --threats '{output_dir}/threa
    |------|------------|
    | 0 | Run the ID mark (item 4) |
    | 5 | The carrier warning is on stderr. Print it and run the ID mark: the run goes on, and the scorer commands warn and fall back to `docs/security/architecture.md` |
-   | 1 | Stop and print the error |
+   | 1 | Print the error, then go to Step F with `--reason check-failed` |
    | 2 | Go to Step F with `--reason check-failed` |
 
 4. Write the ID mark, with the baseline that Step 0 detected:
@@ -291,7 +292,7 @@ python3 scripts/tachi-stage.py id-mark --threats '{output_dir}/threats.md' --bas
    | Exit | What to do |
    |------|------------|
    | 0 | Continue to Step 2.8 |
-   | 1 | Stop and print the error |
+   | 1 | Print the error, then go to Step F with `--reason check-failed` |
    | 2 | Go to Step F with `--reason check-failed` |
 
 ## Step 2.8: Check the Run

@@ -503,6 +503,7 @@ def parse_chain_outcome(content: str) -> dict: ...  # the attack-chain outcome r
   - `assemble-report.py report` (T109) includes `attack_chains` only for `written`, and otherwise prints `text`.
   - `detect_artifacts` and `prepare_attack_chains` (T120) fall back to the file's presence only on `absent` (D13).
   - **The writers.** `render`'s upsert and `check`'s rewrite (T117) replace the lines that `lines` names, and write `CHAIN_OUTCOME_LABEL` + OUTCOME. They never scan with a second rule.
+  - **`read_chain_outcome(target_dir)` and `chain_outcome_text(outcome)`** (T120, S1P-A112): the readers' two helpers, which sit over this parser and are described in the next section. The first reads the directory's `threats.md` through it, and the second turns its result into the words a report prints.
 - **Tests** go in `tests/scripts/test_tachi_parsers.py`, the ratchet file. Any later change adds keys, last, and renames none.
 
 ### Lane P′'s two helpers over `parse_chain_outcome` (T120, W3′)

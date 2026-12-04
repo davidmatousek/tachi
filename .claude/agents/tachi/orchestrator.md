@@ -216,7 +216,7 @@ Before proceeding to Phase 2, persist this phase's intermediate output as a file
 
 **Persist the inventory.** Before you proceed to Phase 1a or Phase 2, write `{out}/.tachi-build/phase1/inventory.json`. It is the first of the working files that Phases 1 to 3 write under `{out}/.tachi-build/`, and these rules cover all of them:
 
-- `{out}` is the absolute path of the output directory your prompt names, the one that holds `threats.md`. Build every path from it, because Read takes absolute paths.
+- `{out}` is the absolute path of the output directory your prompt names, the one that holds `threats.md`. Build every path from it, because Read takes absolute paths. Use it exactly as given, and never append a `/` to it: the check compares the paths in the records with it by string.
 - If `{out}` isn't absolute, or the architecture snapshot that your caller copied into it, `{out}/architecture.md`, is missing, stop before you write anything. Reply `TACHI THREAT MODEL FAILED:` followed by what is missing, with this remedy: pass the absolute output directory, and copy the architecture file into it as `architecture.md`.
 - Write each file once, in one Write call, and never edit or rewrite it. Never read one back: every decision comes from your own context.
 - They are working files, not output. The output-structure rule above governs `threats.md` and the other outputs, and not these.
