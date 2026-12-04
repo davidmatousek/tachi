@@ -75,14 +75,13 @@ REQUIRED_NOW = (
     "join-threats-md.py",  # lane HL: T106 and T107
     "attack-chains.py",  # lane OC: T115 to T117
     "assemble-report.py",  # lane T: T108 and T109
+    "check-threat-model.py",  # lane OC (W3'): T095 and T096; T098 wires it
 )
 
 # Scripts a later wave adds, with the wave that lands each. While one is missing its checks skip with
 # this reason. Once it exists the checks run on it, and the move to REQUIRED_NOW is the wave's own
-# one-line edit. W3' adds check-threat-model.py (T096), and T098 wires it.
-PLANNED = {
-    "check-threat-model.py": "PR 2, W3' (lane OC)",
-}
+# one-line edit. W3' added check-threat-model.py (T096), which moved to REQUIRED_NOW with its driver; T098 wires it.
+PLANNED = {}
 
 ALL_SCRIPTS = tuple(REQUIRED_NOW) + tuple(sorted(PLANNED))
 
@@ -1059,22 +1058,41 @@ def _drive_attack_chains(interp, workdir):
     return step.steps, _tree(workdir)
 
 
+
+# ---- check-threat-model.py (T096): D12's check over T103's ``forms`` scenario, a run of 14 records with a baseline, carried and renumbered findings and
+# ---- a Section 6 that agrees with them. The scenario holds no run-level plan, so the driver runs ``tachi-stage.py plan --stage threat-model`` first (S1P-A105),
+# ---- as Step 1.5 does, and the check then writes its hand-off under that plan's ``checks/``.
+
+def _drive_check_threat_model(interp, workdir):
+    from . import generate_large_arch_fixture as gen
+
+    _fresh(workdir)
+    gen.materialize("forms", str(workdir))   # one path for both runs: the records and briefs name it
+    script, stage, step = SCRIPTS_DIR / "check-threat-model.py", SCRIPTS_DIR / "tachi-stage.py", _Steps(interp, workdir)
+    run = workdir / "run"
+    step(script, ["--version"])
+    planned = json.loads(step(stage, ["plan", "--stage", "threat-model", "--out", run, "--date", "2026-11-23"]).stdout)
+    step(script, ["--run-dir", run, "--plan", planned["plan_id"], "--baseline", workdir / "baseline" / "threats.md"])
+    return step.steps, _tree(workdir)
+
+
 # Exit codes of the steps above. tachi-stage.py: --version, plan, reconcile (halves), reconcile (complete), fail,
 # architecture-source. render-risk-scores.py: --version, then plan, reconcile (complete) and render for a first run and again
 # for a second run that carries the first's findings. render-compensating-controls.py: --version, then for each of those two
 # runs the scorer's three steps and the controls stage's three. PR 2's: generate-threats-sarif.py: --version, then a first run
 # and a baseline-aware one. join-threats-md.py: --version, then a first run and a baseline-aware one. assemble-report.py:
-# --version, trees, report. attack-chains.py: --version, plan, render, check.
+# --version, trees, report. attack-chains.py: --version, plan, render, check. check-threat-model.py: --version, the run-level plan, the check.
 EXPECTED_CODES = {"tachi-stage.py": [0, 0, 3, 0, 0, 0], "render-risk-scores.py": [0, 0, 0, 0, 0, 0, 0],
                   "render-compensating-controls.py": [0] + [0] * 6 + [0] * 6,
                   "generate-threats-sarif.py": [0, 0, 0], "join-threats-md.py": [0, 0, 0], "assemble-report.py": [0, 0, 0],
-                  "attack-chains.py": [0, 0, 0, 0]}
+                  "attack-chains.py": [0, 0, 0, 0], "check-threat-model.py": [0, 0, 0]}
 
 # What each PR 2 entry's clean run writes, as paths in the working tree. No driver seeds any of them, so a run that exits 0 and writes none (a world that
 # drifted into a path with nothing to do) fails here, and can't pass by comparing two runs of the same nothing.
 OUTPUTS = {"generate-threats-sarif.py": ("run/threats.sarif", "run2/threats.sarif"), "join-threats-md.py": ("run/threats.md", "run2/threats.md"),
            "assemble-report.py": ("run/attack-trees/.manifest.json", "run/attack-trees/s-1-attack-tree.md", "run/threat-report.md"),
-           "attack-chains.py": ("run/attack-chains.md",)}
+           "attack-chains.py": ("run/attack-chains.md",),
+           "check-threat-model.py": ("run/.tachi-build/threat-model/<PLAN>/checks/provenance.json",)}
 # The words that every fixed sentence of the two narrative stages shares (``tachi_parts.REPORT_FALLBACKS`` and ``attack-chains.py``'s fixed narrative). A clean
 # world's outputs hold none: a slot that failed to resolve would leave one, and the lookup behind it would then not run in this module's children.
 FALLBACK_WORDS = "broke the narrative rules"
@@ -1082,11 +1100,12 @@ FALLBACK_WORDS = "broke the narrative rules"
 # One driver per entry script, each `(Interpreter, workdir) -> (steps, tree)`. A later wave adds its entry's
 # driver here. The controls renderer's driver (T036) was written first and skipped while the script was
 # PLANNED and missing. W3 (T039) moved the script to REQUIRED_NOW, so the driver runs and a missing script fails.
-# T150 added PR 2's four, and W3's `check-threat-model.py` (T096, wired by T098) takes its driver here when it lands.
+# T150 added PR 2's four, and W3's `check-threat-model.py` (T096, wired by T098) took its driver here when it landed.
 CORE_PATH_DRIVERS = {"tachi-stage.py": _drive_tachi_stage, "render-risk-scores.py": _drive_render_risk_scores,
                      "render-compensating-controls.py": _drive_render_compensating_controls,
                      "generate-threats-sarif.py": _drive_generate_threats_sarif, "join-threats-md.py": _drive_join_threats_md,
-                     "assemble-report.py": _drive_assemble_report, "attack-chains.py": _drive_attack_chains}
+                     "assemble-report.py": _drive_assemble_report, "attack-chains.py": _drive_attack_chains,
+                     "check-threat-model.py": _drive_check_threat_model}
 
 
 def _entry_scripts():

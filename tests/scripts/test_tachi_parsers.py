@@ -81,6 +81,9 @@ from tachi_parsers import (  # noqa: E402  -- import after sys.path mutation
     attack_tree_source,
     parse_attack_chains,
     parse_chain_outcome,
+    read_chain_outcome,
+    chain_outcome_text,
+    detect_artifacts,
     parse_correlation_groups,
     parse_controls_assessment_inputs,
     parse_sarif_member_set,
@@ -5022,3 +5025,145 @@ def test_a_hostile_file_at_the_cap_is_read_in_one_linear_pass():
     body = ["    A%d --> B%d" % (number, number) for number in range(30000)]
     assert attack_tree_source(_fenced(body=body)) == ("\n".join(body), None), "many lines in the block"
     assert time.perf_counter() - started < 5, "a tree file is no longer read in one linear pass"
+
+
+# =============================================================================
+# Feature 374 (PR 2, W3', T120): the readers of the outcome record (ADR-050 D13, FR-K4.1)
+#
+# `detect_artifacts` reads the record first and falls back to the chain file's presence only when there is none. `read_chain_outcome` is the
+# readers' one entry to the record (it reads threats.md, then `parse_chain_outcome`), and `chain_outcome_text` is the line that a report prints.
+# The chain heading's ID is `tachi_parts`' chain pattern, CHAIN-[0-9]{3,6}.
+# =============================================================================
+
+_CHAIN_FILE = "---\nschema_version: \"1.1\"\n---\n\n# Chains\n\n### CHAIN-001: A chain\n\n**Layers**: L2 \u2192 L3\n**Max Severity**: High\n**Surfaced**: Yes\n"
+
+
+def _run_dir(tmp_path, record=None, chain_file=True, threats=True, raw=None):
+    """A run directory: ``threats.md`` holding ``record`` (the text after the label) when there is one, and ``attack-chains.md``."""
+    if threats:
+        body = _in_a_threat_model(*([_record_line(record)] if record is not None else [])) if raw is None else raw
+        (tmp_path / "threats.md").write_text(body, encoding="utf-8")
+    if chain_file:
+        (tmp_path / "attack-chains.md").write_text(_CHAIN_FILE if chain_file is True else chain_file, encoding="utf-8")
+    return tmp_path
+
+
+def test_read_chain_outcome_is_parse_chain_outcome_of_the_threats_file(tmp_path):
+    _run_dir(tmp_path, _WRITTEN_VALUE, chain_file=False)
+    text = (tmp_path / "threats.md").read_text(encoding="utf-8")
+    assert read_chain_outcome(tmp_path) == parse_chain_outcome(text)
+    assert read_chain_outcome(tmp_path)["form"] == "written"
+    assert read_chain_outcome(str(tmp_path)) == parse_chain_outcome(text), "a path as text reads the same"
+
+
+@pytest.mark.parametrize("make", ["missing", "not-utf-8", "a-directory"])
+def test_read_chain_outcome_reads_a_file_it_cannot_use_as_no_record(tmp_path, make):
+    if make == "not-utf-8":
+        (tmp_path / "threats.md").write_bytes(b"\xff\xfe" + _record_line("skipped (x)").encode("ascii"))
+    elif make == "a-directory":
+        (tmp_path / "threats.md").mkdir()
+    assert read_chain_outcome(tmp_path) == parse_chain_outcome("")
+    assert read_chain_outcome(tmp_path)["form"] == "absent"
+
+
+@pytest.mark.parametrize("value, shown", [
+    (_WRITTEN_VALUE, _WRITTEN_VALUE),
+    ("0 chains passed filter (no candidate links); candidates 4", "0 chains passed filter (no candidate links); candidates 4"),
+    ("skipped (inventory missing)", "skipped (inventory missing)"),
+])
+def test_chain_outcome_text_is_the_records_own_text_for_the_three_forms(value, shown):
+    assert chain_outcome_text(parse_chain_outcome(_record_line(value))) == shown
+
+
+def test_chain_outcome_text_words_a_record_that_is_no_form_as_the_checks_rewrite_does():
+    assert chain_outcome_text(parse_chain_outcome(_record_line("maybe"))) == "skipped (outcome record malformed)"
+    assert chain_outcome_text(parse_chain_outcome(_record_line("chains written (9); candidates 5; surfaced 3"))) == "skipped (outcome record malformed)"
+    two = _record_line("skipped (x)") + "\n" + _record_line(_WRITTEN_VALUE)
+    assert chain_outcome_text(parse_chain_outcome(two)) == "skipped (multiple outcome records)"
+
+
+@pytest.mark.parametrize("text", ["", "no record here", "```\n" + _record_line("skipped (x)") + "\n```\n", "```\n" + _record_line("skipped (x)")])
+def test_chain_outcome_text_is_none_when_there_is_no_record(text):
+    outcome = parse_chain_outcome(text)
+    assert outcome["form"] == "absent"
+    assert chain_outcome_text(outcome) is None, "a fenced line is no record, and a fence that nothing closes hides the rest"
+
+
+def test_chain_outcome_text_never_carries_text_outside_the_contracts_alphabet():
+    for value in ('skipped (a "quote")', "skipped (back\\slash)", "skipped (x;y)", "skipped ()", "0 chains passed filter ( ); candidates 1"):
+        shown = chain_outcome_text(parse_chain_outcome(_record_line(value)))
+        assert shown == "skipped (outcome record malformed)", value
+
+
+# ---- detect_artifacts: the record first -----------------------------------------------------------------------------
+
+def test_detect_artifacts_without_a_record_falls_back_to_the_files_presence(tmp_path):
+    _run_dir(tmp_path)
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is True
+
+
+def test_detect_artifacts_without_a_record_and_without_a_file_has_no_chains(tmp_path):
+    _run_dir(tmp_path, chain_file=False)
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is False
+
+
+def test_detect_artifacts_with_a_written_record_and_the_file_has_chains(tmp_path):
+    _run_dir(tmp_path, _WRITTEN_VALUE)
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is True
+
+
+def test_detect_artifacts_with_a_written_record_and_no_file_has_no_chains(tmp_path):
+    _run_dir(tmp_path, _WRITTEN_VALUE, chain_file=False)
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is False
+
+
+def test_detect_artifacts_with_a_written_record_and_an_empty_file_has_no_chains(tmp_path):
+    _run_dir(tmp_path, _WRITTEN_VALUE, chain_file=False)
+    (tmp_path / "attack-chains.md").write_text("", encoding="utf-8")
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is False
+
+
+@pytest.mark.parametrize("value", ["0 chains passed filter (no candidate links); candidates 3", "skipped (inventory missing)",
+                                   "maybe", "skipped (x)\n" + _record_line("skipped (y)")],
+                         ids=["zero", "skipped", "malformed", "multiple"])
+def test_detect_artifacts_never_takes_a_file_beside_any_other_record_for_complete_output(tmp_path, value):
+    _run_dir(tmp_path, value)
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is False, "the record governs, whatever file lies beside it"
+
+
+def test_detect_artifacts_reads_a_record_in_a_fence_as_no_record(tmp_path):
+    _run_dir(tmp_path, raw="# T\n\n```\n" + _record_line("skipped (x)") + "\n```\n")
+    assert detect_artifacts(tmp_path)["has_attack_chains"] is True, "a fenced line is no record, so the file's presence decides"
+
+
+def test_detect_artifacts_leaves_its_other_keys_as_they_were(tmp_path):
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "recorded").mkdir()
+    plain = detect_artifacts(_run_dir(tmp_path / "plain"))
+    recorded = detect_artifacts(_run_dir(tmp_path / "recorded", "skipped (x)"))
+    assert sorted(plain) == sorted(recorded), "no key is added, so a caller's loop over them is unchanged"
+    assert {key: value for key, value in plain.items() if key != "has_attack_chains"} == \
+           {key: value for key, value in recorded.items() if key != "has_attack_chains"}
+
+
+# ---- the chain heading's ID: CHAIN-[0-9]{3,6} -------------------------------------------------------------------------
+
+def _chain_section(chain_id):
+    return "# Chains\n\n## 2. Chain Details\n\n### %s: A title\n\n**Layers**: L2 \u2192 L3\n**Max Severity**: High\n**Surfaced**: Yes\n" % chain_id
+
+
+@pytest.mark.parametrize("chain_id", ["CHAIN-001", "CHAIN-099", "CHAIN-100", "CHAIN-1000", "CHAIN-12345", "CHAIN-999999"])
+def test_parse_attack_chains_reads_an_id_of_three_to_six_digits(chain_id):
+    assert [chain["chain_id"] for chain in parse_attack_chains(_chain_section(chain_id))] == [chain_id]
+
+
+@pytest.mark.parametrize("chain_id", ["CHAIN-1", "CHAIN-12", "CHAIN-1000000", "CHAIN-00x", "CHAIN-\u0661\u0662\u0663", "chain-001", "CHAIN-001-2"])
+def test_parse_attack_chains_ignores_a_heading_whose_id_is_outside_the_pattern(chain_id):
+    assert parse_attack_chains(_chain_section(chain_id)) == []
+
+
+def test_parse_attack_chains_reads_wide_ids_in_file_order_and_ends_each_section_at_the_next():
+    text = _chain_section("CHAIN-999").rstrip("\n") + "\n\n### CHAIN-1000: Next\n\n**Layers**: L1 \u2192 L4\n**Max Severity**: Low\n**Surfaced**: No\n"
+    chains = parse_attack_chains(text)
+    assert [(chain["chain_id"], chain["layers"], chain["surfaced"]) for chain in chains] == [("CHAIN-999", ["L2", "L3"], True),
+                                                                                           ("CHAIN-1000", ["L1", "L4"], False)]

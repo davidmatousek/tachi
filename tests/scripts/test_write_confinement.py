@@ -36,7 +36,7 @@ What each group proves:
 - legacy mode (``--output``) still writes next to the artifacts, as before.
 - AR-14: a stock ``python3 scripts/<entry> --help`` of each installed entry
   script that imports ``tachi_parsers`` (the three extractors, ``tachi-stage.py``,
-  the two renderers and PR 2's four entries), with its local-import closure installed
+  the two renderers and PR 2's five entries), with its local-import closure installed
   beside it, leaves no bytecode cache, in the project or under a test-owned
   ``PYTHONPYCACHEPREFIX``.
 - F-374 (ADR-050 D16): ``tachi-stage.py`` runs ``plan``, ``reconcile`` and
@@ -66,6 +66,10 @@ What each group proves:
   under the one directory that the entry writes (``--out``, or ``--run-dir`` for the chain
   script and the assembler), the inputs and the baseline are unchanged, a refused run
   writes nothing, and no run writes bytecode. Needs no Typst.
+- F-374 (ADR-050 D12, D16), PR 2's W3': ``check-threat-model.py`` runs in a project of its own, on the
+  ``forms`` scenario of the large-architecture fixture, after ``tachi-stage.py`` has planned the run. It
+  writes one file, its hand-off under the plan's ``checks/``, and nothing else under ``--run-dir`` changes;
+  the baseline is read and never written; a refused run writes nothing; no run writes bytecode.
 - AR-1 case 4 and the T015 static assertion: no fenced block in the eight
   recipe documents names ``templates/tachi/`` as a write target or uses ``/tmp``.
 
@@ -1086,6 +1090,7 @@ ENTRY_SCRIPTS_IMPORTING_PARSERS = (
     "attack-chains.py",
     "assemble-report.py",
     "generate-threats-sarif.py",
+    "check-threat-model.py",
 )
 
 # The scripts an entry loads by path when it runs. No import statement names them, so the import closure can't see
@@ -2322,3 +2327,89 @@ def test_the_scanner_exempts_metadata_blocks_from_the_write_rule_only():
     assert _violations(_as_markdown("output_files:\n  - /tmp/report.pdf\n", "yaml"))
     with_frontmatter = "---\nname: x\ndescription: \"```bash\"\n---\n\nprose\n"
     assert not list(_fenced_blocks(with_frontmatter)), "front matter is not a fence"
+
+
+# =============================================================================
+# F-374 (ADR-050 D12, D16), PR 2's W3': check-threat-model.py writes only its hand-off and leaves no bytecode
+# =============================================================================
+#
+# ``check-threat-model.py`` reads the orchestrator's run (the Phase 1 inventory, the dispatch briefs and records, the ID map, ``threats.md``) and a
+# baseline, and writes one file: its hand-off, under the run-level plan's ``checks/``. The run is the committed ``forms`` scenario, which the
+# fixture generator materializes into the project, and the run-level plan is the one that ``tachi-stage.py plan --stage threat-model`` writes
+# (S1P-A105), as Step 1.5 does before the check. Both entries are installed, each with its import closure. The scenario is built before the
+# first snapshot, so a case sees only what the check writes.
+
+CHECK_ENTRY = "check-threat-model.py"
+CHECK_SCENARIO = "forms"
+CHECK_DATE = "2026-11-23"
+
+
+class CheckProject(EntryProject):
+    """An ``EntryProject`` that runs ``check-threat-model.py`` on the ``forms`` scenario in ``run/``, the entry's ``--run-dir``.
+
+    ``baseline/`` holds the earlier run that the scenario's ``threats.md`` is read against. The plan is made before the first snapshot, and it is
+    the run-level plan that the hand-off's place is named for.
+    """
+
+    out_name = "run"
+
+    def __init__(self, root: Path):
+        from . import generate_large_arch_fixture as gen  # imported when a case first needs it
+
+        super().__init__(root, CHECK_ENTRY, STAGE_ENTRY)
+        gen.materialize(CHECK_SCENARIO, str(self.cwd))
+        planned = self.run_entry(STAGE_ENTRY, "plan", "--stage", "threat-model", "--out", "run", "--date", CHECK_DATE)
+        assert planned.returncode == 0, _describe(planned)
+        self.plan = json.loads(planned.stdout)["plan_id"]
+
+    @property
+    def handoff(self) -> str:
+        return "run/.tachi-build/threat-model/%s/checks/provenance.json" % self.plan
+
+    def check(self, *args: str) -> "subprocess.CompletedProcess":
+        """``python3 scripts/check-threat-model.py --run-dir run --plan ID --baseline baseline/threats.md ARGS``."""
+        return self.run_entry(CHECK_ENTRY, "--run-dir", "run", "--plan", self.plan, "--baseline", "baseline/threats.md", *args)
+
+
+def test_check_threat_model_writes_only_its_hand_off_under_the_run_directory(tmp_path: Path):
+    """The check adds its hand-off and changes nothing else: the run's files and the baseline are read, never written.
+
+    A second run replaces the hand-off with the same bytes, so it changes nothing.
+    """
+    project = CheckProject(tmp_path)
+    start = project.state()
+
+    first = project.check()
+    assert first.returncode in (0, 5), _describe(first)
+    after = project.state()
+    added, changed, removed = project.assert_writes_only_under_out(start, after, "after the check")
+    assert _files_among(after[0], added) == {project.handoff} and not changed and not removed, (sorted(added), sorted(changed), sorted(removed))
+    assert _under(after[0], "baseline") == _under(start[0], "baseline"), "the baseline is read, never written"
+
+    second = project.check()
+    assert second.returncode == first.returncode, _describe(second)
+    assert project.state() == after, "a second run replaces the hand-off with its own bytes"
+    project.assert_no_bytecode()
+
+
+# Each refusal exits 2 with the check's own message and writes nothing: a ``--run-dir`` that is no directory, a ``--plan`` that no directory
+# answers to, and a ``--baseline`` that is no file.
+CHECK_REFUSALS = {
+    "no-run-dir": ("--run-dir", "no-such-dir", "--plan", "{plan}", "--no-baseline"),
+    "no-such-plan": ("--run-dir", "run", "--plan", "20261125T120000Z-aaaaaaaaaaaa", "--no-baseline"),
+    "no-baseline-file": ("--run-dir", "run", "--plan", "{plan}", "--baseline", "baseline/none.md"),
+}  # type: Dict[str, Tuple[str, ...]]
+
+
+@pytest.mark.parametrize("case", sorted(CHECK_REFUSALS))
+def test_check_threat_model_refuses_without_writing(tmp_path: Path, case: str):
+    """A run directory, a plan or a baseline that isn't there is refused with exit 2, and nothing is written."""
+    project = CheckProject(tmp_path)
+    argv = tuple(project.plan if part == "{plan}" else part for part in CHECK_REFUSALS[case])
+    before = project.state()
+
+    refused = project.run_entry(CHECK_ENTRY, *argv)
+    assert refused.returncode == 2, _describe(refused)
+    assert "TACHI THREAT-MODEL PROVENANCE FAILED" in refused.stderr, _describe(refused)
+    assert project.state() == before, "a refused run must write nothing"
+    project.assert_no_bytecode()

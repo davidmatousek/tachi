@@ -87,8 +87,8 @@ SCRIPT_REF_RE = re.compile(r"(?<![\w./-])(?:\./)?scripts/[\w-]+\.py")
 # populate-affected-assets.py, tachi_parsers.py, tachi_parts.py,
 # tachi_scoring.py, tachi_scoring_rules.py, sarif_common.py, tachi-stage.py,
 # render-risk-scores.py, render-compensating-controls.py, join-threats-md.py,
-# attack-chains.py, assemble-report.py, generate-threats-sarif.py) is a
-# required script.
+# attack-chains.py, assemble-report.py, generate-threats-sarif.py,
+# check-threat-model.py) is a required script.
 #
 # F-374 (T114) emptied the list. Its one entry was scripts/generate-threats-sarif.py,
 # which sarif-identity-shared.md's `threats.sarif` section names. The script stayed tachi-internal until ADR-050 D1's
@@ -108,7 +108,8 @@ EXCLUDED: dict[str, str] = {}
 # again: join-threats-md.py and attack-chains.py import tachi_parsers and
 # tachi_parts, assemble-report.py adds tachi_scoring and tachi_scoring_rules,
 # and generate-threats-sarif.py imports sarif_common, tachi_parsers,
-# tachi_parts and tachi_scoring. check-threat-model.py joins in W3' (T098).
+# tachi_parts and tachi_scoring. PR 2's W3' (T098) adds check-threat-model.py, which imports
+# tachi_parsers and tachi_parts, so DISTRIBUTED_HELPERS is unchanged a third time.
 REQUIRED_SCRIPT_NAMES = (
     "extract-report-data.py",
     "extract-infographic-data.py",
@@ -125,6 +126,7 @@ REQUIRED_SCRIPT_NAMES = (
     "attack-chains.py",
     "assemble-report.py",
     "generate-threats-sarif.py",
+    "check-threat-model.py",
 )
 
 # The sibling modules a distributable script may import at module load besides the standard library: the

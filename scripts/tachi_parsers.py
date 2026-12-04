@@ -921,12 +921,13 @@ def detect_artifacts(target_dir: Path) -> dict:
     else:
         artifacts["has_attack_trees"] = False
 
-    # File-based artifact: attack-chains.md
+    # File-based artifact: attack-chains.md. The outcome record in threats.md governs (ADR-050 D13): the file counts only when the record says
+    # chains were written, or when there is no record, as in a threats.md of an earlier version. Any other record (0 chains, skipped, or one
+    # that is malformed or repeated) never reads as complete output, whatever file lies beside it (R-24).
     attack_chains_file = target_dir / "attack-chains.md"
-    if attack_chains_file.exists() and attack_chains_file.stat().st_size > 0:
-        artifacts["has_attack_chains"] = True
-    else:
-        artifacts["has_attack_chains"] = False
+    chains_file_present = attack_chains_file.exists() and attack_chains_file.stat().st_size > 0
+    chain_form = read_chain_outcome(target_dir)["form"] if artifacts["threats_md"] else "absent"
+    artifacts["has_attack_chains"] = chains_file_present and chain_form in ("absent", "written")
 
     # Feature 142: agentic pattern presence flag. True iff threats.md
     # contains at least one finding with agentic_pattern != "none" after
@@ -2975,6 +2976,10 @@ def parse_compensating_controls_md(content: str, composites_by_id: dict = None) 
 # Attack Chain Parser
 # =============================================================================
 
+# A chain's detail heading. Its ID is ``tachi_parts``' chain pattern, ``CHAIN-[0-9]{3,6}`` (ADR-050 D13), so a run past 999 chains reads.
+_CHAIN_HEADING = re.compile(r"^###\s+(%s):\s+(.+)$" % tachi_parts.ID_PATTERNS["chain"])
+
+
 def parse_attack_chains(content: str) -> list:
     """Parse attack-chains.md artifact into a list of chain dicts.
 
@@ -3004,7 +3009,7 @@ def parse_attack_chains(content: str) -> list:
     # Find all chain detail subsections (### CHAIN-NNN: Title)
     chain_starts = []
     for i, line in enumerate(lines):
-        match = re.match(r"^###\s+(CHAIN-\d{3}):\s+(.+)$", line.strip())
+        match = _CHAIN_HEADING.match(line.strip())
         if match:
             chain_starts.append((i, match.group(1), decode_references(match.group(2).strip())))
 
@@ -3237,6 +3242,37 @@ def parse_chain_outcome(content: str) -> dict:
         elif skipped and skipped.group(1).strip():
             outcome.update(form="skipped", reason=skipped.group(1), text=text)
     return outcome
+
+
+# What the readers print for a record line that is no form. These are the check's own words for the same cases (D13), so a report and a
+# rewritten record say the same thing.
+_CHAIN_OUTCOME_NO_FORM_TEXT = {"malformed": "skipped (outcome record malformed)", "multiple": "skipped (multiple outcome records)"}
+
+
+def read_chain_outcome(target_dir: Path) -> dict:
+    """:func:`parse_chain_outcome` of ``target_dir``'s ``threats.md``: the readers' one entry to the record (ADR-050 D13; T120).
+
+    A ``threats.md`` that is missing, can't be opened or isn't UTF-8 reads as no text, so the form is ``"absent"``, and a reader then falls
+    back to the chain file's presence as it did before the record existed. It raises nothing.
+    """
+    try:
+        text = (Path(target_dir) / "threats.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        text = ""
+    return parse_chain_outcome(text)
+
+
+def chain_outcome_text(outcome: dict) -> Optional[str]:
+    """The line a report prints for ``outcome`` (what :func:`parse_chain_outcome` returned), or ``None`` when there is no record (D13; T120).
+
+    A form's own ``text`` for ``written``, ``zero`` and ``skipped``. For ``malformed`` and ``multiple`` it is ``skipped (outcome record
+    malformed)`` and ``skipped (multiple outcome records)``, the words of the check's rewrite, so a record that the check hasn't yet
+    rewritten still never reads as complete. For ``absent`` it is ``None``: a reader that gets ``None`` emits nothing, and a pre-fix input
+    renders as it always did (US-2 #4). Only the contract's alphabet can reach the result, so it may go in a Typst string.
+    """
+    if outcome["text"] is not None:
+        return outcome["text"]
+    return _CHAIN_OUTCOME_NO_FORM_TEXT.get(outcome["form"])
 
 
 # =============================================================================

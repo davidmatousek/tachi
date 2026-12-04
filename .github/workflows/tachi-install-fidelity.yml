@@ -42,7 +42,8 @@
 # test_render_risk_scores.py, and W3 (T039) added
 # test_render_compensating_controls.py. PR 2's W2' (T114) adds
 # test_threats_md_join.py, test_threats_sarif.py, test_chain_script.py and
-# test_report_assembly.py. PR 2's W3' adds test_threat_model_checks.py.
+# test_report_assembly.py. PR 2's W3' (T098) adds test_threat_model_checks.py, and
+# test_attack_chains.py and test_attack_chain_extraction.py join extraction-fidelity.
 #   - f374-offline (ubuntu-latest, Python 3.11) runs the module list under
 #     pytest-cov. Its first step is the coverage gate: at least 80% line
 #     coverage over the new scripts, counting in-process runs only
@@ -118,6 +119,11 @@ on:
       # --- W2: the sibling-parity module. Its fixture trees are already
       #     covered by report_data/** and fidelity_373/** since A-2 (C-1) ---
       - tests/scripts/test_extraction_sibling_parity.py
+      # --- F-374 (T098, W3'): the attack-chain readers' modules. They read scripts/tachi_parsers.py, scripts/tachi_parts.py
+      #     and scripts/extract-report-data.py (scripts/*.py), the report templates main.typ and scope.typ
+      #     (templates/tachi/security-report/**) and examples/web-app/threats.md (examples/**), each matched above ---
+      - tests/scripts/test_attack_chains.py
+      - tests/scripts/test_attack_chain_extraction.py
       # --- W2: K13-posture (report-posture job). Stand-alone: dropped
       #     together with its module in the job's pytest line if K13-posture
       #     is carved (PD-8) ---
@@ -183,6 +189,7 @@ on:
       - tests/scripts/test_threats_sarif.py           # F-374 (T114) — generate-threats-sarif.py's goldens (W2'); imports test_render_risk_scores.py and test_sarif_identity.py, and test_sarif_identity.py imports its project
       - tests/scripts/test_chain_script.py            # F-374 (T114) — attack-chains.py's goldens (W2'); test_write_confinement.py imports its run builder
       - tests/scripts/test_report_assembly.py         # F-374 (T114) — assemble-report.py's goldens (W2'); test_write_confinement.py imports its run builder
+      - tests/scripts/test_threat_model_checks.py     # F-374 (T098) — check-threat-model.py's goldens (W3'); reads the pr2-runs scenarios, agent-roster-shared.md and tachi-stage.py's plan
       - docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md   # F-374 (T114) — test_contract_text_374.py reads the completion rule and the end marker's words (input)
       - specs/374-large-architecture-pipeline-resilience/contracts/threat-model-records.md   # F-374 (T114) — test_contract_text_374.py reads the recorded frame and the class table (input)
       - specs/374-large-architecture-pipeline-resilience/contracts/part-files.md   # F-374 (T114, W2′ close) — test_contract_text_374.py reads PR 2's key sets, stages and slots (input)
@@ -249,6 +256,11 @@ jobs:
       # counts, delta counts and MAESTRO output between the infographic
       # JSON and report-data.typ on the same fixtures, including the K11
       # join-path case (F2).
+      # F-374 (T098, W3'): test_attack_chains.py and test_attack_chain_extraction.py
+      # join. They read the outcome record and the chain headings through
+      # tachi_parsers.py and drive extract-report-data.py's chain path
+      # (FR-K4.1), and the second pins the report templates' text. They need
+      # neither Typst nor mmdc.
       - name: Run extraction-fidelity suite (R-3 safety net)
         run: |
           python3 -m pytest \
@@ -259,6 +271,8 @@ jobs:
             tests/scripts/test_executive_architecture_payload.py \
             tests/scripts/test_gemini_request_contract.py \
             tests/scripts/test_extraction_sibling_parity.py \
+            tests/scripts/test_attack_chains.py \
+            tests/scripts/test_attack_chain_extraction.py \
             -v
 
   # W2, K13-posture (PD-8) plus F-391 T015: this job is Typst-gated and runs
@@ -311,7 +325,7 @@ jobs:
             tests/scripts/test_write_confinement.py \
             -v
 
-  # F-374 (T022, T047, T039, T114, ADR-050 D16), W1 to W3 and PR 2's W2': the offline modules of both PRs on synthetic
+  # F-374 (T022, T047, T039, T114, T098, ADR-050 D16), W1 to W3 and PR 2's W2' and W3': the offline modules of both PRs on synthetic
   # fixtures. This job and f374-py39-floor run one module list, except that this job also runs
   # test_sarif_common_affected_assets.py, so that sarif_common.py's coverage counts that module's tests. pytest-cov is
   # a test dependency only: the shipped scripts stay stdlib-only (NFR-2). Keep the list in lock-step with the `paths:`
@@ -348,6 +362,7 @@ jobs:
             tests/scripts/test_threats_sarif.py \
             tests/scripts/test_chain_script.py \
             tests/scripts/test_report_assembly.py \
+            tests/scripts/test_threat_model_checks.py \
             tests/scripts/test_runtime_floor_374.py \
             tests/scripts/test_tachi_parsers.py \
             tests/scripts/test_sarif_identity.py \
@@ -368,7 +383,7 @@ jobs:
           python3 -m pytest --cov=scripts --cov-report= tests/scripts/test_tachi_parsers.py
           python3 -m coverage report --include=scripts/tachi_parsers.py --precision=1 --show-missing --fail-under=44.9
 
-  # F-374 (T022, T047, T039, T114, ADR-050 D16), W1 to W3 and PR 2's W2': the Python 3.9 floor (S-11). The shipped
+  # F-374 (T022, T047, T039, T114, T098, ADR-050 D16), W1 to W3 and PR 2's W2' and W3': the Python 3.9 floor (S-11). The shipped
   # scripts run on 3.9 and later, so their tests run on 3.9 too. 3.9 is pinned to ubuntu-24.04, an image that has it
   # (#396). No coverage here: the gate runs once, in f374-offline. conftest.py imports PyYAML, so it is installed.
   f374-py39-floor:
@@ -399,6 +414,7 @@ jobs:
             tests/scripts/test_threats_sarif.py \
             tests/scripts/test_chain_script.py \
             tests/scripts/test_report_assembly.py \
+            tests/scripts/test_threat_model_checks.py \
             tests/scripts/test_runtime_floor_374.py \
             tests/scripts/test_tachi_parsers.py \
             tests/scripts/test_sarif_identity.py \

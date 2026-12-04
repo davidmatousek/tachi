@@ -1,0 +1,829 @@
+"""Tests for ``scripts/check-threat-model.py`` (F-374 T095, with the code that T096 wrote to them; ADR-050 D12).
+
+They target ADR-050 D12 (the provenance and completeness check), FR-N4.5, FR-N4.6, P-11, FR-E.10 and FR-E.19 (ruling B), ``contracts/cli.md`` (the
+entry's row and the exit table), ``contracts/part-files.md`` section 6 (the ``tachi.check-handoff/1`` file, its closed warning codes and S1P-A103's four
+coverage-gap codes) and ``contracts/threat-model-records.md`` (records, briefs, the ID map, the four ``reason`` values of S1P-A31), never an
+implementation detail beyond the two public tables that a drift test compares with ``agent-roster-shared.md`` (AR-T12).
+
+How they run (ADR-050 D16, H15): the entry is loaded through ``tests/conftest.py``'s ``_load_hyphenated_script`` and driven in-process through
+``main(argv)``, so pytest-cov counts it. A real interpreter is used for the two things a process alone shows: ``--version`` and the exit code of the
+``__main__`` guard. The worlds are T103's committed scenarios (``fixtures/large_arch/pr2-runs``: ``forms``, ``truncation``, ``reissue-mark`` and
+``reissue-no-mark``), each materialized into a real directory with ``generate_large_arch_fixture.materialize``. The fixture holds no run-level plan, so
+each world runs ``tachi-stage.py plan --stage threat-model`` in-process first (S1P-A105), as Step 1.5 does, and the check writes its hand-off under that
+plan's ``checks/``. The cases below edit one file of a world and name what the check must say. The oracles in the scenarios' ``expected-outcomes.json``
+pin the counts, the batches, the exit code and the warning codes of the four clean worlds.
+
+Disagreements between the fixture and the contracts: none found. The oracle's ``findings`` (class, form) agree with D12's three classes; the Section 6 of
+the generator's ``threats.md`` is deduplicated, with each level's raw count in parentheses and percentages by largest remainder, which is how
+``output-schemas.md`` and this check read it (a model that rounds each share on its own is accepted too: ``test_section6_*``).
+
+Standard library, pytest and the shipped helpers; Python 3.9 syntax.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from ..conftest import _load_hyphenated_script
+from . import generate_large_arch_fixture as gen
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+ENTRY = SCRIPTS_DIR / "check-threat-model.py"
+ROSTER_FILE = REPO_ROOT / ".claude" / "skills" / "tachi-shared" / "references" / "agent-roster-shared.md"
+SUBPROCESS_TIMEOUT = 120
+EM = "—"
+
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+import tachi_parts as tp  # noqa: E402
+
+REASONS = ("no_end_marker", "overflow_error", "agent_failed", "timed_out")
+
+
+@pytest.fixture(scope="module")
+def chk():
+    return _load_hyphenated_script("check_threat_model_under_test", "check-threat-model.py")
+
+
+@pytest.fixture(scope="module")
+def stage():
+    return _load_hyphenated_script("tachi_stage_for_threat_model_checks", "tachi-stage.py")
+
+
+def call(module, argv):
+    """``module.main(argv)`` in-process: ``(exit code, stdout, stderr)``."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = module.main([str(a) for a in argv])
+    return code, out.getvalue(), err.getvalue()
+
+
+class World(object):
+    """One materialized scenario with its run-level plan, and the means to edit it and run the check."""
+
+    def __init__(self, tmp_path, scenario, chk, stage):
+        self.chk, self.scenario = chk, scenario
+        self.root = tmp_path / "case"
+        gen.materialize(scenario, str(self.root))
+        self.expected = json.loads((self.root / "expected-outcomes.json").read_text(encoding="utf-8"))
+        self.run = self.root / "run"
+        code, out, err = call(stage, ["plan", "--stage", "threat-model", "--out", self.run, "--date", "2026-11-23"])
+        assert code == 0, err
+        self.plan = json.loads(out)["plan_id"]
+        recorded = self.expected["run"]["baseline"]
+        self.baseline = None if recorded is None else self.root / recorded
+
+    @property
+    def build(self):
+        return self.run / ".tachi-build"
+
+    @property
+    def handoff(self):
+        return self.build / "threat-model" / self.plan / "checks" / "provenance.json"
+
+    def edit(self, relative, change):
+        path = self.build / relative
+        document = json.loads(path.read_text(encoding="utf-8"))
+        change(document)
+        path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def replace(self, old, new, path=None, count=1):
+        path = path or self.run / "threats.md"
+        text = path.read_text(encoding="utf-8")
+        assert old in text, "the world has no %r to replace" % old
+        path.write_text(text.replace(old, new, count), encoding="utf-8")
+
+    def argv(self, baseline=True):
+        tail = ["--no-baseline"] if self.baseline is None or not baseline else ["--baseline", self.baseline]
+        return ["--run-dir", self.run, "--plan", self.plan] + tail
+
+    def check(self, **kwargs):
+        code, out, err = call(self.chk, self.argv(**kwargs))
+        return Result(code, out, err, self.handoff)
+
+    def add_gap_record(self, dsp, reason, status="unrecovered"):
+        """A coverage-gap record and its brief, beside the world's own."""
+        component = json.loads((self.build / "phase1" / "inventory.json").read_text(encoding="utf-8"))["components"][0]["name"]
+        brief = json.loads((self.build / "briefs" / "dsp-001.json").read_text(encoding="utf-8"))
+        brief.update({"dispatch_id": dsp, "targets": [component], "baseline_focus": None})
+        path = str(self.build / "briefs" / (dsp + ".json"))
+        record = {"schema": tp.DISPATCH_RECORD_SCHEMA, "dispatch_id": dsp, "agent_type": "tachi-spoofing", "origin": "coverage-gap",
+                  "scope": {"components": [component]}, "brief": path, "prompt": "Read and follow the brief at %s." % path,
+                  "end_marker": status == "complete", "status": status, "supersedes": None, "superseded_by": [],
+                  "reason": None if status == "complete" else reason, "count": 0, "local_ids": []}
+        for place, document in (("briefs", brief), ("records", record)):
+            (self.build / place / (dsp + ".json")).write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+class Result(object):
+    def __init__(self, code, out, err, handoff):
+        self.code, self.out, self.err, self.handoff_path = code, out, err, handoff
+
+    @property
+    def printed(self):
+        return json.loads(self.out)
+
+    @property
+    def handoff(self):
+        return json.loads(self.handoff_path.read_text(encoding="utf-8"))
+
+    @property
+    def codes(self):
+        return [w["code"] for w in self.printed["warnings"]]
+
+    @property
+    def error(self):
+        return self.printed["error"]
+
+
+@pytest.fixture
+def world(tmp_path, chk, stage):
+    return lambda scenario: World(tmp_path, scenario, chk, stage)
+
+
+def tree(root):
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(Path(root).rglob("*")) if p.is_file()}
+
+
+# =============================================================================
+# 1. The four clean worlds, against T103's oracles
+# =============================================================================
+
+@pytest.mark.parametrize("scenario", ["forms", "truncation", "reissue-mark", "reissue-no-mark"])
+def test_each_scenario_gives_the_oracles_exit_counts_batches_and_warnings(world, scenario):
+    w = world(scenario)
+    result = w.check()
+    expected = w.expected["provenance"]
+    assert result.code == expected["check"]["exit_code"], result.err
+    assert result.printed["counts"] == expected["counts"]
+    assert result.printed["batches"] == expected["batches"]
+    assert result.codes == expected["check"]["warnings"]
+    assert result.printed["status"] == expected["check"]["status"]
+    assert result.error is None
+
+
+@pytest.mark.parametrize("scenario", ["forms", "truncation", "reissue-mark", "reissue-no-mark"])
+def test_the_hand_off_is_written_once_under_the_plans_checks_and_loads(world, scenario):
+    w = world(scenario)
+    before = tree(w.run)
+    result = w.check()
+    after = tree(w.run)
+    assert set(after) - set(before) == {os.path.relpath(w.handoff, w.run)} and all(after[k] == before[k] for k in before)
+    document = result.handoff
+    tp.validate_check_handoff(document)
+    assert document["schema"] == "tachi.check-handoff/1" and document["check"] == "provenance" and document["plan_id"] == w.plan
+    assert document["counts"] == w.expected["provenance"]["counts"] and document["error"] is None
+    assert document["status"] == ("warn" if result.code == 5 else "pass")
+    assert tp.read_document(w.handoff, w.run, tp.HANDOFF_SCHEMA) == document
+    again = w.check()
+    assert again.code == result.code and w.handoff.read_text(encoding="utf-8") == tp.dump_json(document)
+
+
+def test_carried_renumbered_folded_and_pattern_findings_are_each_counted_once(world):
+    w = world("forms")
+    findings = w.expected["provenance"]["findings"]
+    result = w.check()
+    classes = {1: 0, 2: 0, 3: 0}
+    for item in findings.values():
+        classes[item["class"]] += 1
+    assert (result.printed["counts"]["recorded"], result.printed["counts"]["carried"], result.printed["counts"]["rule"]) == (classes[1], classes[2], classes[3])
+    forms = [item["form"] for item in findings.values() if item["class"] == 1]
+    assert forms.count("folded") == result.printed["counts"]["folded"] == 3 and forms.count("renumbered") == result.printed["counts"]["renumbered"] == 4
+    assert classes[3] == 1 and "AGP-01" in findings
+
+
+def test_a_truncation_that_is_re_dispatched_in_a_stateless_run_passes_with_all_four_reasons(world):
+    w = world("truncation")
+    reasons = {json.loads(p.read_text(encoding="utf-8"))["reason"] for p in (w.build / "records").glob("*.json")}
+    assert reasons == {None, *REASONS}
+    result = w.check()
+    assert result.code == 0 and result.printed["batches"] == {"planned": 14, "dispatched": 24, "done": 20, "retried": 10, "split": 4, "exhausted": 0}
+    assert result.printed["counts"]["reused-id"] == 0 and w.baseline is None
+
+
+@pytest.mark.parametrize("scenario", ["forms", "truncation"])
+def test_the_planned_set_is_the_oracles(world, chk, scenario):
+    w = world(scenario)
+    table = tp.read_document(w.build / "phase1" / "dispatch.json", w.run, tp.DISPATCH_TABLE_SCHEMA)
+    assert chk.planned_set(table) == {p["agent_type"]: p["scope"] for p in w.expected["provenance"]["planned"]}
+
+
+# =============================================================================
+# 2. The roster (AR-T12) and #356's fold table
+# =============================================================================
+
+def test_the_code_roster_matches_agent_roster_shared(chk):
+    rows = []
+    for line in ROSTER_FILE.read_text(encoding="utf-8").split("\n"):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 5 and cells[0].startswith("`tachi-"):
+            rows.append((cells[0].strip("`"), cells[1], cells[3], None if cells[4] == EM or cells[4] == "—" else cells[4]))
+    assert rows and len(rows) == 14
+    assert tuple(rows) == chk.ROSTER_TABLE
+    assert [row[0] for row in chk.ROSTER_TABLE] == list(tp.ROSTER)
+
+
+def test_the_fold_table_is_pinned_until_356_narrows_it(chk):
+    assert chk.FOLDS == {"OI": "LLM", "MI": "LLM", "TE": "AG"}
+    assert chk.ALLOWED_PREFIXES["tachi-output-integrity"] == {"OI", "LLM"}
+    assert chk.ALLOWED_PREFIXES["tachi-human-trust-exploitation"] == {"TE", "AG"}
+    assert chk.ALLOWED_PREFIXES["tachi-spoofing"] == {"S"}
+
+
+def test_a_kept_id_in_a_prefix_its_agent_may_not_emit_fails(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1", "T-1"]}))   # a spoofing agent keeps a tampering ID
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance" and "T-1" in result.error["finding_ids"]
+
+
+# =============================================================================
+# 3. The failures (exit 4), one case each
+# =============================================================================
+
+def test_no_records_at_all_fails_and_the_remedy_names_the_installer(world):
+    w = world("forms")
+    for path in (w.build / "records").glob("*.json"):
+        path.unlink()
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "no-records"
+    assert "install.sh" in result.error["remedy"] and "/tachi.threat-model" in result.error["remedy"]
+    assert result.handoff["status"] == "fail" and result.handoff["batches"]["planned"] == 0
+    assert "TACHI THREAT-MODEL PROVENANCE FAILED" in result.err and "install.sh" in result.err
+
+
+def test_a_missing_records_directory_is_no_records_too(world):
+    w = world("forms")
+    for path in (w.build / "records").glob("*"):
+        path.unlink()
+    (w.build / "records").rmdir()
+    assert w.check().error["code"] == "no-records"
+
+
+def test_a_planned_agent_with_no_record_fails_p11(world):
+    w = world("forms")
+    (w.build / "records" / "dsp-003.json").unlink()
+    (w.build / "briefs" / "dsp-003.json").unlink()
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "completeness" and "tachi-repudiation" in result.error["message"]
+    assert result.handoff["counts"]["open"] == w.expected["provenance"]["counts"]["open"], "counts are complete in every file the check writes"
+
+
+def test_a_planned_record_with_another_scope_fails_p11(world):
+    w = world("forms")
+    w.edit("records/dsp-001.json", lambda d: d["scope"].update({"components": d["scope"]["components"][:-1]}))
+    w.edit("briefs/dsp-001.json", lambda d: d.update({"targets": d["targets"][:-1], "baseline_focus": [f for f in d["baseline_focus"] if f["component"] in d["targets"][:-1]]}))
+    assert w.check().error["code"] == "completeness"
+
+
+def test_a_finding_with_two_entries_fails_and_names_it(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["S-5", "S-5"]}))   # one record keeps S-5 twice
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance" and result.error["finding_ids"] == ["S-5"]
+    assert "1 involved: S-5" in result.error["message"] and "provenance" in result.err
+
+
+def test_an_orphan_finding_fails_and_names_it(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1"]}))
+    w.edit("records/dsp-001.json", lambda d: d.update({"count": 1, "local_ids": ["S-1"]}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance" and result.error["finding_ids"] == ["S-5"]
+    assert result.handoff["status"] == "fail" and result.handoff["error"]["remedy"] == result.error["remedy"]
+
+
+def test_a_finding_that_is_carried_but_kept_by_a_record_fails(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["S-1", "S-5"]}))   # S-1 is UNCHANGED, so no record may keep it
+    result = w.check()
+    assert result.code == 4 and result.error["finding_ids"] == ["S-1"]
+
+
+def test_a_finding_that_no_baseline_carries_fails_in_a_stateless_run(world):
+    w = world("forms")
+    result = w.check(baseline=False)   # forms' carried findings have no baseline to come from
+    assert result.code == 4 and result.error["code"] == "provenance"
+
+
+@pytest.mark.parametrize("change,fragment", [
+    (lambda d: d.update({"extra": 1}), "brief"),
+    (lambda d: d["inputs"].update({"extra": "x"}), "brief"),
+], ids=["a-key-in-the-brief", "a-key-in-its-inputs"])
+def test_an_extra_brief_key_fails_the_envelope(world, change, fragment):
+    w = world("forms")
+    w.edit("briefs/dsp-004.json", change)
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "dsp-004" in result.error["message"] and fragment in result.error["message"]
+
+
+def test_a_prompt_that_does_not_match_fails_the_envelope(world):
+    w = world("forms")
+    w.edit("records/dsp-002.json", lambda d: d.update({"prompt": "Do the analysis described in the brief."}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "dsp-002" in result.error["message"]
+
+
+@pytest.mark.parametrize("reason", ["agent_failed", "timed_out"])
+@pytest.mark.parametrize("change", [lambda d: d.update({"count": 1, "local_ids": ["TE-1"]}), lambda d: d.update({"local_ids": ["TE-1"]})],
+                         ids=["a-count-above-zero", "local-ids-though-no-report-came"])
+def test_a_record_with_no_report_has_count_zero_and_no_local_ids(world, reason, change):
+    w = world("truncation")
+    name = [p for p in (w.build / "records").glob("*.json") if json.loads(p.read_text(encoding="utf-8"))["reason"] == reason][0].name
+    w.edit("records/" + name, change)
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and name[:-5] in result.error["message"]
+
+
+def test_the_envelope_names_a_stem_that_is_no_dispatch_id_and_an_unpaired_file(world):
+    w = world("forms")
+    (w.build / "records" / "notes.json").write_text("{}", encoding="utf-8")
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "notes" in result.error["message"]
+    (w.build / "records" / "notes.json").unlink()
+    (w.build / "briefs" / "dsp-010.json").unlink()
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "dsp-010" in result.error["message"]
+
+
+def test_the_envelope_names_a_brief_that_disagrees_with_its_record(world):
+    w = world("forms")
+    w.edit("briefs/dsp-005.json", lambda d: d.update({"agent_type": "tachi-spoofing"}))
+    assert w.check().error["code"] == "envelope"
+    w = world("forms")
+    w.edit("briefs/dsp-005.json", lambda d: d.update({"targets": d["targets"][:-1], "baseline_focus": None}))
+    assert w.check().error["code"] == "envelope"
+
+
+def test_the_envelope_names_a_stored_path_that_is_not_the_one_the_run_dir_builds(world):
+    w = world("forms")
+    other = str(w.build / "briefs" / "dsp-006.json")
+    w.edit("records/dsp-007.json", lambda d: d.update({"brief": other, "prompt": "Read and follow the brief at %s." % other}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "dsp-007" in result.error["message"]
+
+
+def test_the_envelope_names_a_snapshot_that_is_not_one_regular_file_directly_in_the_run_dir(world, tmp_path):
+    w = world("forms")
+    other = tmp_path / "elsewhere.md"
+    other.write_text("# x\n", encoding="utf-8")
+    w.edit("briefs/dsp-008.json", lambda d: d["inputs"].update({"architecture": str(other)}))
+    assert w.check().error["code"] == "envelope"
+    w = world("forms")
+    snapshot = w.run / "architecture.md"
+    snapshot.unlink()
+    snapshot.symlink_to(tmp_path / "nowhere.md")
+    assert w.check().error["code"] == "envelope"
+    w = world("forms")
+    (w.run / "second.md").write_text("# y\n", encoding="utf-8")
+    w.edit("briefs/dsp-008.json", lambda d: d["inputs"].update({"architecture": str(w.run / "second.md")}))
+    assert w.check().error["code"] == "envelope"   # two snapshots
+
+
+def test_the_envelope_names_a_scope_component_that_is_not_in_the_inventory_and_a_missing_table_or_map(world):
+    w = world("forms")
+    w.edit("records/dsp-009.json", lambda d: d["scope"].update({"components": d["scope"]["components"] + ["ghost-service"]}))
+    assert w.check().error["code"] == "envelope"
+    for name in ("idmap.json", "phase1/dispatch.json", "phase1/inventory.json"):
+        w = world("forms")
+        (w.build / name).unlink()
+        result = w.check()
+        assert result.code == 4 and result.error["code"] == "envelope" and name.split("/")[-1] in result.error["message"]
+
+
+def test_a_symbolic_link_in_place_of_the_records_directory_fails_the_envelope(world):
+    w = world("forms")
+    real = w.build / "real-records"
+    (w.build / "records").rename(real)
+    (w.build / "records").symlink_to(real)
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "symbolic link" in result.error["message"]
+
+
+def test_a_supersession_that_disagrees_in_either_direction_fails_the_lineage(world):
+    w = world("truncation")
+    w.edit("records/dsp-007.json", lambda d: d.update({"superseded_by": [x for x in d["superseded_by"] if x != "dsp-018"]}))   # dsp-018 still names its parent
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "lineage" and "dsp-007" in result.error["message"]
+    w = world("truncation")
+    w.edit("records/dsp-018.json", lambda d: d.update({"supersedes": "dsp-009"}))   # another parent, which doesn't list it
+    assert w.check().error["code"] == "lineage"
+
+
+def test_a_replacement_set_that_is_neither_a_split_nor_a_repeat_fails_the_lineage(world):
+    w = world("truncation")
+    # dsp-007 has four components, so its replacements must be one for each; two replacements of two components each is neither a split nor a repeat.
+    w.edit("records/dsp-017.json", lambda d: d["scope"].update({"components": d["scope"]["components"] + ["audit-ledger"]}))
+    w.edit("briefs/dsp-017.json", lambda d: d.update({"targets": d["targets"] + ["audit-ledger"], "baseline_focus": None}))
+    assert w.check().error["code"] == "lineage"
+
+
+def test_a_lineage_that_passes_three_attempts_fails(world):
+    w = world("truncation")
+    for place in ("records", "briefs"):   # a fourth attempt, cloned from dsp-023 (the third)
+        document = json.loads((w.build / place / "dsp-023.json").read_text(encoding="utf-8"))
+        document["dispatch_id"] = "dsp-025"
+        if place == "records":
+            brief = str(w.build / "briefs" / "dsp-025.json")
+            document.update({"brief": brief, "prompt": "Read and follow the brief at %s." % brief, "supersedes": "dsp-023"})
+        (w.build / place / "dsp-025.json").write_text(json.dumps(document), encoding="utf-8")
+    w.edit("records/dsp-023.json", lambda d: d.update({"status": "superseded", "end_marker": False, "reason": "no_end_marker", "superseded_by": ["dsp-025"],
+                                                      "count": 0, "local_ids": []}))
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-025": d["records"].pop("dsp-023")}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "lineage" and "dsp-023" in result.error["message"]
+
+
+def test_a_lineage_that_ends_unrecovered_fails_completeness_and_names_the_record(world):
+    w = world("truncation")
+    w.edit("records/dsp-023.json", lambda d: d.update({"status": "unrecovered", "end_marker": False, "reason": "no_end_marker", "count": 0, "local_ids": []}))
+    w.edit("idmap.json", lambda d: d["records"].pop("dsp-023"))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "completeness"
+    assert "dsp-007" in result.error["message"] or "dsp-023" in result.error["message"]
+    assert result.handoff["batches"]["exhausted"] == 1
+
+
+def test_a_replacement_that_names_another_parent_fails_the_lineage(world):
+    w = world("truncation")
+    w.edit("records/dsp-016.json", lambda d: d.update({"status": "complete", "end_marker": True, "reason": None, "superseded_by": []}))   # dsp-023 repeats it too
+    w.edit("records/dsp-023.json", lambda d: d.update({"supersedes": "dsp-007"}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "lineage"
+
+
+def test_the_id_map_must_have_exactly_the_live_records_as_keys_and_each_array_the_records_count(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].pop("dsp-003"))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance" and "dsp-003" in result.error["message"]
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1"]}))
+    assert w.check().error["code"] == "provenance"
+    w = world("truncation")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-007": []}))   # a superseded record has no key
+    assert w.check().error["code"] == "provenance"
+
+
+def test_every_disposition_target_must_exist_and_a_matched_target_must_be_carried(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1", "S-77"]}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance" and "S-77" in result.error["finding_ids"]
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-5", "S-5"]}))   # S-5 is NEW, so nothing carries it
+    assert w.check().error["finding_ids"] == ["S-5"]
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-006": [">E-77"]}))   # a merge into a finding that isn't there
+    assert "E-77" in w.check().error["finding_ids"]
+
+
+def test_a_run_with_no_complete_record_fails(world):
+    w = world("forms")
+    for path in (w.build / "records").glob("*.json"):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document.update({"status": "unrecovered", "end_marker": False, "reason": "no_end_marker", "count": 0, "local_ids": []})
+        path.write_text(json.dumps(document), encoding="utf-8")
+    w.edit("idmap.json", lambda d: d["records"].clear())
+    assert w.check().code == 4
+
+
+def test_an_error_names_the_first_20_ids_then_a_count(world):
+    w = world("truncation")
+    w.edit("idmap.json", lambda d: [d["records"].update({key: []}) for key in list(d["records"])])   # no disposition anywhere
+    for path in (w.build / "records").glob("*.json"):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document.update({"count": 0, "local_ids": []})
+        path.write_text(json.dumps(document), encoding="utf-8")
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance"
+    assert len(result.error["finding_ids"]) == 20 and "41 involved" in result.error["message"] and "and 21 more" in result.error["message"]
+    order = [tp.finding_sort_key(i) for i in result.error["finding_ids"]]
+    assert order == sorted(order)
+    assert "re-run /tachi.threat-model" in result.err and "TACHI THREAT-MODEL PROVENANCE FAILED" in result.err
+
+
+# =============================================================================
+# 4. Coverage-gap records: the four reasons (S1P-A31, S1P-A103)
+# =============================================================================
+
+@pytest.mark.parametrize("reason", REASONS)
+def test_an_unrecovered_coverage_gap_record_warns_with_its_reason_and_exits_5(world, reason):
+    w = world("forms")
+    w.add_gap_record("dsp-015", reason)
+    result = w.check()
+    assert result.code == 5 and result.error is None
+    assert result.codes == ["coverage-gap:unrecovered:%s" % reason]
+    assert "dsp-015" in result.printed["warnings"][0]["detail"]
+    document = result.handoff
+    tp.validate_check_handoff(document)
+    assert document["batches"] == w.expected["provenance"]["batches"], "coverage-gap records stay out of batches"
+
+
+def test_a_complete_coverage_gap_record_is_live_and_needs_its_map_key(world):
+    w = world("forms")
+    w.add_gap_record("dsp-015", None, status="complete")
+    assert w.check().error["code"] == "provenance"   # no map key yet
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-015": []}))
+    result = w.check()
+    assert result.code == 0 and result.printed["batches"] == w.expected["provenance"]["batches"]
+
+
+# =============================================================================
+# 5. FR-E.19: reissued IDs (ruling B)
+# =============================================================================
+
+def test_reissued_ids_are_the_oracles_on_a_baseline_with_a_mark(world):
+    w = world("reissue-mark")
+    result = w.check()
+    flagged = w.expected["provenance"]["check"]["reissued"]
+    assert result.code == 5 and flagged == ["S-5", "T-4", "I-5"]
+    detail = result.printed["warnings"][0]["detail"]
+    assert all(i in detail for i in flagged) and result.printed["counts"]["reused-id"] == 3
+    assert result.codes == ["id:reissued"] and result.handoff["status"] == "warn"
+
+
+def test_the_first_pr2_run_on_a_baseline_with_no_mark_seeds_the_floor_from_the_live_ids_and_section_4c(world, chk):
+    w = world("reissue-no-mark")
+    text = w.baseline.read_text(encoding="utf-8")
+    assert not chk._mark_lines(text), "the baseline has no mark line"
+    baseline = chk.Baseline(text, "baseline")
+    reference = __import__("tachi_parsers").parse_reference_set(text, "baseline")
+    live = {tp.canonical_finding_id(r["id"]) for r in reference["open"] + reference["resolved"]}
+    assert baseline.used == live and not baseline.marked
+    assert baseline.floor["S"] == 6 and baseline.floor["T"] == 4, "S-6 and T-4 come from Section 4c's resolved IDs"
+    result = w.check()
+    assert result.code == 5 and result.printed["counts"]["reused-id"] == 1 and "S-6" in result.printed["warnings"][0]["detail"]
+    assert "T-5" not in result.printed["warnings"][0]["detail"], "T-5 sits above the seeded mark"
+
+
+def test_the_check_reads_the_baselines_mark_and_never_this_runs(world):
+    w = world("reissue-mark")
+    run = w.run / "threats.md"
+    text = run.read_text(encoding="utf-8")
+    run.write_text(text.replace("\n## 1.", "\n**ID high-water mark**: `S-99, T-99, I-99`\n\n## 1.", 1), encoding="utf-8")
+    assert "S-99" in run.read_text(encoding="utf-8")
+    assert w.check().printed["counts"]["reused-id"] == 3
+
+
+def test_a_mark_line_in_a_code_fence_or_twice_reads_as_absent(chk):
+    mark = "**ID high-water mark**: `S-4, T-2`"
+    plain = "---\nx: 1\n---\n\n%s\n\n## 1. A\n" % mark
+    assert chk._mark_lines(plain) == [mark]
+    fenced = "---\nx: 1\n---\n\n```\n%s\n```\n\n## 1. A\n" % mark
+    assert chk._mark_lines(fenced) == []
+    assert len(chk._mark_lines("%s\n%s\n\n## 1. A\n" % (mark, mark))) == 2   # two lines: the caller reads none
+    assert chk._mark_lines("## 1. A\n%s\n" % mark) == [], "a mark after the first heading is no mark"
+    assert chk._read_mark(mark) == {"S": 4, "T": 2}
+    assert chk._read_mark("**ID high-water mark**: `S-4, S-5`") is None and chk._read_mark("**ID high-water mark**: S-4") is None
+    assert chk._read_mark("**ID high-water mark**: `AGP-01`") == {"AGP": 1}
+
+
+def test_the_mark_reader_agrees_with_id_marks(chk, stage):
+    marks = ["**ID high-water mark**: `S-4, T-2, AGP-01`", "**ID high-water mark**: `S-4, S-5`", "**ID high-water mark**: `S-4,T-2`",
+             "**ID high-water mark**: `X-4`", "**ID high-water mark**: ``", "**ID high-water mark**: `LLM-3` trailing"]
+    for line in marks:
+        assert chk._read_mark(line) == stage._read_mark(line), line
+    for text in ("---\nk: 1\n---\n\n%s\n\n## 1. A\n" % marks[0], "%s\n\n## 1. A\n" % marks[0], "```\n%s\n```\n## 1. A\n" % marks[0]):
+        spans, _ = stage._mark_scan(text)
+        assert [text[a:b].rstrip("\n") for a, b in spans] == chk._mark_lines(text)
+
+
+def test_only_new_findings_are_flagged_and_a_stateless_run_flags_none(world):
+    w = world("reissue-mark")
+    assert w.check(baseline=False).printed["counts"]["reused-id"] == 0   # no baseline, no reissue to see (and no carried findings: it fails elsewhere)
+    result = world("forms").check()
+    assert result.printed["counts"]["reused-id"] == 0 and result.codes == []
+
+
+# =============================================================================
+# 6. FR-E.10: Section 6
+# =============================================================================
+
+def mismatches(result):
+    return [w["detail"] for w in result.printed["warnings"] if w["code"] == "section6:mismatch"]
+
+
+def test_a_section_6_that_agrees_with_the_reference_set_passes(world):
+    result = world("forms").check()
+    assert result.code == 0 and mismatches(result) == []
+
+
+@pytest.mark.parametrize("old,new,needles", [
+    ("| High | 6 (10 raw) | 18.2% |", "| High | 7 (10 raw) | 18.2% |", ("High", "Count")),
+    ("| Medium | 11 (14 raw) | 33.3% |", "| Medium | 11 | 33.3% |", ("Medium", "Count")),
+    ("| Medium | 11 (14 raw) | 33.3% |", "| Medium | 11 (15 raw) | 33.3% |", ("Medium", "Count")),
+    ("| Critical | 7 | 21.2% |", "| Critical | 7 | 22.0% |", ("Critical", "Percentage")),
+    ("| **Total** | **33 (42 raw)** | **100%** |", "| **Total** | **34 (42 raw)** | **100%** |", ("Total", "Count")),
+    ("| **Total** | **33 (42 raw)** | **100%** |", "| **Total** | **33 (42 raw)** | **99%** |", ("Total", "Percentage")),
+    ("| L3 — Agent Framework | 21 | Critical |", "| L3 — Agent Framework | 20 | Critical |", ("L3", "Finding Count")),
+    ("| L2 — Data Operations | 3 | Critical |", "| L2 — Data Operations | 3 | High |", ("L2", "Highest Severity")),
+    ("| L1 — Foundation Model | 1 | High |", "| L1 — Foundation Model | 1 | Analyzed — no findings this scan |", ("L1", "Highest Severity")),
+    ("| L7 — Agent Ecosystem | 0 | Analyzed — no findings this scan |", "| L7 — Agent Ecosystem | 0 | High |", ("L7", "Highest Severity")),
+    ("| L4 — Deployment Infrastructure | 4 | Critical |\n", "", ("L4", "row")),
+], ids=["level-count", "raw-parenthetical-missing", "raw-count-wrong", "level-percentage", "total-count", "total-percentage", "layer-count",
+        "layer-severity", "findings-row-with-a-clean-token", "zero-row-with-a-severity", "layer-row-missing"])
+def test_each_disagreeing_cell_is_one_section_6_mismatch(world, old, new, needles):
+    w = world("forms")
+    w.replace(old, new)
+    result = w.check()
+    found = mismatches(result)
+    assert result.code == 5 and len(found) == 1, found
+    assert all(n in found[0] for n in needles) and "reference set gives" in found[0]
+    document = result.handoff
+    tp.validate_check_handoff(document)
+    assert [x["code"] for x in document["warnings"]] == ["section6:mismatch"]
+
+
+def test_two_disagreeing_cells_are_two_mismatches_and_both_forms_of_rounding_pass(world):
+    w = world("forms")
+    w.replace("| High | 6 (10 raw) | 18.2% |", "| High | 5 (10 raw) | 18.2% |")
+    w.replace("| Low | 8 (10 raw) | 24.3% |", "| Low | 8 (10 raw) | 24.2% |")   # plain rounding, where largest remainder gave 24.3: accepted
+    w.replace("| L3 — Agent Framework | 21 | Critical |", "| L3 — Agent Framework | 22 | Critical |")
+    found = mismatches(w.check())
+    assert len(found) == 2 and any("High" in f for f in found) and any("L3" in f for f in found)
+
+
+def test_a_zero_finding_layers_token_is_read_by_the_helper_and_either_token_passes(world):
+    w = world("forms")
+    w.replace("| L5 — Evaluation and Observability | 0 | Not applicable — no components map to this layer |",
+              "| L5 — Evaluation and Observability | 0 | Analyzed — no findings this scan |")
+    assert mismatches(w.check()) == [], "applicability is the orchestrator's: the check never re-derives it"
+
+
+def test_a_missing_risk_table_is_one_mismatch(world):
+    w = world("forms")
+    text = (w.run / "threats.md").read_text(encoding="utf-8")
+    start = text.index("| Risk Level | Count | Percentage |")
+    end = text.index("---", start)
+    (w.run / "threats.md").write_text(text[:start] + text[end:], encoding="utf-8")
+    result = w.check()
+    assert result.code == 5 and any("risk table" in m and "missing" in m for m in mismatches(result))
+
+
+def test_the_unclassified_row_is_needed_when_a_finding_has_no_layer(world):
+    w = world("forms")
+    w.replace("| L1 — Foundation Model | 1 | High |", "| L1 — Foundation Model | 1 | High |\n| Unclassified | 3 | High |")
+    found = mismatches(w.check())
+    assert len(found) == 1 and "Unclassified" in found[0]
+
+
+def test_a_correlation_group_counts_once_at_its_group_risk_level(world):
+    w = world("forms")
+    w.replace("| CG-3 | E-3, AG-2 | planner-agent |", "| CG-3 | E-3, AG-2 | planner-agent |")   # the group stays; its risk level is the cell that Section 6 reads
+    text = (w.run / "threats.md").read_text(encoding="utf-8")
+    cg = re.search(r"\| CG-3 \|.*\| (Critical) \|", text)
+    assert cg, "CG-3 is a Critical group"
+    w.replace(cg.group(0), cg.group(0)[:-len("Critical |")] + "High |")
+    assert len(mismatches(w.check())) >= 1, "a lower group level moves a count"
+
+
+def test_a_finding_that_two_groups_list_warns_once_and_changes_no_count(world):
+    w = world("forms")
+    w.replace("| CG-2 | R-1, E-2, AG-1 |", "| CG-2 | R-1, E-2, AG-1, I-1 |")   # I-1 is CG-1's: the first group claims it
+    result = w.check()
+    assert result.code == 5 and result.codes == ["correlation-member-repeated"]
+    detail = result.printed["warnings"][0]["detail"]
+    assert "I-1" in detail and detail.startswith("1 finding")
+
+
+# =============================================================================
+# 7. Exit 2: nothing is written
+# =============================================================================
+
+def test_exit_2_for_each_usage_or_guard_failure_and_nothing_is_written(world, chk, tmp_path):
+    w = world("forms")
+    before = tree(w.run)
+    cases = [
+        ["--run-dir", tmp_path / "no-such-directory", "--plan", w.plan, "--no-baseline"],
+        ["--run-dir", w.run, "--plan", "../escape", "--no-baseline"],
+        ["--run-dir", w.run, "--plan", "20261125T120000Z-aaaaaaaaaaaa", "--no-baseline"],        # no such plan directory
+        ["--run-dir", w.run, "--plan", w.plan, "--baseline", tmp_path / "no-baseline.md"],
+    ]
+    for argv in cases:
+        code, out, err = call(chk, argv)
+        assert code == 2 and out == "" and "TACHI THREAT-MODEL PROVENANCE FAILED" in err, (argv, err)
+    assert tree(w.run) == before
+
+
+@pytest.mark.parametrize("argv", [[], ["--run-dir", "x", "--plan", "y"], ["--run-dir", "x", "--plan", "y", "--baseline", "b", "--no-baseline"]],
+                         ids=["no-arguments", "neither-baseline-flag", "both-baseline-flags"])
+def test_a_usage_error_is_exit_2(chk, argv):
+    with pytest.raises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()):
+        chk.main(argv)
+    assert stop.value.code == 2
+
+
+@pytest.mark.parametrize("damage", ["missing", "too-large", "not-utf8", "no-section-7", "linked", "forbidden"])
+def test_threats_md_that_cannot_be_used_is_exit_2(world, damage, monkeypatch):
+    w = world("forms")
+    path = w.run / "threats.md"
+    if damage == "missing":
+        path.unlink()
+    elif damage == "too-large":
+        monkeypatch.setattr(tp, "MAX_AGENT_INPUT_BYTES", 1000)
+    elif damage == "not-utf8":
+        path.write_bytes(b"\xff\xfe not utf-8")
+    elif damage == "no-section-7":
+        path.write_text("# a threat model\n\nno findings here\n", encoding="utf-8")
+    elif damage == "linked":
+        real = w.run / "real.md"
+        path.rename(real)
+        path.symlink_to(real)
+    else:
+        w.replace("| I-5 | NEW | Information Disclosure | \u2014 | vector-store-a |", "| I-5 | NEW | Information Disclosure | \u2014 | vector\x1b-store-a |")
+    before = tree(w.run)
+    result = w.check()
+    assert result.code == 2 and result.out == "" and not w.handoff.exists()
+    assert tree(w.run) == before
+
+
+def test_a_baseline_that_cannot_be_read_is_exit_2(world):
+    w = world("forms")
+    w.baseline.write_text("# nothing here\n", encoding="utf-8")
+    result = w.check()
+    assert result.code == 2 and "Section 7" in result.err and not w.handoff.exists()
+
+
+def test_a_hand_off_place_that_is_a_link_or_not_a_directory_is_exit_2_before_anything_changes(world, tmp_path):
+    w = world("forms")
+    checks = w.handoff.parent
+    checks.mkdir(parents=True, exist_ok=True)
+    checks.rmdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    checks.symlink_to(elsewhere)
+    result = w.check()
+    assert result.code == 2 and list(elsewhere.iterdir()) == [] and "checks" in result.err
+    checks.unlink()
+    checks.write_text("a file", encoding="utf-8")
+    assert w.check().code == 2
+    checks.unlink()
+    plan_dir = w.build / "threat-model" / w.plan
+    moved = w.build / "threat-model" / "moved"
+    plan_dir.rename(moved)
+    plan_dir.symlink_to(moved)
+    assert w.check().code == 2
+
+
+def test_checks_is_made_when_the_plan_directory_has_none(world):
+    w = world("forms")
+    assert not w.handoff.parent.exists() or not list(w.handoff.parent.iterdir())
+    assert w.check().code == 0 and w.handoff.is_file()
+
+
+def test_a_hand_off_that_cannot_be_written_is_exit_2(world, monkeypatch):
+    w = world("forms")
+
+    def refuse(path, data, mode_of=None):
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(tp, "atomic_write", refuse)
+    result = w.check()
+    assert result.code == 2 and "provenance.json could not be written" in result.err
+
+
+def test_a_defect_is_exit_4_and_writes_no_hand_off(world, chk, monkeypatch):
+    w = world("forms")
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("synthetic defect")
+
+    monkeypatch.setattr(chk, "planned_set", boom)
+    result = w.check()
+    assert result.code == 4 and "unexpected error" in result.err and not w.handoff.exists()
+
+
+def test_a_hand_off_is_replaced_never_written_through_a_link(world, tmp_path):
+    w = world("forms")
+    w.handoff.parent.mkdir(parents=True, exist_ok=True)
+    target = tmp_path / "victim.json"
+    target.write_text("untouched", encoding="utf-8")
+    w.handoff.symlink_to(target)
+    assert w.check().code == 0
+    assert target.read_text(encoding="utf-8") == "untouched" and not w.handoff.is_symlink()
+
+
+# =============================================================================
+# 8. What a process alone shows
+# =============================================================================
+
+def test_exit_codes_and_the_version_come_from_a_real_interpreter(world, tmp_path):
+    w = world("reissue-mark")
+    version = subprocess.run([sys.executable, "-I", "-B", str(ENTRY), "--version"], capture_output=True, encoding="utf-8", timeout=SUBPROCESS_TIMEOUT)
+    assert version.returncode == 0 and tp.VERSION in (version.stdout + version.stderr)
+    argv = [sys.executable, "-I", "-B", str(ENTRY)] + [str(a) for a in w.argv()]
+    ran = subprocess.run(argv, capture_output=True, encoding="utf-8", timeout=SUBPROCESS_TIMEOUT)
+    assert ran.returncode == 5 and json.loads(ran.stdout)["counts"]["reused-id"] == 3 and "id:reissued" in ran.stderr
+    bad = subprocess.run([sys.executable, "-I", "-B", str(ENTRY), "--run-dir", str(tmp_path / "nope"), "--plan", w.plan, "--no-baseline"],
+                         capture_output=True, encoding="utf-8", timeout=SUBPROCESS_TIMEOUT)
+    assert bad.returncode == 2 and bad.stdout == ""

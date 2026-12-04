@@ -263,6 +263,31 @@
 
 
 // ---------------------------------------------------------------------------
+// Internal: Attack chain outcome note (ADR-050 D13, PM-T3)
+// ---------------------------------------------------------------------------
+// Renders the attack chain outcome line when it is anything other than
+// `chains written` (0 chains passed the filter, or the chain step was
+// skipped). Renders nothing for none (no record: an input of an earlier
+// version) and for `chains written`, whose chains the report pages show, so
+// those pages are unchanged. The text holds only the record's alphabet.
+
+#let _chain-outcome-note(chain-outcome) = {
+  if chain-outcome == none or chain-outcome.starts-with("chains written") {
+    return
+  }
+
+  v(0.25in)
+  text(
+    font: font-heading,
+    size: 12pt,
+    weight: "bold",
+  )[Attack Chain Analysis]
+  v(0.3em)
+  text(size: 9pt)[Outcome: #chain-outcome]
+}
+
+
+// ---------------------------------------------------------------------------
 // Exported: scope-page
 // ---------------------------------------------------------------------------
 // Renders the full assessment scope page. Auto-detects rich vs. degraded
@@ -277,6 +302,8 @@
 //   component-count         — int; total component count for badges and fallback
 //   data-flow-count         — int; total data flow count for badges and fallback
 //   trust-boundary-count    — int; total trust boundary count for badges and fallback
+//   chain-outcome           — string or none; the attack chain outcome record, shown
+//                             when it is not `chains written` (D13)
 
 #let scope-page(
   classification: none,
@@ -287,6 +314,7 @@
   component-count: 0,
   data-flow-count: 0,
   trust-boundary-count: 0,
+  chain-outcome: none,
 ) = {
   // Page with consistent header/footer chrome from shared.typ.
   page(
@@ -315,6 +343,7 @@
       // Graceful degradation: no scope arrays populated.
       // ---------------------------------------------------------------
       _empty-scope-notice(component-count, data-flow-count, trust-boundary-count)
+      _chain-outcome-note(chain-outcome)
     } else {
       // ---------------------------------------------------------------
       // Rich mode: metric badges + conditional section tables.
@@ -340,6 +369,7 @@
 
       // Section 3: Trust Boundaries.
       _trust-boundaries-table(trust-boundaries)
+      _chain-outcome-note(chain-outcome)
     }
   ]
 }
