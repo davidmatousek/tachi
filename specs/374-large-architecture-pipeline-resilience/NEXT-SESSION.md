@@ -1,96 +1,72 @@
-# Session Continuation: F-374 PR 2 (Track O), from session S1′'s W2′ close to W3′
+# Session Continuation: F-374 PR 2 (Track O), from W3′'s close to W4′
 
-**Generated:** 2026-11-25, when session S1′ closed W2′.
+**Generated:** 2026-12-04, when session S1′ closed W3′ (T122).
 **PR 1:** delivered as `d03ee9a` (v4.48.5).
-**PR 2:** branch `374-pipeline-resilience-track-o`, draft #425 (base `main`), pushed at `ab1e3cc`. W2′ is done. W3′ to W6′ remain.
+**PR 2:** branch `374-pipeline-resilience-track-o`, draft #425 (base `main`). W3′'s push is `05d87d0`. W2′ and W3′ are done; W4′ to W6′ remain.
 
-## Completed in session S1′
+## Completed in W3′
 
-**The W2′ entry** ruled two things, recorded in `test-results/w2-entry-pr2.md`:
-- **T085, re-scoped.** T127's integration now runs at W2′'s entry, through a merge of PR 1's final head and then a marker merge of `origin/main`. `origin/main` is an ancestor of the branch, so later integrations are plain merges.
-- **#443's items 1–4.** The hoist (T151, T152, and R3b-1's shared argument checks) moved the stage-entry path into `tachi_parts`, behavior-preserving:
-  - E1–E5 green;
-  - E4's oracle finds 0 differences;
-  - PR 2 refers to #443 and leaves it open.
+**The lanes** (tasks.md v1.6):
+- **OC,** T095 and T096: `check-threat-model.py` and `test_threat_model_checks.py`. The script takes its names and validators from `tachi_parts`, and is at 96% line coverage.
+- **O3,** T097, T101 and T119: `/tachi.threat-model`'s PR 2 steps (1.5, 2.7 to 2.10) and their routing, with `test_contract_text_374.py`'s PR 2 pins; `threats.sarif`'s live specification and template; the record's schema text at 1.4, and `schemas/attack-chain.yaml` at 1.1.
+- **O2,** T112 and T118: the orchestrator's Phases 3.5 to 5. Its final reply is `TACHI PLAN report <plan_id> <plan_digest>`, or `TACHI PLAN skipped` under `--skip-report`.
+- **T,** T113: the report agent writes parts and dispatches nothing, and has no `Agent` tool. The tree agent's parent is the orchestrator.
+- **P′,** T120 and T121: the chain outcome readers. The oracle finds no decoded difference on the shipped examples (`test-results/parser-oracle-pr2.md`).
+- **X,** T098 and T102: §8 and the runbook, the developer guide's `threats.sarif` upload lines, and W3′'s wiring (H7). The chain test modules joined `extraction-fidelity`, with the diagram renderer stubbed where they assert on chain data, since that job has no `mmdc`.
 
-**Pushes:**
-- the pre-hoist push, CI 8 of 8;
-- the hoist push, CI 10 of 10;
-- W2′'s push at `ab1e3cc`, CI see below.
+**Rulings:** the architect ruled S1P-A104 to S1P-A108 at W3′'s entry and S1P-A109 to S1P-A117 at its close, in `contracts/cli.md`, `part-files.md`, `threat-model-records.md` and ADR-050's Revision History. Two fix passes applied them:
+- S1P-A104: the quarantine name is a one-generation slot, pinned by tests;
+- S1P-A106: `assemble-report.py trees` refuses a directory at a planned tree path early, with exit 4;
+- S1P-A107: the fixture note, and `pr2-runs` regenerated;
+- S1P-A113: a batch-stage failure reaches Step F with its own reason;
+- S1P-A115: the output directory goes to the orchestrator in `os.path.abspath` form;
+- S1P-A116: Step 2.7's exits 1 and 2 go to Step F once the run-level plan exists.
 
-**Planning:**
-- tasks.md v1.5, then v1.6, with the new tasks T151–T162;
-- rulings S1P-A1 to S1P-A103 (architect), S1P-T1 to S1P-T16 (team-lead) and S1P-PM1 to S1P-PM12 (PM), in the contracts, ADR-050 and tasks.md;
-- PR 2 projects at T0 + 14.55 against its bound of T0 + 15.0.
+**Evidence before the push** (a scratch clone of `2dcf627`; the later commits carry rulings, the second fix pass and records):
+- f374-offline: 10,627 passed, coverage 98.11% (gate 80%);
+- the `tachi_parsers.py` ratchet: 85.9% (floor 44.9);
+- `extraction-fidelity`, run without `mmdc`: 1,448 passed;
+- the manifest, write-confinement and privilege-guard modules: 303 passed;
+- the privilege guard: 7 of 7 checks;
+- one local failure only: a deep-JSON case in `test_tachi_parsers.py` that fails on Python 3.12 alone, and already did at W2′'s tip. CI runs 3.11 and 3.9.
 
-**W2′ delivered:**
-- **The planner,** T092: the run-level plan, `close`, `id-mark`, the batch stages, and `fail`'s PR 2 fold.
-- **The Phase 2 watch,** T156.
-- **The joiner,** T106 and T107.
-- **The chain script,** T116 and T117.
-- **The assembler,** T108 to T110.
-- **The rewritten `threats.sarif` generator,** T100, with its migrated modules (T158).
-- **The overflow detector and the dispatch templates,** T093, T094, T111 and T157.
-- **`tachi_parts`' PR 2 key sets,** T091.
-- **Two parser functions,** T116's slice and T159.
-- **The fixture's PR 2 runs,** T103.
-- **The runtime floor,** T150, and the wiring, T114.
-- **The S-9 spike,** T104, and its rulings, T090.
-- **The ADR lane's contract work,** T162.
+**W3′'s CI:** green, 13 of 13 checks in 7 workflows, at `05d87d0`. T098 is done. Watch CI bound to the head SHA (`gh run list --branch … --json headSha`).
 
-**Evidence at W2′'s tip:**
-- the full census: 12,117 passed, and against the integrated tip 0 regressions and 0 new failures. The 34 pre-existing out-of-gate failures are unchanged;
-- the coverage gate is 98.31%;
-- the `tachi_parsers.py` ratchet is 84.2%, against its floor of 44.9;
-- the 3.9 floor passes 10,427.
-
-**W2′'s CI:** green, 12 of 12 checks in 5 workflows, at `3094827`. W2′'s first push (`ab1e3cc`) reached the branch, but GitHub never synced PR #425 to it, so the handoff commit was pushed to re-trigger the sync, as a recorded exception to H6. Watch CI bound to the head SHA (`gh run list --commit <sha>`): `gh pr checks` once returned the previous push's checks. T114 is done.
+**T122** (the team-lead, APPROVED; `test-results/bound-pr2.md`):
+- **The plan's basis:** T0 + 14.95, up from 14.55, because the two fix passes and the orchestrator's fixes widen W3′'s window from 1.25 to 1.65. The margin to the bound, T0 + 15.0, is now 0.05.
+- **The measured basis:** about T0 + 7.35. W3′ closed at T0 + 3.65. The idle gap from 2026-11-25 to 2026-12-04 is left out, since the PRD counts worked eng-days.
+- **T123 does not fire.** Two of the three contingencies fired (O-β and O-γ, at T089), and none in W3′.
+- **Watch:** on the plan's basis, T161 or a longer second W5′ session would pass the bound. The gate that prices either one then sends it to the PM (T123 or T134).
 
 ## State
 
-- **TW-N3: ARMED,** unchanged. O2's and T's W3′ edits to agent files the stages load need the private no-touch notes.
-- **H14's two-PR clauses are retired,** because PR 1 is delivered. Its usage clause stands.
+- **TW-N3: ARMED,** unchanged; `main` is still `47a4f95`. W3′'s affected lanes were O2 and T. Their held edits are recorded privately.
 - **The board:** #374 is in Build. This session made no board writes.
-- **Disk.** Each helper test run makes a fresh scratch clone, about 140 MB, and deleting them is permission-denied. Free space ran out once mid-wave. Keep the number of runs small. The owner decides on a clone-reuse policy.
-- **Durability.** A wipe of the temporary directory once destroyed the lane worktrees mid-wave. Committed lane work survived, and uncommitted work was rebuilt from the agents' transcripts. Commit returned lane work promptly, and prefer a durable scratch path.
+- **Disk.** Each helper test run makes a fresh scratch clone. Keep runs few.
 
-## Next Actions: W3′ (a fresh session)
+## Next Actions: W4′ (session S2′, a fresh session)
 
-1. **Resume `/aod.build 374`** on PR 2's branch, in a linked worktree.
-   - Never switch branches in the main checkout (H9).
-   - Seed the board cache before any AOD board command (#464).
-2. **Run W3′'s lanes,** per tasks.md v1.6:
-   - OC: T095, then T096;
-   - O3: T097, T101 and T119;
-   - X: T098 and T102;
-   - O2: T112 and T118 (TW-N3 applies);
-   - T: T113 (TW-N3 applies);
-   - P′: T120, then T121;
-   - G: T122, the bound check, with the team-lead's re-projection and the handoff.
-3. **Rule early in W3′,** with the architect:
-   - `check`'s move-aside renames onto an occupied `attack-chains.inconsistent.md`, overwriting it, as D13's rewrite always did. A fixed `--output-dir` with alternating outcomes can lose the oldest copy, which sits uneasily with "an earlier run's file is never deleted".
-   - The assembler escapes file names through `ascii()` in messages (RD-29). A directory under a planned tree name fails at write time, with exit 4, rather than early.
-   - T103's synthetic runs follow T's readings for the plan input names, so T096 confirms them.
-4. **T096 depends on two rulings:** the four `coverage-gap:unrecovered:<reason>` codes (S1P-A103), and S1P-A19's repeated-member report (exit 5).
+1. **Resume `/aod.build 374`** on PR 2's branch, in a linked worktree. Never switch branches in the main checkout (H9). Seed the board cache before any AOD board command (#464).
+2. **T123** runs only if T122 fired (see `bound-pr2.md`).
+3. **Run W4′:**
+   - E2E: T124, the threat-model stage's offline end-to-end test, in a scratch clone;
+   - REV: T125, the review of `git diff origin/main...HEAD` as production code;
+   - SEC: T126, the Step 7 scan on the same diff;
+   - X: T127, a plain re-merge only if `main` moved, the parity re-check, D16's figures and the push (TW-CI);
+   - ADR: T128, the P1′ checkpoint, after T124 to T127.
+4. **For the reviewers (T125, T126):** the new script is `check-threat-model.py`; also look at the readers in `tachi_parsers.py` (`read_chain_outcome`, `chain_outcome_text`), `assemble-report.py`'s early refusal, and the command's routing table (S1P-A113, S1P-A116).
 
 ## Notes for later waves
 
-- **T135, the release notes for PR 2.** The items so far:
-  - the four batch stages stay unbounded under S1P-PM11, with each command's remedy and the 90-minute hang sign;
-  - `fail` restores a recorded pre-image for every stage, including the scorer and controls (S1P-A55, S1P-PM12);
+- **T135, the release notes for PR 2.** Items so far, besides those listed at W2′'s close:
+  - the batch stages stay unbounded under S1P-PM11, with each command's remedy and the hang sign;
+  - `fail` restores a recorded pre-image for every stage (S1P-A55, S1P-PM12);
   - `threats.sarif`'s kept and dropped properties (S1P-A28);
-  - the alert text from Section 7;
-  - the tool version (#412);
+  - an outcome other than "chains written" now shows on the PDF's Assessment Scope page (PM-T3);
+  - the report agent no longer has the `Agent` tool (D14);
   - #443's bookkeeping: leave it open, and tick only the finished items.
-- **T136's follow-ups:**
-  - bounding the batch stages (S1P-PM11), as a standalone fix after PR 2;
-  - whether `fail` should refuse a plan whose `plan.json` names another plan;
-  - call-site wiring tests for both renderers (8 hoist mutants are pinned only by probes);
-  - #364 would lose 47 committed example tags unless it regenerates those examples' `threats.md` first.
-- **T160,** in W5′: the live `watch` demonstration. Its first check is whether the watch's exit wakes a waiting orchestrator. If not, fallback (b) applies and the watch is removed before merge.
-- **Delivery (T138):**
-  - a `fix(374):` title;
-  - `--match-head-commit`;
-  - an explicit squash subject and body;
-  - "Refs #443" only;
-  - only PR 2 closes #374.
+- **T136's follow-ups,** besides those listed at W2′'s close:
+  - the platform-neutral copy of the report agent at the repo root still describes the pre-PR-2 flow, and the adapter copies of the SARIF guide still call `threats.sarif` orchestrator-written and `semanticVersion` the schema version;
+  - the shared part-file contract reference covers only the scorer and controls stages; the report and trees payloads live in the agents' text.
+- **T160,** in W5′: the live `watch` demonstration, as planned.
+- **Delivery (T138):** a `fix(374):` title; `--match-head-commit`; an explicit squash subject and body; "Refs #443" only; only PR 2 closes #374.
