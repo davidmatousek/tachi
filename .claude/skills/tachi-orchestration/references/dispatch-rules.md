@@ -296,7 +296,7 @@ After Section 4a is assembled, proceed to Phase 3.5: Cross-Layer Correlation.
 
 ## Phase 3.5: Cross-Layer Attack Chain Correlation
 
-Phase 3.5 runs after Phase 3 correlation detection (Section 4a) and before Phase 4 Assess. It analyzes findings across MAESTRO layers to identify cross-layer attack chains — sequences of related findings that cascade vertically through the MAESTRO layer stack.
+Phase 3.5 runs after the `threats.md` join, not after Phase 3's correlation detection, and before the Phase 3.7 populator (ADR-050 D4 and D13). It analyzes findings across MAESTRO layers to identify cross-layer attack chains — sequences of related findings that cascade vertically through the MAESTRO layer stack. Shipped code computes them: `scripts/attack-chains.py` (`plan`, then `render`) reads the compiled file, so the orchestrator makes no pair scan and writes no chain file. Its result is the same as before, because chains use only STRIDE findings and Phase 3.6 reads no chains.
 
 ### Placement
 
@@ -304,37 +304,34 @@ Phase 3.5 runs after Phase 3 correlation detection (Section 4a) and before Phase
 Phase 3: Determine Countermeasures
   ├── Collect findings from agents
   ├── Merge/deduplicate
-  ├── Table assembly (Sections 3, 4)
   └── Correlation detection (Section 4a)
-Phase 3.5: Cross-Layer Attack Chain Correlation    <-- NEW
-  ├── Group findings by component + MAESTRO layer
-  ├── Apply correlation signals
-  ├── Assemble chains using transition lookup table
-  ├── Generate attack-chains.md (conditional)
-  └── Set has-attack-chains boolean
-Phase 4: Assess
-  ├── Coverage matrix
-  ├── Risk summary
-  └── SARIF output
+Phase 3.6: Pattern Synthesis Engine (before any part is written)
+Phase 4: Assess (Sections 5-7 composed, no SARIF)
+The threats-md parts, then the shipped joiner
+Phase 3.5: Cross-Layer Attack Chain Correlation    <-- runs on the joined file
+  ├── attack-chains.py plan: compute the chains (chains.json), print the surfaced ones
+  ├── Write narratives.json: a title and narrative for each surfaced chain
+  └── attack-chains.py render: write attack-chains.md (when N >= 1) and upsert the outcome record
+Phase 3.7: Populator
+Phase 5: trees and report
 ```
 
 ### Input Contract
 
 Phase 3.5 consumes:
-1. **Phase 1 component inventory**: Component names, types, MAESTRO layer assignments
-2. **Phase 1 data flow graph**: Source -> target component relationships
-3. **Deduplicated findings IR**: From Phase 3, each finding has `component`, `maestro_layer`, `stride_category`, `severity`
-4. **Correlation pattern lookup table**: Loaded from `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md`
+1. **The compiled `threats.md`**: Section 7, through the reference-set wrapper, gives each finding's ID, component, Risk Level, MAESTRO Layer and Mitigation. A missing layer falls back to the inventory's
+2. **The persisted data-flow table**: `inventory.json`'s `data_flows`
+3. **Correlation pattern lookup table**: embedded in the script, and a drift test compares it with `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md`
 
 Phase 3.5 does NOT consume:
 - Section 4a output (independence invariant — cross-layer chains and intra-component correlation groups are independent grouping mechanisms)
-- Raw agent output (operates on deduplicated findings IR only, bounding input size)
+- Raw agent output
 
 ### Output Contract
 
 Phase 3.5 produces:
-1. **`attack-chains.md`**: Structured artifact with YAML frontmatter, chain summary table, and chain details sections (conditional — only produced when chains are detected)
-2. **`has-attack-chains` boolean**: Consumed by Phase 5 (threat-report agent Section 6) and PDF pipeline (`extract-report-data.py`, `main.typ`)
+1. **The outcome record**: one `**Attack chain outcome**: ` line in `threats.md`, under `## Attack Chain Outcome`, in the form `chains written (N); candidates C; surfaced S`, `0 chains passed filter (<reason>); candidates C` or `skipped (<reason>)`. It never stops the run (R-24), and `attack-chains.py check` verifies it at Step 2.8
+2. **`attack-chains.md`**: written only when N >= 1, with the surfaced chains in full (at most five), up to 100 compact rows for the other consolidated chains, and a last line that counts the rest. Consumed by Phase 5 (threat-report agent Section 6) and the PDF pipeline (`extract-report-data.py`, `main.typ`), which read the record first and fall back to file presence only when no record exists
 
 ### Independence Invariant
 
@@ -358,23 +355,22 @@ Signal 3 (layer adjacency) refines the transition type using the lookup table in
 
 ### Reference
 
-- Schema: `schemas/attack-chain.yaml` (v1.0)
+- Schema: `schemas/attack-chain.yaml` (v1.1)
 - Patterns: `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md`
 - Layers: `.claude/skills/tachi-shared/references/maestro-layers-shared.md`
 
-After Phase 3.5 completes (or is skipped when no cross-layer chains exist), proceed to Phase 3.6: Pattern Synthesis Engine.
+After Phase 3.5 completes, whatever its record says, proceed to Phase 3.7.
 
 ---
 
 ## Phase 3.6: Pattern Synthesis Engine (Feature 142)
 
-Phase 3.6 runs after Phase 3.5 cross-layer chain correlation and before Phase 4 Assess. It synthesizes the `agentic_pattern` field on every deduplicated finding using a deterministic rule-based classification engine, and optionally emits net-new findings for previously-uncovered CSA MAESTRO patterns (Agent Collusion, Emergent Behavior, Temporal Attack). See [`ADR-026`](../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the authoritative mechanism decision and governance rule for future post-hoc synthesis phases.
+Phase 3.6 runs after Phase 3 and before Phase 4 Assess, and before any `threats.md` part is written. It no longer follows Phase 3.5, which now runs on the joined file (ADR-050 D13). It synthesizes the `agentic_pattern` field on every deduplicated finding using a deterministic rule-based classification engine, and optionally emits net-new findings for previously-uncovered CSA MAESTRO patterns (Agent Collusion, Emergent Behavior, Temporal Attack). See [`ADR-026`](../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the authoritative mechanism decision and governance rule for future post-hoc synthesis phases.
 
 ### Placement
 
 ```
-Phase 3.5: Cross-Layer Attack Chain Correlation (Feature 141)
-  └── Emits attack-chains.md (conditional aggregate artifact)
+Phase 3: Determine Countermeasures (deduplicated finding IR)
 Phase 3.6: Pattern Synthesis Engine                 <-- NEW (Feature 142)
   ├── Evaluate multi-agent gate predicate (FR-006)
   ├── Apply classification rule table to each finding
@@ -389,7 +385,7 @@ Phase 4: Assess
 ### Input Contract
 
 Phase 3.6 consumes:
-1. **Deduplicated finding IR** (post-Phase 3.5): each finding has `component`, `maestro_layer`, `category`, `severity`, `description`
+1. **Deduplicated finding IR** (post-Phase 3): each finding has `component`, `maestro_layer`, `category`, `severity`, `description`
 2. **Phase 1 component inventory**: component names, DFD types, MAESTRO layer assignments, and agentic/llm category classification from existing dispatch keywords
 3. **Data flow graph**: source → target component relationships (for inter-agent channel detection)
 4. **Architecture description** (free-text source): consumed by the multi-agent gate predicate substring search

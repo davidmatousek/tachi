@@ -282,7 +282,7 @@ Before finalizing the output document, run the following validation checklist ag
 
 ### Frontmatter Validation
 
-- [ ] `schema_version` is `"1.2"`.
+- [ ] `schema_version` is `"1.4"`.
 - [ ] `date` is a valid ISO 8601 date in `YYYY-MM-DD` format.
 - [ ] `input_format` is one of: `ascii`, `free-text`, `mermaid`, `plantuml`, `c4`.
 - [ ] `classification` is `"confidential"`.
@@ -344,19 +344,24 @@ Before finalizing the output document, run the following validation checklist ag
 - [ ] Finding count in `threat-report.md` frontmatter matches the finding count in `threats.md`
 - [ ] Appendix: Finding Reference in `threat-report.md` contains every finding ID from `threats.md`
 
-### Phase 3.5 Outputs (conditional on chain detection)
+### Phase 3.5 Outputs (the chain script's outcome record, and the file when chains were written)
 
-- [ ] `attack-chains.md` exists in the output directory when cross-layer chains are detected
-- [ ] `attack-chains.md` is absent when no cross-layer chains are detected (no empty artifact)
-- [ ] `attack-chains.md` contains YAML frontmatter with `schema_version: "1.0"`, `date`, `chain_count`, `surfaced_count`
-- [ ] `attack-chains.md` Section 1 (Chain Summary) contains a table with columns: Chain ID, Title, Layers, Max Severity, Finding Count, Chain-Breaking Target
-- [ ] `attack-chains.md` Section 2 (Chain Details) contains one subsection per chain with: title, layer progression, member findings table (Finding ID, MAESTRO Layer, Role, Component, Category, Severity), attack progression narrative with causal vocabulary, and chain-breaking controls
-- [ ] Chain IDs match pattern `CHAIN-NNN` with sequential numbering in ranked order
+`scripts/attack-chains.py` computes the chains from the compiled `threats.md` and writes the outcome record and, when chains exist, `attack-chains.md`. `attack-chains.py check` (Step 2.8) verifies them. The rows below are what that check and the readers rely on.
+
+- [ ] `threats.md` carries exactly one outcome record, a `**Attack chain outcome**: ` line outside code fences, under an unnumbered `## Attack Chain Outcome` heading directly before `## 5. Coverage Matrix`. Its form is `chains written (N); candidates C; surfaced S`, `0 chains passed filter (<reason>); candidates C` or `skipped (<reason>)`, where N is the consolidated count
+- [ ] `attack-chains.md` exists in the output directory only when the record says `chains written`
+- [ ] `attack-chains.md` is absent when the record says `0 chains passed filter` or `skipped` (no empty artifact, and no file that the record disagrees with)
+- [ ] `attack-chains.md` contains YAML frontmatter with `schema_version: "1.1"`, `date`, `chain_count` (N), `surfaced_count` (S) and `candidate_count` (C), and the counts equal the record's
+- [ ] `attack-chains.md` Section 1 (Chain Summary) contains one row for each surfaced chain, with columns: Chain ID, Title, Layers, Max Severity, Finding Count, Chain-Breaking Target, Converging Chains
+- [ ] `attack-chains.md` Section 2 (Chain Details) contains one subsection for each surfaced chain with: title, layer progression, member findings table (Finding ID, MAESTRO Layer, Role, Component, Category, Severity), attack progression narrative with causal vocabulary, `**Surfaced**: Yes`, `**Converging chains**` and chain-breaking controls
+- [ ] `attack-chains.md` Section 3 (Other Consolidated Chains) contains one compact row for each other consolidated chain, in rank order and at most 100 (Chain ID, Layers, Findings, Max Severity, Chain-Breaking Target), and its last line, `**Consolidated chains not listed**: K`, gives the rest
+- [ ] The file accounts for exactly N chains: S full chains, min(100, N - S) compact rows, and K = N - S - rows
+- [ ] Chain IDs match pattern `CHAIN-NNN` (at least three digits) with sequential numbering in ranked order
 - [ ] Each chain spans at least 2 distinct MAESTRO layers
-- [ ] Each surfaced chain has at least one Critical or High severity member finding
+- [ ] Each surfaced chain has at least one Critical or High severity member finding, and at most five chains surface, one for each terminal-impact finding
 - [ ] Chain narratives use canonical causal vocabulary ("enables," "triggers," "shifts," "manifests as")
 - [ ] Each chain has at least one chain-breaking control with heuristic disclaimer
-- [ ] `has-attack-chains` boolean is set for downstream consumption by threat-report agent and PDF pipeline
+- [ ] Downstream readers (the threat-report agent, `extract-report-data.py` and the PDF pipeline) read the outcome record through `tachi_parsers.parse_chain_outcome`, and fall back to file presence only when no record exists
 
 ### Phase 3.6 Outputs (conditional on multi-agent gate predicate + pattern synthesis)
 
@@ -543,7 +548,7 @@ The keyword `"model"` is inherently ambiguous in architecture descriptions. It m
 When the keyword `"model"` matches a component name or description:
 
 1. **Dispatch LLM agents** --- err on the side of coverage. If the component is an LLM, omitting LLM agents would be a critical gap in the threat model.
-2. **Add an ambiguity note** in the dispatch table's AI Categories column or as a footnote: `"Keyword 'model' matched -- may refer to data model rather than LLM. AI agents dispatched for coverage; review findings for relevance."`
+2. **Add an ambiguity note** to your working notes, and nowhere else: `"Keyword 'model' matched -- may refer to data model rather than LLM. AI agents dispatched for coverage; review findings for relevance."` The persisted dispatch table, `phase1/dispatch.json`, gains no key for it, and no printed copy of the table carries it.
 3. **Do not suppress dispatch** based on ambiguity assessment. The cost of a false positive (extra findings that can be filtered) is lower than the cost of a false negative (missed LLM threats).
 
 Other AI keywords (`"LLM"`, `"GPT"`, `"Claude"`, `"agent"`, `"autonomous"`, `"orchestrator"`, `"MCP server"`, `"tool server"`, `"plugin"`) are not ambiguous in typical architecture descriptions and do not require ambiguity annotations.

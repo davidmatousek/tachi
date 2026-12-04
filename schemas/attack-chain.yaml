@@ -5,21 +5,60 @@
 # cascade across layers via component lineage, data flow
 # dependencies, or structural adjacency.
 #
-# Producers: orchestrator (Phase 3.5 cross-layer correlation)
+# Producers: scripts/attack-chains.py (Phase 3.5: `plan` computes the chains, `render` writes
+#            attack-chains.md and the outcome record, `check` verifies them); the orchestrator
+#            writes the title and narrative of each surfaced chain only (ADR-050 D13)
 # Consumers: threat-report agent (Section 6), extract-report-data.py, tachi_parsers.py
 #
-# Version: 1.0
+# Version: 1.1 (additive over 1.0, ADR-050 D15: the compact rows, the remainder line and the
+#               frontmatter counts of S-3(g), and each surfaced chain's converging count)
 
-schema_version: "1.0"
+schema_version: "1.1"
+
+# The artifact (attack-chains.md), written only when the outcome record says `chains written (N)`.
+# A body line in threats.md, `**Attack chain outcome**: ...`, is the record, and it is not in this file.
+artifact:
+  frontmatter:
+    schema_version:
+      type: string
+      value: "1.1"
+    date:
+      type: string
+      description: The date of the threat model (threats.md's).
+    chain_count:
+      type: integer
+      description: N, the consolidated chain count. Equals the count in the outcome record.
+    surfaced_count:
+      type: integer
+      min: 1
+      max: 5
+      description: S, the number of chains shown in full. Equals the count in the outcome record.
+    candidate_count:
+      type: integer
+      description: C, every chain assembled before deduplication, the filter and folding. At least N.
+  sections:
+    chain_summary:
+      description: Section 1. One row for each surfaced chain, with a Converging Chains column.
+    chain_details:
+      description: >
+        Section 2. One subsection for each surfaced chain, with `**Surfaced**: Yes` and
+        `**Converging chains**: k`.
+    other_consolidated_chains:
+      description: >
+        Section 3. One compact row for each other consolidated chain, in rank order and at most
+        100 (min(100, N - S) rows): Chain ID, Layers, Findings (ordered finding IDs),
+        Max Severity, Chain-Breaking Target. Its last line is
+        `**Consolidated chains not listed**: K`, where K = N - S - rows.
 
 chain:
   chain_id:
     type: string
-    pattern: "^CHAIN-\\d{3}$"
+    pattern: "^CHAIN-\\d{3,6}$"
     description: >
-      Unique chain identifier. Assigned sequentially in
-      deterministic ranking order (severity desc, length desc,
-      chain ID alpha asc).
+      Unique chain identifier: CHAIN- plus the chain's rank, padded to at
+      least three digits. Assigned after ranking, which is total: severity
+      desc, layer count desc, then the ordered finding IDs compared in
+      S-2 order (ADR-050 D13).
     examples:
       - "CHAIN-001"
       - "CHAIN-002"
@@ -87,6 +126,13 @@ chain:
     description: >
       Heuristic recommendations for disrupting the chain.
       Identified by structural centrality analysis.
+
+  converging:
+    type: integer
+    description: >
+      Surfaced chains only: the number of other consolidated chains that end
+      at this chain's terminal-impact finding (S-3(f)). At most one chain
+      surfaces for each terminal-impact finding.
 
   surfaced:
     type: boolean
@@ -255,5 +301,5 @@ correlation_signal:
 # 6. Role ordering: Exactly one initial_exploit (first), zero+ intermediate_cascade, exactly one terminal_impact (last)
 # 7. Surfacing threshold: surfaced = true only when max_severity in [Critical, High]
 # 8. Correlation signal required: Adjacent findings must have component_lineage or data_flow_dependency signal
-# 9. Determinism: Chain IDs assigned sequentially in ranking order
+# 9. Determinism: Chain IDs assigned sequentially in ranking order (total, so no two chains tie); two plan runs are byte-identical
 # 10. Many-to-many: A finding may belong to multiple chains

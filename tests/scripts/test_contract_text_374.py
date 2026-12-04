@@ -90,6 +90,11 @@ What each section proves:
    controls references document the renderer and agree with the code, and the installed SARIF guide no longer tells an
    agent to author a file that a renderer owns.
 
+14. W3', lane O3 (T097, T101, T119). ``/tachi.threat-model``'s PR 2 steps (the run-level plan, the ID mark, the two checks, the
+   report assembly, the SARIF generator and ``close``, and Step F), each routed by the exit table, with Step 2's reading of the
+   orchestrator's final reply (S1P-A35); the shared SARIF reference's ``threats.sarif`` section live, the specification pointing at it,
+   the template and ``baseline-correlation.md``; and the report and tree agents under the orchestrator (T113's pins).
+
 Every comparison parses the reference and compares it with the code, so it fails when either side
 drifts. Each comparison has a negative control that edits one side and expects a mismatch. A parser
 that finds nothing would pass a comparison with an empty code value, so one test pins the counts that
@@ -160,7 +165,9 @@ ADAPTER_AGENTS = "adapters/claude-code/agents"
 # The six specs that T008 and T009 edited, and the two that dispatch other agents.
 SIX_SPECS = ("orchestrator", "risk-scorer", "control-analyzer", "threat-report", "report-assembler",
              "threat-infographic")
-DISPATCHING_SPECS = ("orchestrator", "threat-report")
+# T113 (lane T) took the report agent's helper away: the orchestrator dispatches the tree agents and the report agents, so it is the one spec
+# that dispatches (ADR-050 D14; H10). Section 14 pins the report agent's and the tree agent's new contracts.
+DISPATCHING_SPECS = ("orchestrator",)
 # The adapter copies that carry R-17's header. ``risk-scorer`` came with the scorer's rewrite (T030, W2).
 ADAPTER_COPIES_WITH_HEADER = ("orchestrator", "risk-scorer", "threat-report", "threat-infographic")
 
@@ -638,18 +645,17 @@ def test_the_orchestrator_dispatches_the_report_agent_by_its_type_and_reads_the_
         assert gone not in text, "the orchestrator still says %r" % gone
 
 
-def test_the_report_agent_names_its_one_helper_by_its_type():
-    text = spec_text("threat-report")
-    assert "setting `subagent_type` to `tachi-attack-tree-delta`" in text
+def test_the_orchestrator_is_the_one_spec_that_dispatches_and_the_tree_agent_stays_a_roster_helper():
+    assert DISPATCHING_SPECS == ("orchestrator",)
     helpers = [name for name, _role in roster_rows(text_of(ROSTER))[1] if name != "tachi-orchestrator"]
-    assert "tachi-attack-tree-delta" in helpers
+    assert "tachi-attack-tree-delta" in helpers and "tachi-threat-report" in helpers
 
 
 def test_the_stop_form_is_the_roster_s_form_in_each_dispatching_spec():
     roster = stop_forms(text_of(ROSTER))
     assert len(roster) == 1 and roster[0][0] == "<STAGE>", roster
     assert roster[0][3] == REMEDY_LINE
-    for stem, agent in (("orchestrator", "Agent: <subagent_type>"), ("threat-report", "Agent: tachi-attack-tree-delta")):
+    for stem, agent in (("orchestrator", "Agent: <subagent_type>"),):
         forms = stop_forms(spec_text(stem))
         assert len(forms) == 1, "%s.md must carry the stop form once" % stem
         stage, tail, agent_line, remedy = forms[0]
@@ -1462,7 +1468,7 @@ def test_each_wave_starts_the_watch_with_one_literal_fence_and_names_its_dispatc
     shell = [fence.body.strip() for fence in fences(section) if fence.label.lower() in SHELL_LABELS]
     assert shell == [WATCH_CALL], "the Dispatch section's one shell fence is the watch"
     assert not command_problems(shell[0], shipped_scripts()), "H13: one python3 call of a shipped script, with literal arguments"
-    assert [fence.body.strip() for fence in fences(text) if "tachi-stage.py" in fence.body] == [WATCH_CALL], "no other fence runs it"
+    assert [fence.body.strip() for fence in fences(text) if "tachi-stage.py watch" in fence.body] == [WATCH_CALL], "no other fence runs the watch"
     assert "Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID" in section
     assert "with its `run_in_background` option set" in section, "the watch runs in the background, which is what resumes the agent"
     assert "with each wave's Agent calls, or right after them and before you end your turn, start that wave's watch" in section
@@ -1838,9 +1844,67 @@ def test_the_legacy_rule_map_agrees_with_the_reference_on_the_stride_prefixes():
         assert legacy[prefix] == doc[prefix][1], prefix
 
 
-def test_the_dormant_file_is_threats_sarif_alone():
-    assert parse_file_statuses(text_of(SARIF_IDENTITY)) == {
-        "threats.sarif": "dormant", "risk-scores.sarif": "live", "compensating-controls.sarif": "live"}  # PR 2 (T101) flips the first
+def test_all_three_files_are_live_and_threats_sarif_has_its_own_live_section():
+    # T101 flipped the status of threats.sarif: PR 2's generator ships, so no file is dormant any more.
+    text = text_of(SARIF_IDENTITY)
+    assert parse_file_statuses(text) == {"threats.sarif": "live", "risk-scores.sarif": "live", "compensating-controls.sarif": "live"}
+    assert "dormant" not in text.lower(), "a dormant marker survives in the shared reference"
+    assert "## threats.sarif" in text.splitlines() and "## threats.sarif (dormant)" not in text
+    section = section_text(text, "## threats.sarif", SARIF_IDENTITY)
+    assert "scripts/generate-threats-sarif.py" in section and "No agent authors it" in section
+    keys = {strip_ticks(row[0]) for row in table_after(text, "## threats.sarif", where=SARIF_IDENTITY).rows}
+    assert keys == {"tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id"}, keys   # S1P-A28's set
+    assert "`absent` no longer occurs" in section
+
+
+def test_sarif_specification_points_identity_and_membership_at_the_shared_reference():
+    # T101 (ADR-050 D7, D8; S1P-A28): the identity and membership text is the shared reference's alone, and the spec describes the generator's output.
+    spec = text_of(ORCHESTRATION + "/references/sarif-specification.md")
+    assert SARIF_IDENTITY in spec and "scripts/generate-threats-sarif.py" in spec
+    for gone in ("correlationGroup\"]", "`baselineRunId`** (conditional", "Do NOT create separate top-level results for correlated peers",
+                 "| `absent` | `delta_status: RESOLVED`", "equals the expected deduplicated finding count",
+                 "this is intentional for GitHub dedup behavior", "primaryLocationLineHash` is a validation signal"):
+        assert gone not in spec, "the spec still says %r" % gone
+    assert "No agent authors it, and the orchestrator writes no SARIF" in spec
+    # S1P-A28: the open-finding rows of baselineState and its first-run rule stay; only absent and the RESOLVED rows go
+    states = table_after(spec, "## Fingerprint Computation", where="sarif-specification.md").rows
+    assert [strip_ticks(row[0]) for row in states] == ["new", "unchanged", "updated"]
+    assert "When no baseline is present, `baselineState` is `\"new\"` for all findings" in spec
+    assert '`"https://github.com/davidmatousek/tachi"`' in spec and "github.com/{owner}/{repo}" not in spec
+    assert "relatedLocations` never appears in `threats.sarif`" in spec
+    # its property set is the generator's, and S1P-A28's dropped keys are named
+    section = section_text(spec, "## Finding IR to SARIF Result Mapping", "sarif-specification.md")
+    for key in ("tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id"):
+        assert "`%s`" % key in section, key
+    for dropped in ("likelihood", "impact", "owasp_id", "asi07_emission", "pattern_category"):
+        assert "`%s`" % dropped in section, "the dropped key %s is not named" % dropped
+
+
+def test_the_threats_sarif_template_names_the_real_repository_and_the_shared_result_shape():
+    template = text_of("templates/tachi/output-schemas/threats.sarif")
+    document = json.loads(template)
+    driver = document["runs"][0]["tool"]["driver"]
+    assert driver["informationUri"] == sc.INFORMATION_URI == "https://github.com/davidmatousek/tachi"
+    assert driver["name"] == sc.TOOL_NAMES["threats.sarif"] == "Tachi"
+    for result in document["runs"][0]["results"]:
+        assert list(result["partialFingerprints"]) == list(sc.FINGERPRINT_KEYS), "two keys only (D7)"
+        assert "relatedLocations" not in result and "absent" not in json.dumps(result)
+        assert set(result["properties"]) <= {"tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id",
+                                             *sc.CORRELATION_KEYS}
+    assert "github.com/owner" not in template and "baselineRunId" not in template
+
+
+def test_baseline_correlation_names_its_secondary_key_the_location_key_and_numbers_above_the_mark():
+    # T101 (ADR-050 D7, S-7, FR-E.13, ruling B): the secondary key stays today's formula and is local; the NEW-ID rule reads the mark.
+    text = text_of(ORCHESTRATION + "/references/baseline-correlation.md")
+    assert "**Location key**: SHA-256 of `{ruleId}|{component_name}`" in text
+    assert "it is computed from `threats.md`, never written to a SARIF file" in text
+    assert text.count("primaryLocationLineHash") == 1, "the one mention says the location key is not that hash"
+    assert "ruleId` = category prefix + sequential number (matches finding ID)" in text, ":79's ambiguity stays as it is (FR-E.13)"
+    assert "IF match.location_key == current_finding.location_key:" in text
+    section = section_text(text, "### Sequential ID Assignment for NEW Findings", "baseline-correlation.md", keep_fences=True)
+    assert "ID high-water mark" in section and "highest of its live IDs and its Section 4c IDs" in section
+    assert "highest_existing = max(baseline_ids_for_category)" not in text
 
 
 def test_the_three_hash_vectors_hold_under_the_recipe_and_the_emitter():
@@ -2749,6 +2813,10 @@ PER_WAVE_WORDINGS = ("`reconcile` only after every agent in the wave", "`reconci
 # after the lanes return, so until the script is in the tree, naming it is allowed. Once the file exists, only
 # the manifest makes it shipped, so a wiring commit that forgets the manifest fails here.
 WIRED_BY_T047 = frozenset({"scripts/render-risk-scores.py"})
+# The same allowance for PR 2's check script (T096, lane OC), which T098 wires into the manifest in W3'. The command names it
+# from T097 on, so naming it is allowed while it is in neither the manifest nor the tree. Once the file exists, only the
+# manifest makes it shipped.
+WIRED_BY_T098 = frozenset({"scripts/check-threat-model.py"})
 
 # The codes each script returns (ADR-050 D4, contracts/cli.md). A command routes every one of them.
 SCRIPT_EXITS = {
@@ -2757,6 +2825,13 @@ SCRIPT_EXITS = {
     "reconcile": {"0", "1", "2", "3", "4"},
     "render": {"0", "4", "5", "anything else"},  # 1 and 2 are "anything else": a plan exists, so Step F runs
     "architecture-source": {"0", "1", "2", "5"},
+    # PR 2's calls (T097; ADR-050 D4, contracts/cli.md). Each set is what the script returns, as the exit table lists it.
+    "id-mark": {"0", "1", "2"},
+    "chains-check": {"0", "2", "5"},      # attack-chains.py check: argparse's 2, and a defect, are both 2 (S1P-A93)
+    "provenance-check": {"0", "2", "4", "5"},
+    "assemble-report": {"0", "4", "anything else"},   # 1 and 2 are "anything else": a plan exists, so Step F runs
+    "generate-sarif": {"0", "4", "anything else"},
+    "close": {"0", "2", "5"},
 }
 
 RISK_SCORE_CALLS = [
@@ -2769,14 +2844,24 @@ RISK_SCORE_CALLS = [
 ]
 THREAT_MODEL_CALLS = [
     "python3 scripts/tachi-stage.py --version",
+    "python3 scripts/tachi-stage.py plan --stage threat-model --out '{output_dir}' --date {analysis_date}",
     "python3 scripts/populate-affected-assets.py --architecture '{output_dir}/architecture.md' --threats '{output_dir}/threats.md'",
     "python3 scripts/tachi-stage.py architecture-source --threats '{output_dir}/threats.md' --architecture '{architecture_path}'",
+    "python3 scripts/tachi-stage.py id-mark --threats '{output_dir}/threats.md' --baseline '{baseline_path}'",
+    "python3 scripts/attack-chains.py check --run-dir '{output_dir}' --plan {plan_id}",
+    "python3 scripts/check-threat-model.py --run-dir '{output_dir}' --plan {plan_id} --baseline '{baseline_path}'",
+    "python3 scripts/assemble-report.py report --run-dir '{output_dir}' --plan {report_plan_id} --plan-digest {report_plan_digest}",
+    "python3 scripts/generate-threats-sarif.py --threats '{output_dir}/threats.md' --out '{output_dir}' --architecture '{architecture_path}'",
+    "python3 scripts/tachi-stage.py close --stage threat-model --out '{output_dir}' --plan {plan_id} --plan-digest {plan_digest}",
+    "python3 scripts/tachi-stage.py fail --stage report --out '{output_dir}' --plan {report_plan_id} --plan-digest {report_plan_digest} --reason {reason}",
+    "python3 scripts/tachi-stage.py fail --stage threat-model --out '{output_dir}' --plan {plan_id} --plan-digest {plan_digest} --reason {reason}",
 ]
 
 # T068's S7-2: every path that a command puts into a `python3` call goes in single quotes, so the shell expands nothing in it,
 # whatever name the scanned repository gives a directory. Double quotes would still run `$(` and backticks. These placeholders
 # are a script's own output or a date the command computes, so they stay bare. Each command states the rule once, in these words.
-BARE_PLACEHOLDERS = frozenset({"{plan_id}", "{plan_digest}", "{reason}", "{scoring_date}", "{analysis_date}"})
+BARE_PLACEHOLDERS = frozenset({"{plan_id}", "{plan_digest}", "{reason}", "{scoring_date}", "{analysis_date}",
+                               "{report_plan_id}", "{report_plan_digest}"})
 PATH_QUOTING_RULE = (
     "**Paths go in single quotes**: put each path into its call between the single quotes that the call shows, so the shell "
     "expands nothing in it. Inside quotes the shell doesn't expand a leading `~` either, so write the home directory's path in "
@@ -2803,7 +2888,7 @@ PLAN_FEWER_FINDINGS = ("The plan can hold fewer findings than `threats.md` lists
 
 def shipped_or_wired_by_t047() -> Set[str]:
     """The manifest's scripts, plus a W2 script that is neither in the manifest nor in the tree yet."""
-    return shipped_scripts() | {name for name in WIRED_BY_T047 if not (REPO_ROOT / name).exists()}
+    return shipped_scripts() | {name for name in WIRED_BY_T047 | WIRED_BY_T098 if not (REPO_ROOT / name).exists()}
 
 
 def calls(text: str) -> List[str]:
@@ -2831,9 +2916,9 @@ def unquoted_placeholders(command: str) -> List[str]:
     return [name for name in re.findall(r"\{[a-z_]+\}", re.sub(r"'[^']*'", "", command)) if name not in BARE_PLACEHOLDERS]
 
 
-def routes(text: str, anchor: str, where: str) -> Dict[str, str]:
-    """One step's exit-code table: the code, as written, to what the command does."""
-    table = table_after(text, anchor, where=where)
+def routes(text: str, anchor: str, where: str, nth: int = 0) -> Dict[str, str]:
+    """One step's exit-code table: the code, as written, to what the command does. ``nth`` picks one of a step's several tables."""
+    table = table_after(text, anchor, nth=nth, where=where)
     assert table.header[0] == "Exit", "%s: the table after %r is not an exit table: %s" % (where, anchor, table.header)
     return {row[0]: row[-1] for row in table.rows}
 
@@ -3051,8 +3136,8 @@ def test_threat_model_runs_only_shipped_scripts_in_one_python3_call_per_fence():
 def test_threat_model_keeps_p2_s_anchors_and_adds_step_2_7_between_them():
     text = text_of(THREAT_MODEL_COMMAND)
     headings = [line for line in text.splitlines() if line.startswith("## Step ")]
-    numbers = [re.match(r"## Step ([0-9.]+):", h).group(1) for h in headings]
-    assert numbers == ["0", "1", "1.4", "2", "2.5", "2.7", "3"], numbers
+    numbers = [re.match(r"## Step ([0-9A-Z.]+):", h).group(1) for h in headings]
+    assert numbers == ["0", "1", "1.4", "1.5", "2", "2.5", "2.7", "2.8", "2.9", "2.10", "3", "F"], numbers
     assert not re.search(r"^## Step 2\.6", text, re.MULTILINE), "Step 2.6 stays free for #396 (P-2)"
     assert text.count("## Step 2.5: Re-assert Affected Assets Block (idempotent safety net)") == 1
     assert text.count("## Step 3: Report Results") == 1
@@ -3061,7 +3146,7 @@ def test_threat_model_keeps_p2_s_anchors_and_adds_step_2_7_between_them():
 def test_threat_model_step_2_7_writes_the_architecture_source_from_the_commands_own_path():
     text = text_of(THREAT_MODEL_COMMAND)
     step = step_of(text, "## Step 2.7:", THREAT_MODEL_COMMAND)
-    assert calls(step) == [THREAT_MODEL_CALLS[2]]
+    assert calls(step) == [THREAT_MODEL_CALLS[3], THREAT_MODEL_CALLS[4]]
     assert "the `{architecture_path}` that Step 0 resolved, and never the snapshot in `{output_dir}`" in step
     assert "FR-E.18" in step and "ADR-050 D7" in step
     # the same call, and the same flags, are what the script's parser takes
@@ -3074,10 +3159,10 @@ def test_threat_model_routes_the_presence_check_and_the_carrier_write_by_the_exi
     text = text_of(THREAT_MODEL_COMMAND)
     carrier = routes(text, "## Step 2.7:", THREAT_MODEL_COMMAND)
     assert set(carrier) == SCRIPT_EXITS["architecture-source"]
-    assert carrier["0"] == "Continue to Step 3"
-    assert carrier["5"].startswith("The carrier warning is on stderr. Print it and continue to Step 3"), "5 prints the warning and continues (AR-T5)"
+    assert carrier["0"] == "Run the ID mark (item 4)"
+    assert carrier["5"].startswith("The carrier warning is on stderr. Print it and run the ID mark"), "5 prints the warning and continues (AR-T5)"
     assert carrier["1"] == "Stop and print the error"
-    assert carrier["2"].startswith("Stop and print the error") and "nothing to fail" in carrier["2"], "this command makes no plan"
+    assert carrier["2"] == "Go to Step F with `--reason check-failed`", "Step 1.5 made a plan, so a 2 ends it (ADR-050 D4, row 2)"
 
 
 # --- the rules the commands share (T146: T067b's H2, T068's S7-2) ------------------------------------
@@ -3099,7 +3184,7 @@ def test_the_per_wave_check_catches_both_first_wordings_and_spares_the_wave_orde
     assert not [old for old in PER_WAVE_WORDINGS if old in order], "Step 3's wave order is not the per-wave reconcile"
 
 
-@pytest.mark.parametrize("path, expected", [(RISK_SCORE_COMMAND, 5), (CONTROLS_COMMAND, 4), (THREAT_MODEL_COMMAND, 3)])
+@pytest.mark.parametrize("path, expected", [(RISK_SCORE_COMMAND, 5), (CONTROLS_COMMAND, 4), (THREAT_MODEL_COMMAND, 12)])
 def test_every_path_in_a_commands_python3_calls_is_single_quoted(path, expected):
     text = text_of(path)
     taking = [call for call in python3_calls(text) if re.search(r"\{[a-z_]+\}", call)]
@@ -3823,3 +3908,463 @@ def test_the_sarif_guide_lists_the_result_properties_of_the_controls_template_an
     identity = section_text(text, "#### Identity and Membership", where=SARIF_GENERATION_GUIDE)
     for key in set(members[0]) - set(plain[0]):
         assert "`%s`" % key in identity, key
+
+
+# =============================================================================
+# 14. W3', lane O3: /tachi.threat-model's PR 2 steps (T097; ADR-050 D4's table, D6's RR3 and S1P-A35, contracts/cli.md)
+# =============================================================================
+
+# The six steps that PR 2 adds under P-2's anchors, in D4's order. Step 2.6 stays free (P-2), and Step F is the only new step
+# without a number, as in the two scored commands.
+PR2_STEP_ANCHORS = ("## Step 1.5:", "## Step 2.7:", "## Step 2.8:", "## Step 2.9:", "## Step 2.10:", "## Step F:")
+# The two finishing words of an orchestrator reply that Step 2 reads, and the report plan's line (ADR-050 D6, RR3).
+REPORT_PLAN_LINE = "TACHI PLAN report <plan_id> <plan_digest>"
+SKIPPED_PLAN_LINE = "TACHI PLAN skipped"   # the reply that --skip-report accepts: there is no report plan to return
+FAILED_BANNER = "TACHI THREAT MODEL FAILED"
+# The re-run text of Step F (S1P-A36's erratum, S1P-PM11): stop the agents, start a new session, and take a fresh directory.
+RERUN_REMEDY = ("To re-run: stop this run's agents, then start a new session and run /tachi.threat-model again. In Claude Code, exit with "
+                "/exit and choose to stop the running tasks. The re-run writes to a fresh output directory: never point it at {output_dir}.")
+
+
+def reply_routes(text: str) -> Dict[str, str]:
+    """Step 2's table of the orchestrator's final reply: the reply, as written, to what the command does."""
+    table = table_after(text, "## Step 2:", where=THREAT_MODEL_COMMAND)
+    assert table.header[0] == "Reply", "Step 2's table is not the reply table: %s" % table.header
+    return {row[0]: row[-1] for row in table.rows}
+
+
+def test_step_1_names_the_pr2_scripts_and_the_helpers_they_import_so_a_missing_one_is_not_a_missing_python():
+    first = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 1:", THREAT_MODEL_COMMAND).split("2. **Check Python")[0]
+    scripts = ("scripts/tachi-stage.py", "scripts/join-threats-md.py", "scripts/attack-chains.py", "scripts/check-threat-model.py",
+               "scripts/assemble-report.py", "scripts/generate-threats-sarif.py")
+    helpers = ("scripts/tachi_parts.py", "scripts/tachi_scoring.py", "scripts/tachi_scoring_rules.py", "scripts/sarif_common.py",
+               "scripts/tachi_parsers.py")
+    assert "`.claude/agents/tachi/orchestrator.md`" in first
+    for name in scripts + helpers:
+        assert "`%s`" % name in first, name
+        assert name in shipped_or_wired_by_t047(), "%s is neither in the manifest nor awaiting T098's wiring" % name
+    assert "Re-run the installer from this project's root: <tachi-repo>/scripts/install.sh" in first
+
+
+def test_step_1_5_plans_the_run_once_with_no_pointer_and_routes_its_three_codes():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 1.5:", THREAT_MODEL_COMMAND)
+    assert calls(step) == [THREAT_MODEL_CALLS[1]]
+    assert "--threats" not in calls(step)[0], "the run-level plan takes no pointer (S1P-A63)"
+    assert "Set `analysis_date` to today's date as `YYYY-MM-DD`, once" in step
+    assert "plans no units" in step and "empty `waves`" in step
+    assert "No step reconciles this plan, so its digest doesn't change" in step
+    table = routes(text, "## Step 1.5:", THREAT_MODEL_COMMAND)
+    assert set(table) == SCRIPT_EXITS["plan"]
+    assert table["0"] == "Go to Step 2"
+    for code in ("1", "2"):
+        assert table[code].startswith("Stop and print the error") and "nothing to fail" in table[code], "no plan exists yet (code %s)" % code
+    assert "threat-model" in tachi_parts.STAGE_AGENTS, "the run-level stage exists in the planner"
+
+
+def test_the_plan_runs_after_the_snapshot_and_before_the_orchestrator_and_every_later_step_has_a_plan_to_fail():
+    text = text_of(THREAT_MODEL_COMMAND)
+    order = [text.index(anchor) for anchor in ("## Step 1.4:", "## Step 1.5:", "## Step 2:", "## Step 2.5:") + PR2_STEP_ANCHORS[1:]]
+    assert order == sorted(order), "the steps are out of order: %s" % order
+    assert not re.search(r"^## Step 2\.6", text, re.MULTILINE), "Step 2.6 stays free for #396 (P-2)"
+    for anchor in PR2_STEP_ANCHORS[1:]:
+        assert "nothing to fail" not in step_of(text, anchor, THREAT_MODEL_COMMAND), "%s runs after Step 1.5: a 2 ends the plan" % anchor
+
+
+def test_step_2_sends_the_orchestrator_the_absolute_directory_and_no_sarif_to_author():
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 2:", THREAT_MODEL_COMMAND)
+    assert "Resolve `{output_dir}` to an absolute path" in step
+    prompt = [f.body for f in fences(step) if "Analyze the following architecture" in f.body]
+    assert len(prompt) == 1
+    body = prompt[0]
+    assert "Do not author threats.sarif" in body, "the orchestrator authors no SARIF (ADR-050 D4, RK-4)"
+    for gone in ("THEN author threats.sarif", "copying each finding's", "- threats.sarif"):
+        assert gone not in body, "the prompt still asks for the orchestrator's SARIF: %r" % gone
+    assert "do NOT author the" in body and "single value authority" in body, "the populator stays the one value authority"
+
+
+def test_step_2_goes_on_at_the_final_reply_without_the_completion_notice_and_routes_each_reply():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 2:", THREAT_MODEL_COMMAND)
+    assert "Go on when the orchestrator's **final reply** arrives, and don't wait for its completion notice" in step
+    assert "Wait for the orchestrator to complete all 5 phases" not in text, "the old wait is gone (S1P-A35)"
+    rows = reply_routes(text)
+    assert len(rows) == 6, rows
+    ends, skipped, spawn, lineage, other_error, other = list(rows.items())
+    assert REPORT_PLAN_LINE in ends[0] and "`skip_report` is false" in ends[0]
+    assert ends[1].startswith("Keep the two values as `report_plan_id` and `report_plan_digest`")
+    assert ends[1].endswith("Go to Step 2.5")
+    # --skip-report (coordinator's reading b; an open reading, matched in the orchestrator's text at the fix pass): no report plan, so the
+    # accepted final reply is the one line SKIPPED_PLAN_LINE, and Step 2.9 is skipped
+    assert SKIPPED_PLAN_LINE in skipped[0] and "`skip_report` is true" in skipped[0]
+    assert skipped[1] == "There is no report plan. Go to Step 2.5, and skip Step 2.9"
+    assert spawn[0] == "%s: agent not spawned" % ("`" + FAILED_BANNER) + "`" and "`--reason agent-not-spawned`" in spawn[1] and "`--detail`" in spawn[1]
+    assert "a Phase 2 dispatch could not be completed within the retry caps" in lineage[0] and "`--reason unrecoverable-batch`" in lineage[1]
+    assert FAILED_BANNER in other_error[0] and other_error[1] == "Go to Step F with `--reason check-failed`"
+    assert other[0] == "any other reply" and other[1] == "It is no result. Go to Step F with `--reason check-failed`", "S1P-A35"
+    assert ("A reply is final when it ends with the `TACHI PLAN report` line (or, with `--skip-report`, the `TACHI PLAN skipped` line) "
+            "or is a `%s` error" % FAILED_BANNER) in step
+    # the report plan's two values come from the last line alone, and the same words are the contract's
+    assert "come from the orchestrator's last line alone" in step
+    assert REPORT_PLAN_LINE in text_of("specs/374-large-architecture-pipeline-resilience/contracts/cli.md")
+    assert "`%s` error" % FAILED_BANNER in text_of(ADR_050)
+
+
+def test_step_2_7_adds_the_id_mark_after_the_source_line_and_routes_both_scripts_by_the_exit_table():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 2.7:", THREAT_MODEL_COMMAND)
+    assert calls(step) == [THREAT_MODEL_CALLS[3], THREAT_MODEL_CALLS[4]], "the source line first, then the mark"
+    assert "`--no-baseline` in place of `--baseline '{baseline_path}'`" in step
+    second = routes(text, "## Step 2.7:", THREAT_MODEL_COMMAND, nth=1)
+    assert set(second) == SCRIPT_EXITS["id-mark"]
+    assert second["0"] == "Continue to Step 2.8" and second["1"] == "Stop and print the error"
+    assert second["2"] == "Go to Step F with `--reason check-failed`"
+    source = STAGE_SCRIPT.read_text(encoding="utf-8")
+    assert 'commands.add_parser("id-mark"' in source and 'mark.add_argument("--threats", required=True' in source
+    assert 'mark.add_mutually_exclusive_group(required=True)' in source and '"--no-baseline"' in source, "one of --baseline and --no-baseline"
+
+
+def test_step_2_8_runs_the_chain_check_then_the_provenance_check_and_routes_them_apart():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 2.8:", THREAT_MODEL_COMMAND)
+    assert calls(step) == [THREAT_MODEL_CALLS[5], THREAT_MODEL_CALLS[6]], "attack-chains.py check, then check-threat-model.py (D4, row 11)"
+    assert all("--plan-digest" not in call for call in calls(step)), "the checks take --plan ID alone (S1P-A42)"
+    assert "`--no-baseline` in place of `--baseline '{baseline_path}'`" in step
+    chains = routes(text, "## Step 2.8:", THREAT_MODEL_COMMAND, nth=0)
+    assert set(chains) == SCRIPT_EXITS["chains-check"], "attack-chains.py check returns 0, 2 and 5 (S1P-A93)"
+    for code, row in chains.items():
+        assert "Step F" not in row, "a chain event never stops the run, and exit %s runs no fail (R-24; row 2's exception)" % code
+        assert "provenance check" in row
+    assert chains["5"].startswith("The check rewrote the outcome record") and "Print its warnings" in chains["5"], "5 prints its warnings (AR-T5)"
+    assert chains["2"].startswith("Print the error and run the provenance check")
+    provenance = routes(text, "## Step 2.8:", THREAT_MODEL_COMMAND, nth=1)
+    assert set(provenance) == SCRIPT_EXITS["provenance-check"]
+    assert provenance["0"] == "Continue to Step 2.9"
+    assert provenance["5"].startswith("Done, with warnings") and "Print the warnings and continue to Step 2.9" in provenance["5"]
+    assert provenance["4"].endswith("Go to Step F with `--reason check-failed`"), "exit 4 runs fail (D4, row 4)"
+    assert provenance["2"].endswith("Go to Step F with `--reason check-failed`"), "a plan exists, so a 2 runs fail (D4, row 2)"
+    assert "{output_dir}/.tachi-build/threat-model/{plan_id}/checks/" in step, "the hand-off files close and fail fold in (D12)"
+
+
+def test_step_2_9_assembles_the_report_with_the_orchestrators_plan_and_sends_every_failure_to_step_f():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 2.9:", THREAT_MODEL_COMMAND)
+    assert calls(step) == [THREAT_MODEL_CALLS[7]]
+    assert "--plan {report_plan_id} --plan-digest {report_plan_digest}" in calls(step)[0], "the report plan, as RR3 returns it"
+    assert "{plan_id}" not in calls(step)[0].replace("{report_plan_id}", ""), "never the run-level plan"
+    table = routes(text, "## Step 2.9:", THREAT_MODEL_COMMAND)
+    assert set(table) == SCRIPT_EXITS["assemble-report"]
+    assert table["0"] == "Continue to Step 2.10"
+    assert table["4"].endswith("Go to Step F with `--reason check-failed`")
+    assert table["anything else"] == "Go to Step F with `--reason render-failed`"
+
+
+def test_step_2_10_generates_the_sarif_then_closes_the_run_then_reports():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 2.10:", THREAT_MODEL_COMMAND)
+    assert calls(step) == [THREAT_MODEL_CALLS[8], THREAT_MODEL_CALLS[9]], "generate-threats-sarif.py, then close (D4, row 13)"
+    assert "--architecture '{architecture_path}'" in calls(step)[0] and "Always pass this command's own `{architecture_path}`" in step
+    generate = routes(text, "## Step 2.10:", THREAT_MODEL_COMMAND, nth=0)
+    assert set(generate) == SCRIPT_EXITS["generate-sarif"]
+    assert generate["0"] == "Close the run (item 2)" and generate["4"].endswith("Go to Step F with `--reason check-failed`")
+    assert generate["anything else"] == "Go to Step F with `--reason render-failed`"
+    close = routes(text, "## Step 2.10:", THREAT_MODEL_COMMAND, nth=1)
+    assert set(close) == SCRIPT_EXITS["close"], "close has no exit 1 (S1P-A61)"
+    assert close["0"] == "Go to Step 3"
+    assert close["5"].startswith("Done, with warnings") and "go to Step 3" in close["5"], "5 prints its warnings (AR-T5)"
+    assert close["2"].endswith("Go to Step F with `--reason check-failed`")
+    assert "--stage threat-model" in calls(step)[1] and "{plan_id} --plan-digest {plan_digest}" in calls(step)[1], "the run-level plan"
+    assert text.index("## Step 2.10:") < text.index("## Step 3:"), "Step 3 comes after the close"
+    assert "print them after the summary" in step_of(text, "## Step 3:", THREAT_MODEL_COMMAND)
+
+
+def test_step_f_ends_the_report_stage_first_when_step_2_9_failed_and_the_run_last_and_never_twice():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step F:", THREAT_MODEL_COMMAND)
+    assert calls(step) == [THREAT_MODEL_CALLS[10], THREAT_MODEL_CALLS[11]], "fail --stage report, then fail --stage threat-model, last"
+    assert "When Step 2.9 sent you here, end the report stage first" in step and "moves nothing" in step
+    assert "Whatever it exits with, go on to item 2" in step, "an earlier fail never decides the run-level one (cli.md, Step F's order)"
+    assert "Always, and last" in step
+    assert "Only this call's exit 2 means stop with the error. Neither `fail` runs a second time." in step
+    assert "TACHI THREAT-MODEL FAILED" in step
+    assert RERUN_REMEDY in step, "S1P-A36's erratum and S1P-PM11: a fresh output directory, and a new session"
+    reasons = stage_reasons()
+    named = set(re.findall(r"`(agent-not-spawned|unrecoverable-batch|check-failed|render-failed)`", step))
+    assert named == reasons, "Step F names every reason of the script"
+    used = set(re.findall(r"--reason ([a-z-]+)`", text))
+    assert used <= reasons, "a step sends Step F a reason the script doesn't have: %s" % sorted(used - reasons)
+    assert "`--detail`" in step and "--detail" not in " ".join(calls(step)), "the detail is added to the call, never in the fence"
+
+
+def test_every_new_step_that_runs_a_script_routes_every_code_that_script_returns():
+    text = text_of(THREAT_MODEL_COMMAND)
+    checked = [("## Step 1.5:", 0, "plan"), ("## Step 2.7:", 0, "architecture-source"), ("## Step 2.7:", 1, "id-mark"),
+               ("## Step 2.8:", 0, "chains-check"), ("## Step 2.8:", 1, "provenance-check"), ("## Step 2.9:", 0, "assemble-report"),
+               ("## Step 2.10:", 0, "generate-sarif"), ("## Step 2.10:", 1, "close")]
+    for anchor, nth, script in checked:
+        assert set(routes(text, anchor, THREAT_MODEL_COMMAND, nth=nth)) == SCRIPT_EXITS[script], (anchor, script)
+
+
+def test_the_command_dispatches_only_the_orchestrator_and_runs_no_substitute_when_it_cannot_be_spawned():
+    text = text_of(THREAT_MODEL_COMMAND)
+    assert named_tachi_tokens(text) <= roster_names() | skill_directories()
+    assert "`tachi-orchestrator`" in text and "tachi-orchestrator" in roster_names()
+    rows = reply_routes(text)
+    assert any("`--reason agent-not-spawned`" in row for row in rows.values()), "an agent that can't be spawned runs fail (D4, path 1)"
+    assert directive_hits(text) == []
+
+
+def test_every_python3_fence_names_one_shipped_script_and_the_orchestrators_fences_do_too():
+    allowed = shipped_or_wired_by_t047()
+    for path in (THREAT_MODEL_COMMAND, ORCHESTRATOR_SPEC):
+        text = text_of(path)
+        for fence in fences(text):
+            if fence.label.lower() in SHELL_LABELS:
+                assert not command_problems(fence.body, allowed), "%s: %s" % (path, fence.body)
+        for call in python3_calls(text):
+            assert call.split()[1] in allowed, "%s runs a script that isn't shipped: %s" % (path, call)
+
+
+def test_the_orchestrator_loads_the_templates_and_the_end_marker_is_in_its_one_home():
+    # The templates that the orchestrator writes its working files from (T094) and the end marker's two lines (T157), as PR 2's text needs them.
+    assert end_marker_tokens() == {"TACHI-END", "TACHI-OVERFLOW"}
+    assert "**MANDATORY**: Read `%s`" % DISPATCH_RECORD_BRIEF in spec_text("orchestrator")
+    assert "TACHI-END" in text_of(FINDING_FORMAT), "the marker's words are in the shared finding format, which every threat agent reads"
+    for stem in ("orchestrator", "threat-report"):
+        assert "TACHI-END" not in spec_text(stem), "%s.md carries the marker's words, which have one home" % stem
+
+
+def test_the_report_agent_holds_no_agent_tool_and_only_the_orchestrator_does():
+    # ADR-050 D14 (NG8, H10): the report agent no longer dispatches, so its frontmatter drops `Agent`. Lane T edits the spec in the same
+    # wave, so this pin passes once that edit is integrated; before then it is the one red that says so.
+    holders = [stem for stem in AGENT_STEMS if "Agent" in frontmatter_list(spec_text(stem), "tools")]
+    assert holders == ["orchestrator"], "agents that hold the Agent tool: %s" % holders
+    assert frontmatter_list(spec_text("threat-report"), "tools") == ["Read", "Glob", "Grep", "Write"]
+
+
+def test_the_command_keeps_its_description_and_p2s_anchors():
+    text = text_of(THREAT_MODEL_COMMAND)
+    assert frontmatter_scalar(text, "description") is not None, "every command keeps {description} (C5, H10)"
+    assert text.count("## Step 2.5: Re-assert Affected Assets Block (idempotent safety net)") == 1
+    assert text.count("## Step 3: Report Results") == 1
+
+
+def test_the_routing_scanner_is_shown_red_on_a_route_that_ends_a_plan_wrongly():
+    # A negative control: a 2 from the chain check that runs fail, and a 4 from the provenance check that doesn't.
+    good = text_of(THREAT_MODEL_COMMAND)
+    bad = good.replace("Print the error and run the provenance check: a usage error", "Go to Step F with `--reason check-failed`: a usage error", 1)
+    assert bad != good
+    chains = routes(bad, "## Step 2.8:", THREAT_MODEL_COMMAND, nth=0)
+    assert "Step F" in chains["2"], "the scanner reads the changed row, so test_step_2_8's check would fail"
+    worse = good.replace("A provenance or completeness check failed. Go to Step F with `--reason check-failed`",
+                         "A provenance or completeness check failed. Continue to Step 2.9", 1)
+    assert not routes(worse, "## Step 2.8:", THREAT_MODEL_COMMAND, nth=1)["4"].endswith("Go to Step F with `--reason check-failed`")
+
+
+# --- the report and tree agents under the orchestrator (T113, lane T; folded into T097's pins) ------------------------------------------
+
+REPORT_SPEC = "%s/threat-report.md" % AGENTS_DIR
+TREE_SPEC = "%s/attack-tree-delta.md" % AGENTS_DIR
+THREAT_REPORT_TEMPLATE = "templates/tachi/output-schemas/threat-report.md"
+ASSEMBLER = SCRIPTS_DIR / "assemble-report.py"
+
+
+def test_the_report_agent_holds_four_tools_and_names_no_subagent_type():
+    text = spec_text("threat-report")
+    assert frontmatter_list(text, "tools") == ["Read", "Glob", "Grep", "Write"], "D14 drops `Agent` and adds no tool (NG8, H10)"
+    assert "subagent_type" not in text, "the report agent dispatches nothing: the orchestrator dispatches the tree agents (D14)"
+
+
+def _spec_fragment_rows(text: str) -> Dict[str, Dict[str, Tuple[int, bool]]]:
+    """The report agent's fragment table, ``section -> {slot_key: (limit, optional)}``; a blank first cell continues the section above."""
+    table = table_after(text, "### A Section Part", where=REPORT_SPEC)
+    assert [h.strip() for h in table.header[:3]] == ["`section`", "`slot_key`", "Limit"], table.header
+    found: Dict[str, Dict[str, Tuple[int, bool]]] = {}
+    section = ""
+    for row in table.rows:
+        section = strip_ticks(row[0]) or section
+        key_cell = row[1]
+        optional = "(optional)" in key_cell
+        key = strip_ticks(key_cell.replace("(optional)", "").strip())
+        found.setdefault(section, {})[key] = (int(row[2].replace(",", "")), optional)
+    return found
+
+
+def _concrete_key(key: str) -> str:
+    """A table key made concrete the way ``tachi_parts.report_fragment_limit`` reads one: the placeholders take real values."""
+    return (key.replace("<key>", "spoofing").replace("<n>", "1").replace("<chain ID>", "CHAIN-001")
+            .replace("<value>", tachi_parts.REPORT_PATTERNS[0]))
+
+
+def test_the_report_agents_fragment_limits_are_tachi_parts_limits():
+    rows = _spec_fragment_rows(spec_text("threat-report"))
+    assert set(rows) == {section for section, kind in tachi_parts.REPORT_PARTS if kind == "section"}, sorted(rows)
+    for section, keys in rows.items():
+        for key, (limit, _optional) in keys.items():
+            assert tachi_parts.report_fragment_limit(section, _concrete_key(key)) == limit, "%s.%s: the spec says %d" % (section, key, limit)
+    # the other way: every fixed key of the code's table is in the spec, with the same limit and the same optional mark
+    for section, fixed in tachi_parts.REPORT_FRAGMENTS.items():
+        for key, limit in fixed.items():
+            assert rows[section][key][0] == limit, (section, key)
+            assert rows[section][key][1] == (key in tachi_parts.REPORT_OPTIONAL_FRAGMENTS.get(section, ())), "%s.%s: optional mark" % (section, key)
+    assert rows["cross_cutting_themes"]["theme.<n>.title"][1] and rows["cross_cutting_themes"]["theme.<n>.body"][1]
+    assert "themes" in tachi_parts.REPORT_OPTIONAL_FRAGMENTS["cross_cutting_themes"]
+    assert rows["threat_categories"]["overview"][1] is True and rows["exec_summary"]["compliance"][1] is True
+
+
+def test_the_report_agents_slot_table_is_the_report_stages_slot_table():
+    text = spec_text("threat-report")
+    section = section_text(text, "### Numbers Come From Slots", REPORT_SPEC)
+    table = table_after(text, "### Numbers Come From Slots", where=REPORT_SPEC)
+    kinds = {strip_ticks(row[0]): row[1] for row in table.rows}
+    code = tachi_parts.SLOT_TABLE["report"]
+    assert set(kinds) == set(code), "the spec's slot kinds %s, the stage's %s" % (sorted(kinds), sorted(code))
+    for word in ("open", "resolved", "new", "unchanged", "updated"):
+        assert "`%s`" % word in kinds["count"], word
+    for band in tachi_parts.REPORT_BANDS:
+        assert "`%s`" % band in kinds["count"], band
+    assert "<category key>.<band>" in kinds["count"] and kinds["pct"] == "a band"
+    for kind, prefix in tachi_parts.SLOT_ID_PREFIXES["report"].items():
+        assert "`%s<finding ID>`" % prefix in kinds[kind], "%s takes %s<finding ID>" % (kind, prefix)
+    assert "No digit outside a slot." in section
+
+
+def test_the_tree_agent_is_the_orchestrators_leaf_and_its_manifest_part_is_the_trees_item():
+    text = spec_text("attack-tree-delta")
+    metadata = [f.body for f in fences(text) if f.label == "yaml" and "parent_agent" in f.body]
+    assert len(metadata) == 1 and "parent_agent: tachi-orchestrator" in metadata[0]
+    assert frontmatter_list(text, "tools") == ["Read", "Write", "Glob", "Grep"], "no Agent tool (NG8)"
+    assert "subagent_type" not in text, "the tree agent has no rule-dispatch step: the planner applies the rules (D14)"
+    example = [f.body for f in fences(text) if '"stage": "trees"' in f.body]
+    assert len(example) == 1
+    items = json.loads(example[0])["items"]
+    required, optional = tachi_parts.KEY_SETS["trees-item"]
+    assert {key for item in items for key in item} == set(required) | set(optional)
+    assert {tuple(sorted(set(item) - set(optional))) for item in items} == {tuple(sorted(required))}
+    actions = set(re.findall(r"`(carried_forward|generated_fresh|regenerated)`", text))
+    assert actions == set(tachi_parts.TREE_ACTIONS), "the spec's actions %s, the code's %s" % (sorted(actions), sorted(tachi_parts.TREE_ACTIONS))
+    assert {item["action"] for item in items} <= set(tachi_parts.TREE_ACTIONS)
+
+
+def _assembler_section_1_names() -> List[str]:
+    tree = ast.parse(ASSEMBLER.read_text(encoding="utf-8"))
+    function = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "_section_executive")
+    loop = next(node for node in ast.walk(function) if isinstance(node, ast.For))
+    names = [title for title, _key in ast.literal_eval(loop.iter)]
+    tails = [node.value for node in ast.walk(function) if isinstance(node, ast.Constant) and node.value == "### Remediation Timeline"]
+    assert len(tails) == 1, "the assembler's timeline heading moved"
+    return names + ["Remediation Timeline"]
+
+
+def test_the_report_templates_five_section_1_names_are_the_assemblers():
+    template = text_of(THREAT_REPORT_TEMPLATE)
+    section = section_text(template, "## 1. Executive Summary", THREAT_REPORT_TEMPLATE, keep_fences=True)
+    names = [line[4:].strip() for line in section.splitlines() if line.startswith("### ")]
+    assert len(names) == 5 and names == _assembler_section_1_names(), names
+
+
+# --- the orchestrator's PR 2 fences and tables (lane O2's T112 and T118, pinned beside T097) ---------------------------------------------
+
+# The placeholders that a script's own output or the run supplies. A path stays inside single quotes (S7-2), whatever name the target gives a directory.
+ORCHESTRATOR_BARE = frozenset({"{plan_id}", "{plan_digest}", "{date}", "{stage}", "{reason}", "{trees_plan_id}", "{trees_plan_digest}"})
+# What the orchestrator runs at its layer, by script and subcommand: Phase 2's watch, Phase 3.5's chain script, the threats-md stage and its joiner,
+# the trees stage and its assembly, the report stage's plan, and `fail` for a batch stage (ADR-050 D4, RR3).
+ORCHESTRATOR_RUNS = {
+    ("tachi-stage.py", "watch"), ("tachi-stage.py", "plan"), ("tachi-stage.py", "reconcile"), ("tachi-stage.py", "fail"),
+    ("attack-chains.py", "plan"), ("attack-chains.py", "render"), ("join-threats-md.py", None), ("assemble-report.py", "trees"),
+    ("populate-affected-assets.py", None),
+}
+
+
+def _orchestrator_calls() -> List[str]:
+    return [" ".join(re.sub(r"\\\n\s*", " ", f.body).split()) for f in fences(spec_text("orchestrator")) if f.label.lower() in SHELL_LABELS]
+
+
+def test_every_orchestrator_fence_is_one_python3_call_of_a_shipped_script_and_its_paths_are_quoted():
+    shipped = shipped_scripts()
+    runs = set()
+    for fence in fences(spec_text("orchestrator")):
+        if fence.label.lower() not in SHELL_LABELS:
+            continue
+        assert not command_problems(fence.body, shipped), fence.body    # H13, C6, and the script is in the manifest (no allowance here)
+        tokens = " ".join(re.sub(r"\\\n\s*", " ", fence.body).split()).split()
+        script = tokens[1].split("/")[-1]
+        sub = next((t for t in tokens[2:] if not t.startswith("-") and not t.startswith(("'", "<", "{"))), None)
+        runs.add((script, sub if script in ("tachi-stage.py", "attack-chains.py", "assemble-report.py") else None))
+        assert not [p for p in unquoted_placeholders(" ".join(tokens)) if p not in ORCHESTRATOR_BARE and p not in ("{out}",) or p == "{out}"], fence.body
+    assert runs == ORCHESTRATOR_RUNS, "the orchestrator runs %s" % sorted(runs ^ ORCHESTRATOR_RUNS, key=str)
+
+
+def test_the_orchestrator_names_no_script_that_the_command_runs_and_runs_no_script_beyond_its_own():
+    # Steps 2.7 to 2.10 are the command's: the checks, the report assembly, the generator and close are never run by the orchestrator (D4's table, [M]).
+    mine = {call.split()[1] for call in _orchestrator_calls()}
+    for script in ("scripts/check-threat-model.py", "scripts/generate-threats-sarif.py"):
+        assert script not in mine, "%s runs in the main session, not in the orchestrator" % script
+    assert not [c for c in _orchestrator_calls() if " close " in c or "attack-chains.py check" in c or "assemble-report.py report" in c]
+
+
+def _orchestrator_section_table() -> Dict[str, Tuple[str, ...]]:
+    table = table_after(spec_text("orchestrator"), "### Write the Parts", where=ORCHESTRATOR_SPEC)
+    assert [h.lower() for h in table.header[:1]] == ["section"], table.header
+    found: Dict[str, Tuple[str, ...]] = {}
+    for row in table.rows:
+        keys = tuple(ticks(row[2]))
+        for name in ticks(row[0]):
+            assert name not in found, "section %s is listed twice" % name
+            found[name] = keys
+    return found
+
+
+def test_the_orchestrators_24_section_table_is_the_joiners_threats_md_sections():
+    found = _orchestrator_section_table()
+    code = {section.key: section.keys for section in tachi_parts.THREATS_MD_SECTIONS}
+    assert len(code) == 24 and set(found) == set(code), sorted(set(found) ^ set(code))
+    for key, keys in code.items():
+        assert found[key] == keys, "%s: the orchestrator lists %s, the joiner takes %s" % (key, found[key], keys)
+
+
+def test_the_orchestrators_manifest_key_lists_are_the_manifest_key_sets():
+    text = section_text(spec_text("orchestrator"), "### The Section Manifest", ORCHESTRATOR_SPEC)
+    keys = tachi_parts.KEY_SETS
+
+    def after(marker: str) -> List[str]:
+        """The backticked tokens of the sentence that follows ``marker``, up to its end."""
+        start = text.index(marker) + len(marker)
+        return ticks(text[start:].split("\n")[0].split(". ")[0])
+
+    top = [key for key in after("It is a JSON object with exactly the keys ") if key != "tachi.sections/1"]
+    assert top == list(keys["sections"][0]) and not keys["sections"][1], top
+    assert tuple(after("- `frontmatter`: exactly ")[:6]) == keys["sections-frontmatter"][0]
+    assert tuple(after("`baseline` has exactly ")[:4]) == keys["sections-baseline"][0]
+    assert keys["sections-gate"][0] == ("status", "gaps") and "`coverage_gate` has exactly `status`" in text and "and `gaps`:" in text
+    assert "`{%s}`" % ", ".join(keys["sections-gap"][0]) in text.replace("`{", "`{").replace("}`", "}`")
+    rows = after("- `rows`: exactly the keys ")
+    assert tuple(rows) == tuple(section.key for section in tachi_parts.THREATS_MD_SECTIONS if section.keyed == "row"), rows
+
+
+def test_the_orchestrators_return_line_is_the_one_the_command_accepts():
+    orchestrator = section_text(spec_text("orchestrator"), "#### Your Reply", ORCHESTRATOR_SPEC, keep_fences=True)
+    lines = [f.body.strip() for f in fences(orchestrator) if f.body.strip().startswith("TACHI PLAN")]
+    assert lines == [REPORT_PLAN_LINE], lines
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 2:", THREAT_MODEL_COMMAND)
+    assert "`TACHI PLAN report <plan_id> <plan_digest>`" in step
+    # the line's values are a plan ID (tachi_parts' pattern) and the SHA-256 digest of D3, and the command's reading takes the report plan alone (RR3)
+    sample = REPORT_PLAN_LINE.replace("<plan_id>", "20261125T101500Z-0123456789ab").replace("<plan_digest>", tachi_parts.sha256_hex(b"plan"))
+    match = re.fullmatch(r"TACHI PLAN report (\S+) ([0-9a-f]{64})", sample)
+    assert match and tachi_parts.id_matches("plan", match.group(1)), sample
+    assert "the report plan's ID and the digest that its last `reconcile` printed" in orchestrator, "the report plan alone (RR3)"
+    # --skip-report (an open reading: the orchestrator's text matches at the fix pass): its reply has no report line, and the command accepts the skipped form
+    assert "your reply has no `TACHI PLAN report` line because there is no report plan" in spec_text("orchestrator")
+    assert SKIPPED_PLAN_LINE in step and "`skip_report` is true" in step
+
+
+def test_the_command_passes_the_run_date_and_id_and_the_skip_flag_to_the_orchestrator():
+    text = text_of(THREAT_MODEL_COMMAND)
+    prompt = [f.body for f in fences(step_of(text, "## Step 2:", THREAT_MODEL_COMMAND)) if "Analyze the following architecture" in f.body][0]
+    for line in ("Run date: {analysis_date}", "Run ID: {run_id}", "Skip Phase 5 (--skip-report):"):
+        assert line in prompt, line
+    assert "keep it as `run_id`" in step_of(text, "## Step 0:", THREAT_MODEL_COMMAND)
+    step0 = step_of(text, "## Step 0:", THREAT_MODEL_COMMAND)
+    assert "`--skip-report`" in step0 and "skip_report = false" in step0
+    nine = step_of(text, "## Step 2.9:", THREAT_MODEL_COMMAND)
+    assert "When `skip_report` is true there is no report plan: skip this step and go to Step 2.10" in nine
