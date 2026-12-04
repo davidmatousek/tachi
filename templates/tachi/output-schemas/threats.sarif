@@ -1,4 +1,5 @@
 {
+  "_comment": "THREAT MODEL OUTPUT (threats.sarif), written by scripts/generate-threats-sarif.py through scripts/sarif_common.py at Step 2.10 of /tachi.threat-model: an agent never authors it. The file holds one result per open finding in Section 7 of threats.md, correlated peers included (a group member carries the three correlation-* properties), and RESOLVED findings are no result. The identity of each alert (tool, ruleId, primaryLocationLineHash, artifactLocation.uri) is fixed by .claude/skills/tachi-shared/references/sarif-identity-shared.md, and partialFingerprints holds exactly primaryLocationLineHash and findingId/v1. A result carries only the properties shown: tags, maestro-layer, severity, baselineState (new, unchanged or updated), affected_assets, baseline-run-id (baseline-aware runs only: an empty string for a new finding) and, for a group member, the correlation-* keys. The rest of the contract is .claude/skills/tachi-orchestration/references/sarif-specification.md, and runs[0].properties.tachi_provenance, run.taxonomies and supportedTaxonomies, which the generator also writes, are left out of this structural reference.",
   "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
   "version": "2.1.0",
   "runs": [
@@ -6,8 +7,8 @@
       "tool": {
         "driver": {
           "name": "Tachi",
-          "semanticVersion": "1.1",
-          "informationUri": "https://github.com/owner/tachi",
+          "semanticVersion": "<tachi-release-version-X.Y.Z>",
+          "informationUri": "https://github.com/davidmatousek/tachi",
           "rules": [
             {
               "id": "tachi/stride/spoofing",
@@ -84,29 +85,27 @@
               ]
             }
           ],
-          "relatedLocations": [
-            {
-              "id": 0,
-              "message": {
-                "text": "<correlated-peer-finding-id-and-threat-summary>"
-              },
-              "logicalLocations": [
-                {
-                  "name": "<peer-component-name>",
-                  "fullyQualifiedName": "<trust-zone>/<peer-component-name>",
-                  "kind": "process"
-                }
-              ]
-            }
-          ],
           "partialFingerprints": {
-            "primaryLocationLineHash": "a1b2c3d4e5f67890",
-            "findingId/v1": "S-1",
-            "correlationGroup": "CG-1",
-            "baselineRunId": "<baseline-run-id-or-empty-for-first-run>"
+            "primaryLocationLineHash": "6a1fd93f275ff00b:1",
+            "findingId/v1": "S-1"
           },
           "properties": {
-            "baselineState": "<new|unchanged|updated|absent>"
+            "tags": [
+              "security",
+              "stride",
+              "spoofing",
+              "maestro-layer:L3"
+            ],
+            "maestro-layer": "L3 \u2014 Agent Framework",
+            "severity": "High",
+            "baselineState": "new",
+            "affected_assets": [
+              "auth"
+            ],
+            "baseline-run-id": "",
+            "correlation-group": "CG-1",
+            "correlation-role": "primary",
+            "correlation-primary": "S-1"
           }
         },
         {
@@ -136,12 +135,21 @@
             }
           ],
           "partialFingerprints": {
-            "primaryLocationLineHash": "f0e9d8c7b6a54321",
-            "findingId/v1": "AG-1",
-            "baselineRunId": "<baseline-run-id-or-empty-for-first-run>"
+            "primaryLocationLineHash": "<16 lowercase hex>:1",
+            "findingId/v1": "AG-1"
           },
           "properties": {
-            "baselineState": "<new|unchanged|updated|absent>"
+            "tags": [
+              "security",
+              "ai",
+              "agentic",
+              "maestro-layer:L3"
+            ],
+            "maestro-layer": "L3 \u2014 Agent Framework",
+            "severity": "Medium",
+            "baselineState": "unchanged",
+            "affected_assets": [],
+            "baseline-run-id": "<baseline-run-id>"
           }
         }
       ]

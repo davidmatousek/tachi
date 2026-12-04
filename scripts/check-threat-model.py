@@ -1,0 +1,821 @@
+#!/usr/bin/env python3
+"""Check a compiled threat model's provenance, completeness, Section 6 and ID reuse (F-374; ADR-050 D12; FR-N4.5, FR-N4.6, P-11, FR-E.10, FR-E.19).
+
+    python3 scripts/check-threat-model.py --run-dir DIR --plan ID (--baseline FILE | --no-baseline)
+
+It runs in the main session, at Step 2.8, after ``attack-chains.py check`` and before report assembly. ``--run-dir`` is the run's output directory,
+``--plan`` the run-level plan's ID (it names the hand-off file's place) and the baseline is the earlier run's ``threats.md``, or ``--no-baseline``
+for a stateless run. It reads, as untrusted inputs (NFR-10, through D3's strict loader and path guard): the run's ``threats.md``, the baseline, the
+dispatch records and briefs, the ID map and the two persisted Phase 1 tables. It writes only its hand-off file,
+``.tachi-build/threat-model/<plan_id>/checks/provenance.json`` (``tachi.check-handoff/1``), and prints one JSON object on stdout.
+
+**What it fails on (exit 4).** The first failed rule, in this order, is the error (``code``: ``no-records``, ``envelope``, ``lineage``,
+``completeness`` or ``provenance``), and the hand-off's counts are complete whatever fails:
+
+1. ``no-records``: ``records/`` holds no record. Its remedy also says to re-run ``install.sh``.
+2. ``envelope``: a ``.json`` file in ``records/`` or ``briefs/`` whose stem isn't a dispatch ID, a record and a brief that don't come as a pair, a file that
+   fails its loader (an extra key in a brief, a prompt that isn't the fixed line, ``agent_failed`` or ``timed_out`` with a count above 0 or with local IDs),
+   a brief that disagrees with its record, a stored path that isn't the one built from ``--run-dir``, an architecture snapshot that isn't one regular file
+   directly in the run directory and the same in every brief, a scope component that isn't in the inventory, and a missing or invalid Phase 1 table or ID map.
+3. ``completeness``, P-11: the planned records aren't exactly the planned set (one for each agent with a component in scope, with that scope).
+4. ``lineage``: supersession that disagrees in either direction, a replacement set that is neither its parent's split nor its repeat, or a lineage past
+   three attempts.
+5. ``completeness``: a planned (agent, component) pair that isn't in exactly one ``complete`` record of its lineage, a lineage that ends ``unrecovered``,
+   or a run with no live record.
+6. ``provenance``, FR-N4.6: the ID map's keys aren't exactly the live records, an array isn't as long as its record's ``count``, a disposition's target is
+   missing (a kept or merged one from the reference set, a matched one from the carried findings); then FR-N4.5: a finding without exactly one provenance
+   entry (a dispatch record that keeps it, with status NEW and an allowed prefix; a baseline carry-forward, with status UNCHANGED or UPDATED, in the
+   baseline's open set and kept by no record; or Phase 3.6's ``AGP`` rule, NEW and claimed by no disposition).
+
+**What it warns about (exit 5).** ``section6:mismatch`` (one for each cell of Section 6 that the reference set disagrees with: the risk table and the
+layer table, deduplicated through Section 4a, with a zero-finding row's state read by ADR-047 D2's ``classify_maestro_coverage_state``);
+``id:reissued`` (a NEW finding whose ID the baseline used, or that sits at or below the baseline's high-water mark: the mark's own line, or, for a baseline
+with none, the highest live or Section 4c ID); ``coverage-gap:unrecovered:<reason>``; and ``correlation-member-repeated`` (a finding that two or more of
+Section 4a's groups list). A warning never ends the run.
+
+**Exit 2** is a usage or guard failure and writes nothing: a directory option that isn't one, a plan ID off the allow-list, a hand-off place that is missing
+or a link, a ``threats.md`` or baseline that can't be read or whose Section 7 the reference-set reader refuses, and a forbidden character in a value that
+this check takes (P0-4). Its codes are 0, 2, 4 and 5 (contracts/cli.md). A defect is 4 (``run_entry``'s), and writes no hand-off, so ``close`` refuses the run.
+
+Standard library plus the shared helpers, and Python 3.9 syntax. Nothing here reads the clock.
+"""
+from __future__ import annotations
+
+import sys
+
+if sys.version_info < (3, 9):  # the floor, checked before any other import (ADR-050 D4, S-11)
+    sys.stderr.write("check-threat-model.py needs Python 3.9 or later (found %d.%d.%d)\n" % tuple(sys.version_info[:3]))
+    sys.exit(2)
+
+import argparse
+import os
+import re
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+sys.dont_write_bytecode = True  # no bytecode cache for the local imports below (ADR-049 D8)
+SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, SCRIPTS_DIR)
+
+import tachi_parsers  # noqa: E402
+import tachi_parts as tp  # noqa: E402
+
+STAGE = "threat-model provenance"   # the banner of D12's failure message
+RENDERER = "check-threat-model.py"  # the installed file name, as a literal (contracts/cli.md)
+THREAT_MODEL = "threat-model"       # the run-level plan's stage: the hand-off's place is under it
+THREATS = "threats.md"
+REMEDY = "re-run /tachi.threat-model"
+REINSTALL = "re-run /tachi.threat-model; if the records are missing again, re-run install.sh from this project's root"
+MAX_LISTED = 20                     # D12: an error names the first 20 IDs, then a count
+MAX_FILES = 10000                   # the dispatch pattern stops at dsp-9999, so a directory with more entries holds no valid run
+
+# The Phase 2 roster as agent-roster-shared.md gives it: (subagent_type, dispatch key, the prefix the agent emits, the prefix Phase 3 folds it into or None).
+# ``test_threat_model_checks.py`` compares this table with that file, row by row (AR-T12), and with ``tachi_parts.ROSTER``. #356 narrows the folds.
+ROSTER_TABLE: Tuple[Tuple[str, str, str, Optional[str]], ...] = (
+    ("tachi-spoofing", "S", "S", None),
+    ("tachi-tampering", "T", "T", None),
+    ("tachi-repudiation", "R", "R", None),
+    ("tachi-info-disclosure", "I", "I", None),
+    ("tachi-denial-of-service", "D", "D", None),
+    ("tachi-privilege-escalation", "E", "E", None),
+    ("tachi-agent-autonomy", "AG", "AG", None),
+    ("tachi-tool-abuse", "AG", "AG", None),
+    ("tachi-human-trust-exploitation", "AG", "TE", "AG"),
+    ("tachi-prompt-injection", "LLM", "LLM", None),
+    ("tachi-data-poisoning", "LLM", "LLM", None),
+    ("tachi-model-theft", "LLM", "LLM", None),
+    ("tachi-output-integrity", "LLM", "OI", "LLM"),
+    ("tachi-misinformation", "LLM", "MI", "LLM"),
+)
+DISPATCH_KEY = {row[0]: row[1] for row in ROSTER_TABLE}
+ALLOWED_PREFIXES = {row[0]: frozenset(prefix for prefix in (row[2], row[3]) if prefix) for row in ROSTER_TABLE}
+FOLDS = {row[2]: row[3] for row in ROSTER_TABLE if row[3]}   # a prefix that Phase 3 re-prefixes: OI and MI into LLM, TE into AG
+
+CARRIED_STATUSES = ("UNCHANGED", "UPDATED")
+MARK_LABEL = "**ID high-water mark**: "
+_H2 = re.compile(r" {0,3}## ")
+_MARK_VALUE = re.compile(r"`([^`]*)`[ \t\r]*")
+_SECTION_6 = r"^##\s+(?:Section\s+)?6[.:]\s+Risk Summary"
+_SECTION_4A = r"^#{2,3}\s+(?:Section\s+)?4a[.:]"
+_COUNT_CELL = re.compile(r"([0-9]{1,6})(?:\s*\(\s*([0-9]{1,6})\s+raw\s*\))?")
+_PERCENT_CELL = re.compile(r"([0-9]{1,3}(?:\.[0-9]{1,2})?)\s*%")
+_LAYER = re.compile(r"L([1-7])(?![0-9])", re.ASCII)
+_LEVELS = {level.casefold(): level for level in tp.RISK_LEVELS}
+
+
+def _fold(name: str) -> str:
+    """A component name as the checks compare it: casefolded, each run of whitespace one space."""
+    return " ".join(name.casefold().split())
+
+
+def _safe(text: Any, limit: int = 80) -> str:
+    """Text from an input, made fit for a warning's detail and a message: printable, with no forbidden character, cut at ``limit``."""
+    text = str(text)
+    return tp.shorten("".join(c if c.isprintable() and tp.forbidden_character(c) is None else "?" for c in text), limit)
+
+
+def _stop(code: int, reason: str, remedy: str) -> tp.StageFailure:
+    return tp.StageFailure(code, STAGE, reason, remedy)
+
+
+# =============================================================================
+# The hand-off's place (the rule of ``attack-chains.py check``, in its words), and the plain inputs
+# =============================================================================
+
+def _handoff_directory(run_dir: str, plan_id: str) -> str:
+    """``threat-model/<plan_id>/checks`` under ``.tachi-build``: the run-level plan's directory must be there, through no link, and ``checks`` must be a
+    directory or absent. Checked before the check changes anything, so a refusal (exit 2) leaves the run as it was."""
+    directory = run_dir
+    for name in (tp.BUILD_DIR, THREAT_MODEL, plan_id):
+        directory = os.path.join(directory, name)
+        if os.path.islink(directory) or not os.path.isdir(directory):
+            raise _stop(2, "the run-level plan %s has no directory under %s/%s" % (plan_id, tp.BUILD_DIR, THREAT_MODEL),
+                        "pass the run-level plan's ID, which Step 1.5 printed")
+    checks = os.path.join(directory, "checks")
+    if os.path.islink(checks) or (os.path.lexists(checks) and not os.path.isdir(checks)):
+        raise _stop(2, "%s/%s/%s/checks is a symbolic link or not a directory" % (tp.BUILD_DIR, THREAT_MODEL, plan_id), "remove it and re-run")
+    return checks
+
+
+def _read_markdown(path: str, what: str) -> str:
+    raw, reason = tp.read_capped(path, tp.MAX_AGENT_INPUT_BYTES)
+    if raw is None:
+        raise _stop(2, "%s could not be read (%s)" % (what, reason), "check the path, or regenerate it with /tachi.threat-model")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise _stop(2, "%s is not strict UTF-8" % what, "regenerate it with /tachi.threat-model") from None
+
+
+def _reference(text: str, source: str) -> Dict[str, Any]:
+    """The reference set of a ``threats.md`` (FR-E.16), or exit 2 with the reader's own words."""
+    try:
+        return tachi_parsers.parse_reference_set(text, source)
+    except tachi_parsers.ReferenceSetError as exc:
+        raise _stop(2, "%s. Expected %s" % (exc.reason, exc.expected), exc.remedy) from None
+
+
+def _refuse_forbidden(reference: Dict[str, Any]) -> None:
+    """P0-4: a value that this check takes from ``threats.md`` holds no character that D3 forbids."""
+    for row in reference["open"]:
+        picked = {key: row.get(key, "") for key in ("id", "component", "risk_level", "delta_status")}
+        problem = tp.forbidden_problem(THREATS, row["id"], picked)
+        if problem is not None:
+            raise _stop(2, problem, "regenerate threats.md with /tachi.threat-model")
+
+
+# =============================================================================
+# The baseline and ruling B's mark
+# =============================================================================
+
+def _mark_lines(text: str) -> List[str]:
+    """The mark lines of a ``threats.md``: a line that starts with the label, between the frontmatter and the first ``## `` heading, outside code fences
+    (``id-mark``'s scan, and the one fence rule of ``match_heading``). Zero or several read as absent, so the caller counts them."""
+    lines = text.split("\n")
+    first = 0
+    if lines[0].rstrip("\r") == "---":
+        for index in range(1, len(lines)):
+            if lines[index].rstrip("\r") == "---":
+                first = index + 1
+                break
+    found: List[str] = []
+    for _, line in tachi_parsers._unfenced_lines(lines[first:]):
+        if _H2.match(line.rstrip("\r")):
+            break
+        if line.startswith(MARK_LABEL):
+            found.append(line.rstrip("\n"))
+    return found
+
+
+def _read_mark(line: str) -> Optional[Dict[str, int]]:
+    """The number of each prefix in a mark line, or ``None`` when the line doesn't hold ``MARKS`` (one backtick-quoted run of allow-listed finding IDs
+    separated by ``, ``, no prefix twice). Each ID is read in canonical form."""
+    found = _MARK_VALUE.fullmatch(line[len(MARK_LABEL):])
+    if found is None:
+        return None
+    numbers: Dict[str, int] = {}
+    for token in found.group(1).split(", "):
+        if not tp.id_matches("finding", token):
+            return None
+        prefix, number = tp.canonical_finding_id(token).split("-")
+        if prefix in numbers:
+            return None
+        numbers[prefix] = int(number)
+    return numbers
+
+
+def _highest(finding_ids: Sequence[str]) -> Dict[str, int]:
+    numbers: Dict[str, int] = {}
+    for found in finding_ids:
+        prefix, number = tp.canonical_finding_id(found).split("-")
+        numbers[prefix] = max(numbers.get(prefix, 0), int(number))
+    return numbers
+
+
+class Baseline(object):
+    """The baseline run's open set, every ID it used, and the high-water floor: its own mark line when it has exactly one that reads, else its highest
+    live or Section 4c ID (ruling B: the first PR 2 run's seed)."""
+
+    def __init__(self, text: str, source: str) -> None:
+        reference = _reference(text, source)
+        self.open: Set[str] = {tp.canonical_finding_id(row["id"]) for row in reference["open"]}
+        self.used: Set[str] = self.open | {tp.canonical_finding_id(row["id"]) for row in reference["resolved"]}
+        lines = _mark_lines(text)
+        mark = _read_mark(lines[0]) if len(lines) == 1 else None
+        self.marked = mark is not None
+        self.floor: Dict[str, int] = mark if mark is not None else _highest(sorted(self.used))
+
+
+# =============================================================================
+# The records
+# =============================================================================
+
+def _listing(run_dir: str, name: str, problems: List[str]) -> List[str]:
+    """The stems of the ``.json`` files in ``.tachi-build/<name>/``, sorted. A link in the way, a directory that can't be listed and one that holds more
+    entries than a run can are problems, and an absent directory holds none."""
+    build = os.path.join(run_dir, tp.BUILD_DIR)
+    directory = os.path.join(build, name)
+    if os.path.islink(build) or os.path.islink(directory):
+        problems.append("%s/ is a symbolic link" % name)
+        return []
+    try:
+        names = os.listdir(directory)
+    except FileNotFoundError:
+        return []
+    except OSError:
+        problems.append("%s/ is not a directory that can be listed" % name)
+        return []
+    if len(names) > MAX_FILES:
+        problems.append("%s/ holds more than %d entries" % (name, MAX_FILES))
+        return []
+    return sorted(entry[:-len(".json")] for entry in names if entry.endswith(".json"))
+
+
+class Records(object):
+    """Everything the rules read, loaded once through D3's loader, with the problems that the loading found (the envelope's)."""
+
+    def __init__(self, run_dir: str) -> None:
+        self.run_dir = run_dir
+        self.problems: List[str] = []
+        self.listing_problems: List[str] = []         # a link in place of records/ or briefs/, or a directory that can't be listed: never "no records"
+        self.involved: List[str] = []                 # dispatch IDs that the problems name
+        self.record_stems: List[str] = []
+        self.brief_stems: List[str] = []
+        self.records: Dict[str, Dict[str, Any]] = {}  # dispatch ID -> a record that loaded
+        self.briefs: Dict[str, Dict[str, Any]] = {}
+        self.inventory: Optional[Dict[str, Any]] = None
+        self.table: Optional[Dict[str, Any]] = None
+        self.idmap: Optional[Dict[str, Any]] = None
+
+    def problem(self, subject: str, text: str) -> None:
+        self.problems.append("%s: %s" % (subject, text))
+        if tp.id_matches("dispatch", subject) and subject not in self.involved:
+            self.involved.append(subject)
+
+    def path(self, *parts: str) -> str:
+        return os.path.join(self.run_dir, tp.BUILD_DIR, *parts)
+
+    def load(self) -> None:
+        listed: List[str] = []
+        self.record_stems = _listing(self.run_dir, "records", listed)
+        self.brief_stems = _listing(self.run_dir, "briefs", listed)
+        self.listing_problems = listed
+        for text in listed:
+            self.problem("directory", text)
+        for stem in self.record_stems:
+            if not tp.id_matches("dispatch", stem):
+                self.problem(_safe(stem, 40), "a file in records/ whose name is not a dispatch ID")
+                continue
+            self.records[stem] = self._document(self.path("records", stem + ".json"), tp.DISPATCH_RECORD_SCHEMA, stem, "record")
+        for stem in self.brief_stems:
+            if not tp.id_matches("dispatch", stem):
+                self.problem(_safe(stem, 40), "a file in briefs/ whose name is not a dispatch ID")
+                continue
+            self.briefs[stem] = self._document(self.path("briefs", stem + ".json"), tp.BRIEF_SCHEMA, stem, "brief")
+        self.records = {key: value for key, value in self.records.items() if value is not None}  # type: ignore[misc]
+        self.briefs = {key: value for key, value in self.briefs.items() if value is not None}  # type: ignore[misc]
+        for stem in sorted(set(self.record_stems) ^ set(self.brief_stems)):
+            self.problem(_safe(stem, 40), "a record and its brief do not come as a pair")
+        self.inventory = self._document(self.path("phase1", "inventory.json"), tp.INVENTORY_SCHEMA, "phase1/inventory.json", "table")
+        self.table = self._document(self.path("phase1", "dispatch.json"), tp.DISPATCH_TABLE_SCHEMA, "phase1/dispatch.json", "table")
+        self.idmap = self._document(self.path("idmap.json"), tp.IDMAP_SCHEMA, "idmap.json", "ID map")
+
+    def _document(self, path: str, schema: str, subject: str, what: str) -> Optional[Dict[str, Any]]:
+        try:
+            return tp.read_document(path, self.run_dir, schema)
+        except tp.PartError as exc:
+            self.problem(subject, "the %s is %s (%s)" % (what, "missing" if exc.kind == "missing" else "not acceptable", _safe(exc.detail, 120)))
+            return None
+
+    def envelope(self) -> None:
+        """The envelope checks: each record and brief against the other, against the inventory and against the paths that the run directory builds."""
+        names = {_fold(c["name"]) for c in self.inventory["components"]} if self.inventory else None
+        snapshots: Set[str] = set()
+        for stem, record in sorted(self.records.items()):
+            if record["dispatch_id"] != stem:
+                self.problem(stem, "the record names another dispatch")
+            built = self.path("briefs", stem + ".json")
+            if record["brief"] != built:
+                self.problem(stem, "the record's brief path is not the one built from --run-dir")
+            if names is not None and not {_fold(c) for c in record["scope"]["components"]} <= names:
+                self.problem(stem, "the scope names a component that is not in the inventory")
+            brief = self.briefs.get(stem)
+            if brief is None:
+                continue
+            if brief["dispatch_id"] != stem or brief["agent_type"] != record["agent_type"]:
+                self.problem(stem, "the brief names another dispatch or agent")
+            if {_fold(c) for c in brief["targets"]} != {_fold(c) for c in record["scope"]["components"]}:
+                self.problem(stem, "the brief's targets are not the record's scope")
+            inputs = brief["inputs"]
+            if inputs["inventory"] != self.path("phase1", "inventory.json") or inputs["dispatch_table"] != self.path("phase1", "dispatch.json"):
+                self.problem(stem, "the brief's Phase 1 inputs are not at their fixed places")
+            snapshots.add(inputs["architecture"])
+        if self.briefs:
+            for snapshot in sorted(snapshots):
+                if os.path.dirname(snapshot) != self.run_dir or os.path.islink(snapshot) or not os.path.isfile(snapshot):
+                    self.problem("snapshot", "the architecture snapshot is not a regular file directly in the run directory")
+            if len(snapshots) > 1:
+                self.problem("snapshot", "the briefs name more than one architecture snapshot")
+        if self.table is not None and names is not None and not {_fold(row["component"]) for row in self.table["rows"]} <= names:
+            self.problem("phase1/dispatch.json", "a row names a component that is not in the inventory")
+
+
+# =============================================================================
+# The planned set, the lineages and the counts
+# =============================================================================
+
+def planned_set(table: Dict[str, Any]) -> Dict[str, List[str]]:
+    """Agent -> its planned scope, in the table's order: every component whose row carries the agent's dispatch key. An agent with none has no entry."""
+    planned: Dict[str, List[str]] = {}
+    for agent, key, _, _ in ROSTER_TABLE:
+        scope = [row["component"] for row in table["rows"] if key in row["stride"] or key in row["ai"]]
+        if scope:
+            planned[agent] = scope
+    return planned
+
+
+def _scope(record: Dict[str, Any]) -> Set[str]:
+    return {_fold(name) for name in record["scope"]["components"]}
+
+
+def batch_counts(records: Dict[str, Dict[str, Any]]) -> Dict[str, int]:
+    """Phase 2's six counts (``threat-model-records.md``, "The stage record"): coverage-gap records stay out."""
+    lineage = [r for r in records.values() if r["origin"] != "coverage-gap"]
+    planned = sum(1 for r in lineage if r["origin"] == "planned")
+    retried = sum(1 for r in lineage if r["origin"] == "redispatch")
+    return {"planned": planned, "dispatched": planned + retried, "done": sum(1 for r in lineage if r["status"] == "complete"), "retried": retried,
+            "split": sum(1 for r in lineage if r["status"] == "superseded"), "exhausted": sum(1 for r in lineage if r["status"] == "unrecovered")}
+
+
+def _attempts(records: Dict[str, Dict[str, Any]]) -> Dict[str, int]:
+    """Each record's attempt: 1 for a planned or coverage-gap record, its parent's plus one for a replacement. A parent that is missing, a cycle and a chain
+    past three attempts all count 99, which the lineage rule refuses."""
+    attempts: Dict[str, int] = {}
+    for start in records:
+        depth, current, seen = 1, start, set()
+        while records[current]["supersedes"] is not None:
+            if current in seen or records[current]["supersedes"] not in records or depth > 3:
+                depth = 99
+                break
+            seen.add(current)
+            current = records[current]["supersedes"]
+            depth += 1
+        attempts[start] = depth
+    return attempts
+
+
+def _lineage_problems(records: Dict[str, Dict[str, Any]]) -> List[str]:
+    """Rule 3: supersession agrees in both directions, each replacement set is its parent's split or repeat, and no lineage passes three attempts."""
+    bad: List[str] = []
+    attempts = _attempts(records)
+    for dsp, record in sorted(records.items()):
+        parent_id = record["supersedes"]
+        if parent_id is not None:
+            parent = records.get(parent_id)
+            if parent is None or parent["status"] != "superseded" or dsp not in parent["superseded_by"] or parent["agent_type"] != record["agent_type"]:
+                bad.append(dsp)
+        for child_id in record["superseded_by"]:
+            child = records.get(child_id)
+            if child is None or child["supersedes"] != dsp:
+                bad.append(dsp)
+        if attempts[dsp] > 3 or (record["status"] == "superseded" and attempts[dsp] >= 3):
+            bad.append(dsp)
+        if record["status"] != "superseded":
+            continue
+        children = [records[c] for c in record["superseded_by"] if c in records]
+        scope = _scope(record)
+        if attempts[dsp] == 1 and len(scope) >= 2:   # the split: one replacement for each component
+            split = [{_fold(c) for c in child["scope"]["components"]} for child in children]
+            if len(children) != len(scope) or any(len(part) != 1 for part in split) or set().union(*split) != scope:
+                bad.append(dsp)
+        elif len(children) != 1 or _scope(children[0]) != scope:   # the repeat
+            bad.append(dsp)
+    return sorted(set(bad))
+
+
+def _pair_problems(records: Dict[str, Dict[str, Any]], roots: Dict[str, Dict[str, Any]]) -> Tuple[List[str], List[str]]:
+    """Rule 4: ``(roots whose pairs aren't each in exactly one complete record, the records whose lineage ended unrecovered)``."""
+    children: Dict[str, List[str]] = {}
+    for dsp, record in records.items():
+        if record["supersedes"] is not None:
+            children.setdefault(record["supersedes"], []).append(dsp)
+    short: List[str] = []
+    unrecovered: List[str] = []
+    for root_id, root in sorted(roots.items()):
+        members, queue = [], [root_id]
+        while queue:
+            current = queue.pop()
+            if current in members or current not in records:
+                continue
+            members.append(current)
+            queue.extend(children.get(current, []))
+        unrecovered += [m for m in members if records[m]["status"] == "unrecovered"]
+        for component in sorted(_scope(root)):
+            covering = [m for m in members if records[m]["status"] == "complete" and component in _scope(records[m])]
+            if len(covering) != 1:
+                short.append(root_id)
+                break
+    return sorted(set(short)), sorted(set(unrecovered))
+
+
+# =============================================================================
+# The provenance of each finding (FR-N4.5) and the dispositions (FR-N4.6)
+# =============================================================================
+
+def _dispositions(records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any]) -> List[Tuple[str, int, str, str]]:
+    """Every disposition of a live record, in order: ``(dispatch ID, position, kind, canonical target)``, ``kind`` one of ``kept``, ``=``, ``~`` and ``>``."""
+    found = []
+    for dsp in sorted(idmap["records"]):
+        if dsp not in records or records[dsp]["status"] != "complete":
+            continue
+        for position, value in enumerate(idmap["records"][dsp]):
+            kind = value[0] if value[0] in "=~>" else "kept"
+            found.append((dsp, position, kind, tp.canonical_finding_id(value[1:] if kind != "kept" else value)))
+    return found
+
+
+class Provenance(object):
+    """FR-N4.5 and FR-N4.6 over a run: the three classes' counts, renumbered and folded, and the first failure's IDs."""
+
+    def __init__(self, reference: Dict[str, Any], baseline: Optional[Baseline], records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any]) -> None:
+        self.reference, self.baseline, self.records, self.idmap = reference, baseline, records, idmap
+        self.counts = {"recorded": 0, "carried": 0, "rule": 0, "renumbered": 0, "folded": 0}
+        self.statuses: Dict[str, str] = {}
+        self.map_problems: List[str] = []       # dispatch IDs: the map's keys, or an array's length
+        self.target_problems: List[str] = []    # finding IDs: a disposition whose target isn't where it should be
+        self.entry_problems: List[str] = []     # finding IDs: not exactly one provenance entry
+        self.run()
+
+    def run(self) -> None:
+        open_rows = self.reference["open"]
+        open_ids = {tp.canonical_finding_id(row["id"]) for row in open_rows}
+        live = {dsp for dsp, record in self.records.items() if record["status"] == "complete"}
+        keys = set(self.idmap["records"])
+        self.map_problems = sorted(keys ^ live)
+        self.map_problems += sorted(dsp for dsp in keys & live if len(self.idmap["records"][dsp]) != self.records[dsp]["count"])
+        dispositions = _dispositions(self.records, {"records": {k: v for k, v in self.idmap["records"].items() if k in live}})
+        kept_by: Dict[str, List[str]] = {}
+        claimed: Set[str] = set()
+        for dsp, _, kind, target in dispositions:
+            claimed.add(target)
+            if kind == "kept":
+                kept_by.setdefault(target, []).append(dsp)
+        for row in open_rows:
+            canonical = tp.canonical_finding_id(row["id"])
+            status = row.get("delta_status") or ("NEW" if kept_by.get(canonical) or self.baseline is None or canonical not in self.baseline.open else "UNCHANGED")
+            self.statuses[canonical] = status
+        carried = {c for c, s in self.statuses.items() if s in CARRIED_STATUSES and self.baseline is not None and c in self.baseline.open}
+        targets: List[str] = []
+        for dsp, _, kind, target in dispositions:
+            if target not in open_ids or (kind in ("=", "~") and target not in carried):
+                targets.append(target)
+            elif kind == "kept" and tp.canonical_finding_id(target).partition("-")[0] not in ALLOWED_PREFIXES[self.records[dsp]["agent_type"]]:
+                targets.append(target)
+        self.target_problems = sorted(set(targets), key=tp.finding_sort_key)
+        for canonical in sorted(open_ids, key=tp.finding_sort_key):
+            prefix, status = canonical.partition("-")[0], self.statuses[canonical]
+            kept = kept_by.get(canonical, [])
+            entries = [("record", dsp) for dsp in kept]
+            if status in CARRIED_STATUSES and canonical in carried and not kept:
+                entries.append(("baseline", ""))
+            if prefix == "AGP" and status == "NEW" and canonical not in claimed:
+                entries.append(("rule", ""))
+            valid = len(entries) == 1 and status in tp.DELTA_STATUSES and (
+                entries[0][0] != "record" or (status == "NEW" and prefix in ALLOWED_PREFIXES[self.records[entries[0][1]]["agent_type"]]))
+            if not valid:
+                self.entry_problems.append(canonical)
+            elif entries[0][0] == "record":
+                self.counts["recorded"] += 1
+            elif entries[0][0] == "baseline":
+                self.counts["carried"] += 1
+            else:
+                self.counts["rule"] += 1
+        for dsp, position, kind, target in dispositions:
+            local = self.records[dsp]["local_ids"][position] if position < len(self.records[dsp]["local_ids"]) else None
+            if kind != "kept" or local is None:
+                continue
+            (local_prefix, local_number), (prefix, number) = tp.canonical_finding_id(local).split("-"), target.split("-")
+            if local_prefix != prefix:
+                self.counts["folded" if FOLDS.get(local_prefix) == prefix else "renumbered"] += 1
+            elif local_number != number:
+                self.counts["renumbered"] += 1
+
+
+def reissued(reference: Dict[str, Any], baseline: Optional[Baseline], statuses: Dict[str, str]) -> List[str]:
+    """FR-E.19 (ruling B): each NEW finding whose ID the baseline used, or that sits at or below the baseline's mark, in S-2 order. The mark is the
+    baseline's, never this run's."""
+    if baseline is None:
+        return []
+    flagged = []
+    for row in reference["open"]:
+        canonical = tp.canonical_finding_id(row["id"])
+        prefix, number = canonical.split("-")
+        if statuses.get(canonical) == "NEW" and (canonical in baseline.used or int(number) <= baseline.floor.get(prefix, 0)):
+            flagged.append(canonical)
+    return sorted(set(flagged), key=tp.finding_sort_key)
+
+
+# =============================================================================
+# Section 6 (FR-E.10)
+# =============================================================================
+
+def _level(text: Any) -> Optional[str]:
+    return _LEVELS.get(" ".join(str(text or "").split()).casefold())
+
+
+def _layer_number(text: Any) -> int:
+    found = _LAYER.match(str(text or "").strip())
+    return int(found.group(1)) if found else 0
+
+
+def _table(text: str, column: str) -> Optional[List[Dict[str, str]]]:
+    """The first table of Section 6 whose header has ``column``, or ``None`` when the section or the table is missing."""
+    start = tachi_parsers.match_heading(_SECTION_6, text, outside_fences=True)
+    if start is None:
+        return None
+    lines = text.split("\n")
+    end = len(lines)
+    for index, line in tachi_parsers._unfenced_lines(lines[start + 1:]):
+        if _H2.match(line.rstrip("\r")):
+            end = start + 1 + index
+            break
+    rows = tachi_parsers._find_table_with_column("\n".join(lines[start:end]), lines[start].strip(), column)
+    return rows or None
+
+
+def _percentages(counts: Sequence[int]) -> Tuple[List[Decimal], List[Decimal]]:
+    """``(plain, shared)``: each count's share of the total in tenths of a percent, rounded half up, and the same shares by largest remainder, which sum
+    to 100.0 (ties to the earlier row). A model rounds either way, so a cell that equals either is right."""
+    total = sum(counts)
+    if total == 0:
+        zero = [Decimal("0.0") for _ in counts]
+        return zero, list(zero)
+    plain = [(Decimal(100 * c) / Decimal(total)).quantize(Decimal("0.1"), ROUND_HALF_UP) for c in counts]
+    base = [1000 * c // total for c in counts]
+    for index in sorted(range(len(counts)), key=lambda i: (-(1000 * counts[i] % total), i))[:1000 - sum(base)]:
+        base[index] += 1
+    return plain, [Decimal(b) / Decimal(10) for b in base]
+
+
+def _group_rows(text: str) -> Dict[str, Dict[str, str]]:
+    start = tachi_parsers.match_heading(_SECTION_4A, text)
+    if start is None:
+        return {}
+    rows: Dict[str, Dict[str, str]] = {}
+    for row in tachi_parsers.parse_markdown_table(text, start_line=start):
+        cells = list(row.values())
+        if cells:
+            rows.setdefault(cells[0], row)
+    return rows
+
+
+def section_6_mismatches(text: str, reference: Dict[str, Any], groups: Sequence[Dict[str, Any]], component_layer: Dict[str, int]) -> List[str]:
+    """FR-E.10: each cell of Section 6's risk table and layer table that disagrees with the reference set, as a detail for ``section6:mismatch``.
+
+    The counts are deduplicated, as ``output-schemas.md`` has them: a correlation group is one unit at its group risk level, in the layer of its component
+    (Section 4a's cells; the inventory's layers), and the raw count follows in parentheses where it differs. A zero-finding layer row's state is
+    ``classify_maestro_coverage_state``'s reading of the cell (ADR-047 D2), never a re-derivation from Section 1."""
+    layers_of = tachi_parsers.parse_finding_layers(text)
+    risk_of: Dict[str, str] = {}
+    layer_of: Dict[str, int] = {}
+    for row in reference["open"]:
+        canonical = tp.canonical_finding_id(row["id"])
+        risk_of[canonical] = _level(row["risk_level"]) or "Note"
+        layer_of[canonical] = _layer_number(layers_of.get(canonical)) or component_layer.get(_fold(row["component"]), 0)
+    group_of = {member: group for group in groups for member in group["members"] if member in risk_of}
+    cells = _group_rows(text)
+    units: List[Tuple[str, int]] = []
+    done: Set[str] = set()
+    for canonical in sorted(risk_of, key=tp.finding_sort_key):
+        group = group_of.get(canonical)
+        if group is None:
+            units.append((risk_of[canonical], layer_of[canonical]))
+        elif group["group_id"] not in done:
+            done.add(group["group_id"])
+            row = cells.get(group["group_id"], {})
+            risk = _level(row.get("Risk Level")) or max((risk_of[m] for m in group["members"] if m in risk_of), key=lambda lv: tp.RISK_LEVELS[::-1].index(lv))
+            units.append((risk, component_layer.get(_fold(row.get("Component", "")), 0) or layer_of[group["primary"]]))
+    mismatches: List[str] = []
+
+    def disagree(table: str, row: str, column: str, cell: str, expected: str) -> None:
+        mismatches.append("%s, %s, %s: the cell says '%s' and the reference set gives '%s'" % (table, _safe(row, 30), column, _safe(cell, 40), expected))
+
+    levels = list(tp.RISK_LEVELS)
+    deduplicated = [sum(1 for risk, _ in units if risk == level) for level in levels]
+    raw = [sum(1 for risk in risk_of.values() if risk == level) for level in levels]
+    plain, shared = _percentages(deduplicated)
+    rows = _table(text, "Risk Level")
+    if rows is None:
+        mismatches.append("Risk Summary, the risk table: it is missing, so no count could be compared")
+    else:
+        found = {" ".join(row.get("Risk Level", "").split()).casefold(): row for row in rows}
+        wanted = [(level, deduplicated[i], raw[i], i) for i, level in enumerate(levels)] + [("Total", sum(deduplicated), sum(raw), None)]
+        for label, count, original, index in wanted:
+            row = found.get(label.casefold())
+            if row is None:
+                disagree("Risk Summary", label, "row", "(missing)", "%d" % count)
+                continue
+            expected = str(count) if count == original else "%d (%d raw)" % (count, original)
+            match = _COUNT_CELL.fullmatch(row.get("Count", "").strip())
+            raw_ok = match is not None and (count == original if match.group(2) is None else int(match.group(2)) == original)
+            if match is None or int(match.group(1)) != count or not raw_ok:
+                disagree("Risk Summary", label, "Count", row.get("Count", ""), expected)
+            percent = _PERCENT_CELL.fullmatch(row.get("Percentage", "").strip())
+            wants = [Decimal("100.0")] if index is None else [plain[index], shared[index]]
+            if percent is None or Decimal(percent.group(1)) not in wants:
+                disagree("Risk Summary", label, "Percentage", row.get("Percentage", ""), "%s%%" % wants[-1])
+    per_layer = {number: [risk for risk, layer in units if layer == number] for number in range(0, 8)}
+    layer_rows = _table(text, "MAESTRO Layer")
+    if layer_rows is None:
+        mismatches.append("Risk Summary, the layer table: it is missing, so no count could be compared")
+        return mismatches
+    found_layers: Dict[int, Dict[str, str]] = {}
+    for row in layer_rows:
+        name = row.get("MAESTRO Layer", "").strip()
+        number = _layer_number(name) or (0 if name.casefold().startswith("unclassified") else -1)
+        if number >= 0:
+            found_layers.setdefault(number, row)
+    for number in range(0, 8):
+        members = per_layer[number]
+        label = "L%d" % number if number else "Unclassified"
+        row = found_layers.get(number)
+        highest = max(members, key=lambda lv: tp.RISK_LEVELS[::-1].index(lv)) if members else None
+        if row is None:
+            if members:
+                disagree("Layer table", label, "row", "(missing)", "%d" % len(members))
+            elif number:
+                disagree("Layer table", label, "row", "(missing)", "0")
+            continue
+        cell = row.get("Finding Count", "").strip()
+        severity = row.get("Highest Severity", "").strip()
+        counted = int(cell) if re.fullmatch(r"[0-9]{1,6}", cell) else None
+        if counted != len(members):
+            disagree("Layer table", label, "Finding Count", cell, str(len(members)))
+            continue
+        state = tachi_parsers.classify_maestro_coverage_state(counted, severity)
+        if members and (state != "findings" or _level(severity) != highest):
+            disagree("Layer table", label, "Highest Severity", severity, str(highest))
+        elif not members and (state == "findings" or _level(severity) is not None):
+            disagree("Layer table", label, "Highest Severity", severity, "a zero-finding state")
+    return mismatches
+
+
+# =============================================================================
+# The check
+# =============================================================================
+
+def _ids(ids: Sequence[str]) -> str:
+    """D12's naming of IDs: the first 20, then a count."""
+    shown = ", ".join(ids[:MAX_LISTED])
+    return "%d involved: %s%s" % (len(ids), shown, "" if len(ids) <= MAX_LISTED else ", and %d more" % (len(ids) - MAX_LISTED))
+
+
+def _error(code: str, what: str, ids: Sequence[str], finding_ids: bool, remedy: str = REMEDY) -> Dict[str, Any]:
+    ordered = sorted(set(ids), key=tp.finding_sort_key) if finding_ids else sorted(set(ids))
+    message = tp.shorten("%s (%s)" % (what, _ids(ordered)), 1900)
+    return {"code": code, "message": message, "finding_ids": ordered[:MAX_LISTED] if finding_ids else [], "remedy": remedy}
+
+
+def _component_layers(inventory: Optional[Dict[str, Any]]) -> Dict[str, int]:
+    if inventory is None:
+        return {}
+    return {_fold(c["name"]): _layer_number(c["maestro_layer"]) for c in inventory["components"]}
+
+
+def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[Provenance], planned: Optional[Dict[str, List[str]]]) -> Optional[Dict[str, Any]]:
+    """The first failed rule, in D12's order, or ``None``."""
+    if not data.record_stems and not data.listing_problems:
+        return _error("no-records", "the run has no dispatch records", [], False, REINSTALL)
+    if data.problems:
+        return _error("envelope", "%d problem%s with the records, briefs, Phase 1 tables or ID map; first: %s" % (
+            len(data.problems), "" if len(data.problems) == 1 else "s", data.problems[0]), data.involved, False)
+    records = data.records
+    assert planned is not None and provenance is not None
+    found = {r["agent_type"]: r for r in records.values() if r["origin"] == "planned"}
+    plans = [r for r in records.values() if r["origin"] == "planned"]
+    wrong = [r["dispatch_id"] for r in plans if r["agent_type"] not in planned or _scope(r) != {_fold(c) for c in planned[r["agent_type"]]}]
+    wrong += [r["dispatch_id"] for r in plans if [p for p in plans if p["agent_type"] == r["agent_type"]][1:]]
+    missing = sorted(agent for agent in planned if agent not in found)
+    if wrong or missing:
+        return _error("completeness", "the planned records are not the planned set: %s" % (
+            "no planned record for %s" % ", ".join(missing) if missing else "a planned record's agent or scope is not the planned one"),
+            sorted(set(wrong)) or missing, False)
+    lineage = _lineage_problems(records)
+    if lineage:
+        return _error("lineage", "supersession disagrees, a replacement set is neither a split nor a repeat, or a lineage passes three attempts", lineage, False)
+    short, unrecovered = _pair_problems(records, {r["dispatch_id"]: r for r in plans})
+    if short or unrecovered:
+        return _error("completeness", "a planned (agent, component) pair is not in exactly one complete record of its lineage%s" % (
+            ", and a lineage ended unrecovered" if unrecovered else ""), sorted(set(short) | set(unrecovered)), False)
+    if not any(r["status"] == "complete" for r in records.values()):
+        return _error("completeness", "the run has no live record", sorted(records), False)
+    if provenance.map_problems:
+        return _error("provenance", "the ID map's keys are not exactly the live records, or an array is not as long as its record's count", provenance.map_problems, False)
+    if provenance.target_problems:
+        return _error("provenance", "a disposition's target is missing from the reference set or is not a carried finding, or a record kept a prefix its agent is not allowed",
+                      provenance.target_problems, True)
+    if provenance.entry_problems:
+        return _error("provenance", "a finding does not have exactly one provenance entry (a dispatch record, a baseline carry-forward or a named rule)",
+                      provenance.entry_problems, True)
+    return None
+
+
+def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str]) -> int:
+    text = _read_markdown(os.path.join(run_dir, THREATS), THREATS)
+    reference = _reference(text, THREATS)
+    _refuse_forbidden(reference)
+    baseline = Baseline(_read_markdown(baseline_path, "the baseline"), "the baseline") if baseline_path is not None else None
+    data = Records(run_dir)
+    data.load()
+    data.envelope()
+    planned = planned_set(data.table) if data.table is not None else None
+    provenance = Provenance(reference, baseline, data.records, data.idmap) if data.idmap is not None else None
+    counts = {name: 0 for name in tp.THREAT_MODEL_COUNTS}
+    counts["open"], counts["resolved"] = len(reference["open"]), len(reference["resolved"])
+    if provenance is not None:
+        counts.update(provenance.counts)
+    statuses = provenance.statuses if provenance is not None else {tp.canonical_finding_id(r["id"]): r.get("delta_status") or "NEW" for r in reference["open"]}
+    flagged = reissued(reference, baseline, statuses)
+    counts["reused-id"] = len(flagged)
+    warnings: List[Dict[str, str]] = []
+    for dsp, record in sorted(data.records.items()):
+        if record["origin"] == "coverage-gap" and record["status"] == "unrecovered":
+            warnings.append(tp.record_warning("coverage-gap:unrecovered:%s" % record["reason"], "%s, component %s" % (dsp, _safe(record["scope"]["components"][0], 120))))
+    open_ids = [tp.canonical_finding_id(row["id"]) for row in reference["open"]]
+    correlation = tachi_parsers.parse_correlation_groups(text, open_ids)
+    for detail in section_6_mismatches(text, reference, correlation["groups"], _component_layers(data.inventory)):
+        warnings.append(tp.record_warning("section6:mismatch", detail))
+    if flagged:
+        warnings.append(tp.record_warning("id:reissued", "%d NEW finding%s reuse%s an ID of the baseline or sit%s at or below its high-water mark; %s" % (
+            len(flagged), "" if len(flagged) == 1 else "s", "s" if len(flagged) == 1 else "", "s" if len(flagged) == 1 else "", ", ".join(flagged[:MAX_LISTED]) + (
+                "" if len(flagged) <= MAX_LISTED else ", and %d more" % (len(flagged) - MAX_LISTED)))))
+    if correlation["repeated"]:
+        repeated = [item["id"] for item in correlation["repeated"]]
+        warnings.append(tp.record_warning("correlation-member-repeated", "%d finding%s listed by two or more correlation groups; %s" % (
+            len(repeated), "" if len(repeated) == 1 else "s", ", ".join(repeated[:MAX_LISTED]) + ("" if len(repeated) <= MAX_LISTED else ", and %d more" % (len(repeated) - MAX_LISTED)))))
+    error = _first_error(data, reference, provenance, planned)
+    document = {"schema": tp.HANDOFF_SCHEMA, "check": "provenance", "plan_id": plan_id,
+                "status": "fail" if error else ("warn" if warnings else "pass"), "counts": counts,
+                "batches": batch_counts(data.records), "warnings": warnings[:1000], "error": None}
+    if error is not None:
+        error["message"] = tp.shorten("%s: %s" % (STAGE, error["message"]), 2000)
+        document["error"] = error
+    tp.validate_check_handoff(document)
+    try:
+        os.makedirs(handoff, exist_ok=True)
+        tp.atomic_write(os.path.join(handoff, "provenance.json"), tp.dump_json(document))
+    except OSError as exc:
+        raise _stop(2, "checks/provenance.json could not be written (%s)" % (exc.strerror or "error"), "re-run the command") from None
+    sys.stdout.write(tp.dump_json({"status": document["status"], "counts": counts, "batches": document["batches"], "warnings": document["warnings"],
+                                   "error": document["error"]}))
+    if error is not None:
+        raise _stop(4, error["message"][len(STAGE) + 2:], error["remedy"])
+    for warning in warnings:
+        sys.stderr.write("WARNING %s: %s\n" % (warning["code"], warning["detail"]))
+    return 5 if warnings else 0
+
+
+def _run(args: argparse.Namespace) -> int:
+    run_dir = tp.directory_argument(STAGE, args.run_dir, option="--run-dir", code=2)   # cli.md gives this check no exit 1
+    tp.plan_id_argument(STAGE, args.plan)
+    handoff = _handoff_directory(run_dir, args.plan)
+    return _check(run_dir, args.plan, handoff, None if args.no_baseline else os.path.abspath(args.baseline))
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = tp.build_parser(RENDERER, "Check a compiled threat model's provenance and completeness, its Section 6 and its IDs (F-374, ADR-050 D12).",
+                             out=False, plan=False)
+    parser.add_argument("--run-dir", required=True, help="the run's output directory; everything is read from it, and the hand-off is written under it")
+    parser.add_argument("--plan", required=True, help="the run-level plan ID, for the check's hand-off file")
+    baseline = parser.add_mutually_exclusive_group(required=True)
+    baseline.add_argument("--baseline", help="the baseline run's threats.md")
+    baseline.add_argument("--no-baseline", action="store_true", help="a stateless run: no baseline")
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    return tp.run_entry(STAGE, RENDERER, _build_parser().parse_args(argv), _run, option="--run-dir")
+
+
+if __name__ == "__main__":  # pragma: no cover  (a process alone shows it: test_threat_model_checks.py's last test)
+    sys.exit(main())

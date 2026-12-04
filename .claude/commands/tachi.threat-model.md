@@ -27,7 +27,7 @@ Consider user input before proceeding (if not empty).
 6. Default architecture path: `docs/security/architecture.md`
 
 7. Generate a unique run folder:
-   - Compute timestamp: `YYYY-MM-DDTHH-MM-SS` (e.g., `2026-03-25T14-30-22`)
+   - Compute timestamp: `YYYY-MM-DDTHH-MM-SS` (e.g., `2026-03-25T14-30-22`), and keep it as `run_id`
    - Set `parent_dir` to the current `output_dir` value (before appending timestamp)
    - Append to output_dir: `{output_dir}/{timestamp}/`
    - This ensures each run produces output in a unique subfolder
@@ -45,15 +45,23 @@ Consider user input before proceeding (if not empty).
      Baseline detected: {baseline_path}
      ```
 
+9. If `$ARGUMENTS` contains `--skip-report`:
+   - Set `skip_report` to true, and strip `--skip-report` from `$ARGUMENTS` (trim extra whitespace)
+   - The run then plans no report: the orchestrator skips Phase 5, no `threat-report.md` or `attack-trees/` is written, and Step 2.9 is skipped
+10. Default: `skip_report = false`
+
 ## Overview
 
 Single-command entry point for tachi threat modeling. Validates prerequisites, invokes the tachi orchestrator agent against an architecture description, and writes the full output suite to the target directory.
 
-**Flow**: Validate → Analyze → Report
+**Flow**: Validate → Plan → Analyze → Check → Report
+
+The run is planned once at Step 1.5, so a failure at any later step has a plan to end (Step F). The orchestrator writes `threats.md`, the attack trees and the report parts. This command then writes the source and ID-mark lines (Step 2.7), checks the run (Step 2.8), assembles `threat-report.md` (Step 2.9), generates `threats.sarif` from `threats.md` and closes the run (Step 2.10). The orchestrator authors no SARIF (ADR-050 D4).
 
 **Output suite**:
 - `threats.md` — structured threat model (7 sections + correlated findings)
-- `threats.sarif` — SARIF 2.1.0 for CI/CD integration
+- `threats.sarif` — SARIF 2.1.0 for CI/CD integration, generated from `threats.md` by Step 2.10
+- `attack-chains.md` — cross-layer attack chains, when the orchestrator found any
 - `threat-report.md` — narrative report with executive summary and remediation roadmap
 - `attack-trees/` — Mermaid attack tree per Critical/High finding
 
@@ -62,8 +70,8 @@ Single-command entry point for tachi threat modeling. Validates prerequisites, i
 ## Step 1: Validate Prerequisites
 
 1. **Check tachi agents and scripts are installed**:
-   - Verify `.claude/agents/tachi/orchestrator.md` and `scripts/tachi-stage.py` exist
-   - If either is missing, display:
+   - Verify `.claude/agents/tachi/orchestrator.md`, `scripts/tachi-stage.py`, `scripts/join-threats-md.py`, `scripts/attack-chains.py`, `scripts/check-threat-model.py`, `scripts/assemble-report.py` and `scripts/generate-threats-sarif.py` exist, and so do the helpers that the scripts import: `scripts/tachi_parts.py`, `scripts/tachi_scoring.py`, `scripts/tachi_scoring_rules.py`, `scripts/sarif_common.py` and `scripts/tachi_parsers.py`
+   - If any is missing, display:
      ```
      TACHI NOT INSTALLED
      Missing: {path of the first missing file}
@@ -117,11 +125,35 @@ Single-command entry point for tachi threat modeling. Validates prerequisites, i
 
 > **Note**: The snapshot is informational only — a record of the architecture input at the time of analysis. The orchestrator in Step 2 still receives architecture content via `<architecture-input>` tags as before.
 
+## Step 1.5: Plan the Run
+
+The run-level plan gives `fail` and `close` something to end. It plans no units and takes no `--threats`: it copies the pre-images of the four canonical files (`threats.md`, `threats.sarif`, `threat-report.md` and `attack-chains.md`) and takes a snapshot of `{output_dir}`, so that Step F can put an earlier run's outputs back and Step 2.10 can check the declared paths (ADR-050 D4).
+
+1. Set `analysis_date` to today's date as `YYYY-MM-DD`, once.
+
+2. Plan the run:
+
+   ```bash
+   python3 scripts/tachi-stage.py plan --stage threat-model --out '{output_dir}' --date {analysis_date}
+   ```
+
+3. `plan` prints one JSON object: `plan_id`, `plan_digest` and an empty `waves`. Keep `plan_id` and `plan_digest` for Steps 2.8, 2.10 and F. No step reconciles this plan, so its digest doesn't change.
+
+4. Route by the exit code:
+
+   | Exit | What to do |
+   |------|------------|
+   | 0 | Go to Step 2 |
+   | 1 | Stop and print the error. No plan exists yet, so there is nothing to fail |
+   | 2 | Stop and print the error. No plan exists yet, so there is nothing to fail |
+
 ## Step 2: Run Threat Analysis
 
 1. Read the architecture file at `{architecture_path}`.
 
-2. Invoke the `tachi-orchestrator` agent with the following prompt:
+2. Resolve `{output_dir}` to an absolute path, against the current working directory, in the form that `os.path.abspath` gives: no trailing `/`, no doubled `/`, no `.` or `..` part, and no link resolved. Send that path wherever the prompt below names `{output_dir}`: the orchestrator builds every working path from it, and Read takes absolute paths, and the check compares the paths in the run's records with it by string.
+
+3. Invoke the `tachi-orchestrator` agent with the following prompt:
 
    ```
    Analyze the following architecture for security threats. Follow your complete
@@ -130,29 +162,34 @@ Single-command entry point for tachi threat modeling. Validates prerequisites, i
 
    Write all output files to: {output_dir}
    - threats.md
-   - threats.sarif
+   - attack-chains.md (only when you find cross-layer chains)
    - threat-report.md
    - attack-trees/ (one file per Critical/High finding)
 
-   Write threats.md (the finding tables) FIRST. Then, AFTER threats.md's finding
-   tables are written and BEFORE you author threats.sarif, you MUST run the
-   deterministic populator yourself to write the authoritative, always-present
+   Do not author threats.sarif. The command generates it from threats.md, with a
+   shipped script, after your pass.
+
+   AFTER threats.md's finding tables are written, you MUST run the deterministic
+   populator yourself to write the authoritative, always-present
    `## Affected Assets` block (per-finding asset-sensitivity tags) into threats.md:
 
        python3 scripts/populate-affected-assets.py \
          --architecture '{output_dir}/architecture.md' \
          --threats '{output_dir}/threats.md'
 
-   The populator is the single value authority — do NOT author the
+   The populator is the single value authority: do NOT author the
    `## Affected Assets` block or guess/assign any finding's `affected_assets`
-   values yourself. THEN author threats.sarif, copying each finding's
-   `affected_assets` value VERBATIM (matched by finding ID) from the block the
-   populator just wrote into `result.properties.affected_assets` (snake_case, flat
-   sorted enum array, `[]` when none, present on every result) per the SARIF
-   authoring contract. (If no architecture.md snapshot exists in {output_dir},
-   skip the populator; threats.sarif then emits `[]` for every result.)
+   values yourself. (If no architecture.md snapshot exists in {output_dir},
+   skip the populator.)
 
+   When you finish, end your reply with the report plan's line, exactly as your
+   instructions give it, or with the line `TACHI PLAN skipped` when Phase 5 is
+   skipped. If you fail, reply with your instructions' error.
+
+   Run date: {analysis_date}
+   Run ID: {run_id}
    Baseline: {baseline_path or "none (first run — stateless mode)"}
+   Skip Phase 5 (--skip-report): {yes when skip_report is true, otherwise no}
 
    Architecture input:
 
@@ -161,7 +198,19 @@ Single-command entry point for tachi threat modeling. Validates prerequisites, i
    </architecture-input>
    ```
 
-3. Wait for the orchestrator to complete all 5 phases.
+4. Go on when the orchestrator's **final reply** arrives, and don't wait for its completion notice: an agent that timed out can hold that notice (ADR-050 D6). A reply is final when it ends with the `TACHI PLAN report` line (or, with `--skip-report`, the `TACHI PLAN skipped` line) or is a `TACHI THREAT MODEL FAILED` error. Route by the reply:
+
+   | Reply | What to do |
+   |-------|------------|
+   | `skip_report` is false and it ends with `TACHI PLAN report <plan_id> <plan_digest>` | Keep the two values as `report_plan_id` and `report_plan_digest`: Step 2.9 needs them, and so does Step F. Go to Step 2.5 |
+   | `skip_report` is true and it ends with `TACHI PLAN skipped` | There is no report plan. Go to Step 2.5, and skip Step 2.9 |
+   | `TACHI THREAT MODEL FAILED: agent not spawned` | Go to Step F with `--reason agent-not-spawned`, and `--detail` set to the type on the error's `Agent:` line |
+   | `TACHI THREAT MODEL FAILED: a Phase 2 dispatch could not be completed within the retry caps` | Go to Step F with `--reason unrecoverable-batch` |
+   | a first line `TACHI THREAT MODEL FAILED: <reason>` where `<reason>` is `unrecoverable-batch`, `check-failed` or `render-failed` (a failed batch stage) | Go to Step F with `--reason` set to that `<reason>` |
+   | any other `TACHI THREAT MODEL FAILED` error | Go to Step F with `--reason check-failed` |
+   | any other reply | It is no result. Go to Step F with `--reason check-failed` |
+
+   When `skip_report` is false, a `TACHI PLAN skipped` line is no result, and any other reply is none. The report plan values come from the orchestrator's last line alone. A reply that has no such line, or an agent's own text, is never a source for them.
 
 ## Step 2.5: Re-assert Affected Assets Block (idempotent safety net)
 
@@ -208,9 +257,9 @@ python3 scripts/populate-affected-assets.py \
 > before scoring). This keeps the deterministic populator the single value
 > authority across `threats.md` and every SARIF surface (plan AD-1; NFR-3).
 
-## Step 2.7: Write the Architecture Source Line
+## Step 2.7: Write the Architecture Source Line and the ID Mark
 
-`/tachi.risk-score` and `/tachi.compensating-controls` put one architecture file in the location of every SARIF alert they write, and they read its path from `threats.md` (FR-E.18, ADR-050 D7). This step writes that path. It runs after Step 2.5, so the populator's block is already in place, and before Step 3.
+`/tachi.risk-score` and `/tachi.compensating-controls` put one architecture file in the location of every SARIF alert they write, and they read its path from `threats.md` (FR-E.18, ADR-050 D7). This step writes that path. It also writes the ID high-water mark, so that no later run issues an ID that this one or its baseline already used (ADR-050 D7, ruling B). It runs after Step 2.5, so the populator's block is already in place, and before Step 2.8.
 
 1. Run the shipped upsert with this command's own architecture path, the `{architecture_path}` that Step 0 resolved, and never the snapshot in `{output_dir}`:
 
@@ -224,10 +273,107 @@ python3 scripts/tachi-stage.py architecture-source --threats '{output_dir}/threa
 
    | Exit | What to do |
    |------|------------|
-   | 0 | Continue to Step 3 |
-   | 5 | The carrier warning is on stderr. Print it and continue to Step 3: the run goes on, and the scorer commands warn and fall back to `docs/security/architecture.md` |
-   | 1 | Stop and print the error |
-   | 2 | Stop and print the error. This command makes no plan, so there is nothing to fail |
+   | 0 | Run the ID mark (item 4) |
+   | 5 | The carrier warning is on stderr. Print it and run the ID mark: the run goes on, and the scorer commands warn and fall back to `docs/security/architecture.md` |
+   | 1 | Print the error, then go to Step F with `--reason check-failed` |
+   | 2 | Go to Step F with `--reason check-failed` |
+
+4. Write the ID mark, with the baseline that Step 0 detected:
+
+```bash
+python3 scripts/tachi-stage.py id-mark --threats '{output_dir}/threats.md' --baseline '{baseline_path}'
+```
+
+   - When `baseline_path` is null, run the call with `--no-baseline` in place of `--baseline '{baseline_path}'`.
+   - It writes one ``**ID high-water mark**`` line into `threats.md`, between the frontmatter and the first `## ` heading: per ID prefix, the larger of this run's highest ID and the baseline's mark. It refuses, and writes nothing, when it can't compute a mark that a reissued ID can't pass. A second run changes no byte.
+
+5. Route by the exit code:
+
+   | Exit | What to do |
+   |------|------------|
+   | 0 | Continue to Step 2.8 |
+   | 1 | Print the error, then go to Step F with `--reason check-failed` |
+   | 2 | Go to Step F with `--reason check-failed` |
+
+## Step 2.8: Check the Run
+
+Two checks run in the main session, in this order. Each writes its events to a hand-off file under `{output_dir}/.tachi-build/threat-model/{plan_id}/checks/`, which `close` (Step 2.10) or `fail` (Step F) folds into the run's stage record. Both take the run-level `plan_id` from Step 1.5, with no digest.
+
+1. Check the attack-chain record against `attack-chains.md` (FR-K4.1b):
+
+```bash
+python3 scripts/attack-chains.py check --run-dir '{output_dir}' --plan {plan_id}
+```
+
+   A chain event never stops the run (R-24). Route by the exit code:
+
+   | Exit | What to do |
+   |------|------------|
+   | 0 | Run the provenance check (item 2) |
+   | 5 | The check rewrote the outcome record, or moved an earlier run's chain file. Print its warnings and run the provenance check |
+   | 2 | Print the error and run the provenance check: a usage error or a defect in this check is no reason to stop the run |
+
+2. Check the run's provenance and completeness (FR-N4.5, FR-N4.6, P-11, FR-E.10 and FR-E.19), with the baseline that Step 0 detected:
+
+```bash
+python3 scripts/check-threat-model.py --run-dir '{output_dir}' --plan {plan_id} --baseline '{baseline_path}'
+```
+
+   - When `baseline_path` is null, run the call with `--no-baseline` in place of `--baseline '{baseline_path}'`.
+   - Route by the exit code:
+
+   | Exit | What to do |
+   |------|------------|
+   | 0 | Continue to Step 2.9 |
+   | 5 | Done, with warnings: a Section 6 mismatch, a reissued ID, a repeated correlation member or an unrecovered coverage gap. Print the warnings and continue to Step 2.9 |
+   | 4 | A provenance or completeness check failed. Go to Step F with `--reason check-failed` |
+   | 2 | A guard or a usage check failed. Go to Step F with `--reason check-failed` |
+
+## Step 2.9: Assemble the Report
+
+`assemble-report.py report` assembles `threat-report.md` from the report parts. It checks the report plan and the trees plan that the plan pins, and it runs FR-K5.3, FR-K5.5 and FR-K5.7. When `skip_report` is true there is no report plan: skip this step and go to Step 2.10. Otherwise give it the report plan that the orchestrator returned in Step 2, `report_plan_id` and `report_plan_digest`, and not the run-level plan:
+
+```bash
+python3 scripts/assemble-report.py report --run-dir '{output_dir}' --plan {report_plan_id} --plan-digest {report_plan_digest}
+```
+
+Route by the exit code:
+
+| Exit | What to do |
+|------|------------|
+| 0 | Continue to Step 2.10 |
+| 4 | A completeness check failed. Go to Step F with `--reason check-failed` |
+| anything else | Go to Step F with `--reason render-failed` |
+
+## Step 2.10: Generate the SARIF and Close the Run
+
+1. Generate `threats.sarif` from the finished `threats.md`, after every step that writes `threats.md`. Always pass this command's own `{architecture_path}`, as Step 2.7 does:
+
+```bash
+python3 scripts/generate-threats-sarif.py --threats '{output_dir}/threats.md' --out '{output_dir}' --architecture '{architecture_path}'
+```
+
+   Route by the exit code:
+
+   | Exit | What to do |
+   |------|------------|
+   | 0 | Close the run (item 2) |
+   | 4 | A completeness or parity check failed. Go to Step F with `--reason check-failed` |
+   | anything else | Go to Step F with `--reason render-failed` |
+
+2. Close the run. `close` folds in the checks' hand-off files, checks the declared paths and writes the stage record. It prints one JSON object, `record`, `warnings` and `undeclared_paths`:
+
+```bash
+python3 scripts/tachi-stage.py close --stage threat-model --out '{output_dir}' --plan {plan_id} --plan-digest {plan_digest}
+```
+
+   Route by the exit code:
+
+   | Exit | What to do |
+   |------|------------|
+   | 0 | Go to Step 3 |
+   | 5 | Done, with warnings. Keep the `warnings` and `undeclared_paths` it printed, and go to Step 3 |
+   | 2 | A hand-off file, the plan or its digest failed a check, so the run can't be closed. Go to Step F with `--reason check-failed` |
 
 ## Step 3: Report Results
 
@@ -244,8 +390,9 @@ Files generated:
   architecture.md                     — Architecture snapshot (if source existed)
   threats.md                          — Primary threat model
   threats.sarif                       — SARIF 2.1.0 (CI/CD integration)
-  threat-report.md                    — Narrative report
-  attack-trees/                       — Mermaid attack trees ({count} files)
+  attack-chains.md                    — Cross-layer attack chains (when chains were found)
+  threat-report.md                    — Narrative report (not written with --skip-report)
+  attack-trees/                       — Mermaid attack trees ({count} files; not written with --skip-report)
 
 Risk Summary:
   Critical: {count}    High: {count}    Medium: {count}    Low: {count}
@@ -259,6 +406,36 @@ Next steps:
   3. Upload threats.sarif to GitHub Code Scanning
   4. Share threat-report.md with stakeholders
 ```
+
+When Steps 2.7 to 2.10 printed warnings (exit 5), print them after the summary, with the `undeclared_paths` that `close` printed. The warnings are the scripts' lines, so restate none in your own words.
+
+## Step F: Fail
+
+Run this step only when an earlier step sends you here. Step 1.5 made the run-level plan, so a plan exists.
+
+1. When Step 2.9 sent you here, end the report stage first. This writes that stage's failed record and moves nothing:
+
+```bash
+python3 scripts/tachi-stage.py fail --stage report --out '{output_dir}' --plan {report_plan_id} --plan-digest {report_plan_digest} --reason {reason}
+```
+
+   Whatever it exits with, go on to item 2: a report plan whose digest was copied wrong still gets its record.
+
+2. Always, and last, end the run:
+
+```bash
+python3 scripts/tachi-stage.py fail --stage threat-model --out '{output_dir}' --plan {plan_id} --plan-digest {plan_digest} --reason {reason}
+```
+
+   - `{reason}` is the one the step named: `agent-not-spawned`, `unrecoverable-batch`, `check-failed` or `render-failed`. For `agent-not-spawned`, add `--detail` with the agent type that Step 2 read from the error.
+   - It records the failure, moves any output this run changed into the plan's `failed/` directory, and puts the earlier run's outputs back, so the output directory never holds a failed file under a canonical name.
+   - Only this call's exit 2 means stop with the error. Neither `fail` runs a second time.
+
+3. Then stop with the four-line `TACHI THREAT-MODEL FAILED` error that the last `fail` printed, and add this remedy:
+
+   ```
+   To re-run: stop this run's agents, then start a new session and run /tachi.threat-model again. In Claude Code, exit with /exit and choose to stop the running tasks. The re-run writes to a fresh output directory: never point it at {output_dir}.
+   ```
 
 ## Usage Examples
 
@@ -283,7 +460,11 @@ Next steps:
 - [ ] Architecture file exists and contains identifiable components + data flows
 - [ ] Output directory created and writable
 - [ ] All output files generated (threats.md, threats.sarif, threat-report.md, attack-trees/)
+- [ ] The run was planned once (Step 1.5), and `close` ended it, or Step F ran `fail` for it last
 - [ ] `threats.md` carries one `**Architecture source**` line, or the run printed the carrier warning (Step 2.7)
+- [ ] `threats.md` carries one `**ID high-water mark**` line (Step 2.7)
+- [ ] Both checks of Step 2.8 ran, and a 4 from the provenance check went to Step F
+- [ ] `threats.sarif` was generated by `generate-threats-sarif.py` after the last step that writes `threats.md`
 - [ ] Finding IDs follow format: S-N, T-N, R-N, I-N, D-N, E-N, AG-N, LLM-N
 - [ ] Coverage matrix includes all components from architecture input
 - [ ] Risk levels follow OWASP 3x3 matrix (Critical, High, Medium, Low, Note)

@@ -29,14 +29,14 @@ GitHub Code Scanning matches an alert across uploads on four parts: the tool and
 
 | File | Tool (`tool.driver.name`) | Upload `category` | Status |
 |------|---------------------------|-------------------|--------|
-| `threats.sarif` | `Tachi` | `threat-model` | dormant |
+| `threats.sarif` | `Tachi` | `threat-model` | live |
 | `risk-scores.sarif` | `tachi-risk-scorer` | `risk-score` | live |
 | `compensating-controls.sarif` | `tachi-control-analyzer` | `compensating-controls` | live |
 
 - **Tool names are verbatim.** The threats tool is `Tachi` with a capital T, never `tachi`. Each name is a hash input, so a different spelling re-keys every alert in the file.
 - **The three (tool, category) pairs differ.** Each category is the command's name.
 - **No file carries `runs[].automationDetails`.** The upload step's `category` input governs, so tachi recommends a category in its upload snippets and never writes one into a file.
-- **`dormant`** means the rules in this reference don't apply to that file yet (see `threats.sarif` below). **`live`** means the shared emitter applies them.
+- **`live`** means the shared emitter applies the rules in this reference to that file. All three files are live: `threats.sarif` joined the other two when PR 2 shipped its generator.
 - **Re-key event.** Each file re-keys once, when the shared emitter first writes it: at the release that ships the emitter for the scorer and controls files, and at the release that ships its generator for `threats.sarif`. After that, a still-present finding keeps its alert.
 
 ---
@@ -206,8 +206,8 @@ The shared emitter writes every result in this shape and key order, in two-space
 - **`relatedLocations`** appear in the controls file only, as code evidence, and are omitted when empty.
 - **Properties.**
   - The correlation keys appear on group members only.
-  - `threats.sarif` adds `baseline-run-id`, moved out of `partialFingerprints` with its value unchanged.
-  - Every other key belongs to the scoring and controls contracts. Flags are sorted arrays of `kind:field:cause` strings: `score-flags` in the scorer's file and `integrity-flags` in the controls file, both always present. Both carry `reused-id:finding_id:baseline` for the same finding.
+  - `threats.sarif` adds `baseline-run-id`, moved out of `partialFingerprints` with its value unchanged, and the keys of its own contract (`threats.sarif` below).
+  - Every other key in the scorer's and controls files belongs to the scoring and controls contracts. Flags are sorted arrays of `kind:field:cause` strings: `score-flags` in the scorer's file and `integrity-flags` in the controls file, both always present. Both carry `reused-id:finding_id:baseline` for the same finding.
   - No value names a RESOLVED finding, though copied text may mention one (the self-check, below).
 
 ---
@@ -259,18 +259,28 @@ When the markdown input is absent, a stage reads membership from the SARIF inste
 
 ---
 
-## threats.sarif (dormant)
+## threats.sarif
 
-> **Dormant.** Nothing in this section applies to `threats.sarif` yet. Until the shipped generator takes over, the orchestrator keeps writing that file under `sarif-specification.md`, whose identity and membership text is unchanged. A model can't compute the hash, and identity rules applied before the generator ships would re-key its alerts twice.
+`threats.sarif` follows every rule above, and shipped code writes it. `scripts/generate-threats-sarif.py` reads the compiled `threats.md` and writes the file through the shared emitter at Step 2.10 of `/tachi.threat-model`, after every step that writes `threats.md`. No agent authors it, and the orchestrator writes no SARIF, because a model can't compute the hash.
 
-When the generator ships, this section becomes live, and `threats.sarif` follows every rule above:
+- the tool is `Tachi` and the upload category `threat-model`;
+- it takes the shared rule map, hash, resolver, `region`, fingerprints, counting rule and correlation properties;
+- its member set is Section 7's open findings, read through the shared wrapper, and a correlated peer is a result;
+- finding IDs are never reissued (the ID high-water mark, `baseline-correlation.md`), so a NEW finding can't inherit a resolved finding's alert.
 
-- the tool `Tachi` and the upload category `threat-model`;
-- the shared rule map, hash, resolver, `region`, fingerprints, counting rule and correlation properties;
-- one extra property, `baseline-run-id`, in baseline-aware runs, with its value unchanged from today's `baselineRunId`;
-- a member set of Section 7's open findings;
-- generation by `scripts/generate-threats-sarif.py` from the compiled `threats.md`, so no agent authors the file;
-- finding IDs that are never reissued, so a NEW finding can't inherit a resolved finding's alert.
+**Its other keys** are the ones its own contract names, `sarif-specification.md`, and none else. They are in `properties`:
+
+| Property | Value |
+|----------|-------|
+| `tags` | the finding's category tags, `maestro-layer:<ID>` and, when its pattern is not `none`, `maestro-pattern:<value>` |
+| `maestro-layer` | the layer's full value, or `Unclassified` |
+| `severity` | Section 7's risk level, as the cell gives it |
+| `baselineState` | `new`, `unchanged` or `updated`: `new` on every result of a run with no baseline |
+| `affected_assets` | always present, from the populator's block |
+| `baseline-run-id` | baseline-aware runs only, with its value unchanged from today's `baselineRunId` |
+
+- **`baselineState` sits in `properties`.** SARIF's own top-level `baselineState` stays forbidden. `absent` no longer occurs, because RESOLVED findings appear nowhere.
+- **Dropped.** The v4.48.x generator also wrote `likelihood`, `impact`, `owasp_id`, a `maestro-pattern` property and AG-8's `asi07_emission`, `feature` and `pattern_category`. No contract names them, so the generator doesn't write them.
 
 ---
 
@@ -278,7 +288,7 @@ When the generator ships, this section becomes live, and `threats.sarif` follows
 
 It replaces the identity and membership text in these four copies, which each point here or are retired as their files change:
 
-- `sarif-specification.md`, whose threats-file text stays in force while this reference's `threats.sarif` section is dormant;
+- `sarif-specification.md`, whose identity and membership sections now point here and whose other text is the contract of `threats.sarif`'s generator;
 - `risk-scorer.md` section 10;
 - the installed `sarif-generation.md`;
 - the control analyzer's Phase 6c.

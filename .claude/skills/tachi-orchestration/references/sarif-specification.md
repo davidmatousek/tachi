@@ -1,14 +1,18 @@
 ---
 source_agent: orchestrator
 extracted_from: .claude/agents/tachi/orchestrator.md
-version: 1.0.0
+generated_by: scripts/generate-threats-sarif.py
+version: 2.0.0
 ---
 
 # SARIF 2.1.0 Generation Specification
 
-After the `threats.md` output is structurally validated, produce a `threats.sarif` file in the same output directory. The SARIF file contains the same findings in SARIF 2.1.0 format for integration with GitHub Code Scanning, VS Code SARIF Viewer, Azure DevOps, and other SARIF-compatible security tools.
+`threats.sarif` is written by shipped code. `scripts/generate-threats-sarif.py` reads the compiled `threats.md` and writes the file through the shared emitter, `scripts/sarif_common.py`, at Step 2.10 of `/tachi.threat-model`, after every step that writes `threats.md`. No agent authors it, and the orchestrator writes no SARIF (ADR-050 D1, D4). The file holds the same findings as `threats.md`, in SARIF 2.1.0, for GitHub Code Scanning, VS Code SARIF Viewer, Azure DevOps and other SARIF-compatible security tools.
 
-Phase 4 already has all finding data from Phase 3. The SARIF generation step transforms that data into a JSON file — no additional analysis or agent invocation is needed. Follow the instructions below to produce the `threats.sarif` file.
+This reference is the contract for what the generator writes. It has two parts:
+
+- **Identity and membership** are in `.claude/skills/tachi-shared/references/sarif-identity-shared.md` and nowhere else: the tool and upload category, the rule IDs, `primaryLocationLineHash`, `artifactLocation.uri`, `region`, `partialFingerprints`, the member set and counting rule, and the correlation properties. Where this file and that one differ on them, that one governs, and a drift test keeps it equal to the emitter.
+- **Everything else** is below: the severity table, the driver, the rules, the taxonomies, and the result's other fields and properties. `tests/scripts/test_threats_sarif.py` pins them.
 
 ## Category to Rule ID Mapping Table
 
@@ -28,6 +32,8 @@ Map each finding's `category` value (from the finding IR) to a SARIF `reportingD
 **Naming normalization note**: Two categories use different names in SARIF rule IDs than in the finding IR:
 - `info-disclosure` → `information-disclosure` (expanded form)
 - `privilege-escalation` → `elevation-of-privilege` (STRIDE canonical term)
+
+The shared reference's Rule IDs table is the one map from a finding ID's prefix to its rule. It has twelve prefixes for these eight rule IDs: `AGP` and `TE` map to `agentic`, and `OI` and `MI` map to `llm`. No short form (`tachi/ai/agentic`, `tachi/ai/llm`) is ever emitted.
 
 Only include rules for categories that produced findings in the current run. If the architecture has no AI components and only STRIDE findings were generated, omit AI rules from `tool.driver.rules[]`.
 
@@ -49,10 +55,13 @@ Map each finding's `risk_level` to SARIF severity using this CVSS alignment tabl
 
 Populate the `tool.driver` object at the top of the SARIF file with the following fields:
 
-- `name`: `"Tachi"`
-- `semanticVersion`: Use the `schema_version` value from `../../../schemas/output.yaml` (currently `"1.1"`)
-- `informationUri`: Use the repository URL (e.g., `"https://github.com/{owner}/{repo}"`)
+- `name`: `"Tachi"`, with a capital T. The name is a hash input, so a different spelling re-keys every alert in the file.
+- `semanticVersion`: tachi's release version, the value that the file's provenance stamp carries
+- `informationUri`: `"https://github.com/davidmatousek/tachi"`, never a placeholder
 - `rules`: An array of `reportingDescriptor` objects — one per threat category that produced findings in the current run. See Rule Definition Templates below.
+- `supportedTaxonomies`: See SARIF Taxonomies below.
+
+The run carries no `automationDetails`: the upload step's `category` input governs, and tachi recommends `threat-model` in its upload snippets.
 
 ## Rule Definition Templates
 
@@ -103,70 +112,66 @@ Each `reportingDescriptor` MUST include these fields:
 
 ## Finding IR to SARIF Result Mapping
 
-For each finding collected in Phase 3, create a SARIF `result` object using this step-by-step mapping. Process every finding — zero findings may be lost in the translation from `threats.md` to `threats.sarif`.
+The generator makes one `result` for each open finding in Section 7 of `threats.md` (statuses NEW, UPDATED and UNCHANGED), correlated peers included. A finding in Section 4c, RESOLVED, is a result nowhere. Zero open findings are lost in the translation from `threats.md` to `threats.sarif`.
 
 **Step-by-step mapping for each finding**:
 
-1. **`ruleId`**: Look up the finding's `category` in the Category to Rule ID Mapping Table. Set `ruleId` to the corresponding SARIF Rule ID.
+1. **`ruleId`**: The rule of the finding ID's prefix, from the Category to Rule ID Mapping Table and the shared Rule IDs table.
 
-2. **`message.text`**: Set to the finding's `threat` field value. Use probabilistic language ("may", "could") rather than certainty ("can", "will") since findings are generated by LLM analysis.
+2. **`message.text`**: Section 7's Threat cell, the finding's `threat`. A correlated finding's text ends with the shared reference's one sentence that names its group, so a regroup changes the text and never a key. A finding with no threat text takes the placeholder `No threat description.`
 
-3. **`message.markdown`**: Set to the finding's `mitigation` field value. Format as markdown for rich display in SARIF viewers.
+3. **`message.markdown`**: Section 7's Mitigation cell, the finding's `mitigation`, written on every result and `""` when the cell is blank.
 
-4. **`level`**: Look up the finding's `risk_level` in the Severity Mapping Table. Set `level` to the corresponding SARIF level (`error`, `warning`, or `note`).
+4. **`level`**: Look up the finding's `risk_level` in the Severity Mapping Table. A value that is none of the five words, a blank one included, gives `warning` and counts as Medium, `"5.0"`, toward its rule's `security-severity`.
 
-5. **`locations[]`**: Create a single location entry with both physical and logical location (see Dual-Location structure below):
-   - `physicalLocation.artifactLocation.uri`: Set to the input architecture file path
-   - `physicalLocation.region.startLine`: Set to `1` (architecture-level analysis has no line-level granularity)
-   - `logicalLocations[]`: Array with one entry:
-     - `name`: The finding's `component` value
-     - `fullyQualifiedName`: `"{trust_zone}/{component_name}"` — cross-reference the component's trust zone from Phase 1 Trust Boundaries data (Section 2 Trust Zones table)
-     - `kind`: Map the finding's `dfd_element_type` to lowercase-hyphenated values: `External Entity` → `external-entity`, `Process` → `process`, `Data Store` → `data-store`, `Data Flow` → `data-flow`
+5. **`locations[]`**: One location entry with both physical and logical location (see Dual-Location Instructions below).
 
-6. **`partialFingerprints`**: See Fingerprint Computation below:
-   - `primaryLocationLineHash`: Deterministic hash of `ruleId` + `component_name`
-   - `findingId/v1`: The finding's `id` value (e.g., `"S-1"`, `"AG-2"`)
+6. **`partialFingerprints`**: Exactly two keys, `primaryLocationLineHash` and `findingId/v1`, as the shared reference defines them (see Fingerprint Computation below).
 
-7. **`properties` (MAESTRO layer)**: Add MAESTRO layer metadata to the result's `properties` object:
-   - Add `"maestro-layer:{layer-id}"` to the `properties.tags[]` array (e.g., `"maestro-layer:L3"`). Use the layer ID only (L1-L7) for tag brevity, or `"maestro-layer:Unclassified"` for unclassified findings.
-   - Add `"maestro-layer"` key to `properties` with the full layer name as value (e.g., `"L3 — Agent Framework"`). Set to `"Unclassified"` when the finding's component matched no layer keywords.
-   - These properties are **additive** — they occupy distinct keys from existing baseline properties (`delta_status`, `baselineState`) and existing tags (`security`, `stride`, `ai`). No conflict with any existing SARIF properties.
+7. **`properties`**: Exactly these keys, and no other, in this order:
+   - `tags`: the category's tags (`security`, then `stride` or `ai`, then the category's own; `TE` takes the agentic tags plus `human-trust-exploitation`), then `maestro-layer:{layer-id}` (`L1` to `L7`, or `Unclassified`), then, when Section 7's Pattern cell is not `none`, `maestro-pattern:{value}`, `multiple` included. A Section 7 with no Pattern column reads `none` for every finding.
+   - `maestro-layer`: the layer's full name from ADR-050 D2's chain (e.g., `"L3 — Agent Framework"`), or `"Unclassified"` when the finding's component matched no layer.
+   - `severity`: Section 7's risk level, as the cell gives it, a blank one included.
+   - `baselineState`: `new`, `unchanged` or `updated`, from the finding's status (see Fingerprint Computation below). SARIF's own top-level `baselineState` stays forbidden: this key sits in `properties`.
+   - `affected_assets`: always present. See the Affected Assets Property section below.
+   - `baseline-run-id`: baseline-aware runs only (see Fingerprint Computation below).
+   - the three `correlation-*` keys, on group members only, as the shared reference defines them.
 
-8. **`properties.affected_assets`**: Add the asset-sensitivity tags to the result's `properties` object. See the Affected Assets Property section below for the full contract. In brief: copy the finding's `affected_assets` value **verbatim** from the `## Affected Assets` block in `threats.md` (matched by finding ID), emit it under the snake_case key `affected_assets` as a sorted enum array, and emit `[]` when the finding has no tags. Present on **every** result.
+   The v4.48.x generator also wrote `likelihood`, `impact`, `owasp_id`, a `maestro-pattern` property, and AG-8's `asi07_emission`, `feature` and `pattern_category`. No contract names them, so they are dropped (PM W3 ruling 2, S1P-A28).
 
 **Complete field mapping reference**:
 
 | Finding IR Field | SARIF Object Path | Notes |
 |-----------------|-------------------|-------|
-| `id` | `result.partialFingerprints["findingId/v1"]` | Preserved for cross-reference to threats.md |
-| `category` | `result.ruleId` | Via Category to Rule ID Mapping Table |
+| `id` | `result.partialFingerprints["findingId/v1"]` | Cross-reference to threats.md, as Section 7 writes it |
+| `category` | `result.ruleId` | Via the Category to Rule ID Mapping Table |
 | `component` | `result.locations[].logicalLocations[].name` | Component name |
 | `component` + trust zone | `result.locations[].logicalLocations[].fullyQualifiedName` | `"{trust_zone}/{component_name}"` |
 | `threat` | `result.message.text` | Threat description |
 | `mitigation` | `result.message.markdown` | Mitigation as markdown |
-| `risk_level` | `result.level` + rule `properties.security-severity` | Via Severity Mapping Table |
-| `dfd_element_type` | `result.locations[].logicalLocations[].kind` | Custom kinds: `external-entity`, `process`, `data-store`, `data-flow` |
+| `risk_level` | `result.level`, `result.properties.severity` and rule `properties.security-severity` | Via the Severity Mapping Table |
+| `dfd_element_type` | `result.locations[].logicalLocations[].kind` | `external-entity`, `process` or `data` |
 | `references` | Rule `help.markdown` + `properties.tags` | OWASP, CWE, MITRE framework identifiers |
 | `maestro_layer` | `result.properties.tags[]` + `result.properties["maestro-layer"]` | Tag: `"maestro-layer:{layer-id}"`, Property: full layer name |
-| `affected_assets` | `result.properties.affected_assets` | Copied verbatim from the `threats.md` Affected Assets block, matched by finding ID. Sorted enum array; `[]` when none |
-| Input file | `result.locations[].physicalLocation.artifactLocation.uri` | Architecture input file path |
+| `affected_assets` | `result.properties.affected_assets` | Copied from the `threats.md` Affected Assets block, matched by finding ID. Sorted enum array; `[]` when none |
+| Architecture file | `result.locations[].physicalLocation.artifactLocation.uri` | The shared resolver's canonical path |
 | (fixed) | `result.locations[].physicalLocation.region.startLine` | Always `1` |
 
 ## Affected Assets Property
 
 Every SARIF result MUST include an `affected_assets` key in its `properties` object recording the asset-sensitivity tags the finding inherits from its target component. This field carries asset-exposure context into SARIF consumers; GitHub Code Scanning ignores unknown properties gracefully, while richer viewers surface them.
 
-**The `threats.md` Affected Assets block is the single value authority.** The block is authored deterministically by the populator (not by the orchestrator), written into `threats.md` at the Phase 3 → Phase 4 boundary (orchestrator Phase 3.7) so it already exists when Phase 4 SARIF generation runs. During SARIF generation the orchestrator **copies** each finding's value verbatim from that block — it MUST NOT re-derive the tags from the component asset map or any other source. Authoritative serialization contract: `.claude/skills/tachi-shared/references/finding-format-shared.md` → *`affected_assets` Block*.
+**The `threats.md` Affected Assets block is the single value authority.** The block is authored deterministically by the populator (not by the orchestrator), written into `threats.md` at the Phase 3 → Phase 4 boundary (orchestrator Phase 3.7) and re-asserted at Step 2.5, so it exists when the generator runs at Step 2.10. The generator **copies** each finding's value from that block — it never re-derives the tags from the component asset map or any other source. Authoritative serialization contract: `.claude/skills/tachi-shared/references/finding-format-shared.md` → *`affected_assets` Block*.
 
 **Per-result rules**:
 
 - **Literal snake_case key**: The property key MUST be exactly `affected_assets` (snake_case). Do NOT adopt the kebab/camel casing used by neighboring keys (e.g., `maestro-layer`), and MUST NOT place the values in the reserved SARIF `tags` key.
-- **Copied verbatim, matched by finding ID**: Look up the result's finding ID (the `findingId/v1` value, e.g. `"S-1"`, `"AG-2"`, `"LLM-3"`) in the `threats.md` Affected Assets block and copy that row's array exactly — same elements, same order.
+- **Copied as the block has it, matched by finding ID**: The generator looks up the result's finding ID (the `findingId/v1` value, e.g. `"S-1"`, `"AG-2"`, `"LLM-3"`) in the `threats.md` Affected Assets block and copies that row's array exactly — same elements, same order.
 - **Flat sorted enum array**: The value is a JSON array of strings drawn only from the frozen 6-value enum (`pii | phi | auth | secrets | financial | safety`), emitted in ascending lexicographic order (the block is already sorted; copy that order). Lexicographic order of the enum is fixed: `auth, financial, pii, phi, safety, secrets`.
 - **Present on every result, `[]` when none**: The key is emitted for 100% of results. A finding whose target component carries no tags emits `"affected_assets": []` — never omitted, never `null`, never `"none"`.
 - **Additive**: This key occupies a distinct slot from existing `properties` keys (`maestro-layer`, `baselineState`) and from `properties.tags[]`. No conflict with any existing SARIF property.
 
-This is the production authoring contract for `threats.sarif`. The risk-scorer applies the identical rule when authoring `risk-scores.sarif`, and the `threats.md` block, both `.sarif` surfaces, and the `finding.yaml` schema shape MUST carry byte-identical `affected_assets` values per finding (cross-format equality invariant — verified downstream).
+This is the production contract for `threats.sarif`. The risk-scores renderer applies the identical rule to `risk-scores.sarif`, and the `threats.md` block, both `.sarif` surfaces, and the `finding.yaml` schema shape MUST carry byte-identical `affected_assets` values per finding (cross-format equality invariant — verified downstream).
 
 **Example — result with affected_assets (and surrounding properties)**:
 
@@ -174,7 +179,7 @@ This is the production authoring contract for `threats.sarif`. The risk-scorer a
 {
   "ruleId": "tachi/stride/spoofing",
   "partialFingerprints": {
-    "primaryLocationLineHash": "a1b2c3d4e5f67890",
+    "primaryLocationLineHash": "a1b2c3d4e5f67890:1",
     "findingId/v1": "S-1"
   },
   "properties": {
@@ -196,88 +201,13 @@ This is the production authoring contract for `threats.sarif`. The risk-scorer a
 
 ## Correlated Finding Mapping
 
-For each correlation group produced in Section 4a (Correlated Findings), map the group to SARIF results using these rules. Correlation groups represent related findings across threat categories targeting the same component — they must not produce duplicate top-level results.
+Correlation groups come from Section 4a of `threats.md`, through the one shared parser, `tachi_parsers.parse_correlation_groups`. Correlation changes properties and message text, never membership or a key. The shared reference's Correlation Properties section governs, and this file adds nothing to it:
 
-**Step-by-step mapping for each correlation group**:
-
-1. **Identify the primary finding**: The first finding listed in the correlation group is the primary. All other findings in the group are correlated peers.
-
-2. **Create a full SARIF `result` for the primary finding only**: Map the primary finding using the complete Finding IR to SARIF Result Mapping above (ruleId, message, level, locations, partialFingerprints).
-
-3. **Add correlated peers to `relatedLocations[]`**: For each correlated peer in the group, add an entry to the primary result's `relatedLocations[]` array:
-   - `id`: Integer index starting at `0`, incrementing for each peer
-   - `message.text`: `"{peer_finding_id}: {peer_threat_summary}"` — the peer's finding ID and a brief summary of its threat
-   - `logicalLocations[]`: Array with one entry:
-     - `name`: The peer's component name from finding IR
-     - `fullyQualifiedName`: `"{trust_zone}/{peer_component_name}"` — cross-reference the peer component's trust zone from Phase 1 Trust Boundaries data
-     - `kind`: The peer's DFD element type mapped to lowercase-hyphenated values (same mapping as step 5 in Finding IR to SARIF Result Mapping)
-
-4. **Store the correlation group ID**: Set `partialFingerprints["correlationGroup"]` to the group identifier (e.g., `"CG-1"`).
-
-5. **Do NOT create separate top-level results for correlated peers**: Peers are already represented via the primary result's `relatedLocations[]`. Creating separate results would produce duplicate alerts in GitHub Code Scanning.
-
-6. **Zero-correlation case**: If a finding is not part of any correlation group (has no correlations), skip `relatedLocations` entirely — do not include an empty array. Do NOT include a `correlationGroup` key in `partialFingerprints` for uncorrelated findings.
-
-**Example — correlated result with relatedLocations**:
-
-```json
-{
-  "ruleId": "tachi/stride/spoofing",
-  "message": {
-    "text": "API Gateway may be vulnerable to token replay attacks due to missing token binding validation.",
-    "markdown": "Implement token binding (DPoP or certificate-bound tokens) to prevent replay of stolen access tokens."
-  },
-  "level": "error",
-  "locations": [
-    {
-      "physicalLocation": {
-        "artifactLocation": { "uri": "architecture/input.md" },
-        "region": { "startLine": 1 }
-      },
-      "logicalLocations": [
-        {
-          "name": "API Gateway",
-          "fullyQualifiedName": "DMZ/API Gateway",
-          "kind": "process"
-        }
-      ]
-    }
-  ],
-  "relatedLocations": [
-    {
-      "id": 0,
-      "message": {
-        "text": "T-3: API Gateway session data may be tampered with in transit"
-      },
-      "logicalLocations": [
-        {
-          "name": "API Gateway",
-          "fullyQualifiedName": "DMZ/API Gateway",
-          "kind": "process"
-        }
-      ]
-    },
-    {
-      "id": 1,
-      "message": {
-        "text": "I-2: API Gateway may leak authentication tokens in error responses"
-      },
-      "logicalLocations": [
-        {
-          "name": "API Gateway",
-          "fullyQualifiedName": "DMZ/API Gateway",
-          "kind": "process"
-        }
-      ]
-    }
-  ],
-  "partialFingerprints": {
-    "primaryLocationLineHash": "a1b2c3d4e5f67890",
-    "findingId/v1": "S-1",
-    "correlationGroup": "CG-1"
-  }
-}
-```
+- **Every member of a group is a top-level result,** the primary and each peer. A correlated peer is no longer folded into its primary's `relatedLocations[]`, and `relatedLocations` never appears in `threats.sarif`: no entry names a finding.
+- **Each member's `properties`** carry `correlation-group` (`CG-N`), `correlation-role` (`primary` or `peer`) and `correlation-primary` (the primary's finding ID). An uncorrelated result carries none of the three.
+- **`partialFingerprints`** carries no `correlationGroup`: a key that changes on a regroup would re-key the alert.
+- **Each correlated result's `message.text`** ends with the shared reference's sentence that names its group and its primary, or its peers.
+- **The primary** is the first listed member that is in the member set. A group left with fewer than two members emits nothing, and an ID that two groups list stays in the first. A repeated member is reported once, at Step 2.8, by `check-threat-model.py`.
 
 ## Dual-Location Instructions
 
@@ -285,20 +215,20 @@ Every SARIF result MUST include both a `physicalLocation` and a `logicalLocation
 
 **1. `physicalLocation`** — required by GitHub Code Scanning:
 
-- `artifactLocation.uri`: Set to the input architecture file path (the file the user provided to tachi)
-- `region.startLine`: Set to `1` — architecture-level threat analysis operates on the full document, not individual lines. Line `1` is a convention to satisfy SARIF viewers that require a region.
+- `artifactLocation.uri`: the user's architecture file, repo-relative, in one canonical spelling and identical on every result of the run. The shared resolver sets it, from the command's own path, then the `**Architecture source**` body line of `threats.md`, then `docs/security/architecture.md` (shared reference, `artifactLocation.uri`). No script takes a finished URI.
+- `region.startLine`: the constant `1` — architecture-level threat analysis operates on the full document, not individual lines.
 
 **2. `logicalLocations[]`** — one entry per finding with component-level semantics:
 
-- `name`: The component name from the finding IR `component` field (e.g., `"API Gateway"`, `"User Database"`)
-- `fullyQualifiedName`: `"{trust_zone}/{component_name}"` — the trust zone value MUST come from the Phase 1 Trust Zones/Trust Boundaries extraction (Section 2 Trust Zones table), not from the finding itself. Cross-reference the finding's `component` value against the Phase 1 trust zone assignments to resolve the correct zone. For example, if Phase 1 assigned `"API Gateway"` to the `"DMZ"` trust zone, then `fullyQualifiedName` is `"DMZ/API Gateway"`.
-- `kind`: Map the finding's `dfd_element_type` to lowercase-hyphenated custom values:
+- `name`: The component name from the finding IR `component` field (e.g., `"API Gateway"`, `"User Database"`), or `Unspecified` when the finding has none
+- `fullyQualifiedName`: `"{trust_zone}/{component_name}"` — the trust zone is the zone of the Section 2 Trust Zones row that lists the component (by name, case-folded), as Section 2 writes it, a layer note such as `(L7)` included. A component that no row lists takes `Application Zone`. For example, if Section 2 assigns `"API Gateway"` to the `"DMZ"` trust zone, then `fullyQualifiedName` is `"DMZ/API Gateway"`.
+- `kind`: The component's Section 1 Type through a closed map:
   - `External Entity` → `external-entity`
   - `Process` → `process`
-  - `Data Store` → `data-store`
-  - `Data Flow` → `data-flow`
+  - `Data Store` → `data`
+  - any other type, or none → `process`
 
-**Note**: `logicalLocations` is not displayed by GitHub Code Scanning but is rendered by VS Code SARIF Viewer (component tree navigation) and Azure DevOps (logical grouping in security reports). Include it on every result regardless of the target consumer.
+**Note**: `logicalLocations` is not displayed by GitHub Code Scanning but is rendered by VS Code SARIF Viewer (component tree navigation) and Azure DevOps (logical grouping in security reports). It is on every result regardless of the target consumer.
 
 **Example — result with both physicalLocation and logicalLocations**:
 
@@ -308,7 +238,7 @@ Every SARIF result MUST include both a `physicalLocation` and a `logicalLocation
     {
       "physicalLocation": {
         "artifactLocation": {
-          "uri": "architecture/input.md"
+          "uri": "docs/security/architecture.md"
         },
         "region": {
           "startLine": 1
@@ -318,7 +248,7 @@ Every SARIF result MUST include both a `physicalLocation` and a `logicalLocation
         {
           "name": "User Database",
           "fullyQualifiedName": "Internal/User Database",
-          "kind": "data-store"
+          "kind": "data"
         }
       ]
     }
@@ -328,89 +258,51 @@ Every SARIF result MUST include both a `physicalLocation` and a `logicalLocation
 
 ## Fingerprint Computation
 
-Every SARIF result MUST include a `partialFingerprints` object with deterministic values that enable GitHub Code Scanning to track findings across runs. **Same inputs MUST produce same outputs** — given identical `ruleId` and `component_name` values, the fingerprint output must be identical across separate invocations.
+Every SARIF result carries a `partialFingerprints` object with exactly two keys, in this order. **Same inputs MUST produce same outputs**: the hash is a function of the tool and the finding ID alone, so the file is byte-stable for a given `threats.md`. The shared reference's `primaryLocationLineHash` and `region and partialFingerprints` sections govern.
 
 **1. `primaryLocationLineHash`** — the key GitHub uses for alert deduplication:
 
-- Concatenate `ruleId` and `component_name` with a pipe separator: `"{ruleId}|{component_name}"`
-  - Example: `"tachi/stride/spoofing|API Gateway"`
-- Compute the SHA-256 hash of the concatenated string
-- Truncate to the first **16 hex characters** of the hash digest
-- This value MUST be deterministic and stable: produce a consistent hash value. Given the same `ruleId` and `component_name` inputs, the hash output must be identical across separate invocations. If two findings share the same category and component, they will share the same `primaryLocationLineHash` — this is intentional for GitHub dedup behavior.
+- tachi's own hash, over UTF-8: `sha256("tachi-plh/1|Tachi|" + id)`, the first 16 lowercase hex digits, then `:1`. `id` is the canonical finding ID, `{PREFIX}-{N}` with leading zeros dropped. Example: `S-1` gives `6a1fd93f275ff00b:1`.
+- It never includes model prose, the component or the rule. Two findings never share a hash, and the generator fails the run when two would.
+- A regroup, a new primary, a re-score, an UPDATED finding's new component or an upgrade leaves it alone, because carry-forward preserves the ID. A hash that changed would make GitHub close the old alert and open a new one, losing comment history and triage state.
 
 **2. `findingId/v1`** — cross-reference to `threats.md`:
 
-- Set to the finding IR `id` value (e.g., `"S-1"`, `"AG-2"`, `"T-4"`)
-- This enables users to navigate from a SARIF alert back to the corresponding finding in the `threats.md` output
+- The finding's ID as Section 7 writes it (e.g., `"S-1"`, `"AG-2"`, `"T-4"`). It lets users navigate from a SARIF alert to the finding, and it is a cross-reference, not a key: GitHub reads no key but the hash.
 
-**3. `correlationGroup`** (conditional) — only for correlated findings:
+**3. Properties that were once fingerprints.** SARIF counts every partial fingerprint toward identity, so two keys that changed between runs moved out of `partialFingerprints`:
 
-- Only present if the finding is the **primary member** of a correlation group (see Correlated Finding Mapping above)
-- Set to the correlation group identifier (e.g., `"CG-1"`)
-- Do NOT include this key for uncorrelated findings or for correlated peers (peers are not top-level results)
-
-**Example — partialFingerprints with all three keys (correlated primary finding)**:
-
-```json
-{
-  "partialFingerprints": {
-    "primaryLocationLineHash": "a1b2c3d4e5f67890",
-    "findingId/v1": "S-1",
-    "correlationGroup": "CG-1"
-  }
-}
-```
-
-**Example — partialFingerprints for an uncorrelated finding (no correlationGroup)**:
-
-```json
-{
-  "partialFingerprints": {
-    "primaryLocationLineHash": "f0e9d8c7b6a54321",
-    "findingId/v1": "AG-1"
-  }
-}
-```
-
-**4. `baselineRunId`** (conditional — baseline-aware mode only):
-
-- Only present when the pipeline ran with a baseline (`baseline.present == true`).
-- Set to the `baseline.run_id` from the pipeline's Phase 0 metadata (e.g., `"2026-03-25T12-53-57"`).
-- For `NEW` findings (not in baseline): set to an empty string `""`.
-- For `UNCHANGED`, `UPDATED`, `RESOLVED` findings: set to the baseline run_id that originally discovered or last assessed this finding.
-- When no baseline is present (first run): omit this key entirely from `partialFingerprints`.
+- `correlationGroup` is now the `correlation-group` property (see Correlated Finding Mapping above).
+- `baselineRunId` is now the `baseline-run-id` property, written only in baseline-aware runs (`baseline.present == true` in `threats.md`'s frontmatter). Its value is the `baseline.run_id` that the frontmatter names (e.g., `"2026-03-25T12-53-57"`) for an UNCHANGED or UPDATED finding, and an empty string `""` for a NEW finding. In a run with no baseline the key is omitted.
 
 **Baseline-aware result properties**:
 
-When the pipeline operates in baseline-aware mode, each SARIF result MUST include a `baselineState` property in its `properties` object:
+Each result's `properties` carries a `baselineState`:
 
 | `baselineState` Value | Maps From | SARIF Convention | Description |
 |----------------------|-----------|------------------|-------------|
 | `new` | `delta_status: NEW` | New finding | Discovered this run, not present in baseline |
 | `unchanged` | `delta_status: UNCHANGED` | Unchanged | Identical to baseline — same component, threat, context |
 | `updated` | `delta_status: UPDATED` | Updated | Same finding but context changed (re-scored) |
-| `absent` | `delta_status: RESOLVED` | Absent from current run | No longer applicable — component removed or threat eliminated |
 
-**Note on SARIF convention**: SARIF 2.1.0 uses `"absent"` where tachi uses `"RESOLVED"`. The mapping is: `RESOLVED` → `absent` in SARIF output. This aligns with the SARIF specification's `baselineState` enum values (`new`, `unchanged`, `updated`, `absent`).
+**RESOLVED findings are no result.** They appear in Section 4c of `threats.md` and in no SARIF file, so `absent` never occurs (ADR-050 D8; S1P-A28). When no baseline is present, `baselineState` is `"new"` for all findings, and so it is for a finding whose form gives no status.
 
-When no baseline is present, set `baselineState` to `"new"` for all findings.
-
-**Example — partialFingerprints with baseline fields (UNCHANGED finding)**:
+**Example — result with baseline fields (UNCHANGED finding)**:
 
 ```json
 {
   "partialFingerprints": {
-    "primaryLocationLineHash": "a1b2c3d4e5f67890",
-    "findingId/v1": "S-1",
-    "baselineRunId": "2026-03-25T12-53-57"
+    "primaryLocationLineHash": "6a1fd93f275ff00b:1",
+    "findingId/v1": "S-1"
   },
   "properties": {
-    "baselineState": "unchanged"
+    "baselineState": "unchanged",
+    "baseline-run-id": "2026-03-25T12-53-57"
   }
 }
 ```
 
-**Determinism note**: The `primaryLocationLineHash` is the primary mechanism GitHub Code Scanning uses to match alerts across runs. If the hash changes for the same finding, GitHub will close the old alert and open a new one, losing comment history and triage state. Treat hash stability as a correctness requirement.
+**Determinism note**: The `primaryLocationLineHash` is the primary mechanism GitHub Code Scanning uses to match alerts across runs. Treat hash stability as a correctness requirement.
 
 ## SARIF Taxonomies
 
@@ -537,7 +429,7 @@ For categories with an OWASP mapping, include two relationship entries (one OWAS
 
 ## SARIF Schema Compliance Structure
 
-The generated `threats.sarif` file MUST use this exact top-level JSON structure conforming to SARIF 2.1.0:
+The generated `threats.sarif` file uses this top-level JSON structure, conforming to SARIF 2.1.0:
 
 ```json
 {
@@ -548,15 +440,15 @@ The generated `threats.sarif` file MUST use this exact top-level JSON structure 
       "tool": {
         "driver": {
           "name": "Tachi",
-          "semanticVersion": "<schema_version from output.yaml>",
-          "informationUri": "<repository URL>",
+          "semanticVersion": "<tachi release version>",
+          "informationUri": "https://github.com/davidmatousek/tachi",
           "rules": [
             // One reportingDescriptor per active threat category
           ]
         }
       },
       "results": [
-        // One result per finding (after deduplication)
+        // One result per open finding, correlated peers included
       ]
     }
   ]
@@ -567,67 +459,64 @@ The generated `threats.sarif` file MUST use this exact top-level JSON structure 
 - The file MUST contain exactly one `runs` entry (single run per invocation)
 - `$schema` MUST use the exact OASIS URI shown above
 - `version` MUST be `"2.1.0"`
-- `results` array contains one entry per finding after deduplication — correlated peers do NOT appear as separate top-level results
-- Empty findings: If the threat model produces zero findings, `results` is an empty array `[]` and `rules` is an empty array `[]`
+- `results` holds one entry per open finding. N is the number of results, which equals the number of distinct `findingId/v1` values and the size of the member set. Correlated peers are results too (shared reference, Membership and the Counting Rule)
+- `runs[0].properties.tachi_provenance` holds the generator's stamp: `renderer`, `version` and `input_digest`
+- Empty findings: If the threat model has no open findings, `results` is an empty array `[]` and `rules` is an empty array `[]`
 
 See `../../../templates/tachi/output-schemas/threats.sarif` for a complete structural reference with example values.
 
 ## JSON Structural Self-Check
 
-Before writing the `threats.sarif` file, run the following validation checklist. If any check fails, correct the issue before producing the output.
+The generator runs these checks on the finished result list before it writes the file, and a failed check fails the run with exit 4 and writes nothing. The shared reference's Self-Check Before Any Write holds the identity checks, so only this file's own checks are listed here:
 
 - [ ] **Required properties**: The JSON contains `$schema`, `version`, `runs` at the top level, and `tool`, `results` within `runs[0]`.
-- [ ] **Result completeness**: Every result has `ruleId`, `message.text`, `level`, `locations[]` (with both `physicalLocation` and `logicalLocations`), and `partialFingerprints`.
+- [ ] **Result completeness**: Every result has `ruleId`, `message.text`, `level`, `locations[]` (with both `physicalLocation` and `logicalLocations`), and `partialFingerprints` with its two keys.
 - [ ] **Rule-result consistency**: Every `ruleId` referenced by a result has a corresponding entry in `tool.driver.rules[]`. No orphan rule IDs.
 - [ ] **Security-severity format**: Every `security-severity` value in `tool.driver.rules[].properties` is a numeric string (e.g., `"8.0"`) matching the Severity Mapping Table values.
 - [ ] **MAESTRO layer properties**: Every result has `"maestro-layer"` in `properties` (full layer name or "Unclassified") and a `"maestro-layer:{layer-id}"` entry in `properties.tags[]`.
-- [ ] **Affected assets property**: Every result has `affected_assets` (snake_case) in `properties` — a sorted enum array copied verbatim from the matching `threats.md` Affected Assets block row, or `[]` when the finding has no tags. The key is never omitted and never placed in `properties.tags[]`.
-- [ ] **Result count**: The number of top-level results equals the expected deduplicated finding count. If the STRIDE and AI tables contain N findings after deduplication, the `results` array MUST contain exactly N entries.
+- [ ] **Affected assets property**: Every result has `affected_assets` (snake_case) in `properties` — a sorted enum array copied from the matching `threats.md` Affected Assets block row, or `[]` when the finding has no tags. The key is never omitted and never placed in `properties.tags[]`.
+- [ ] **Result count**: The number of top-level results equals the number of open findings in Section 7.
 
-If any check fails, correct the error before proceeding. Do not produce a `threats.sarif` file that fails any of these structural checks.
-
-After the self-check passes, write the `threats.sarif` file to the output directory alongside `threats.md`.
+The file is written to the output directory alongside `threats.md` only after every check passes.
 
 ---
 
 ## Fingerprint Preservation Rules
 
-When the orchestrator generates SARIF output, fingerprint fields serve dual purposes: enabling SARIF consumers (GitHub Code Scanning) to track alerts across uploads, and enabling the orchestrator's own baseline correlation pipeline to match findings across runs. The fingerprint values written to SARIF MUST be consistent with the baseline fingerprint registry (Phase 0) so that a SARIF file from one run can serve as a correlation source for the next.
+A finding keeps its alert from one run to the next when its identity keys stay put. The shared reference defines the keys, and this section keeps the rules that bear on a baseline-aware run.
 
 ### Field Roles
 
-| Fingerprint Field | SARIF Path | Role | Stability Requirement |
-|-------------------|------------|------|----------------------|
-| `findingId/v1` | `result.partialFingerprints["findingId/v1"]` | **Primary correlation key** for matching findings across runs | Must be preserved exactly as assigned in Phase 3 (e.g., "S-1", "AG-2"). Never regenerate or renumber during SARIF generation. |
-| `primaryLocationLineHash` | `result.partialFingerprints["primaryLocationLineHash"]` | **Validation signal** confirming correlation correctness | Must be computed identically to the Fingerprint Computation rules above. Same ruleId + component_name inputs must produce the same hash across all invocations. |
-| `correlationGroup` | `result.partialFingerprints["correlationGroup"]` | **Correlation group identifier** linking related findings | Must match the correlation group ID from the Correlation Detection phase (e.g., "CG-1"). Only present on the primary finding of each group. |
+| Fingerprint Field | Path | Role | Stability Requirement |
+|-------------------|------|------|----------------------|
+| `findingId/v1` | `result.partialFingerprints["findingId/v1"]` | **Primary correlation key** for matching findings across runs | Preserved exactly as `threats.md` assigns it (e.g., "S-1", "AG-2"). The generator copies it and never renumbers or reformats it. |
+| `primaryLocationLineHash` | `result.partialFingerprints["primaryLocationLineHash"]` | **GitHub's alert key** | A function of the tool and the finding ID alone, so it is stable across runs. |
+| `correlation-group` | `result.properties["correlation-group"]` | **Correlation group identifier** linking related findings | Not identity: a regroup changes the property and never a key. Present on group members only. |
+| `baseline-run-id` | `result.properties["baseline-run-id"]` | **Provenance** of a baseline-aware run | Not identity. Written only when the threat model names a baseline run. |
 
 ### Preservation Rules
 
-1. **`findingId/v1` is authoritative**: The `findingId/v1` is the primary key the baseline pipeline uses to match findings between runs. If a finding's `findingId/v1` changes between runs (e.g., due to renumbering), the baseline pipeline will classify the old ID as RESOLVED and the new ID as NEW, losing correlation history. During SARIF generation, copy the finding ID exactly as it was assigned in Phase 3 -- do not reassign, renumber, or reformat.
+1. **`findingId/v1` is authoritative**: It is the primary key the baseline pipeline uses to match findings between runs. If a finding's ID changed between runs, the baseline pipeline would classify the old ID as RESOLVED and the new ID as NEW, losing correlation history. IDs are assigned once and carried forward, and the high-water mark that Step 2.7 writes keeps a later run from issuing one again. The generator copies the ID exactly.
 
-2. **`primaryLocationLineHash` is a validation signal, not a discriminator**: Two findings with the same `findingId/v1` but different `primaryLocationLineHash` values should be flagged for manual review but still correlated (per architect review). The hash confirms a match is correct but does not override `findingId/v1` as the primary key. This means:
-   - The hash MUST be computed deterministically using the same algorithm every time (SHA-256 of `"{ruleId}|{component_name}"`, truncated to 16 hex characters).
-   - If a component is renamed between runs, the hash will change. The baseline pipeline detects this via the rename/refactor detection rules in Phase 1a, not via hash comparison.
-   - If two findings share the same category and component (same hash), they are distinguished by `findingId/v1`.
+2. **The hash can't drift from the ID.** `primaryLocationLineHash` is recomputed on every run from the tool and the canonical ID, and never read from an earlier file. A component rename changes no key. The baseline pipeline detects the rename through the rule in `baseline-correlation.md`, not through the hash.
 
-3. **`correlationGroup` is conditional and primary-only**: The `correlationGroup` field is only present on the primary finding of each correlation group. Correlated peers do not appear as top-level SARIF results (they are in `relatedLocations[]`), so they have no `correlationGroup` field. When reading a SARIF file as baseline input, the presence of `correlationGroup` indicates the result represents a group of related findings, and `relatedLocations[]` enumerates the peers.
+3. **Correlation is membership-neutral.** A correlation group changes properties and message text. Every member stays a result with its own hash, and no result carries a `correlationGroup` fingerprint.
 
-4. **`baselineRunId` bridges runs**: When the pipeline operates in baseline-aware mode, the `baselineRunId` field in `partialFingerprints` records which run originally discovered or last assessed each finding. This field enables downstream consumers to trace finding provenance across multiple runs. See the `baselineRunId` rules in the Fingerprint Computation section above for value assignment per delta status.
+4. **`baseline-run-id` bridges runs.** It records which run originally discovered or last assessed each finding, in the baseline-aware property above. It is not an identity key.
 
 ### Cross-Run Consistency Guarantee
 
-Given the same architecture input and the same finding set, the orchestrator MUST produce identical fingerprint values in the SARIF output. This guarantee enables:
+Given the same `threats.md`, the generator produces the same bytes. This guarantee enables:
 
-- **GitHub Code Scanning**: Stable alert tracking across uploads. Changing fingerprints causes GitHub to close old alerts and open new ones, losing triage state and comments.
-- **Baseline correlation**: The next pipeline run reads the SARIF file (or the co-produced `threats.md`) and uses `findingId/v1` as the primary correlation key. Unstable IDs break the entire baseline-aware pipeline.
-- **Downstream scoring**: The risk-scorer and compensating-controls agents consume `threats.md` findings by ID. If SARIF and `threats.md` disagree on finding IDs, cross-format traceability is broken.
+- **GitHub Code Scanning**: Stable alert tracking across uploads. Changing keys causes GitHub to close old alerts and open new ones, losing triage state and comments.
+- **Baseline correlation**: The next run reads the co-produced `threats.md` and uses the finding ID as the primary correlation key.
+- **Downstream scoring**: The scoring and controls renderers consume `threats.md` findings by ID. SARIF and `threats.md` agree on finding IDs, so cross-format traceability holds.
 
 ---
 
 ## Taxonomy Passthrough Rules
 
-When the orchestrator generates SARIF output, taxonomy references from the finding IR (OWASP, CWE, MITRE identifiers in the `references` field) must be passed through into the SARIF taxonomy structures. This ensures that findings carry their framework references into SARIF viewers that display taxonomy data (Azure DevOps, VS Code SARIF Viewer, SARIF Explorer).
+When the generator writes SARIF output, taxonomy references from the finding IR (OWASP, CWE, MITRE identifiers in the `references` field) must be passed through into the SARIF taxonomy structures. This ensures that findings carry their framework references into SARIF viewers that display taxonomy data (Azure DevOps, VS Code SARIF Viewer, SARIF Explorer).
 
 ### Passthrough Pipeline
 
@@ -643,7 +532,7 @@ Rule `relationships[]` (structured taxonomy links)
 `run.taxonomies[]` (framework declarations)
 ```
 
-Each finding's framework references flow through four SARIF structures. The orchestrator MUST ensure consistency across all four levels.
+Each finding's framework references flow through four SARIF structures. The generator keeps all four levels consistent.
 
 ### Rule 1: All referenced frameworks must be declared in `run.taxonomies[]`
 

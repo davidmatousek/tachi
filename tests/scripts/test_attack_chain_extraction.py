@@ -373,6 +373,15 @@ class TestTypstChainData:
 # Test: conditional gate — no chains = no chain variables
 # ---------------------------------------------------------------------------
 
+@pytest.fixture
+def _no_diagram_renderer(monkeypatch):
+    """Stub the chain diagram renderer, as ``_extract`` does: these cases assert on the chain data, so no mmdc is needed and no PNG is written.
+
+    ``extraction-fidelity`` has no mmdc, and a chain file beside the record would otherwise reach it (PD-8)."""
+    monkeypatch.setattr(_mod, "_render_chain_diagrams", lambda entries, *args, **kwargs: None)
+
+
+@pytest.mark.usefixtures("_no_diagram_renderer")
 class TestConditionalGate:
 
     def test_no_chains_file_produces_false_flag(self):
@@ -400,3 +409,152 @@ class TestConditionalGate:
             has_chains, chains = prepare_attack_chains(target, [], TEMPLATE_DIR)
             assert has_chains is True
             assert len(chains) == 2
+
+
+# ---------------------------------------------------------------------------
+# Test: the outcome record, in the report extractor (F-374, ADR-050 D13, FR-K4.1; T120)
+#
+# prepare_attack_chains reads the record first. generate_report_data_typ emits `#let chain-outcome` only when a record exists, so a pre-fix input's
+# report-data.typ is unchanged. main.typ reads it with `default: none`, and the Assessment Scope page prints any outcome other than `chains written`.
+# ---------------------------------------------------------------------------
+
+_LABEL = "**Attack chain outcome**: "
+_WRITTEN_RECORD = _LABEL + "chains written (2); candidates 2; surfaced 2"
+_ZERO_RECORD = _LABEL + "0 chains passed filter (no candidate links); candidates 3"
+_SKIPPED_RECORD = _LABEL + "skipped (inventory missing)"
+WEB_APP_THREATS = REPO_ROOT / "examples" / "web-app" / "threats.md"   # read only: the tests copy its text into a tmp directory
+
+
+def _target(tmp_path, record=None, chains=SAMPLE_ATTACK_CHAINS_MD):
+    """A run directory: a real ``threats.md`` with the ``record`` line appended (when there is one), and ``attack-chains.md`` (when ``chains``)."""
+    text = WEB_APP_THREATS.read_text(encoding="utf-8")
+    if record is not None:
+        text = text.rstrip("\n") + "\n\n## Attack Chain Outcome\n\n" + record + "\n"
+    (tmp_path / "threats.md").write_text(text, encoding="utf-8")
+    if chains is not None:
+        (tmp_path / "attack-chains.md").write_text(chains, encoding="utf-8")
+    return tmp_path
+
+
+def _extract(monkeypatch, target, out):
+    """Run the extractor in-process, as its CLI does, with the diagram renderer stubbed: no mmdc is needed and no PNG is written."""
+    monkeypatch.setattr(_mod, "_render_chain_diagrams", lambda entries, *args, **kwargs: None)
+    monkeypatch.setattr(sys, "argv", ["extract-report-data.py", "--target-dir", str(target), "--template-dir", str(TEMPLATE_DIR),
+                                      "--output", str(out)])
+    with pytest.raises(SystemExit) as stop:
+        _mod.main()
+    assert stop.value.code == 0
+    return out.read_text(encoding="utf-8")
+
+
+@pytest.mark.usefixtures("_no_diagram_renderer")
+class TestPrepareAttackChainsReadsTheRecord:
+    def test_no_record_reads_the_file_as_before(self, tmp_path):
+        has_chains, chains = prepare_attack_chains(_target(tmp_path), [], TEMPLATE_DIR)
+        assert has_chains is True and [c["chain_id"] for c in chains] == ["CHAIN-001", "CHAIN-002"]
+
+    def test_a_written_record_reads_the_file(self, tmp_path):
+        has_chains, chains = prepare_attack_chains(_target(tmp_path, _WRITTEN_RECORD), [], TEMPLATE_DIR)
+        assert has_chains is True and len(chains) == 2
+
+    def test_a_written_record_without_the_file_has_no_chains(self, tmp_path):
+        assert prepare_attack_chains(_target(tmp_path, _WRITTEN_RECORD, chains=None), [], TEMPLATE_DIR) == (False, [])
+
+    @pytest.mark.parametrize("record", [_ZERO_RECORD, _SKIPPED_RECORD, _LABEL + "maybe", _SKIPPED_RECORD + "\n" + _ZERO_RECORD],
+                             ids=["zero", "skipped", "malformed", "multiple"])
+    def test_any_other_record_builds_no_chain_from_a_file_beside_it(self, tmp_path, record):
+        assert prepare_attack_chains(_target(tmp_path, record), [], TEMPLATE_DIR) == (False, [])
+
+    def test_a_target_without_threats_md_falls_back_to_the_file(self, tmp_path):
+        (tmp_path / "attack-chains.md").write_text(SAMPLE_ATTACK_CHAINS_MD, encoding="utf-8")
+        has_chains, _ = prepare_attack_chains(tmp_path, [], TEMPLATE_DIR)
+        assert has_chains is True
+
+    def test_chain_ids_past_999_read(self, tmp_path):
+        wide = SAMPLE_ATTACK_CHAINS_MD.replace("CHAIN-002", "CHAIN-1002")
+        _, chains = prepare_attack_chains(_target(tmp_path, chains=wide), [], TEMPLATE_DIR)
+        assert [c["chain_id"] for c in chains] == ["CHAIN-001", "CHAIN-1002"]
+
+
+class TestChainOutcomeInTheDataFile:
+    def _data(self, **extra):
+        return TestTypstChainData()._make_data_with_chains(chains=[]) | extra
+
+    def test_no_record_emits_no_variable(self):
+        assert "chain-outcome" not in generate_report_data_typ(self._data())
+
+    def test_a_none_outcome_emits_no_variable(self):
+        assert generate_report_data_typ(self._data(chain_outcome=None)) == generate_report_data_typ(self._data())
+
+    def test_a_record_emits_one_string_variable_after_the_chain_data(self):
+        typst = generate_report_data_typ(self._data(chain_outcome="skipped (inventory missing)"))
+        assert typst.count("#let chain-outcome = ") == 1
+        assert '#let chain-outcome = "skipped (inventory missing)"' in typst.splitlines()
+        assert typst.index("#let attack-chains") < typst.index("#let chain-outcome")
+
+    def test_a_record_changes_only_its_own_line(self):
+        plain = generate_report_data_typ(self._data()).splitlines()
+        recorded = generate_report_data_typ(self._data(chain_outcome=_ZERO_RECORD[len(_LABEL):])).splitlines()
+        assert [line for line in recorded if not line.startswith("#let chain-outcome")] == plain
+
+    def test_the_text_goes_through_the_typst_string_escape(self):
+        typst = generate_report_data_typ(self._data(chain_outcome='x "y" \\z'))
+        assert '#let chain-outcome = "x \\"y\\" \\\\z"' in typst.splitlines()
+
+
+class TestExtractorEndToEnd:
+    def test_a_pre_fix_input_emits_no_outcome_and_its_chain_pages(self, tmp_path, monkeypatch):
+        typst = _extract(monkeypatch, _target(tmp_path), tmp_path / "out.typ")
+        assert "chain-outcome" not in typst
+        assert "#let has-attack-chains = true" in typst and 'id: "CHAIN-001"' in typst
+
+    def test_a_written_record_emits_the_outcome_and_its_chain_pages(self, tmp_path, monkeypatch):
+        typst = _extract(monkeypatch, _target(tmp_path, _WRITTEN_RECORD), tmp_path / "out.typ")
+        assert '#let chain-outcome = "chains written (2); candidates 2; surfaced 2"' in typst.splitlines()
+        assert "#let has-attack-chains = true" in typst and 'id: "CHAIN-002"' in typst
+
+    @pytest.mark.parametrize("record, shown", [
+        (_ZERO_RECORD, "0 chains passed filter (no candidate links); candidates 3"),
+        (_SKIPPED_RECORD, "skipped (inventory missing)"),
+        (_LABEL + "maybe", "skipped (outcome record malformed)"),
+        (_SKIPPED_RECORD + "\n" + _ZERO_RECORD, "skipped (multiple outcome records)"),
+    ], ids=["zero", "skipped", "malformed", "multiple"])
+    def test_any_other_record_emits_its_line_and_no_chain_page(self, tmp_path, monkeypatch, record, shown):
+        typst = _extract(monkeypatch, _target(tmp_path, record), tmp_path / "out.typ")
+        assert '#let chain-outcome = "%s"' % shown in typst.splitlines()
+        assert "#let has-attack-chains = false" in typst and "#let attack-chains = ()" in typst
+        assert "CHAIN-001" not in typst, "a stale chain file never reaches the report"
+
+    def test_a_record_with_no_chain_file_is_the_only_difference_from_a_pre_fix_input(self, tmp_path, monkeypatch):
+        (tmp_path / "a").mkdir()
+        (tmp_path / "b").mkdir()
+        plain = _extract(monkeypatch, _target(tmp_path / "a", chains=None), tmp_path / "a.typ")
+        recorded = _extract(monkeypatch, _target(tmp_path / "b", _SKIPPED_RECORD, chains=None), tmp_path / "b.typ")
+        assert [line for line in recorded.splitlines() if not line.startswith("#let chain-outcome")] == plain.splitlines()
+
+
+class TestTemplateReadsTheOutcome:
+    """main.typ and scope.typ, read as text: a compile is a PDF render, which the data-layer suites don't run (H2)."""
+
+    MAIN = (TEMPLATE_DIR / "main.typ").read_text(encoding="utf-8")
+    SCOPE = (TEMPLATE_DIR / "scope.typ").read_text(encoding="utf-8")
+
+    def test_main_reads_the_variable_with_default_none_and_hands_it_to_the_scope_page(self):
+        assert '#let chain-outcome = _report-data-dict.at("chain-outcome", default: none)' in self.MAIN
+        scope_call = self.MAIN[self.MAIN.index("#scope-page("):]
+        assert "chain-outcome: chain-outcome," in scope_call[:scope_call.index("\n)\n")]
+
+    def test_the_variable_is_read_before_it_is_used(self):
+        assert self.MAIN.index("#let chain-outcome") < self.MAIN.index("#scope-page(")
+        assert self.MAIN.index("#let _report-data-dict") < self.MAIN.index("#let chain-outcome")
+
+    def test_the_scope_page_defaults_it_to_none_and_prints_every_outcome_but_written(self):
+        assert "chain-outcome: none,\n) = {" in self.SCOPE
+        note = self.SCOPE[self.SCOPE.index("#let _chain-outcome-note"):self.SCOPE.index("// Exported: scope-page")]
+        assert 'chain-outcome == none or chain-outcome.starts-with("chains written")' in note
+        assert self.SCOPE.count("\n      _chain-outcome-note(chain-outcome)\n") == 2, "the rich and the degraded scope page both print it"
+
+    def test_the_degraded_and_the_rich_page_end_their_branch_with_the_note(self):
+        body = self.SCOPE[self.SCOPE.index("#let scope-page("):]
+        assert "_empty-scope-notice(component-count, data-flow-count, trust-boundary-count)\n      _chain-outcome-note(chain-outcome)\n    } else {" in body
+        assert "_trust-boundaries-table(trust-boundaries)\n      _chain-outcome-note(chain-outcome)\n    }\n  ]" in body

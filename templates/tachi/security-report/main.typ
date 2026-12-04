@@ -119,6 +119,11 @@
 #let per-finding-rows = _report-data-dict.at("per-finding-rows", default: ())
 #let per-framework-aggregates = _report-data-dict.at("per-framework-aggregates", default: ())
 
+// Attack chain outcome record (ADR-050 D13). extract-report-data.py emits `chain-outcome` only when threats.md holds a record, so a
+// report-data.typ of an earlier version has no binding and reads as none: such an input renders byte-identically (US-2 #4). Any outcome
+// other than `chains written` is shown on the Assessment Scope page (PM-T3).
+#let chain-outcome = _report-data-dict.at("chain-outcome", default: none)
+
 // Risk posture stale-data guard (D-3 / F-373 K13-posture). Unlike the
 // .at(..., default: ...) fields above, risk-posture-level and
 // risk-posture-label have no default: a report-data.typ generated before
@@ -211,6 +216,7 @@
   component-count: scope-component-count,
   data-flow-count: scope-data-flow-count,
   trust-boundary-count: scope-trust-boundary-count,
+  chain-outcome: chain-outcome,
 )
 
 

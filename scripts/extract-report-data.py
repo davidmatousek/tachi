@@ -98,6 +98,9 @@ from tachi_parsers import (
     parse_scope_data,
     parse_compensating_controls_md,
     parse_attack_chains,
+    parse_chain_outcome,
+    read_chain_outcome,
+    chain_outcome_text,
     strip_bold,
     decode_references,
     _extract_source_attribution_block,
@@ -1213,6 +1216,11 @@ def prepare_attack_chains(
     Returns:
         (has_attack_chains: bool, chains: list of chain dicts with rendering data)
     """
+    # The outcome record in threats.md governs (ADR-050 D13): the chain file is read when the record says chains were written, or when there
+    # is no record. For any other outcome a file lying there is not this run's complete output, so no chain page is built from it.
+    if read_chain_outcome(target_dir)["form"] not in ("absent", "written"):
+        return False, []
+
     chains_file = target_dir / "attack-chains.md"
     if not chains_file.exists():
         return False, []
@@ -2294,6 +2302,10 @@ def generate_report_data_typ(data: dict) -> str:
         lines.append(")")
     else:
         lines.append("#let attack-chains = ()")
+    # The outcome record (D13): emitted only when a record exists, so a pre-fix input's data file is unchanged. main.typ reads it with
+    # `default: none`, and the Assessment Scope page prints any outcome other than `chains written`.
+    if data.get("chain_outcome") is not None:
+        lines.append(f'#let chain-outcome = "{escape_typst_string(data["chain_outcome"])}"')
     lines.append("")
 
     # 3t: Coverage Attestation Data
@@ -2942,7 +2954,10 @@ def main():
         data["has_attack_trees"] = False
         data["attack_trees"] = []
 
-    # Attack chain data (cross-layer correlation)
+    # Attack chain data (cross-layer correlation). The outcome record is read once, from the threats.md text already in hand.
+    chain_outcome = chain_outcome_text(parse_chain_outcome(threats_content))
+    if chain_outcome is not None:
+        data["chain_outcome"] = chain_outcome
     if artifacts.get("has_attack_chains"):
         has_chains, chains = prepare_attack_chains(
             target_dir, data["findings"], template_dir, image_dir=image_dir
