@@ -535,6 +535,13 @@ D4's "any canonical file whose bytes have changed since the plan" includes a fil
   - `report`: `{scoring_date, reference_digest, trees_plan_id}`.
 
   `scoring_date` is `--date`, as in PR 1, and `reference_digest` comes from the one shared helper. These agree with lane T's RD-4 and RD-10.
+- **`inputs`** are named per stage, as T092's planner writes them (S1P-A107):
+  - `threat-model`: `{}`, because the run-level plan reads no file;
+  - `threats-md`: `sections`, the section manifest;
+  - `trees`: `threats`;
+  - `report`: `threats`, `trees_plan` (the trees plan's `plan.json`) and `tree_manifest` (`attack-trees/.manifest.json`), and `attack_chains` only for `chains written` with a surfaced chain (S1P-A58).
+
+  These agree with lane T's RD-4 and RD-10 and with T103's synthetic runs. `report` leaves `threats` and `attack_chains` unpinned (RR3; `trusted_plan`'s `unpinned`).
 - **`batch_size`.** A `trees` plan records 12 when it plans units and `null` when it plans none, as PR 1's stages do. `threats-md` and `report` record `null` (§4).
 - **`preimage`.** `CANONICAL_OUTPUTS` holds D4's four names for `threat-model`, in D4's order, and `()` for the three batch stages. So a batch stage's plan records `preimage` `{}` and copies nothing, and its `fail` moves nothing by construction (RR3). The names that a writer stages are in `STAGED_OUTPUTS` (`module-signatures.md`): `threats.md` for `threats-md`, and `threat-report.md` for `report`.
 
@@ -579,9 +586,11 @@ These come from lane T's T108 and T109 (`9da3ea5`, readings RD-18 to RD-21 and i
 - **An earlier run's file is never taken for this run's output, and is replaced only by this run's own output under the same name.** Where this run writes the name, the atomic write replaces it, and a failed run gets a canonical file back from its pre-image (D4, S1P-A55).
 - **A canonical file that this run doesn't write is moved aside, because its pre-image keeps it.** That is `attack-chains.md`, for a `0 chains` or `skipped` outcome. The check renames it to `attack-chains.inconsistent.md`, and when its bytes are the run-level plan's pre-image the record stands, with the warning `chain-outcome:earlier-file-moved` (`threat-model-records.md`, "An earlier run's `attack-chains.md`"). The chain phase never stops the run (R-24), and it needn't: `fail` restores the file.
 - **Any other file under an output name stops the run at the step that guards it, before any reader takes it.** That is a `.md` file in `attack-trees/` that this run doesn't write. `attack-trees/` has no pre-image (D4's set), so a move would leave a failed run's earlier directory short of its trees.
-- **Nothing is deleted**, and the remedy is a new output directory, which the command always uses, or moving the file out by hand.
+- **Nothing is deleted**, and the remedy is a new output directory, which the command always uses, or moving the file out by hand. The one exception is D13's quarantine name (S1P-A104). It is one slot, as each canonical name is, so the check's rename replaces a file already at `attack-chains.inconsistent.md`, and a reused directory keeps only the last file moved aside.
 
 **At `trees` (FR-K5.7, early).** After `attack-trees/` passes its existing checks (made when absent; exit 2 when it is a link or lies outside `--run-dir`) and before the first tree is written, every name that `os.listdir` gives in it and that ends in `.md`, a directory's included, must be one this run writes: `<id-lowercase>-attack-tree.md` for each open Critical and High finding, the set that FR-K5.5's early check has just confirmed. Any other is exit 4, `FR-K5.7: attack-trees/ holds <names>, which this run does not write`, naming the first five and then a count, with the remedy `move the file out of attack-trees/ and re-run the command`. Nothing is written and no record is made (RD-7, RD-20). An earlier tree under a name this run writes is replaced, and a name that doesn't end in `.md`, such as the manifest or an image, isn't a tree file to FR-K5.7. `report` keeps FR-K5.7 whole for a file that appears after `trees`. One private helper in `assemble-report.py` gives both modes the predicate. T applies this with T110, with these cases: an earlier tree outside the set, exit 4 with the tree left in place and nothing written; an earlier tree under a planned name, replaced, exit 0; a non-`.md` file, left alone, exit 0; a directory named `x.md`, exit 4; and `report`'s new remedy text.
+
+**A directory at a name that `trees` writes (S1P-A106).** Right after the listing, and still before the first tree is written, `trees` refuses a directory (not a link) at any name it writes: a planned tree file or `.manifest.json`. The refusal is exit 4, `FR-K5.7: attack-trees/ holds <names> as a directory, where this run writes a file`, with the names in the listing's form (S1P-A105) and the same remedy. Nothing is written and no record is made. A link at such a name is replaced, never followed, as before. `cli.md`, "Readings ruled at W3′'s entry", gives the owner and the cases.
 
 **Why not the other two places.**
 - **The trees plan** would copy FR-K5.7's predicate into `tachi-stage.py`, and it can't see a file that a helper writes during the tree batches. `trees` sees both, before the report batches run. The cost is the tree batches of a run that reuses a directory.
