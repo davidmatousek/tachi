@@ -1,6 +1,7 @@
 ---
 name: product-manager
 model: opus
+effort: high
 description: "Product strategy, PRD creation, requirements definition, scope decisions, and spec/plan/tasks sign-offs. Use for product alignment reviews and vision validation."
 version: 2.0.0
 changelog:
@@ -245,7 +246,7 @@ ITEMS: [N findings/concerns]
 DETAILS: .aod/results/product-manager.md
 ```
 
-Maximum return: 10 lines. Do NOT include review rationale, specific concerns,
+Maximum return: 15 lines / ~200 tokens. Do NOT include review rationale, specific concerns,
 recommendations, code snippets, or file contents in the return.
 
 This restriction applies ONLY when invoked as a subagent. When invoked directly

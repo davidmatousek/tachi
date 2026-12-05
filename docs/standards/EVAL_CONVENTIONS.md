@@ -12,7 +12,7 @@ This document defines the conventions for authoring, running, and maintaining ev
 
 **Audience**: Template maintainers and adopters who author, run, or interpret skill evals.
 
-**Scope**: Phase 1 covers 3 skills (`~aod-spec`, `~aod-build`, `security`). Conventions apply to all current and future eval suites.
+**Scope**: Phase 1 covers 2 skills (`~aod-spec`, `security`). Conventions apply to all current and future eval suites.
 
 ---
 
@@ -699,7 +699,7 @@ Replace all `REPLACE:` placeholders with content specific to your skill.
 **Key rules for IDs**:
 - IDs must match `^[a-z0-9-]+$` — only lowercase letters, numbers, and hyphens
 - If your skill name has a `~` prefix (e.g., `~my-tool`), strip the `~` for IDs: use `my-tool-happy-path-01`, not `~my-tool-happy-path-01`
-- Use a short, recognizable prefix from the skill name (e.g., `~aod-spec` uses `spec-`, `~aod-build` uses `build-`)
+- Use a short, recognizable prefix from the skill name (e.g., `~aod-spec` uses `spec-`)
 
 **Key rules for prompts**:
 - Embed all context directly in the prompt string

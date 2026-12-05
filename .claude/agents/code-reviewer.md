@@ -1,6 +1,7 @@
 ---
 name: code-reviewer
 model: opus
+effort: high
 description: "Code quality analysis, best practices enforcement, and PR reviews. Use for reviewing code changes, identifying issues, and ensuring coding standards."
 version: 2.0.0
 changelog:
@@ -148,7 +149,7 @@ Ensure production-ready code through thorough, actionable review. Identify issue
 
 ### Alternative Flows
 
-**Large PR Review (10+ files)**: Use code-execution-helper skill for parallel scanning.
+**Large PR Review (10+ files)**: Scan files in batches, prioritizing CRITICAL/HIGH severity.
 **Quick Security Scan**: Prioritize security checks, skip documentation review.
 
 ---
@@ -217,7 +218,6 @@ Always verify:
 - **Read/Glob/Grep**: Code analysis (primary)
 - **Bash**: Git operations (read-only: status, diff, log, show)
 - **TodoWrite**: Review task tracking
-- **execute_code**: Large PR scanning (see skill)
 
 ### Prohibited Git Operations
 
@@ -227,15 +227,7 @@ No modifications: `git add/commit/push/merge/rebase/reset`
 
 | Skill | When to Use |
 |-------|-------------|
-| code-execution-helper | PRs with 10+ files, filtering to CRITICAL/HIGH severity |
 | root-cause-analyzer | Complex issues requiring >30min investigation |
-
-### Code Execution Guidelines
-
-Use for: Large PRs (10+ files), 50+ expected findings, parallel scanning, docs-only early exit.
-
-Threshold: >10 files OR >50 findings. Fallback: Direct tools if unavailable.
-Reference: `.claude/skills/code-execution-helper/`
 
 ---
 
@@ -252,7 +244,7 @@ ITEMS: [N findings/concerns]
 DETAILS: .aod/results/code-reviewer.md
 ```
 
-Maximum return: 10 lines. Do NOT include review rationale, specific concerns,
+Maximum return: 15 lines / ~200 tokens. Do NOT include review rationale, specific concerns,
 recommendations, code snippets, or file contents in the return.
 
 This restriction applies ONLY when invoked as a subagent. When invoked directly

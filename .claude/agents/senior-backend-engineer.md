@@ -1,6 +1,7 @@
 ---
 name: senior-backend-engineer
 model: sonnet
+effort: high
 description: "Backend implementation, API development, database operations, and server-side logic. Use for implementing REST/GraphQL APIs, business logic, and data persistence."
 version: 2.0.0
 changelog:
@@ -234,7 +235,6 @@ This agent defers to:
 
 | Skill | When to Use |
 |-------|-------------|
-| code-execution-helper | Analyzing 10+ files for N+1 queries, batch query optimization |
 | root-cause-analyzer | Complex backend bugs (>30min investigation) |
 
 ### Technology Stack Reference
@@ -242,10 +242,6 @@ This agent defers to:
 Framework: {{BACKEND_FRAMEWORK}} + TypeScript | Database: {{DATABASE}} ({{DATABASE_PROVIDER}}) | ORM: Prisma | Auth: JWT | Logging: Pino
 
 See: docs/architecture/00_Tech_Stack/tech-stack.md
-
-### Code Execution
-
-Use for: 10+ database files, N+1 detection across codebase. Fallback: Direct file review.
 
 ---
 

@@ -1,6 +1,7 @@
 ---
 name: devops
 model: sonnet
+effort: high
 description: "Infrastructure, CI/CD pipelines, containerization, and deployment operations. Use for deploying to environments, setting up Docker, and configuring monitoring."
 version: 2.0.0
 changelog:
@@ -249,19 +250,9 @@ This agent defers to:
 - **Glob/Grep**: Configuration validation
 - **TodoWrite**: Task tracking
 
-### Skills to Invoke
-
-| Skill | When to Use |
-|-------|-------------|
-| code-execution-helper | Aggregating 3+ health endpoints, batch config validation |
-
 ### References
 
 Docker: project Dockerfiles | {{CLOUD_PROVIDER}}: provider docs | {{CI_PLATFORM}}: .github/workflows/ | Runbooks: docs/devops/
-
-### Code Execution
-
-Use for: 3+ health endpoints, 5+ config files. Fallback: Sequential checks.
 
 ---
 

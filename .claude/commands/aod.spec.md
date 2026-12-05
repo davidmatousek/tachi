@@ -51,7 +51,7 @@ Creates a feature specification with automatic PM sign-off (Constitution Princip
 
 ## Step 2: Research Phase
 
-Before generating the specification, conduct research to ground the spec in reality. Run these **in parallel** using Task agents:
+Before generating the specification, conduct research to ground the spec in reality. Run these **in parallel** using subagents:
 
 | Research Area | Agent/Tool | What to Find | Output |
 |---------------|------------|--------------|--------|
@@ -243,7 +243,7 @@ d. **Update Checklist** with current pass/fail status
 
 ## Step 3.6: Rubric Preload (PM Structural Self-Check)
 
-Before invoking governance, self-check the generated spec against the PM reviewer's structural axes. Load `.claude/skills/triad/pm-review.md` and evaluate the spec against sections 1–4 (structural/feasibility axes only):
+Before invoking governance, self-check the generated spec against the PM reviewer's structural axes. Load `.aod/templates/rubrics/pm-review.md` and evaluate the spec against sections 1–4 (structural/feasibility axes only):
 
 1. **Product Vision Alignment** — Does the spec support the product vision? Is user value clearly articulated? Are business goals achievable?
 2. **User Stories and Acceptance Criteria** — Are user stories well-formed (When/I want/So I can)? Are acceptance criteria testable and measurable? Is scope well-defined?
@@ -266,7 +266,7 @@ Fix any FIX items before proceeding to Step 4.
 
 ## Step 4: PM Sign-off
 
-Launch **one Task agent** for PM review:
+Launch **one subagent** for PM review:
 
 | Agent | subagent_type | Focus | Key Criteria |
 |-------|---------------|-------|--------------|
@@ -366,7 +366,7 @@ Next: /aod.plan SPEC: {feature_number} - {feature_name}
 ## Red Flags
 
 - Agent accepts a spec with more than 3 `[NEEDS CLARIFICATION]` markers (Step 3.2 line 159 caps at 3).
-- Agent runs the four Step 2 research areas sequentially instead of one message with four parallel Task calls (line 62: "Launch all four research tasks simultaneously").
+- Agent runs the four Step 2 research areas sequentially instead of one message with four parallel Agent calls (line 62: "Launch all four research tasks simultaneously").
 - Agent's Step 7 completion summary shows `Next: /aod.project-plan` (or any other command) instead of `Next: /aod.plan SPEC: {feature_number} - {feature_name}` (line 305 / 317).
 - Agent regenerates `spec.md` from scratch after CHANGES_REQUESTED instead of running `/aod.spec --revision`.
 - Agent overrides a BLOCKED PM verdict while `autonomous == true` instead of halting per Step 5 line 279.

@@ -80,9 +80,9 @@ Follow the structure in IMPL_PLAN template to:
 2. **Generate and dispatch research agents**:
    ```
    For each unknown in Technical Context:
-     Task: "Research {unknown} for {feature context}"
+     Agent: "Research {unknown} for {feature context}"
    For each technology choice:
-     Task: "Find best practices for {tech} in {domain}"
+     Agent: "Find best practices for {tech} in {domain}"
    ```
 
 3. **Consolidate findings** in `research.md` using format:
@@ -122,7 +122,7 @@ Follow the structure in IMPL_PLAN template to:
 
 ## Step 2e: Rubric Preload (Architect Structural Self-Check)
 
-Before invoking governance, self-check the generated plan against the Architect reviewer's structural/feasibility axes. Load `.claude/skills/triad/architect-review.md` and evaluate the plan against sections 1–4 (structural/feasibility axes only):
+Before invoking governance, self-check the generated plan against the Architect reviewer's structural/feasibility axes. Load `.aod/templates/rubrics/architect-review.md` and evaluate the plan against sections 1–4 (structural/feasibility axes only):
 
 1. **Tech Stack Consistency** — Does the plan use technologies from the approved tech stack? Are dependencies documented?
 2. **Architecture Alignment** — Does the design follow existing architectural patterns? Are components modular? Is separation of concerns maintained?
@@ -145,7 +145,7 @@ Fix any FIX items before proceeding to Step 3.
 
 ## Step 3: Dual Sign-off (Parallel)
 
-Launch **two Task agents in parallel** (single message, two Task tool calls):
+Launch **two subagents in parallel** (single message, two Agent tool calls):
 
 | Agent | subagent_type | Focus | Key Criteria |
 |-------|---------------|-------|--------------|
@@ -172,8 +172,8 @@ NOTES: [Your detailed feedback]
 1. Display feedback from reviewers who requested changes
 2. Route the revision to the **authoring role** of `plan.md` — the **architect** (the plan's author) updates the plan addressing the feedback. Do NOT hard-code a non-authoring agent; the author role is derived from the artifact (plan.md → architect).
 3. Re-run reviews only for reviewers who requested changes
-4. Loop until all approved or the **max 5** revision iterations are reached
-5. **On exhaustion** (5 revision iterations without all-APPROVED): STOP looping, escalate to a human, and leave the artifact **In Review** (or **Blocked** if a reviewer's last verdict was BLOCKED) — **never** auto-Approve an artifact that did not earn approval (C-012 human-verdict invariant)
+4. Loop until all approved, or until **3 consecutive CHANGES_REQUESTED** verdicts on `plan.md` (the initial review plus 2 revisions)
+5. **On exhaustion** (3 consecutive CHANGES_REQUESTED): STOP looping, escalate to the owner, and leave the artifact **In Review** (or **Blocked** if a reviewer's last verdict was BLOCKED) — **never** auto-Approve an artifact that did not earn approval (C-012 human-verdict invariant). BLOCKED escalates immediately and does not count toward the cap. A round's verdict is the most severe of its reviewers' verdicts.
 
 **Any BLOCKED**:
 1. Display blocker with veto domain (PM=product scope, Architect=technical)
@@ -285,5 +285,5 @@ Next: /aod.plan
 - Agent overrides a BLOCKED architect verdict while `autonomous == true` instead of halting per Step 4.
 - Agent's Step 8 completion summary shows `Next: /aod.tasks` (or any other command) instead of `Next: /aod.plan`.
 - Agent dispatches Phase 1 design (data-model.md, contracts/) while `research.md` still contains unresolved `NEEDS CLARIFICATION` markers.
-- Agent runs PM and Architect reviews sequentially (two separate messages with one Task each) instead of one message with two parallel Task calls per Step 3.
+- Agent runs PM and Architect reviews sequentially (two separate messages with one Agent call each) instead of one message with two parallel Agent calls per Step 3.
 - Agent regenerates `plan.md` from scratch after a CHANGES_REQUESTED stop without invoking `/aod.project-plan --revision`.

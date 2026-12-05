@@ -1,13 +1,13 @@
 # Claude Agent Infrastructure
 
-This directory contains the complete agent orchestration infrastructure for tachi, including 13 specialized agents, 24 automation skills, 23 slash commands, and 6 design archetypes for streamlined feature development.
+This directory contains the complete agent orchestration infrastructure for tachi, including 13 specialized agents, 26 automation skills, 23 slash commands, and 6 design archetypes for streamlined feature development.
 
 ## Overview
 
 The infrastructure is organized into four main components:
 
 1. **Agents** (`agents/`) - 13 specialized AI agents for different development roles
-2. **Skills** (`skills/`) - 24 reusable automation capabilities
+2. **Skills** (`skills/`) - 26 reusable automation capabilities
 3. **Commands** (`commands/`) - 23 slash commands for workflow automation
 4. **Design** (`design/`) - 6 design archetypes for brand identity generation
 
@@ -73,7 +73,6 @@ Skills are reusable automation capabilities that agents can invoke to perform sp
 | **~aod-deliver** *(internal)* | Structured delivery retrospective and feature closure | Invoked automatically — use `/aod.deliver` instead |
 | **~aod-status** *(internal)* | Backlog snapshot and lifecycle stage summary | Invoked automatically — use `/aod.status` instead |
 | **aod-orchestrate** | Multi-feature wave execution from blueprint output | After `/aod.blueprint`, executing features in priority waves |
-| **triad** | Triad governance coordination for sign-off workflows | Internal governance helper for PM/Architect/Team-Lead reviews |
 
 ### Product & Planning Skills
 
@@ -84,13 +83,11 @@ Skills are reusable automation capabilities that agents can invoke to perform sp
 | **~aod-score** *(internal)* | Re-score existing idea's ICE rating | Invoked automatically — use `/aod.score` instead |
 | **~aod-kickstart** *(internal)* | POC kickstart: transforms project idea into sequenced consumer guide | Invoked automatically — use `/aod.kickstart` instead |
 | **~aod-blueprint** *(internal)* | Unified project setup and story generation with deduplication | Invoked automatically — use `/aod.blueprint` instead |
-| **~aod-build** | Create implementation checkpoints for long features | Mid-feature progress tracking, wave completion |
 
 ### Architecture & Validation Skills
 
 | Skill | Purpose | When to Use |
 |-------|---------|-------------|
-| **~aod-project-plan** | Validate architectural decisions and consistency | Before finalizing plan.md, after major design changes |
 | **~aod-spec** | Validate spec.md, plan.md, tasks.md consistency | Before PRs, after task generation |
 
 ### Knowledge Management Skills
@@ -106,8 +103,9 @@ Skills are reusable automation capabilities that agents can invoke to perform sp
 |-------|---------|-------------|
 | **~aod-bugfix** | One-shot governed bug fix loop (diagnose → plan → implement → verify → document) | When a bug is reported, error message/stack trace pasted, or fix is needed |
 | **root-cause-analyzer** | Perform 5 Whys root cause analysis | Complex bugs, recurring issues, workflow blockers |
-| **code-execution-helper** | Execute code for quota checks, API validation | Pre-flight quota checks, resource validation |
 | **git-workflow-helper** | Git workflow automation (commits, PRs, branches) | Creating commits, managing branches, PR creation |
+| **skill-creator** | Guide for creating effective skills (init, structure, references, packaging) | Building a new skill or restructuring an existing one |
+| **skill-audit** | Audit a skill against best practices — 0-100 score with prioritized fixes | Reviewing skill quality, token cost, or trigger issues; `/skill-audit <name> [--fix]` |
 
 ### Stack & Design Skills
 
@@ -268,11 +266,10 @@ Edit individual agent files to add:
 
 ## Agent Invocation Patterns
 
-### Using the Task Tool (Recommended)
+### Using the Agent Tool (Recommended)
 
 ```
-Task: "Implement authentication module per spec.md"
-Agent: senior-backend-engineer
+Agent: senior-backend-engineer — "Implement authentication module per spec.md"
 Context: .aod/spec.md, .aod/plan.md
 Expected Output: backend/src/auth/* implementation
 ```
@@ -289,9 +286,9 @@ Expected Output: .aod/tasks.md with dependency-ordered tasks
 
 ```python
 # Launch 3 agents in parallel (SINGLE message)
-Task(subagent_type="senior-backend-engineer", prompt="Implement T010-T020")
-Task(subagent_type="frontend-developer", prompt="Implement T030-T040")
-Task(subagent_type="tester", prompt="Implement T050-T060")
+Agent(subagent_type="senior-backend-engineer", prompt="Implement T010-T020")
+Agent(subagent_type="frontend-developer", prompt="Implement T030-T040")
+Agent(subagent_type="tester", prompt="Implement T050-T060")
 ```
 
 ---
@@ -315,16 +312,14 @@ Task(subagent_type="tester", prompt="Implement T050-T060")
 │   ├── ux-ui-designer.md
 │   └── security-analyst.md
 │
-├── skills/           → 24 automation capabilities
+├── skills/           → 22 automation capabilities
 │   ├── ~aod-blueprint/
 │   ├── ~aod-bugfix/
-│   ├── ~aod-build/
 │   ├── ~aod-define/
 │   ├── ~aod-deliver/
 │   ├── ~aod-discover/
 │   ├── ~aod-kickstart/
 │   ├── ~aod-plan/
-│   ├── ~aod-project-plan/
 │   ├── ~aod-run/
 │   ├── ~aod-score/
 │   ├── ~aod-spec/
@@ -333,13 +328,11 @@ Task(subagent_type="tester", prompt="Implement T050-T060")
 │   ├── aod-lens/
 │   ├── aod-orchestrate/
 │   ├── aod-stack/
-│   ├── code-execution-helper/
 │   ├── git-workflow-helper/
 │   ├── kb-create/
 │   ├── kb-query/
 │   ├── root-cause-analyzer/
-│   ├── security/
-│   └── triad/
+│   └── security/
 │
 ├── design/           → 6 design archetypes
 │   └── archetypes/
@@ -395,7 +388,6 @@ Task(subagent_type="tester", prompt="Implement T050-T060")
 - **Start with Triad**: Use `/aod.*` commands for all features (automatic governance)
 - **Parallel Orchestration**: Use `/aod.build` for features with architect checkpoints
 - **Research First**: Use `web-researcher` agent before implementing with unfamiliar libraries
-- **Checkpoint Long Features**: Use `~aod-build` skill for features spanning multiple sessions
 - **Review Before Deploy**: Always invoke `code-reviewer` agent in Phase 5 before production deployment
 
 ---

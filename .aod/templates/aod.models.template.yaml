@@ -1,0 +1,23 @@
+# aod.models.yaml: model and effort for each AOD agent.
+# Format: <agent>: { model: <opus|sonnet|haiku|fable|inherit>, effort: <low|medium|high|xhigh|max> }
+# Change one with /aod.models, or edit a line and run: bash .aod/scripts/bash/models-sync.sh
+# Commit this file together with the .claude/agents/ changes it produces.
+
+# Planning and review
+product-manager: { model: opus, effort: high }
+architect: { model: opus, effort: high }
+team-lead: { model: opus, effort: high }
+code-reviewer: { model: opus, effort: high }
+
+# Build and operate
+senior-backend-engineer: { model: sonnet, effort: high }
+frontend-developer: { model: sonnet, effort: high }
+devops: { model: sonnet, effort: high }
+debugger: { model: sonnet, effort: high }
+security-analyst: { model: sonnet, effort: high }
+
+# Test, design, coordinate, research
+tester: { model: sonnet, effort: medium }
+ux-ui-designer: { model: sonnet, effort: medium }
+orchestrator: { model: sonnet, effort: medium }
+web-researcher: { model: sonnet, effort: medium }

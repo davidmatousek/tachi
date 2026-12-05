@@ -53,15 +53,7 @@ Building software with AI agents? **Governance matters.** {{PROJECT_NAME}} ensur
 </td>
 </tr>
 <tr>
-<td width="50%">
-
-### ⚡ Parallel Reviews (v2.0)
-- Context forking for simultaneous reviews
-- Triple sign-off executes in parallel
-- Automatic result merging by severity
-
-</td>
-<td width="50%">
+<td width="100%" colspan="2">
 
 ### 🛠️ Modular Rules System
 - Concise CLAUDE.md (~80 lines)

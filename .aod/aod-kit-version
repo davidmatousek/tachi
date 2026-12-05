@@ -1,5 +1,5 @@
 version=
-sha=d8a66381508ef9fdae2e02e8f95f0c32be20f1bf
-updated_at=2026-06-28T22:16:58Z
+sha=7c06382f63cb87ac149f88e9c255bd620861aff9
+updated_at=2026-12-04T12:46:19Z
 upstream_url=https://github.com/davidmatousek/agentic-oriented-development-kit.git
-manifest_sha256=e864dd40103703a1b3b04c545639f6d1fafa93c5adf0af5ba0ed246810536a81
+manifest_sha256=d734e73a09568d772c26fe57f4fa0e438fa8c93fbb163cf2fa72f4df8a88148e

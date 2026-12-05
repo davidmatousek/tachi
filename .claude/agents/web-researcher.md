@@ -1,6 +1,7 @@
 ---
 name: web-researcher
-model: haiku
+model: sonnet
+effort: medium
 description: "Technical research, library evaluation, and best practices investigation. Use for comparing technologies, researching APIs, and finding documentation."
 version: 2.0.0
 changelog:
@@ -208,13 +209,6 @@ This agent defers to:
 - **WebSearch**: Search web for documentation and articles
 - **WebFetch**: Retrieve specific pages and documentation
 - **Read/Grep/Glob**: Analyze local documentation
-- **execute_code**: Batch documentation fetching
-
-### Skills to Invoke
-
-| Skill | When to Use |
-|-------|-------------|
-| code-execution-helper | Parallel documentation fetching (>3 pages) |
 
 ### Research Specializations
 

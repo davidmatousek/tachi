@@ -477,7 +477,8 @@ All agents require YAML frontmatter with these fields.
 
 ```yaml
 ---
-model: opus | sonnet | haiku   # Tier alias — match power to cognitive load (see Model Tiering)
+model: opus | sonnet | haiku | fable | inherit   # Tier alias, written from aod.models.yaml (see Model Tiering)
+effort: low | medium | high | xhigh | max        # Effort level, written from aod.models.yaml
 version: MAJOR.MINOR.PATCH     # Semantic version
 changelog:                      # Version history
   - version: X.Y.Z
@@ -503,7 +504,8 @@ triad_governance:               # Governance participation
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| model | string | Yes | Tier alias: `opus` \| `sonnet` \| `haiku` (never a pinned ID). See Model Tiering. |
+| model | string | Yes | Tier alias: `opus` \| `sonnet` \| `haiku` \| `fable` \| `inherit` (never a pinned ID). Set in `aod.models.yaml`, not by hand. See Model Tiering. |
+| effort | string | Yes | `low` \| `medium` \| `high` \| `xhigh` \| `max`. Set in `aod.models.yaml`, not by hand. See Model Tiering. |
 | version | string | Yes | Semantic version (MAJOR.MINOR.PATCH) |
 | changelog | array | Yes | List of version entries with dates and changes |
 | boundaries.does_not_handle | array | Yes | Explicit scope exclusions |
@@ -513,20 +515,26 @@ triad_governance:               # Governance participation
 
 ### Model Tiering
 
-Every agent declares a `model:` **alias** (`opus` | `sonnet` | `haiku`) — never a version-pinned ID like `claude-opus-4-8`, so the tier tracks the current generation without re-drifting on a model bump. Match power to the agent's cognitive load: this reclaims the largest token/$ lever *and* raises the quality floor on the binding governance gates (the two goals are aligned, not in tension).
+Every agent sets a `model:` **alias** and an `effort:` level. Use an alias (`opus`, `sonnet`, `haiku`, `fable`, `inherit`), never a version-pinned ID like `claude-opus-4-8`, so the tier tracks the current generation without re-drifting on a model bump. Effort is `low`, `medium`, `high`, `xhigh` or `max`. Match power to the agent's cognitive load: this saves tokens on routine work *and* keeps a strong model on the binding governance gates.
 
-| Tier | Use for | Agents |
-|------|---------|--------|
-| `opus` | Binding verdict gates — sign-off authority where a wrong call ships | architect, product-manager, team-lead, code-reviewer |
-| `sonnet` | Implementation, near-verdict review, gate-grade test authoring | security-analyst, senior-backend-engineer, frontend-developer, devops, tester, debugger, orchestrator, ux-ui-designer |
-| `haiku` | High-volume retrieval/lookup; no verdict authority | web-researcher |
+**Where settings live.** Both lines come from `aod.models.yaml` at the repo root (one line per agent, e.g. `tester: { model: sonnet, effort: medium }`). Change them with `/aod.models <what you want>`, or edit the line and run `/aod.models sync`; `.aod/scripts/bash/models-sync.sh` writes the frontmatter. Don't edit `model:` or `effort:` in an agent file by hand. When you add an agent, add its line to `aod.models.yaml` and run `/aod.models sync`.
 
-**Rules:**
-- **Opus floor on verdict gates — never override downward.** The verdict / near-verdict agents (architect, product-manager, team-lead, code-reviewer, security-analyst) MUST NOT be downgraded below their declared tier during a governance run — not via the `CLAUDE_CODE_SUBAGENT_MODEL` env var (it silently outranks frontmatter for *every* subagent) nor a per-invocation `model` param.
-- **`tester` is never `haiku`** — it authors the gate-grade tests that decide delivery, so it stays mid-tier minimum (enforced by `tests/unit/model_tiers.bats`).
-- **Fable is NOT for agent definitions.** Fable 5 is the premium top tier (~2× Opus list price). Agent work is bounded and templated, so Opus is the sensible ceiling — assigning Fable raises cost without raising the floor that matters. Reserve Fable for human-driven, hardest one-off reasoning. To *conserve* tokens the lever is prompt caching, **not** a higher model tier.
+Template values:
 
-Authoritative per-agent map: [`_README.md`](_README.md). Decision rationale + history: [ADR-014](../../docs/architecture/02_ADRs/ADR-014-per-agent-model-tiering-alias-convention.md).
+| Model | Effort | Use for | Agents |
+|-------|--------|---------|--------|
+| `opus` | `high` | Binding verdict gates — sign-off authority where a wrong call ships | architect, product-manager, team-lead, code-reviewer |
+| `sonnet` | `high` | Implementation and near-verdict review | security-analyst, senior-backend-engineer, frontend-developer, devops, debugger |
+| `sonnet` | `medium` | Test authoring, design, coordination, research | tester, ux-ui-designer, orchestrator, web-researcher |
+
+**Resolution order** (highest wins). Model: per-invocation `model`, then frontmatter `model:`, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session model; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` makes the env var win over both. Effort: `CLAUDE_CODE_EFFORT_LEVEL`, then per-invocation `effort`, then frontmatter `effort:`; `CLAUDE_CODE_SUBAGENT_EFFORT` and the session's `/effort` reach only agents with no effort setting.
+
+**Guidance** (no setting is blocked or warned about):
+- **Keep the four verdict gates on `opus`, and don't override them downward.** During a governance run, avoid downgrading the verdict / near-verdict agents (architect, product-manager, team-lead, code-reviewer, security-analyst) through a per-invocation `model`, or through `CLAUDE_CODE_SUBAGENT_MODEL` with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (it outranks frontmatter for *every* agent).
+- **Keep `tester` on `sonnet` or above** — it authors the gate-grade tests that decide delivery.
+- **Fable is usually not worth it for agent definitions.** Fable 5 is the premium top tier (~2× Opus list price). Agent work is bounded and templated, so Opus is usually the sensible ceiling. Fable is allowed if you want it for a specific agent; it fits human-driven, hardest one-off reasoning best. To *conserve* tokens the lever is prompt caching or lower effort, **not** a higher model tier.
+
+Authoritative per-agent map: [`_README.md`](_README.md). Full guide: `docs/guides/MODEL_EFFORT_CONFIG.md`. Decision rationale + history: [ADR-014](../../docs/architecture/02_ADRs/ADR-014-per-agent-model-tiering-alias-convention.md).
 
 ### Version Numbering
 
@@ -834,7 +842,7 @@ When invoked as a **subagent** (via the Agent tool), you MUST:
     ITEMS: [N findings/concerns]
     DETAILS: .aod/results/{agent-name}.md
 
-Maximum return: 10 lines. No review rationale, code snippets, or file contents.
+Maximum return: 15 lines / ~200 tokens. No review rationale, code snippets, or file contents.
 Subagent-only restriction — provide full output when invoked directly by the user.
 ```
 
@@ -995,7 +1003,7 @@ Key insights from the agent refactoring effort (Feature 003, 2026-01-31):
 
 ### Return Format Pattern
 
-For agents invoked as subagents: write full output to `.aod/results/{agent-name}.md`, return only STATUS / ITEMS / DETAILS (≤10 lines). See Section 7 Common Patterns → Return Format Pattern for full template.
+For agents invoked as subagents: write full output to `.aod/results/{agent-name}.md`, return only STATUS / ITEMS / DETAILS (≤15 lines / ~200 tokens). See Section 7 Common Patterns → Return Format Pattern for full template.
 
 ---
 

@@ -173,7 +173,7 @@ Every task MUST strictly follow this format:
 
 ## Step 2f: Rubric Preload (Team-Lead Feasibility Self-Check)
 
-Before invoking governance, self-check the generated tasks against the Team-Lead reviewer's feasibility axes. Load `.claude/skills/triad/teamlead-review.md` and evaluate the tasks against sections 1–4 (feasibility axes only):
+Before invoking governance, self-check the generated tasks against the Team-Lead reviewer's feasibility axes. Load `.aod/templates/rubrics/teamlead-review.md` and evaluate the tasks against sections 1–4 (feasibility axes only):
 
 1. **Task Feasibility** — Are tasks achievable with available resources? Is the timeline realistic? Are dependencies correctly identified?
 2. **Agent Assignments** — Are tasks assigned to appropriate agent types? Is workload balanced? Are skill gaps addressed?
@@ -196,7 +196,7 @@ Fix any FIX items before proceeding to Step 3.
 
 ## Step 3: Triple Sign-off (Parallel)
 
-Launch **three Task agents in parallel** (single message, three Task tool calls):
+Launch **three subagents in parallel** (single message, three Agent tool calls):
 
 | Agent | subagent_type | Focus | Key Criteria |
 |-------|---------------|-------|--------------|
@@ -224,8 +224,8 @@ NOTES: [Your detailed feedback]
 1. Display feedback from reviewers who requested changes
 2. Route the revision to the **authoring role** of `tasks.md` — the **team-lead** (the tasks/assignments author) updates the tasks addressing the feedback. Do NOT hard-code the architect here; the author role is derived from the artifact (tasks.md → team-lead).
 3. Re-run reviews only for reviewers who requested changes
-4. Loop until all approved or the **max 5** revision iterations are reached
-5. **On exhaustion** (5 revision iterations without all-APPROVED): STOP looping, escalate to a human, and leave the artifact **In Review** (or **Blocked** if a reviewer's last verdict was BLOCKED) — **never** auto-Approve an artifact that did not earn approval (C-012 human-verdict invariant)
+4. Loop until all approved, or until **3 consecutive CHANGES_REQUESTED** verdicts on `tasks.md` (the initial review plus 2 revisions)
+5. **On exhaustion** (3 consecutive CHANGES_REQUESTED): STOP looping, escalate to the owner, and leave the artifact **In Review** (or **Blocked** if a reviewer's last verdict was BLOCKED) — **never** auto-Approve an artifact that did not earn approval (C-012 human-verdict invariant). BLOCKED escalates immediately and does not count toward the cap. A round's verdict is the most severe of its reviewers' verdicts.
 
 **Any BLOCKED**:
 1. Display blocker with veto domain (PM=scope, Architect=technical, Team-Lead=timeline)
@@ -414,6 +414,6 @@ Next: /aod.build {feature_number}
 - Agent invokes `/aod.tasks` while `plan.md` has only PM sign-off (architect_signoff null or CHANGES_REQUESTED).
 - Agent's `agent-assignments.md` uses agent names not in the Step 6 Agent Roster (e.g., `file-agent`, `doc-agent`, `qa-agent`).
 - Agent's Step 7 completion summary shows `Next: /aod.deliver` or any non-`/aod.build` command.
-- Agent runs the three Triad reviews sequentially (three messages with one Task each) instead of one message with three parallel Task calls per Step 3.
+- Agent runs the three Triad reviews sequentially (three messages with one Agent call each) instead of one message with three parallel Agent calls per Step 3.
 - Agent overrides a Multiple-BLOCKED cross-domain conflict while `autonomous == true` instead of halting per Step 4 line 215.
 - Agent regenerates `tasks.md` from scratch after CHANGES_REQUESTED instead of running `/aod.tasks --revision` (Step 0y).

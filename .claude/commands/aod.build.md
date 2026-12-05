@@ -94,12 +94,9 @@ Before proceeding, check for uncommitted work and handoff prerequisites:
    - Display: `"Pre-flight: {N} uncommitted change(s) detected. Auto-committing."`
    - Stage and commit with message `"chore(NNN): checkpoint before build resume"`, then continue
 
-2. Check for `specs/{NNN}-*/NEXT-SESSION.md` (derive NNN from current branch):
-   - If found: read the file, display the **Next Actions** section
-   - Ask: `"Handoff found. Are all prerequisites met? [Yes / Review]"`
-   - If **Review**: display full NEXT-SESSION.md, then re-ask
-   - If **Yes**: continue to Step 1
-   - If `autonomous == true`: auto-select **Yes**
+2. Check for `specs/{NNN}-*/NEXT-SESSION.md` (derive NNN from current branch). This check never prompts:
+   - If found and it has a **Next Actions** section: display `"Handoff file found (dated {file date}) — shown as context only; tasks.md checkboxes decide where the build resumes."` followed by its Next Actions section, then continue to Step 1
+   - If found without a **Next Actions** section: display `"NEXT-SESSION.md found without Next Actions; continuing from tasks.md"` and continue to Step 1
    - If not found: continue silently
 
 ## Overview
@@ -219,7 +216,7 @@ For each wave:
 
 1. **Skip if complete**: Check if all wave tasks marked `[X]` in tasks.md
 2. **Group by agent**: Map tasks to specialized agents from agent-assignments.md
-3. **Launch parallel**: Send **SINGLE message with multiple Task calls** for true parallelism
+3. **Launch parallel**: Send **SINGLE message with multiple Agent calls** for true parallelism
    - Use [Agent Registry](.claude/agents/) for task->agent mapping
    - Agent assignments from `agent-assignments.md` take precedence
    - **Stack pack persona injection**: If `.aod/stack-active.json` indicates an active pack, and the dispatched agent is Specialized (frontend-developer, senior-backend-engineer, security-analyst, tester, code-reviewer, devops) or Hybrid (ux-ui-designer, debugger), append to the agent's task prompt: "Before executing, read `stacks/{pack}/agents/{agent-name}.md` as supplementary stack-specific context for conventions, anti-patterns, and guardrails." Core agents (product-manager, architect, team-lead, orchestrator, web-researcher) MUST NOT receive persona injection.
@@ -375,50 +372,12 @@ For each wave:
    - If BLOCKED on blocking checkpoint: spawn debugger, retry, or exit
    - If CHANGES_REQUESTED: spawn appropriate agent to fix, retry review
 
-7. **Wave continuation rule** (context-safe multi-wave execution):
-
-   After each non-final wave, decide whether to **continue** or **stop**:
-
-   **Continue to next wave** if:
-   - `orchestrated == true` (no wave ceiling — orchestrator manages context), OR
-   - This conversation has executed fewer than 3 waves so far
-
-   **Stop and hand off** if:
-   - `orchestrated == false` AND this conversation has executed 3 or more waves (hard ceiling)
-
-   When `orchestrated == true`, log a soft warning at wave 5:
-   ```
-   Note: Wave 5+ reached. Context usage may be high. Continuing under orchestrated mode.
-   ```
-
-   **When continuing**: Display a brief wave summary and proceed to the next wave:
+7. **Wave continuation**: After each non-final wave, display a brief summary and continue to the next wave. There is no wave-count limit, standalone or orchestrated.
    ```
    WAVE {N}/{total} COMPLETE — {completed}/{total} tasks ({percentage}%)
    Continuing to Wave {N+1}...
    ```
-
-   **When stopping** (only when `orchestrated == false`): Run `/continue` to generate a NEXT-SESSION.md handoff file.
-
-   **Re-ground before output**: Re-read the template below exactly. Do not paraphrase, do not substitute final-completion commentary (e.g., "IMPLEMENTATION COMPLETE", "READY FOR DEPLOYMENT", "structural complete"), and do not add status qualifiers. Those strings are reserved for Step 9 (true final completion) and MUST NOT appear when stopping at the wave ceiling — their presence would misrepresent pending work as finished.
-
-   Then display:
-   ```
-   WAVE {N}/{total} COMPLETE
-
-   Tasks completed this wave: {count}
-   Total progress: {completed}/{total} tasks ({percentage}%)
-
-   Next: Wave {N+1} — {brief description from agent-assignments.md}
-
-   To continue: Start a new conversation and run `/aod.build`
-   The command will automatically resume from Wave {N+1}.
-
-   Resume prompt:
-     claude "Resume {feature} implementation (branch: {branch}). Waves 1-{N} complete. Run /aod.build to continue with Wave {N+1}."
-   ```
-   Then **STOP EXECUTION**.
-
-   **Last wave exception**: If this is the LAST wave, always proceed to Step 5 (Final Validation) regardless of context state.
+   After the LAST wave, proceed to Step 5 (Final Validation).
 
 ### Implementation Execution Rules
 
@@ -443,15 +402,17 @@ During wave execution, agents must follow these rules:
 
 ## Step 5: Final Validation (Last Wave Only)
 
-This step runs ONLY after the LAST wave completes (i.e., all tasks in all waves are marked `[X]`). For non-final waves, the wave continuation rule (sub-step 7) stops execution instead.
+Re-read Steps 5–9 of this file before starting final validation.
+
+This step runs ONLY after the LAST wave completes (i.e., all tasks in all waves are marked `[X]`).
 
 After all waves complete:
 
-1. Verify all tasks marked `[X]`
+1. Verify all tasks marked `[X]`. If any `- [ ]` task remains, go to the **Incomplete-build stop** (Step 9) and do not run Steps 5–8
 2. Check that implemented features match the original specification
 3. Validate that tests pass and coverage meets requirements
 4. Confirm the implementation follows the technical plan
-5. Launch final reviews in parallel (single message, multiple Task calls):
+5. Launch final reviews in parallel (single message, multiple Agent calls):
 
 | Agent | subagent_type | Focus |
 |-------|---------------|-------|
@@ -584,11 +545,35 @@ For the selected code files, obtain an **over-build verdict by judgment** — NO
 ```bash
 tasks="$(ls specs/{NNN}-*/tasks.md 2>/dev/null | head -1)"
 if [ ! -r "$tasks" ] || ! grep -q '^- \[[xX]\]' "$tasks" || grep -q '^- \[ \]' "$tasks"; then
-  : # NOT a final completion — do NOT print the banner; hand off to the Step 4 sub-step 7 wave-ceiling stop template instead.
+  : # NOT a final completion — do NOT print the banner; go to the Incomplete-build stop below instead.
 fi
 ```
 
 Fail-safe: an unreadable/absent tasks file, or one with zero checkboxes, is treated as NOT complete (the banner is withheld). This puts the completion decision in deterministic bash, not model judgment (KB Entry 41) — it cannot be rationalized past while any `- [ ]` line remains.
+
+**Incomplete-build stop** (the guard's failure branch, and Step 5 item 1):
+
+Do not print `IMPLEMENTATION COMPLETE`, "READY FOR DEPLOYMENT", "structural complete" or any other completion claim, and add no status qualifiers. Those strings are reserved for a build the guard authorizes. Display:
+
+```
+BUILD INCOMPLETE
+
+Feature: {feature_number}
+Tasks: {completed}/{total} complete
+
+Remaining tasks:
+{each remaining `- [ ]` line from tasks.md, verbatim, or `tasks.md unreadable or has no completed tasks` when the guard blocked on its fail-safe}
+
+Re-run `/aod.build` to resume from the first incomplete wave.
+```
+
+If `orchestrated == true`, append:
+
+```
+<!-- AOD_BUILD_RESULT:PARTIAL:waves={completed_waves}/{total_waves}:tasks={completed}/{total}:reason=incomplete_tasks -->
+```
+
+Then **STOP EXECUTION**.
 
 **Re-ground before output**: Re-read the template below exactly. Do not paraphrase or substitute checkpoint/review commentary into the template structure.
 
@@ -702,11 +687,9 @@ When `orchestrated == false` (standalone): no change — keep current display fo
 - [ ] Project setup verified (ignore files for detected technologies)
 - [ ] Agent-assignments.md parsed for task->agent mapping
 - [ ] Waves executed with parallel agent spawning
-- [ ] Wave continuation respected (max 3 waves standalone, no ceiling when orchestrated)
 - [ ] --orchestrated flag parsed correctly (when present)
 - [ ] --autonomous flag parsed correctly (when present)
 - [ ] Autonomous defaults applied for incomplete checklists and security scan errors (when autonomous)
-- [ ] Wave ceiling skipped when orchestrated (no hard stop at 3)
 - [ ] Structured completion signal emitted when orchestrated
 - [ ] TDD approach followed (tests before implementation)
 - [ ] Architect checkpoint reviews at P0, P1, P2 boundaries
@@ -742,13 +725,11 @@ Note: This command requires a complete task breakdown in tasks.md with Triad sig
 | "Architect checkpoint is overkill for this small change" | Small changes accumulate. The checkpoint catches drift, not the change. |
 | "Test failure is flaky, I'll just re-run" | F139 was built to prevent this. Use `--no-tests` (build) or `--no-tests=<reason>` (deliver) only with audit log if you really need to skip. |
 | "I'll skip Step 7 security scan — small change, no auth/secrets touched" | Step 7a records `Skipped (--no-security)` in `security-scan.md` only when the flag is explicit. Skipping silently leaves no audit trail. Pass `--no-security` (Step 0a) if intentional. |
-| "I'll bump past the 3-wave ceiling so I can finish in one session" | Step 4 sub-step 7 caps standalone runs at 3 waves to prevent context overflow. `--orchestrated` (Step 0b) lifts the ceiling for `aod.run` only. |
 | "tasks.md is mostly approved — I'll start `/aod.build` and let the last sign-off catch up" | Step 1 sub-step 3 verifies all three Triad sign-offs are APPROVED before any wave runs. Missing sign-offs error and exit before Wave 1 dispatches. |
 
 ## Red Flags
 
 - Agent skips a per-wave Architect checkpoint at the P0 / P1 / P2 boundary (Step 4 sub-step 6) without recording an APPROVED status.
-- Agent runs more than 3 waves in a single conversation while `orchestrated == false` (violates Step 4 sub-step 7 ceiling).
 - Agent uses `--no-tests` (line 55) without `summary.json` reflecting `waves_tested: 0` (line 613) — silent skip, no audit trail.
 - Agent invokes `/aod.build` while `tasks.md` has any of the three Triad sign-offs missing or set to CHANGES_REQUESTED.
 - Agent re-runs `/aod.build` from Wave 1 instead of resuming from the last unmarked task per Step 1 sub-step 6 ("RESUMING: Waves 1-N complete").
