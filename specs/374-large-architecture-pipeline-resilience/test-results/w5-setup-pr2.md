@@ -150,7 +150,7 @@ Every live run is a fresh interactive Claude Code session in a detached tmux ses
 5. **`rm` is blocked**, so the throwaway clones stay in place. The first attempt at a combined script that included an `rm` was stopped by the safety check and ran nothing; I re-ran it without the removal.
 6. **No tracked file is changed except this record**, and `git status` is clean in the worktree apart from it.
 
-## 9. The 3.14.4 offline run (D-L7′)
+## 10. The 3.14.4 offline run (D-L7′)
 
 **Date:** 2026-12-19. **Why:** the adopters' clean environment runs Python 3.14.4, outside every offline range so far (CI 3.9 and 3.11; T124 3.9 and 3.12). Finding 1 of section 9 asked for this run before T130's first dispatch, as PR 1's D-L7 did.
 
@@ -171,3 +171,16 @@ Every live run is a fresh interactive Claude Code session in a detached tmux ses
 **The PyYAML dependency (an observation, not a 3.14 defect).** The first 3.14.4 run, from the clean environment as given, scored 142 of 145. The 3 misses are the US-2 #4 comparisons for `maestro-reference`, `mobile-banking-app` and `predictive-ml-app`. Both v4.48.4's and this build's `extract-report-data.py` exit 1 on those three inputs with `ModuleNotFoundError: No module named 'yaml'`, because the coverage-attestation step imports PyYAML lazily and the Homebrew 3.14.4 has none. The old and new scripts fail the same way, so the comparison has no byte-identity to test. Rerun with PyYAML 6.0.5 (the 3.14 wheel) added by `PYTHONPATH`, all 145 pass. The 3.12 run used the repository venv, which has PyYAML 6.0.3. What it means for W5′: any live step that runs `extract-report-data.py` on an input with a coverage attestation (T131's `/tachi.security-report`) needs PyYAML in the session's interpreter. Check `python3 -c "import yaml"` in the clean environment before T131, and record the result. The orchestrator-side steps in this record (stage, chains, check, joiner, SARIF) need no PyYAML.
 
 **Not covered.** The synthetic agents stand in for the model, so nothing here tests the live sessions. Typst is not installed offline, so the PDF is not rendered.
+
+## 11. Orchestrator decisions (session one, 2026-12-19)
+
+Section 8's dispositions (a) to (e) stand as proposed. The seven decisions:
+
+1. **3.14.4 offline first: done.** Section 10 passed (145 of 145, 1,297 of 1,297 outputs identical to 3.12) before T130's launch.
+2. **T131's PDF input.** The PDF runs on T131's max-run directory if that run wrote `attack-chains.md`, else on T130's if it did. If neither run surfaced a chain, the PDF still runs on the max run and says so, and FR-K4.4's chains page runs on `examples/maestro-reference`'s committed outputs (the one shipped example with `attack-chains.md`), recorded as the fallback input. No extra threat-model run is added for chains.
+3. **Shell: `SHELL=/bin/bash` for every W5′ session**, a recorded deviation from T073 to T075's zsh. No W5′ figure is compared with a zsh run's, so P-7's like-for-like rule doesn't bind it.
+4. **R-27: the trio**, `/tachi.threat-model`, then `/tachi.risk-score`, then `/tachi.compensating-controls`, since #443's hoist changed both renderers' code. **T132's smoke run takes W-2's renamed architecture file**, and its record states the departure from PR 1's default-name run.
+5. **T145 runs in T160's clone, after T160, with a second launch** if its plant is a launch variable. "The same session" in T145's text is the second working session, not one Claude Code session. T160's `WATCH_SECONDS` edit stays in that clone and T145's record says so. The shipped example's `input.md`, stateless, is its input.
+6. **The published profile for T160 and T145**, as S-9's method ran.
+7. **Interpreters.** Live sessions run the clean environment's 3.14.4. This orchestrating shell's is the repository venv's 3.12. Each live record says so. **PyYAML:** the manifest's dependency note makes it an adopter prerequisite for the PDF's coverage-attestation page. Before T131's PDF session, check `python3 -c "import yaml"` in the clean environment. If it fails and the input carries an attestation, the PDF session gets PyYAML on `PYTHONPATH` from a scratch directory, recorded as a deviation. Homebrew's interpreter isn't changed.
+
