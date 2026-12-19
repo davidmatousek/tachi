@@ -82,3 +82,50 @@ Two of three contingencies have fired, both priced into v1.5's and v1.6's centra
 
 - W4′ (session S2′) waits on nothing outside PR 2, once TW-CI is green.
 - Carry INFORM 2 into the next gates' checklist: price T124's re-run, T161 and the W5′ re-run against the plan basis's 0.05 margin.
+
+## W4′ re-projection (2026-12-19)
+
+**Session S2′,** at `0aa98b13` (W4′'s push `d6770d00`, CI green, 14 of 14). T128 is running. The team-lead re-projected per TL-T6, at W4′'s end.
+
+### Result: the plan basis passes the bound, so T123 fires
+
+| Check | Value | Fires? |
+|---|---|---|
+| PR 2 on the plan's basis, above T0 + 15.0 | **T0 + 15.10** (15.07 before the window rounds) | **Yes: 0.10 over** |
+| PR 2 on the measured basis, above T0 + 15.0 | **about T0 + 7.2** | No: a margin of about 7.8 |
+| Any lane more than 50% over its budget | T124 about 38 min against 0.4 d; the fix pass about 7 min against 0.12 | No |
+| TW-CI | green at `d6770d00`, 14 of 14 | not fired |
+
+### The actuals
+
+- T127's re-merge of `origin/main` (`38398ae`, #467) ran first, with no conflicts, so T124's conditional re-run (0.1) didn't fire. It was never in the central, so nothing is released.
+- T124, T125, T126 and T127's coverage half ran in parallel. T124 was the longest, at about 38 min of agent time.
+- The architect's rulings S1P-A118 to S1P-A139 (`.aod/results/architect-374-w4-rulings.md`) set 6 items to fix now. Their fix pass (`cf0eacf2`) is unpriced: the architect estimates about 0.12 d, and it ran in about 7 min.
+- The 8 follow-ups (F-1 to F-5) are T136's to file, beside W6′'s chain, so they add no W4′ to W6′ chain work.
+- **Worked time:** one session of about 4 h of wall clock, about 4.5 h with T128 and this record. On this record's convention (8 h per eng-day, the larger reading), W4′ is about **0.55 eng-days**. The idle gap from 2026-12-04 to 2026-12-19 (about 15 calendar days) is excluded, as at W3′ (PRD §11).
+
+### Re-projection
+
+| Basis | W4′ | Remaining: W5′ / W6′ / coordination | PR 2 |
+|---|---|---|---|
+| Plan's (W3′ ends at T0 + 11.25) | chain T124 0.4 → the fix pass 0.12 → T127's residual 0.15 = 0.67, tail T128 0.15; window max(0.67 × 1.25, 0.82) = 0.84, so **0.85** (was 0.7) | 2.1 / 0.75 / 0.15 | **T0 + 15.10** (was 14.95) |
+| Measured (gap excluded) | actual 0.55, ending at about T0 + 4.2 | 2.1 / 0.75 / 0.15, unscaled | **about T0 + 7.2** (was 7.35) |
+
+- **The overrun is the fix pass alone.** Unbuffered, W4′ is 0.82 and PR 2 is T0 + 15.07, still above the bound.
+- **T123 adds nothing to W4′:** it runs beside T128 (0.1 against 0.15).
+- **Measured rate, a reading:** W4′ ran at about 0.8 (0.55 against 0.7), the first wave near plan pace. That is under 1.0, so TW-ESC's convention leaves the remaining windows unscaled.
+- **Still conditional:** T161 (+0.1), a longer second W5′ session (+0.15) and S1P-A34's re-amend (+0.05). All three give about T0 + 15.4 on the plan basis and about T0 + 7.5 on the measured basis.
+- **The calendar reading (INFORM only):** W4′ ends at about T0 + 27.6 by the calendar, and PR 2 at about T0 + 30.6 with the remaining windows unscaled. That isn't the bound's unit, so it routes nothing.
+
+### To the PM (T123): which basis governs the bound for W4′ to W6′
+
+The bound is frozen at T0 + 15.0, and any re-projection above it goes to the PM. The plan basis is above it, so T123 rules (`.aod/results/product-manager-374-pr2-bound.md`), before T129 starts, since the plan basis's remedies land in W5′ or W6′.
+
+**The team-lead's recommendation: the measured basis governs the bound for W4′ to W6′, and the plan basis stays as a recorded reading.**
+1. The PRD (§11) states the bound in worked eng-days from branch to merge. The measured basis counts those. The plan basis still starts W2′ at T0 + 7.0, which PR 1's merge at T0 + 2.74 made counterfactual.
+2. The PM already ruled this convention for PR 1 (TW-ESC, T062).
+3. The 0.10 overrun is an estimate (0.12 d) for work that took 7 minutes. Scope and risk are unchanged.
+4. On the measured basis the margin is about 7.8 d, and every open conditional fits inside it.
+
+- **S1P-PM9's fallback (b) shouldn't be the default here.** v1.6 made (b) the default for an overrun caused by the Phase 2 bound's own price. This overrun is W4′'s fix pass, and the watch's price is unchanged (T160, about +0.05). (a) should stand, with TW-W and TW-D deciding (b) at T133 on their own evidence.
+- **If the PM keeps the plan basis,** PR 2 needs one of two rulings now: raise the bound to at least T0 + 15.1 (T0 + 15.4 to cover the open conditionals), or cut work from W5′ or W6′.
