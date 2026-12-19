@@ -94,4 +94,11 @@ These are the other jobs, each with the workflow's own module list and command, 
 
 ## Push and TW-CI
 
-Pending: the orchestrator pushes after W4′'s fixes. This section is for the push's CI result, and for TW-CI's evaluation against the entry's totals.
+W4′ pushed once: `05d87d08..d6770d00`. The push holds the re-merge (`d7a4ee2a`), the lane records, the architect's W4′ rulings (`cc5fe49e`), the fix pass (`cf0eacf2`, S1P-A118 to S1P-A121, S1P-A124, S1P-A134) with its record, and the task marks. The fix pass's own scratch-clone run at `cf0eacf2`: f374-offline 10,642 passed, 1 skipped, 1 failed (the known deep-JSON case, which fails on Python 3.12 only); gated coverage 98.14%; the ratchet 85.9% (`w4-fixes-pr2.md`).
+
+**CI at `d6770d00`:** green, 14 of 14 checks in 7 workflows, all bound to the head SHA:
+- tachi install fidelity: f374-offline (with the coverage gate and the ratchet), f374-py39-floor, f374-macos, extraction-fidelity, manifest-completeness and report-posture;
+- tachi pytest: the init.sh suite on ubuntu-latest and macos-latest;
+- gitleaks (the app check and the full-repo scan), tachi maestro coverage, tachi catalog-drift, tachi permissions-verify, and tachi mmdc preflight.
+
+**TW-CI:** does not fire. No gated job is red, so there are no two consecutive red pushes, and T071 does not run. Both f374 legs are green against the entry's totals: no node that passed at the entry fails, and no gate total dropped.
