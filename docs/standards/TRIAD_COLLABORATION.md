@@ -389,13 +389,13 @@ Step 3: PM Finalizes PRD
 **Manual Triad Invocation**:
 ```bash
 # Request Architect baseline (infrastructure PRDs)
-# Use Task tool to invoke architect agent
+# Use Agent tool to invoke architect agent
 
 # Request Tech-Lead feasibility
-# Use Task tool to invoke team-lead agent
+# Use Agent tool to invoke team-lead agent
 
 # Request Architect review
-# Use Task tool to invoke architect agent
+# Use Agent tool to invoke architect agent
 ```
 
 **Automated Triad (Future)**:

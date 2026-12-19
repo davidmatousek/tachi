@@ -142,7 +142,7 @@ NOTES: [Your detailed feedback]
 ```
 
 2. **If APPROVED/APPROVED_WITH_CONCERNS**: Proceed to Step 5
-3. **If CHANGES_REQUESTED**: Address feedback, re-submit (max 3 iterations)
+3. **If CHANGES_REQUESTED**: Address feedback and re-submit. Stop after **3 consecutive CHANGES_REQUESTED** verdicts (the initial review plus 2 revisions), escalate to the owner, and leave the document **Draft**; never auto-approve (C-012)
 4. **If BLOCKED**: Display blocker, offer Resolve/Override/Abort options
 
 ## Step 5: Write OKR File

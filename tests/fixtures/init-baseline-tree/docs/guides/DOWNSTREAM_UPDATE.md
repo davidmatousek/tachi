@@ -10,6 +10,113 @@
 
 ---
 
+## Release Notes — Upstream deletions and renames (Feature 225)
+
+Run `/aod.update` twice for this release: the first run installs the new updater, the second applies removals.
+
+`/aod.update` runs the `update.sh` already installed in your project, not the one it fetches. Your first run with this release still uses the old updater: it copies in the new one and removes nothing. The second run uses the new updater and acts on upstream's retired-path list. The same applies if you skip this release and update straight to a later one from an earlier version.
+
+### What changes
+
+- **Upstream retirements now reach your project.** The kit ships `.aod/retired-paths.txt`, a list of template files upstream deleted or renamed. `/aod.update` removes the ones you never changed, fixes case-only renames such as `skill.md` → `SKILL.md`, and lists everything else for your review. See [Removals](#removals).
+- **The list starts with #219's 37 retired paths.** If you already did the [v4 cleanup](#release-notes--v4-cleanup-feature-219) by hand, the second run finds nothing to remove. If you did not, it does most of that cleanup for you; files you changed or own still show under "needs your review".
+- **JSON output is `schema_version` "1.1".** It adds a top-level `removals` array and fills the `removed` counts. Consumers pinned on the `"1."` prefix keep working; consumers that reject unknown keys must allow `removals`.
+- **A signal now stops the run with a failure status** (129, 130, 141 or 143) and keeps the run dir under `.aod/update-tmp/`, like any other failure. That includes Ctrl-C at `scripts/update.sh`'s own confirmation prompt, which used to count as declining. A later run's cleanup reaps the dir.
+- **A failed version-pin write now exits non-zero.** It used to report success.
+
+---
+
+## Release Notes — Model and effort settings (Feature 208)
+
+Each agent's model and effort now live in one file you own, `aod.models.yaml` at the repo root, one line per agent: `tester: { model: sonnet, effort: medium }`. `/aod.models` shows and changes them, and `/aod.update` keeps them. The full guide is [`MODEL_EFFORT_CONFIG.md`](MODEL_EFFORT_CONFIG.md).
+
+### Before you update
+
+- **Write down any `model:` or `effort:` line you changed by hand** in `.claude/agents/*.md`. This update replaces the agent files with the template's versions, which now carry the template values. Afterwards, put your values back with `/aod.models set <agent> <model|effort> <value>`; from then on, updates keep them.
+- `web-researcher` moves from `haiku` to `sonnet`, and every agent gains an `effort:` line. To keep `haiku`, run `/aod.models set web-researcher model haiku` after the update.
+
+### Your first update with this release
+
+- `aod.models.yaml` is copied in, because your project doesn't have it yet. It's copied only when missing and never overwritten after that.
+- This first run still uses your **previous** `update.sh`, which doesn't know about settings. That's harmless: nothing is customized yet, and the incoming agents already match the new file.
+- There are no new-default notices on this update. They start with the next one.
+
+### Every later update
+
+- Your settings are applied to the incoming agent files before the comparison. An agent you customized that the template didn't change no longer shows up as changed, and keeps your values.
+- The preview adds a "Model settings (aod.models.yaml)" section when there's something to report: a broken line, a setting not applied yet, an agent file edited directly, a new default.
+- **An agent file edited directly takes `aod.models.yaml`'s value** (a `differs` row). `/aod.update` lets you answer no and run `/aod.models` first to keep the agent file's value. A direct `scripts/update.sh --yes` doesn't ask: it reverts that edit, then prints `/aod.models set <agent> <key> <value>` as the way back.
+- **New defaults are printed once.** `/aod.update` asks "adopt all, none, or pick?" only in an interactive run without `--yes`. `scripts/update.sh` run directly, `--yes`, and non-interactive or `--json` runs print the `new default:` lines and never change `aod.models.yaml`. The next update won't repeat them, so read them in that output, or adopt one later with `/aod.models set <agent> <key> <value>`.
+- **"Already up to date" now works.** Before this release, every update reported changes because placeholder files were compared before your values were filled in. Now it prints `Already up to date (N custom settings)` and doesn't prompt.
+- **One rare side effect:** if a personalized file in your project still holds raw `{{…}}` placeholders (for example one never filled in at init), the next update shows it as modified once and writes it with your values filled in.
+
+### Commands without Claude
+
+`Makefile` and `CLAUDE.md` are `merge` files, so this update doesn't add the new make targets or the `/aod.models` command line for you. The script works directly:
+
+```bash
+bash .aod/scripts/bash/models-sync.sh          # apply aod.models.yaml to the agent files
+bash .aod/scripts/bash/models-sync.sh --check  # report mismatches; exits 1 if any
+bash .aod/scripts/bash/models-sync.sh --show   # the settings table
+```
+
+To add the make targets, paste this into your `Makefile` (recipe lines start with a tab):
+
+```make
+models-sync: ## Apply aod.models.yaml model/effort settings to .claude/agents/
+	@bash .aod/scripts/bash/models-sync.sh
+
+models-check: ## Check agents match aod.models.yaml (exit 1 on drift)
+	@bash .aod/scripts/bash/models-sync.sh --check
+```
+
+To list the command in your `CLAUDE.md`, add `- /aod.models — See and change each agent's model and effort` under Supporting commands.
+
+---
+
+## Release Notes — v4 cleanup (Feature 219)
+
+This release removes dead scaffolding and renames one skill file. `/aod.update` does not delete files that upstream removed, so clean up your project with the steps below.
+
+### Safe to delete
+
+Upstream removed these paths and nothing reads them. Run from your repo root:
+
+```bash
+git rm -r --ignore-unmatch .claude/lib/
+git rm -r --ignore-unmatch .claude/config/feature-flags.json
+git rm -r --ignore-unmatch .claude/skills/~aod-build/
+git rm -r --ignore-unmatch .claude/skills/~aod-project-plan/
+git rm -r --ignore-unmatch .claude/skills/code-execution-helper/
+git rm -r --ignore-unmatch .claude/skills/triad/
+```
+
+### Review first
+
+You own these files, so `/aod.update` leaves them alone. Check them before you delete anything:
+
+- `docs/devops/FEATURE_MATRIX.md` and `docs/devops/MIGRATION.md`: upstream removed both. Delete them if you have not customized them.
+- `.claude/mcp-config.json`: Claude Code does not read this file. If it holds real servers, move them to `.mcp.json`, the file Claude Code reads, then delete it.
+- The `AOD_*` feature-flag environment variables are now no-ops. You can unset them.
+
+### Rename skill.md to SKILL.md
+
+`.claude/skills/~aod-define/skill.md` is now `SKILL.md`. This snippet leaves only `SKILL.md` tracked on case-sensitive and case-insensitive checkouts, before or after `/aod.update`:
+
+```bash
+d='.claude/skills/~aod-define'; names="$(command ls "$d")"
+if printf '%s\n' "$names" | grep -qx 'skill.md' && printf '%s\n' "$names" | grep -qx 'SKILL.md'; then
+  git rm -q "$d/skill.md" && git add "$d/SKILL.md"   # case-sensitive FS, after /aod.update added SKILL.md
+elif git ls-files --error-unmatch "$d/skill.md" >/dev/null 2>&1; then
+  git mv "$d/skill.md" "$d/skill.md.tmp" && git mv "$d/skill.md.tmp" "$d/SKILL.md"
+fi
+git ls-files "$d"   # expect only .claude/skills/~aod-define/SKILL.md
+```
+
+Automated deletion propagation for `/aod.update` is tracked in [#225](https://github.com/davidmatousek/product-led-spec-kit/issues/225).
+
+---
+
 ## Release Notes — Stack Pack Test Contract
 
 This release introduces a **stack pack test contract requirement**: every app-stack pack's `STACK.md` must declare a machine-readable contract block under Section 7 (Testing Conventions) so `/aod.deliver` can validate E2E tests deterministically. See [`docs/stacks/TEST_COMMAND_CONTRACT.md`](../stacks/TEST_COMMAND_CONTRACT.md) for the canonical schema, examples, and lint exit codes.
@@ -69,7 +176,7 @@ That's it. The script will:
 7. Stage files, running placeholder substitution on personalized files
 8. Show a preview grouped by category
 9. Prompt for confirmation (skip with `--yes`)
-10. Apply atomically: each file is `mv`'d into place, `.aod/aod-kit-version` is updated last
+10. Apply atomically: each file is `mv`'d into place, then retired files are removed and case renames fixed (see [Removals](#removals)), and `.aod/aod-kit-version` is updated last
 11. Clean up staging on success; preserve it on failure for inspection
 
 Expect the run to complete in under a minute for typical adopter projects (100-500 tracked files).
@@ -82,7 +189,7 @@ Expect the run to complete in under a minute for typical adopter projects (100-5
 |---|---|---|
 | `--dry-run`, `-n` | false | Fetch + preview only. No writes outside the staging dir. Wins over `--apply`. |
 | `--yes`, `-y` | false | Skip the confirmation prompt (still applies). |
-| `--json` | false | Emit structured JSON (schema_version 1.0). No colors or progress. |
+| `--json` | false | Emit structured JSON (schema_version 1.1; 1.0 before Feature 225). No colors or progress. |
 | `--edge` | false | Fetch upstream `main` HEAD instead of the latest tag. |
 | `--force-retag` | false | Proceed even if the upstream tag SHA changed (supply-chain tripwire override; logs a warning). |
 | `--upstream-url=<url>` | read from pin | Override the recorded upstream URL. Must be `https://` unless `--force-retag` is also passed. |
@@ -110,7 +217,7 @@ Expect the run to complete in under a minute for typical adopter projects (100-5
 | Code | Meaning | What to do |
 |---|---|---|
 | 0 | Success (or dry-run completed) | Nothing — you're done |
-| 1 | Generic failure | Read the error message; re-run with `--dry-run` to investigate |
+| 1 | Generic failure | Read the error message; re-run with `--dry-run` to investigate. Also raised for a malformed upstream retired-path list, a retired file where upstream now needs a directory (or the reverse), and a failed removal or rename. See [Removals](#removals) |
 | 2 | Lock contention | Another `/aod.update` is **actively** running (holder PID alive). Wait and retry. A lock left by a crashed/killed run (dead PID) is reclaimed automatically on the next run — no manual `rm` needed. |
 | 3 | Missing prerequisites | `.aod/aod-kit-version` or `.aod/personalization.env` absent. See the [Bootstrap (pre-F129 adopters)](#bootstrap-pre-f129-adopters) section |
 | 4 | Cross-filesystem staging | Staging dir is on a different filesystem than project root. Override with `AOD_UPDATE_TMP_DIR=<path-on-same-fs>` |
@@ -120,6 +227,7 @@ Expect the run to complete in under a minute for typical adopter projects (100-5
 | 8 | Residual placeholder | Personalized file has `{{VAR}}` left after substitution. Add the missing placeholder to `.aod/personalization.env` and retry |
 | 9 | Network failure | Check your network and upstream URL. Run with `--upstream-url=<url>` to override |
 | 10 | User declined preview | Not an error — you said no at the prompt. Nothing written |
+| 129, 130, 141, 143 | Stopped by a signal (HUP, INT, PIPE, TERM) | The run dir under `.aod/update-tmp/` is kept, and the pin is not advanced if the run stopped before it. If stderr printed a `cp -Rpn` restore command, see [Removals](#removals). In `--json` mode no final JSON is printed |
 
 ---
 
@@ -131,8 +239,127 @@ Expect the run to complete in under a minute for typical adopter projects (100-5
 - **No symlinks**: neither the fetched upstream tree nor the staged tree may contain symlinks. Rejected at validate phase.
 - **No path traversal**: `..`, `~`, and absolute paths are rejected in manifest entries at parse time.
 - **Retag detection**: upstream tag SHA is recorded in `.aod/aod-kit-version`. If the resolved SHA changes, the run halts (supply-chain defense against adversarial retagging) unless `--force-retag` is passed.
-- **Staging preserved on failure, auto-reaped later**: `.aod/update-tmp/<uuid>/` is kept for inspection when any phase after fetch fails (or when a SIGKILL leaves it behind). You don't need to clean it manually — a later run's startup GC sweep reaps stale staging dirs (older than 7 days, or superseded by a newer failure), keeping the directory bounded. The most recent failure is always kept for debugging.
-- **Fail-safe automation**: non-TTY stdin or `CI` env set defaults to `--dry-run`. You cannot accidentally write from a cron job or piped script.
+- **Staging preserved on failure, auto-reaped later**: `.aod/update-tmp/<uuid>/` is kept for inspection when any phase after fetch fails, when a signal stops the run, or when a SIGKILL leaves it behind. You don't need to clean it manually — a later run's startup GC sweep reaps stale staging dirs (older than 7 days, or superseded by a newer failure), keeping the directory bounded. The most recent failure is always kept for debugging. Two exceptions protect removed files: a dir whose `removed/` holds a file is not reaped within the 7 days, and a dir whose `kept/` or `pending/` holds anything is never reaped at all (see [Removals](#removals)).
+- **Fail-safe automation**: non-TTY stdin or `CI` env set defaults to `--dry-run`. You cannot accidentally write from a cron job or piped script. That covers removals and renames too: they run only after your confirmation or `--yes`.
+- **Removals are fingerprint-gated**: a retired file is removed only when its category is `owned` and its bytes match a version the kit actually shipped. Anything else (your edits, your own files, symlinks, files the updater cannot read or move) is listed for review and left alone.
+- **Nothing is deleted outright**: a removed file is moved into the run's quarantine (`.aod/update-tmp/<uuid>/removed/`), and a case rename is a two-step `mv` that keeps the bytes. Emptied directories are pruned with `rmdir` only, so a directory that still holds anything stays.
+- **Protected paths stay protected in any letter case**: retired-path entries never touch the guard list above, the updater's own files and state (`scripts/update.sh`, `.aod/scripts/bash/template-*.sh`, `.aod/template-manifest.txt`, `.aod/retired-paths.txt`, `.claude/commands/aod.update.md`, the version pin, the lock, `.aod/personalization.env`, `.aod/update-tmp/`), or anything under a `.git` directory. Paths are compared ignoring case, so `Docs/Product/x` is guarded like `docs/product/x`.
+- **Your edits during an update are never overwritten**: a file that changes between the check and the removal is put back with a link that refuses to replace an existing file, or, when that is not possible, kept at `.aod/update-tmp/<uuid>/kept/<path>`.
+- **The git index is never written**: when a case rename leaves your git index on the old name, the update prints the `git mv` commands and you run them.
+
+---
+
+## Removals
+
+Upstream ships `.aod/retired-paths.txt`, a list of template files it has deleted or renamed. Each entry records the file's category at retirement and a SHA-256 fingerprint of every version the kit shipped. `/aod.update` reads the list from the upstream it just fetched and decides each retired path that is still in your project. An upstream without the list means no removals and no message.
+
+Removals and renames are writes. They run only after your confirmation or `--yes`, never with `--dry-run`, and never in the non-TTY or `CI` default.
+
+**Run `/aod.update` twice for the release that introduces removals** (Feature 225). The first run installs the updater that knows about the list; the second applies the removals. See the [release notes](#release-notes--upstream-deletions-and-renames-feature-225).
+
+### What the preview shows
+
+```
+Removals (from upstream's retired-path list)
+  will remove (30):
+    .claude/lib/version/detect.sh
+    ...
+  will rename (1):
+    .claude/skills/~aod-define/skill.md → SKILL.md
+  needs your review (6):
+    .claude/skills/~aod-build/README.md      modified (differs from every shipped version)
+    docs/devops/FEATURE_MATRIX.md            user
+    .claude/mcp-config.json                  scaffold
+    ...
+    Nothing was changed. See docs/guides/DOWNSTREAM_UPDATE.md#removals for what to do.
+```
+
+Empty groups are left out, and the whole section is left out when none of the retired paths is in your project. When the only items are reviews or warnings, nothing would be written: the section prints after the `Already up to date` line, and the run exits 0 without asking. When removals or renames are the only changes, there is no `Already up to date` line and you are asked to confirm.
+
+### What is removed
+
+- **will remove**: a retired file whose category is `owned` and whose bytes match a version the kit shipped. Apply moves it into the run's quarantine, `.aod/update-tmp/<run>/removed/<path>`, which is deleted when the run succeeds.
+- Directories the removals emptied are then pruned with `rmdir`, deepest first. The repo root, a symlinked directory, and any directory on the path to a file upstream still ships are never pruned. A leftover file such as `.DS_Store` keeps its directory.
+- If a run fails part-way, rerunning it is safe: files already removed are simply no longer there. Directories that run emptied are not pruned by the rerun; they are empty, and git does not track empty directories.
+
+### What is renamed
+
+- **will rename**: a case-only rename, where your file differs from the upstream name only in the case of the file name, such as `skill.md` → `SKILL.md`. The file is renamed in two steps through a temporary name; its bytes do not change and it is never deleted.
+- The update never writes your git index. If the index still lists the old name, the output prints the two `git mv` commands that record the rename; run them yourself.
+- If a rename fails, the output names a `.aod-case.<hex>` file in the same folder (in `--json` mode it is printed on stderr). It holds your original bytes. Compare it with the file now at the new name, keep the one you want (`mv` it into place if the new name is free), and delete the other. Nothing removes it automatically.
+- After a failed update that renamed files, check `git ls-files` for the old case: the `git mv` hint may not have printed.
+
+### What needs your review, and why
+
+Nothing is done to these files. Each line shows a reason:
+
+| Reason | Why the update left it alone |
+|---|---|
+| `modified` | The file differs from every version the kit shipped: you edited it. Files that `init.sh` personalized, such as ones where `tachi` was replaced with your project name, also show as `modified`, because their bytes are now yours. |
+| `user`, `scaffold`, `merge`, `personalized`, `ignore` | The file's category says you own it or it is merged by hand. The update only removes `owned` files. A case-only rename shows `user` or `ignore` when the file with the new name is in that category; the update never renames a file you own. |
+| `not-a-file` | The path is a symlink, a directory, or something else that is not a regular file, or it sits under a symlinked directory. If your `.claude/` is a symlink (for example to share config between projects), every retired path under it shows here. That is deliberate: the update fails closed rather than follow the link. |
+| `unreadable` | The file could not be read or hashed (permissions, for example). |
+| `not-writable` | The folder holding the file is not writable, so it could not be moved. |
+| `case-ambiguous` | More than one upstream file matches the name when case is ignored, so the update will not guess which one it is. |
+| `case-dir` | The name differs from upstream's in the case of a folder, not just the file name. Only file-name case is fixed automatically; rename the folder yourself. |
+
+**Keeping a review item is fine.** The list is informational. It repeats on each update until the file is gone. If you no longer want a file, `git rm` it yourself.
+
+### Warnings
+
+- `guarded`: the path is protected (the guard list, the updater's own files and state, or anything under `.git`; see [Safety guarantees](#safety-guarantees)). It is never touched, and the run still exits 0.
+- `live-upstream`: the path is on the retired list but upstream still ships it. That is a mistake in the list; report it to the template maintainer. Nothing is done.
+
+### When removals do not run
+
+The Removals section can be a single line instead. The rest of the update still runs, and the exit code is 0.
+
+| Message | What to do |
+|---|---|
+| `Removals: skipped — retired-paths.txt format <N> is newer than this updater; run /aod.update again after this update.` | Upstream's list uses a newer format. This update installs a newer updater; run `/aod.update` again to apply removals. |
+| `Removals: disabled — .aod/scripts/bash/template-retired.sh is missing.` | The removals library is missing or could not be loaded. It ships with the kit, so run `/aod.update` again once this update has completed. If the line repeats after an update has completed, restore `.aod/scripts/bash/template-retired.sh` from git or report it. |
+| `Removals: disabled — .aod/scripts/bash/template-retired.sh API mismatch (expected 1).` | The removals library and `scripts/update.sh` come from different releases. Run `/aod.update` again once this update has completed. |
+
+These print only when upstream ships a retired-path list. In `--json` output, `removals` is `[]` and `warnings[]` carries `removals: skipped (list format <N> is newer than this updater)`, `removals: disabled (library missing)` or `removals: disabled (library API mismatch)`.
+
+### Restoring a removed file
+
+- **After a successful run**, the quarantine is deleted with the run dir. Restore the file from git: `git checkout <rev> -- <path>`, where `<rev>` is a commit from before the update. If your project is not a git repo, take the file from the kit's history.
+- **After a failed run**, the output prints the quarantine path and a restore command:
+
+  ```bash
+  cp -Rpn '<run>/removed/.' '<root>/'
+  ```
+
+  `-n` never overwrites a file that exists now. A run dir whose `removed/` holds files is kept for at least 7 days; after that, a later run may reap it. Everything in `removed/` matched a shipped version, so it is also recoverable from the kit's history.
+
+### Files moved aside but not checked (`pending/`)
+
+Each removal first moves the file into `.aod/update-tmp/<run>/pending/`, checks it, and only then moves it on to `removed/`. If the run is killed in between (Ctrl-C, a signal, a crash), the file stays in `pending/`: it was moved but never checked. Files in `pending/` are never deleted automatically. The run dir is kept, the output names each path, and later runs remind you. Put them back with:
+
+```bash
+cp -Rpn '<run>/pending/.' '<root>/'
+```
+
+`-n` never overwrites a file that exists now, and missing parent folders are created. Once you have what you need, delete the run dir.
+
+### Copies kept because a file changed during the update (`kept/`)
+
+If a file changes after the update checked it and before it was moved (you edited it, or something replaced it), your version is never overwritten. Usually the file is put back where it was and reported `changed-since-plan`. When it cannot be put back safely, your copy is kept at `.aod/update-tmp/<run>/kept/<path>`, the output says where, and later runs print:
+
+```
+[aod] note: kept or unverified files from an earlier update are in <dir> (see DOWNSTREAM_UPDATE.md#removals)
+```
+
+A run dir with anything in `kept/` is never reaped. Move your copy where you want it, then delete the run dir to stop the reminder. If a directory appeared at the file's path during the update, a `[note ]` line may also name a stray link inside that directory; it holds your bytes, so check it before deleting anything. On filesystems without hard links (exFAT, some network or FUSE mounts), every file changed during an update ends up in `kept/`.
+
+### Retired file where upstream now needs a directory
+
+If a retired file in your project sits where upstream now has a directory, or the reverse, the update stops before writing anything (exit 1). Paths are compared ignoring case. The message names the path; move or remove it, then run `/aod.update` again. This only happens when the conflicting file is in your project.
+
+### Upstream can change between preview and apply
+
+`/aod.update` previews with one run and applies with a second, and the apply run fetches upstream again. If upstream published new retirements in between (most likely with `--edge` or an untagged kit), the apply can act on entries your preview did not show. Each one still passes the same checks, so the apply can only remove unchanged `owned` template files, or make case renames, which never delete bytes. To preview and apply from a single fetch, run `scripts/update.sh` in a terminal and answer its own prompt. This needs a TTY and no `CI` variable set; otherwise the run falls back to a dry-run.
 
 ---
 

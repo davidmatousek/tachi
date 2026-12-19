@@ -53,7 +53,7 @@ Map each task to primary agent using the Agent Registry table.
 - Sequential keywords ("then", "after") create dependencies
 
 ### Step 4: Execute
-Launch agents in parallel within each wave using Task tool. Wait for wave completion before starting next wave.
+Launch agents in parallel within each wave using Agent tool. Wait for wave completion before starting next wave.
 
 ### Step 5: Architect Review
 If any code was changed, invoke architect agent to review technical decisions.

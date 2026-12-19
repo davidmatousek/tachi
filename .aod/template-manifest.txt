@@ -24,9 +24,8 @@
 #                 .aod/personalization.env. Adopters MUST NOT hand-edit.
 #   user          Adopter-owned. Never touched by /aod.update (hidden from
 #                 preview entirely). Counts toward coverage.
-#   scaffold      Template provides a starter; adopter may add to it. P0:
-#                 listed for coverage only; runtime copy-if-missing deferred
-#                 to PRD 129b.
+#   scaffold      Template provides a starter; adopter may add to it.
+#                 Copied when missing; never overwritten once present.
 #   merge         Both sides edit; /aod.update previews a diff and warns
 #                 (P0: warn-and-skip; 3-way merge deferred to PRD 129b).
 #   ignore        Never updated and excluded from the coverage check's
@@ -49,9 +48,9 @@
 #
 # No-code-from-upstream policy (FR-012):
 #   Only `owned` and `personalized` categories receive content from
-#   upstream. `user`, `scaffold`, `merge`, and `ignore` are never written
-#   by /aod.update in P0 (scaffold/merge runtime behavior is deferred to
-#   PRD 129b).
+#   upstream. `user`, `merge`, and `ignore` are never written by
+#   /aod.update in P0 (merge runtime behavior is deferred to PRD 129b).
+#   `scaffold` files are copied only when missing, never overwritten.
 #
 # References:
 #   - specs/129-downstream-template-update/contracts/manifest-schema.md
@@ -73,25 +72,15 @@
 # -----------------------------------------------------------------------------
 # Order: glob patterns first (broad coverage), then specific file overrides.
 
-# .claude/ — agents, commands, skills, design archetypes, hooks, libraries
+# .claude/ — agents, commands, skills, design archetypes, hooks
 owned|.claude/INFRASTRUCTURE_SETUP_SUMMARY.md
 owned|.claude/README.md
 owned|.claude/agents/**
 owned|.claude/commands/**
 owned|.claude/design/**
 owned|.claude/hooks/**
-owned|.claude/lib/**
 owned|.claude/skills/**
 
-# feature-flags.json is template-owned: it declares Claude Code capability flags
-# (version gates + flag_key env vars), not adopter state — adopters toggle via the
-# AOD_* env vars, not by editing this JSON.
-owned|.claude/config/feature-flags.json
-# mcp-config.json is a {{PLACEHOLDER}} starter; which MCP servers to wire is an
-# adopter choice. `scaffold` (copy-if-missing) seeds new projects without
-# overwriting an adopter's real config — and stops /aod.update from re-shipping
-# raw placeholders (owned files are never re-substituted post-init). See #187.
-scaffold|.claude/mcp-config.json
 # settings.json ships a permissions + hooks baseline that adopters extend with
 # project-specific entries (tachi: ~90 perms vs the template's ~25). It carries
 # no {{PLACEHOLDER}} tokens and always diverges from upstream, so `merge` would
@@ -132,12 +121,17 @@ owned|.aod/state/.gitkeep
 owned|.aod/config.json.example
 owned|.aod/config.json.example.md
 
+# Feature 225 — retired-paths list (upstream deletions propagated to adopters by update.sh)
+owned|.aod/retired-paths.txt
+
 # Template-owned top-level scripts
 owned|scripts/check.sh
 owned|scripts/check-extract-coverage.sh
 owned|scripts/check-manifest-coverage.sh
 owned|scripts/extract.sh
 owned|scripts/extract-classification.txt
+# Maintainer helper (feature 225); PLSK-only coverage line, extract-excluded so it is not shipped
+owned|scripts/retire-paths.sh
 # init.sh is consumed only at bootstrap (one-shot); it has no post-init value, and
 # adopters harden it (tachi: ~351 lines — gitleaks, input validation). As `owned`
 # /aod.update clobbers that with zero upside. Fresh adopters still get the template
@@ -199,6 +193,7 @@ owned|stacks/*/skills/**
 
 # Test infrastructure (template-owned; adopters inherit the BATS suite)
 owned|tests/logging-test.sh
+owned|tests/run-225-bash32.sh
 owned|tests/unit/**
 owned|tests/integration/**
 owned|tests/fixtures/**
@@ -291,6 +286,14 @@ user|.aod/memory/**
 # Feature history
 user|specs/**
 
+# Per-feature pr_per_cycle mode pins (Feature 204): adopter-owned, not shipped
+user|.aod/pr-mode/**
+
+# Project settings (pr_per_cycle, deliver.*, project_id): written by the adopter
+# and by aod_config_set_string after init, never shipped (the template ships
+# only .aod/config.json.example)
+user|.aod/config.json
+
 # Ephemeral session artifacts that happen to be tracked (closures are historic
 # feature summaries; handoff is cross-session context; archive is old run-state
 # snapshots — all adopter-owned)
@@ -312,11 +315,12 @@ user|.security/**
 # -----------------------------------------------------------------------------
 # scaffold — starter files; adopter may add to them
 # -----------------------------------------------------------------------------
-# P0: listed for coverage only; runtime copy-if-missing deferred to PRD 129b.
+# Scaffold files are copied when missing; an existing adopter copy is never overwritten.
 
 scaffold|.env.example
 scaffold|.extractignore
 scaffold|.gitignore
+scaffold|aod.models.yaml
 
 # -----------------------------------------------------------------------------
 # merge — both sides edit; /aod.update previews diff and warns (P0: skip)

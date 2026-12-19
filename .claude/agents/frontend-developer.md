@@ -1,6 +1,7 @@
 ---
 name: frontend-developer
 model: sonnet
+effort: high
 description: "Frontend implementation, UI components, responsive design, and API integration. Use for building user interfaces and implementing design specifications."
 version: 2.0.0
 changelog:
@@ -199,13 +200,11 @@ This agent defers to:
 - **Read/Edit/Write**: Code implementation
 - **Bash**: Build tools, package management
 - **Grep/Glob**: Code search and analysis
-- **execute_code**: Batch component validation
 
 ### Skills to Invoke
 
 | Skill | When to Use |
 |-------|-------------|
-| code-execution-helper | Parallel accessibility scanning (>10 components) |
 | root-cause-analyzer | Complex frontend bugs (>30min debugging) |
 
 ### Technology Adaptability

@@ -31,30 +31,57 @@ Quick reference for all agents in {{PROJECT_NAME}}.
 
 ## Model Tiering (FR-004)
 
-Each agent declares a `model:` alias in its frontmatter (`opus` | `sonnet` | `haiku`) — an
-**alias**, never a version-pinned ID (e.g. `claude-opus-4-8`), so the tier tracks the current
-model generation without re-drifting on a version bump.
+Each agent's frontmatter sets a `model:` alias and an `effort:` level. Both come from
+`aod.models.yaml` at the repo root, one line per agent:
 
-| Tier | Agents | Rationale |
-|------|--------|-----------|
-| `opus` | architect, product-manager, team-lead, code-reviewer | **Verdict gates** — Triad sign-off authority + the binding code-review gate (`code-reviewer` promoted from `sonnet` 2026-06-11; it renders binding APPROVED/CHANGES_REQUESTED) |
-| `sonnet` | security-analyst, senior-backend-engineer, frontend-developer, devops, tester, debugger, orchestrator, ux-ui-designer | Implementation, near-verdict review, and gate-grade test authoring |
-| `haiku` | web-researcher | High-volume retrieval/lookup; no verdict authority |
+```yaml
+tester: { model: sonnet, effort: medium }
+```
 
-**Invariant**: `tester` is never `haiku` — verdict-bearing validation warrants at least the mid tier.
+**To change a setting**, run `/aod.models <what you want>` (for example
+`/aod.models give the architect max effort`), or edit the line in `aod.models.yaml` and run
+`/aod.models sync`. Run `/aod.models` alone to see every agent's setting. Don't edit `model:` or
+`effort:` in the agent files directly: `.aod/scripts/bash/models-sync.sh` writes them from
+`aod.models.yaml`, and `/aod.update` keeps your settings when it updates the agent files. Full
+guide: `docs/guides/MODEL_EFFORT_CONFIG.md`.
+
+**Allowed values**: model `opus`, `sonnet`, `haiku`, `fable`, `inherit` (`inherit` uses the
+session model); effort `low`, `medium`, `high`, `xhigh`, `max`. Use an alias, never a
+version-pinned ID (e.g. `claude-opus-4-8`), so the setting tracks the current model generation.
+
+Template values:
+
+| Model | Effort | Agents | Rationale |
+|-------|--------|--------|-----------|
+| `opus` | `high` | architect, product-manager, team-lead, code-reviewer | **Verdict gates** — Triad sign-off authority + the binding code-review gate |
+| `sonnet` | `high` | security-analyst, senior-backend-engineer, frontend-developer, devops, debugger | Implementation and near-verdict review |
+| `sonnet` | `medium` | tester, ux-ui-designer, orchestrator, web-researcher | Test authoring, design, coordination, research |
+
+**Guidance, not rules.** No setting is blocked or warned about. We recommend keeping the planners
+and verdict gates (architect, product-manager, team-lead, code-reviewer) on `opus`, and `tester`
+on `sonnet` or above, since it writes the tests that decide delivery.
 
 **`model:` is a hard SET, not a session-overridable floor.** Claude Code resolution order
-(highest wins): (1) `CLAUDE_CODE_SUBAGENT_MODEL` env var → (2) per-invocation `model` param →
-(3) the def's `model:` frontmatter → (4) the session / main-conversation model. A high session
-model (rank 4) does **not** raise a subagent declared `sonnet`/`haiku` (rank 3 wins).
+(highest wins):
+- **Model**: (1) per-invocation `model` → (2) frontmatter `model:` → (3)
+  `CLAUDE_CODE_SUBAGENT_MODEL` → (4) the session model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` makes
+  the env var win over (1) and (2). A high session model does **not** raise an agent set to
+  `sonnet`.
+- **Effort**: (1) `CLAUDE_CODE_EFFORT_LEVEL` → (2) per-invocation `effort` → (3) frontmatter
+  `effort:`. `CLAUDE_CODE_SUBAGENT_EFFORT` and the session's `/effort` apply only to an agent
+  with no effort setting, so they no longer reach the shipped agents.
 
-**Don't-override-downward convention.** When running Workflow-1 governance, the verdict /
-near-verdict agents (architect, product-manager, team-lead, code-reviewer, security-analyst)
-MUST NOT be downgraded below their declared tier via **either** override rank:
-- the per-invocation `model` param (rank 2), or
-- the `CLAUDE_CODE_SUBAGENT_MODEL` env var (rank 1) — the **higher-risk** path: it silently
-  outranks frontmatter for *every* subagent with zero per-call signal. Do not set it below
-  `opus` for a verdict gate during a governance run.
+`/aod.models` tells you when `CLAUDE_CODE_EFFORT_LEVEL`, or `CLAUDE_CODE_SUBAGENT_MODEL` with
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, is overriding every agent.
+
+**Don't-override-downward convention.** During Workflow-1 governance, avoid downgrading the
+verdict / near-verdict agents (architect, product-manager, team-lead, code-reviewer,
+security-analyst) below their set tier through a per-invocation `model`, or through
+`CLAUDE_CODE_SUBAGENT_MODEL` with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`. The forced env var is the
+higher-risk path: it outranks frontmatter for *every* agent with no per-call signal.
+`CLAUDE_CODE_EFFORT_LEVEL` does the same for effort.
+
+Decision record: [ADR-014](../../docs/architecture/02_ADRs/ADR-014-per-agent-model-tiering-alias-convention.md).
 
 ---
 

@@ -69,6 +69,7 @@ tachi/
 - `/aod.status` — View backlog and lifecycle stage summary
 - `/aod.roadmap` — Scaffold quarterly roadmap from completed PRDs
 - `/aod.okrs` — Scaffold OKR document with standard template
+- `/aod.models` — See and change each agent's model and effort (`aod.models.yaml`)
 - `/aod.stack` — Manage stack packs (activate, remove, list, scaffold)
 
 ## SDLC Triad Governance

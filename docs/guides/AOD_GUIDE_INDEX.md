@@ -34,7 +34,7 @@ Eight modes organized by intent.
 |---|---|---|
 | Classic loop — human-led, full Triad governance | `/aod.discover` → `/aod.define` → `/aod.plan` → `/aod.build` → `/aod.deliver` → `/aod.document` | [AOD_LIFECYCLE.md](AOD_LIFECYCLE.md) |
 | Full automated lifecycle — chains stages 1-5 with session-resilient state | `/aod.run` | [AOD_LIFECYCLE.md](AOD_LIFECYCLE.md) + [`aod.run.md`](../../.claude/commands/aod.run.md) |
-| Bug fix — diagnose, fix, test, deliver, document _(planned, not yet shipped)_ | `/aod.bugfix` | TBD |
+| Bug fix — diagnose, fix, test, deliver, document | Report the bug (the `~aod-bugfix` skill triggers on its own) | [`~aod-bugfix`](../../.claude/skills/~aod-bugfix/SKILL.md) |
 
 ### Project bootstrap (many features at once)
 

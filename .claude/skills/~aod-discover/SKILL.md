@@ -303,7 +303,7 @@ Auto-Deferred: {Yes if status is Deferred, otherwise No}
 
 ### Launch PM Review
 
-Use the Task tool with `product-manager` subagent_type:
+Use the Agent tool with `product-manager` subagent_type:
 
 ```
 Review this idea for product backlog inclusion. You are the product-manager
@@ -559,7 +559,7 @@ Next: Run `/aod.define {topic}` to create a PRD, or continue seeding with `/aod.
 - [ ] Governance tier read from constitution (light/standard/full, default: standard)
 - [ ] Light tier: PM validation skipped in full flow, with note to user
 - [ ] PM validation evaluates evidence quality as free-text in the PM `RATIONALE:` (no separate enum)
-- [ ] PM validation invoked via Task tool (product-manager subagent)
+- [ ] PM validation invoked via the Agent tool (product-manager subagent)
 - [ ] Rejection: GitHub Issue updated, flow exits
 - [ ] Approval: User story generated in proper format
 - [ ] User story presented for confirmation

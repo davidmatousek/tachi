@@ -1,6 +1,7 @@
 ---
 name: architect
 model: opus
+effort: high
 description: "System architecture, technical design, API contracts, data models, and technology decisions. Use for plan.md reviews and technical feasibility validation."
 version: 2.0.0
 changelog:
@@ -217,27 +218,12 @@ This agent defers to:
 - **Glob/Grep**: Codebase analysis
 - **WebFetch**: Technology research
 - **TodoWrite**: Task tracking
-- **execute_code**: Technology validation (see skill)
 
 ### Skills to Invoke
 
 | Skill | When to Use |
 |-------|-------------|
-| code-execution-helper | Validating 3+ technology choices, benchmarking, integration testing |
 | root-cause-analyzer | Complex architectural challenges (>30min investigation) |
-
-### Code Execution Guidelines
-
-Use code execution for:
-- Library compatibility testing (3+ options)
-- Performance benchmarks comparing approaches
-- Integration validation between components
-- Quick POC feasibility testing
-
-Threshold: Use when validating >3 technology choices OR benchmarking needed.
-Fallback: Manual review using documentation if execution unavailable.
-
-Reference: `.claude/skills/code-execution-helper/` for patterns and templates.
 
 ---
 
@@ -254,7 +240,7 @@ ITEMS: [N findings/concerns]
 DETAILS: .aod/results/architect.md
 ```
 
-Maximum return: 10 lines. Do NOT include review rationale, specific concerns,
+Maximum return: 15 lines / ~200 tokens. Do NOT include review rationale, specific concerns,
 recommendations, code snippets, or file contents in the return.
 
 This restriction applies ONLY when invoked as a subagent. When invoked directly
