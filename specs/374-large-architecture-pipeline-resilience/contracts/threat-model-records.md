@@ -224,7 +224,7 @@ A dispatch that timed out counts as returned: it holds neither its wave, nor ste
 
 **Live records.** Only a `complete` record is live: its findings form the completeness set, and the ID map's keys are exactly the complete records. A `superseded` or `unrecovered` record's findings leave the set.
 
-**The check over the records** (Step 2.8). It builds every path from `--run-dir` and pattern-checked IDs, and compares each stored path with the one it built, never opening a path read from a file. Each brief's `inputs` name the two Phase 1 files at their built paths, and every brief names the same architecture snapshot, a regular file directly in `{out}`. Besides D12's checks, it exits 4 when:
+**The check over the records** (Step 2.8). It builds every path from `--run-dir` and pattern-checked IDs, and compares each stored path with the one it built, never opening a path read from a file. Each brief's `inputs` name the two Phase 1 files at their built paths, and every brief names the same architecture snapshot, `{out}/architecture.md`, a regular file and no link (S1P-A124, W4′). The dispatch table holds a row for every inventory component and for no other (S1P-A120, W4′). Besides D12's checks, it exits 4 when:
 1. a `.json` file in `records/` or `briefs/` has a stem that isn't a `DSP`, or a record and its brief don't come as a pair;
 2. the planned records aren't exactly the planned set: one per agent with a non-empty scope, with that scope as a set;
 3. supersession disagrees in either direction, a replacement set is neither its parent's split nor its repeat, or a lineage passes three attempts;
