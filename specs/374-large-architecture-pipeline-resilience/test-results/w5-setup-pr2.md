@@ -149,3 +149,25 @@ Every live run is a fresh interactive Claude Code session in a detached tmux ses
 4. **The `stacks/knowledge-system/agents/devops.md` supplement named in the brief doesn't exist** (the directory holds five supplements: architect, code-reviewer, product-manager, security-analyst, team-lead). I proceeded on core expertise, as the persona-loader allows.
 5. **`rm` is blocked**, so the throwaway clones stay in place. The first attempt at a combined script that included an `rm` was stopped by the safety check and ran nothing; I re-ran it without the removal.
 6. **No tracked file is changed except this record**, and `git status` is clean in the worktree apart from it.
+
+## 9. The 3.14.4 offline run (D-L7′)
+
+**Date:** 2026-12-19. **Why:** the adopters' clean environment runs Python 3.14.4, outside every offline range so far (CI 3.9 and 3.11; T124 3.9 and 3.12). Finding 1 of section 9 asked for this run before T130's first dispatch, as PR 1's D-L7 did.
+
+| Item | Result |
+|---|---|
+| Build | `5d2cb9bd` (`c9d088c3` on the installed paths): a fresh `git clone --shared` of the worktree, detached, then `install.sh --source <clone>` into a new adopter root. It reported `v4.48.5-266-g5d2cb9bd`, 50 items copied. T124's roots were not touched |
+| Interpreter | Python 3.14.4 (Homebrew), run from `env -i` with the clean variables of the brief and `PYTHONWARNINGS=default`, so the shipped scripts would show a DeprecationWarning or SyntaxWarning if they raised one |
+| Driver | T124's, unchanged except that its roots point at the new clone and install, and a recorder logs the stderr of every script call |
+| Sections | main, chains, provenance, fail, sarif, prefix, join, defects (the eight T124 ran) |
+| Checks | **145 of 145 pass** with PyYAML on the path; 142 of 145 without it (see below). 3.12.11 on the same build: 145 of 145. T124's tip on 3.12 also gave 145 of 145 |
+| Check results vs 3.12 | The same 145 checks in the same order, all with the same pass/fail; the detail strings are equal except for paths that name the interpreter's root |
+| Outputs vs 3.12 | **1,297 of 1,297 identical** (the four canonical files, `chains.json`, the 17 trees and the manifest in every root, the joiner's file, the SARIF files, and the `report-data.typ` files), once the interpreter's own directory name is normalised. Two output kinds embed it: the `.typ` files' relative image paths, and the v4.48.4 script's `.sarif` `uri`. The 3.12 run was repeated on this build, because T124's roots were built from `d7a4ee2a` and carry different run IDs and a different layout |
+| Defects caught | 9 of 9 deliberate defects, each caught by the check that guards it |
+| Stderr from shipped scripts | 50 events, the same 50 as on 3.12 after paths and run IDs are removed. None is a DeprecationWarning, SyntaxWarning or FutureWarning. They are the contract's own messages (exit 4 and 5 warnings, the negative cases' refusals, `extract-report-data.py` progress lines). The 2 tracebacks are the v4.48.4 SARIF script refusing a v4.49-form input, the comparison the sarif section makes on purpose. They differ between 3.12 and 3.14 only in the `^^^^` marker lines that 3.13+ adds to a traceback |
+| Wall time | 125 s for the whole driver on 3.14.4 alone. The first pair of runs shared the machine: 177 s on 3.14.4 and 186 s on 3.12 |
+| Verdict | **PASS. No 3.14 incompatibility in the shipped scripts.** |
+
+**The PyYAML dependency (an observation, not a 3.14 defect).** The first 3.14.4 run, from the clean environment as given, scored 142 of 145. The 3 misses are the US-2 #4 comparisons for `maestro-reference`, `mobile-banking-app` and `predictive-ml-app`. Both v4.48.4's and this build's `extract-report-data.py` exit 1 on those three inputs with `ModuleNotFoundError: No module named 'yaml'`, because the coverage-attestation step imports PyYAML lazily and the Homebrew 3.14.4 has none. The old and new scripts fail the same way, so the comparison has no byte-identity to test. Rerun with PyYAML 6.0.5 (the 3.14 wheel) added by `PYTHONPATH`, all 145 pass. The 3.12 run used the repository venv, which has PyYAML 6.0.3. What it means for W5′: any live step that runs `extract-report-data.py` on an input with a coverage attestation (T131's `/tachi.security-report`) needs PyYAML in the session's interpreter. Check `python3 -c "import yaml"` in the clean environment before T131, and record the result. The orchestrator-side steps in this record (stage, chains, check, joiner, SARIF) need no PyYAML.
+
+**Not covered.** The synthetic agents stand in for the model, so nothing here tests the live sessions. Typst is not installed offline, so the PDF is not rendered.
