@@ -1,15 +1,17 @@
 # Security Scan Report
 
-**Feature**: 374 — large-architecture-pipeline-resilience (PR 1, the W3 tip)
-**Branch**: 374-large-architecture-pipeline-resilience
-**Commit**: f43440bc6347
-**Scan ID**: 7bb73e5b-6948-4a56-aad3-428088befb18
-**Timestamp**: 2026-11-24T04:11:35Z UTC
+**Feature**: 374, large-architecture-pipeline-resilience (PR 2, Track O)
+**Branch**: 374-pipeline-resilience-track-o
+**Commit**: d7a4ee2aa322
+**Scan ID**: 5db54a03-f1ea-4a46-b147-1fdf583cddd2
+**Timestamp**: 2026-12-19T15:45:03Z UTC
 **Status**: PASSED
 
-No CRITICAL or HIGH finding, so the build gate does not block. The scan did find 2 MEDIUM, 1 LOW and 1 INFO finding that the T064 advisory (`test-results/security-advisory-pr1.md`: 0 CRITICAL, 0 HIGH, 2 MEDIUM, 11 LOW, 5 INFO) did not have. T064's findings are referenced below by their IDs (SA-1 to SA-18) and not restated.
+No CRITICAL or HIGH finding, so the build gate does not block. The scan found 2 LOW and 4 INFO findings, all new at this tip. All four findings that PR 1's scan reported (S7-1 to S7-4) are fixed here.
 
-**Scope.** `git diff --name-only b040fa1...f43440b`, which is 399 paths. The shipped scripts were scanned as production code (C-9, TL-T5). That overrides the knowledge-system supplement's "no application code" framing, as F-373 and F-391 did.
+PR 1's scan, the one for the W3 tip, is in git history at `f43440b`. PR 1's advisory is `test-results/security-advisory-pr1.md` (SA-1 to SA-18); this report refers to its IDs and does not restate them.
+
+**Scope.** `git diff origin/main...HEAD` at `d7a4ee2a` (already merged with `38398ae`): 384 paths, 64,973 added lines. The shipped scripts were scanned as production code. That overrides the knowledge-system supplement's "no application code" framing (TL-T5), as F-373 and F-391 did.
 
 ---
 
@@ -17,47 +19,42 @@ No CRITICAL or HIGH finding, so the build gate does not block. The scan did find
 
 | Category | Count |
 |---|---|
-| Files scanned (SAST) | 40 (30 added, 10 modified), plus 1 deleted file that was checked for dangling references |
+| Files scanned (SAST) | 33 code files (13 shipped scripts, 20 test modules and tools), plus the agent, command and skill texts and the CI workflow, read as a supplement |
 | Manifests audited (SCA) | 0 |
 | CRITICAL findings | 0 |
 | HIGH findings | 0 |
-| MEDIUM findings | 2 |
-| LOW findings | 1 |
-| INFO findings | 1 |
+| MEDIUM findings | 0 |
+| LOW findings | 2 |
+| INFO findings | 4 |
 
 ---
 
 ## The scripts in this scan
 
-Every script the diff adds, then the ones it changes or retires.
-
 | Script | Status | Lines | What this scan did |
 |---|---|---|---|
-| `scripts/render-risk-scores.py` | new | 1,941 | AST scan, entry and error paths, staged write, and the 149-line change made after T064's tip |
-| `scripts/render-compensating-controls.py` | new | 2,102 | The same, with the 173-line change after T064's tip (SA-2's ruling) |
-| `scripts/tachi-stage.py` | new | 1,262 | CLI, plan input and pointer handling, move-and-restore and `fail` read. Finding S7-4 |
-| `scripts/tachi_parts.py` | new | 1,774 | `atomic_write`, the ID allow-lists and the forbidden-character set read. Finding S7-3 |
-| `scripts/tachi_scoring.py` | new | 526 | First review: T064 left its arithmetic out. No float enters stored values, the private decimal context traps float operations, and every parsed number sits behind a fixed-width pattern. No finding |
-| `scripts/tachi_scoring_rules.py` | new | 1,566 | Reader prelude, `_read_bytes`, numeric conversions and the post-T064 change read. All 27 patterns probed. No finding |
-| `scripts/sarif_common.py` | modified (+1,385, −13) | 1,542 | The task brief lists it with the new scripts, but the diff shows it existing at `main`: it is the shared emitter, extended. Resolver prelude, post-T064 change and `_id_token_pattern` read. No finding |
-| `scripts/tachi_parsers.py` | modified (+922, −19) | 2,997 | Section 7 reader, numeric conversions, SARIF loader and the post-T064 change read. Finding S7-1 |
-| `scripts/extract-report-data.py` | modified (+8, −6) | 3,034 | Whole diff read: `decode_references` runs on each cell after the row is split. No finding in the change |
-| `scripts/extract-infographic-data.py` | modified (+5, −4) | 2,511 | The same |
-| `scripts/generate-risk-scores-sarif.py` | retired (−657) | — | `git grep` finds no live reference: no workflow, command, install file or script names it. Only documentation and comments do |
-| `tests/scripts/generate_large_arch_fixture.py` | new test tool | 4,756 | Synthetic fixture generator. It writes only under its `--out` |
+| `scripts/assemble-report.py` | new | 1,238 | Whole entry path read: `trees` (batch input path check, per-tree guard, `_check_listing`, ordered atomic writes) and `report` (plan pins, `_verify_trees`, staged check). Tree IDs to paths probed. No finding in the script. S8-3 is about what it copies |
+| `scripts/attack-chains.py` | new | 966 | `plan`, `render`, `check`: input reads, the chain-file writers, `_quarantine`, `_upsert_record`. Fuzzed with 5,270 mutated `threats.md` files. S8-4 |
+| `scripts/check-threat-model.py` | new | 821 | Hand-off place, record and brief loading, envelope, lineage and provenance rules. Fuzzed with 760 mutated record, brief, ID map and Phase 1 files. S8-5 |
+| `scripts/join-threats-md.py` | new | 425 | Manifest read (`_same_file` identity, digest pin), batch collection, staged write. No finding |
+| `scripts/tachi-stage.py` | modified (+1,097, -247) | 2,261 | `plan` for the three PR 2 stages, `reconcile`, `close`, `fail` (`_move_and_restore`, `_put_back`), `id-mark`, `architecture-source`, `watch`. S8-2 |
+| `scripts/tachi_parts.py` | modified (+1,930, -80) | 3,710 | The hoisted reader `read_capped`, the walker `first_forbidden`, the declared-paths walk `walk_out` and `undeclared_paths` (SA-12), `atomic_write`, `path_guard_problem`, the new record validators. S8-1 |
+| `scripts/tachi_parsers.py` | modified (+214, -14) | 3,482 | `attack_tree_source`, `parse_chain_outcome`, `read_chain_outcome`, `_fence_roles`. S8-3, S8-6 |
+| `scripts/generate-threats-sarif.py` | modified | 336 | Read in full; fuzzed (see Method). No finding |
+| `scripts/sarif_common.py`, `render-risk-scores.py`, `render-compensating-controls.py`, `tachi_scoring_rules.py`, `extract-report-data.py` | modified | | Added lines read (the renderers lost about 330 lines each to the shared emitter). No finding |
 
-The 9 new and 6 modified test modules and the 14 stub-codebase fixture files were scanned too (AST, secrets, process and filesystem calls). There is no `shell=True`. The two `rmtree` calls act on directories the tests created. The 14 stubs are secure-by-design sketches (parameterised query, constant-time compare, ES256, TLS 1.3) and carry no vulnerable construct.
+The 20 test modules and tools were checked for secrets, `shell=True`, network calls and out-of-tree writes: none. The 9 `pr2-runs` fixture trees hold synthetic records, briefs and chain files only.
 
 ## Method and limits
 
-- **AST triage** of the 40 files (61,461 lines) for code execution, process, deserialization, temp-file, filesystem, network, weak-crypto, environment, `assert`-as-validation and broad-`except` constructs. In the new scripts there is no `eval`, `exec`, `compile`, `pickle`, `subprocess`, `os.system`, network call, `random`, weak hash, environment read or `assert`. The only third-party import in a shipped script is `yaml`, imported inside a function of `extract-report-data.py` (`:1366`), far from this branch's changes there. The three broad `except Exception` sites are the calculator self-test in `render-risk-scores.py` and the `main` of each renderer, and each maps to a documented exit code. The one `except BaseException` is `atomic_write`'s cleanup, which re-raises.
-- **Regex backtracking probe** over 237 patterns (every module-level pattern by import, every literal pattern in a function by AST), each fuzzed with adversarial shapes under a 2 s timer. Ten distinct patterns were flagged: 2 are real and new (S7-1), 3 are only slow under `search` but are called through `match` or `fullmatch`, and 5 sit in unchanged lines (O-4). The probe is a heuristic over generated shapes, not a proof.
-- **Crash fuzz**: 360,000 calls (two seeds, 30,000 rounds each, six call forms) into four new parsers (the Section 7 reader, the correlation-group reader, the controls assessment-input reader and the SARIF member reader, with and without scores) and into the baseline front-matter reader, which predates the branch. No exception outside the documented refusal types, and no call over 3 s.
-- **Secret scan** over all 198,882 added lines of the diff, every file type: 0 hits (cloud keys, private keys, tokens, credential assignments, URL credentials).
-- **The seven script files that changed after T064's tip** (`1493efb` to `f43440b`): their changes were read in full. See "T064 advisory: status at this tip".
-- **Supplementary, outside the skill's extension filter**: the two CI workflow diffs, and the shell quoting of the command texts that invoke these scripts (which T064 left out).
-- **Not covered**: a line-by-line read of the renderer bodies and of `reconcile`'s internals (T064 covered part validation and path handling there, and this scan leans on it plus the mechanical passes); PR 2's writers; the agent prompt-injection surface (#360). Model behaviour was not exercised for S7-2.
-- Probes ran in scratch clones only. The lane worktree was clean until this scan's own writes.
+- **AST triage** of the new scripts for `eval`, `exec`, `pickle`, `subprocess`, `os.system`, network, `random`, weak hashes and environment reads: none in any of them. `json.loads` appears at `assemble-report.py:645` behind `_strict_json` (no duplicate key, no `NaN`) and in `tachi_parts.load_json` (depth 8, bounded integers). `compile` and `replace` are `re.compile` and `os.replace`. The one `assert` is S8-5.
+- **Secret scan** over all 64,973 added lines of the diff, every file type: 0 hits (cloud keys, private keys, tokens, credential assignments, URL credentials, JWTs). No private path in the added lines.
+- **Allow-list probes** for tree and dispatch IDs becoming paths (KB 24): `T-1\n`, the long s (`U+017F`), Arabic-Indic digits, `../T-1` and `T-1/..` are all refused by `id_matches`; `tree_name` and `_TREE_FILE` agree on `agp-1` against `agp-01`; the 7-digit ID is refused. `fence_for` was checked on six sources, including ones that hold a longer backtick run: no line of any source can close its fence.
+- **Validator fuzz**: 55,000 mutated documents (29 hostile values: huge integers, `NaN`-like decimals, a lone surrogate, bidi and line-separator characters, 70,000-character strings, `../` and absolute paths, wrong types, deleted keys) through `validate_dispatch_record`, `validate_brief`, `validate_idmap`, `validate_phase1_inventory` and `validate_phase1_dispatch`, two seeds. No exception but `PartError`, nothing over 1 s.
+- **Entry fuzz**: 5,270 mutated `threats.md` files through `generate-threats-sarif.py`, `attack-chains.py plan` and `render` (about 15,800 runs), and 760 mutated run directories through `check-threat-model.py` (two fixtures). No timeout, no unexpected-error exit.
+- **Regex probe**: the 35 module-level patterns and the 36 inline literal patterns that this diff adds, against 14 adversarial shapes at 30,000 characters, under a 1 s timer. None is slow.
+- **Not covered**: a line-by-line read of the report-assembler's prose builders (`_assemble` and the section writers), which `test_report_assembly.py` pins by golden; model behaviour; the prompt-injection surface of the agents beyond what the briefs and commands show (#360).
+- Every probe ran in a scratch clone at `d7a4ee2a`. The lane worktree was changed only by this report and `.security/`.
 
 ---
 
@@ -73,87 +70,112 @@ None.
 
 ### MEDIUM (Review recommended before deploy)
 
-#### tachi-VULN-04622b75c906: A04 Insecure Design — quadratic regex in the Section 7 reader (S7-1)
-
-- **Type**: SAST
-- **File**: `scripts/tachi_parsers.py:1465` and `:1468` (the separator pattern is defined at `:1387`)
-- **CVSS**: 5.5 MEDIUM, estimated (AV:L/AC:L/PR:N/UI:R/S:U/C:N/I:N/A:H). CWE-1333
-- **EPSS**: Algorithmic-complexity denial of service is exploited mostly against network services. Here the exposure is a stalled or CI-bound run. Not scored per finding.
-- **KEV**: N/A
-- **Introduced by**: this branch. `parse_reference_set` and `_TITLE_SEPARATOR` do not exist at `main`.
-- **Description**: The numbered-list form of Section 7 is read by `_ids_of_a_bolded_lead`. It splits each bold lead with `_TITLE_SEPARATOR.split(bold, 1)` and then `re.split(r"\s*\+\s*", head)`. Both scan from every start position, so a run of n whitespace characters costs O(n²). Measured through the public entry `parse_reference_set` in a scratch clone: 2,500 spaces took 0.04 s, 10,000 took 0.57 s and 40,000 took 9.2 s (16 times per 4 times the length). A 160,000-character line of letters, the control, took 0.007 s. The input cap is 16 MiB per file and not per line, so one line can be the whole file. The planner (`tachi-stage.py:460`) and both renderers (`render-risk-scores.py:645`, `render-compensating-controls.py:823`) call it before any agent runs, so a crafted `threats.md` or baseline stalls the stage.
-- **Recommendation**: Replace the separator with `re.compile(r"(?<=\s)[—–-](?=\s)")` and the plus split with `[token.strip() for token in head.split("+")]`. Both are linear (2.56 million characters in 0.04 s) and gave the same heads and tokens as today's code on 300,000 random strings. Add a regression test in `tests/scripts/test_tachi_parsers.py` (the ratchet file, H15): a 200,000-character whitespace run in a bold lead, under a timeout. About 0.03 d.
-
-#### tachi-VULN-0b32c5afe282: A03 Injection — unquoted, repository-derived placeholders in shell command templates (S7-2)
-
-- **Type**: SAST (supplementary: the command texts are Markdown, outside the skill's extension filter, so its code-sink rubric does not apply and this severity is an analyst estimate)
-- **File**: `.claude/commands/tachi.risk-score.md:150` (plan), `:186`, `:206`, `:235`. Also `.claude/commands/tachi.compensating-controls.md:127`, `:164`, `:184`, `:215` and `.claude/commands/tachi.threat-model.md:216`
-- **CVSS**: 6.2 MEDIUM, estimated. Base 7.0 (AV:L/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H), temporal 6.2 (E:U/RL:U/RC:R). CWE-78
-- **EPSS**: No code sink, so no class rate applies. Exploitation depends on model behaviour and the permission gate (see #360).
-- **KEV**: N/A
-- **Introduced by**: extended by this branch. The same unquoted form already exists at `main` for the `populate-affected-assets.py` calls. The branch adds the `tachi-stage.py` and renderer calls.
-- **Description**: Each command tells the model to run `python3 scripts/... --out {output_dir} ... --threats {input_dir}/threats.md` and similar, with no quotes. `{input_dir}` is either typed or auto-detected by globbing `docs/security/*/` and taking the newest directory, so the scanned repository chooses the name. `{output_dir}` defaults to the input directory. A directory name with shell metacharacters reaches the shell before any script runs, so `tachi_parts.path_problem` and the other path checks cannot help. Exploitation needs a hostile directory in the scanned repository, a model that substitutes the name without quoting it, and a permission gate that lets the command through. The values `{plan_id}`, `{plan_digest}` and `{reason}` are allow-listed script output and are not the problem.
-- **Severity note**: The base score is 7.0, which is HIGH. I rated it MEDIUM because no exploit is known and the last two conditions above are not under the attacker's control. If the team reads the base score as the severity, treat it as HIGH: the fix is the same and small.
-- **Recommendation**: (1) Quote every path placeholder in the command texts, for example `--out "{output_dir}"`, `--threats "{input_dir}/threats.md"`, `--target "{target_path}"`, `--architecture "{architecture_path}"`, in the three commands and in the `populate-affected-assets.py` calls. (2) Add one rule to each command's input step: a typed or discovered directory name must match `[A-Za-z0-9._/-]+`, otherwise skip it (when auto-detecting) or stop. (3) Pin it in `tests/scripts/test_contract_text_374.py`: every placeholder in a `python3 scripts/...` line other than `{plan_id}`, `{plan_digest}`, `{reason}`, `{scoring_date}` and `{analysis_date}` is double-quoted. About 0.05 d. The wider class, repository text steering an agent, stays with #360.
+None.
 
 ### LOW
 
-#### tachi-VULN-0bbf78df23ef: A01 Broken Access Control — `atomic_write` sets the mode by path (S7-3)
+#### tachi-VULN-8cd762b7e295: A01 Broken Access Control, `walk_out` leaves a symbolic link to a directory out of the declared-paths check (S8-1)
 
 - **Type**: SAST
-- **File**: `scripts/tachi_parts.py:1563` (and `:1561`)
+- **File**: `scripts/tachi_parts.py:3526` (`walk_out`), reached by `undeclared_paths` at `:3537` and by `close` at `tachi-stage.py:1564`
+- **CVSS**: 2.5 LOW, estimated (AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:L/A:N). CWE-59
+- **EPSS**: Not scored; a local detection gap.
+- **KEV**: N/A
+- **Introduced by**: the walk is PR 1's (`tachi-stage.py:440` at `main`); PR 2 hoists it and makes `close` apply it to the whole run, so this is the first scan to rate it.
+- **Description**: `walk_out` yields only the names that `os.walk` puts in `files`. A symbolic link to a directory is in `dirnames`, is not descended into (links are not followed) and is never `lstat`-ed, so it is in no list. In a scratch run, `out/dropped.sh` and `out/linkfile` were reported and `out/linkdir -> /private/tmp` was not: `undeclared_paths` returned `['dropped.sh']`. Anything that can create a link in the output directory (an agent that has Bash, or a hostile repository's own link, if the output directory sits in it) leaves no mark in the D4 record, which is the evidence for "this run wrote only what it declared".
+- **Recommendation**: Walk `subdirs` as well: for each name that is a link (`os.path.islink`), yield it with its `lstat` size and mtime, and keep not descending. `snapshot_key` and the planner's snapshot use the same walk, so both sides change together. Add a case to `test_tachi_parts.py`. About 0.03 d.
+
+#### tachi-VULN-434adce7f4c1: A01 Broken Access Control, `_put_back` reads the pre-image twice and the second read follows links (S8-2)
+
+- **Type**: SAST
+- **File**: `scripts/tachi-stage.py:1582` (the check at `:1577`)
 - **CVSS**: 2.5 LOW, estimated (AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:L/A:N). CWE-367
 - **EPSS**: Time-of-check to time-of-use races on a local path are rarely exploited without write access to the directory.
 - **KEV**: N/A
-- **Introduced by**: this branch (`atomic_write` is new). It is the function T064's SA-4 names.
-- **Description**: After the temp file's descriptor is closed, `atomic_write` calls `os.chmod(temporary, ...)` on its path. A link swapped in at that name before the call would have its target's mode changed to `0666 & ~umask`. The function also reads the process umask by setting it to 0 and restoring it, a process-wide change that a thread, or a signal between the two calls, can observe. Both need write access to the output directory, where an attacker already holds the canonical files, and the stage is single-threaded, so the risk is small.
-- **Recommendation**: Call `os.fchmod(descriptor, ...)` before the descriptor is closed (guard with `hasattr(os, "fchmod")`), and read the umask once at import. Land it with SA-4's fix, which also sets the mode on the descriptor: when the target exists, give the temp file the target's permission bits. About 0.03 d.
+- **Introduced by**: this branch (`_put_back` is new, D13's restore on `fail`).
+- **Description**: `_put_back` first compares `digest_or_none(copy, out)` with the digest that the plan recorded, which applies the path guard, and then reopens `copy` with a plain `open(..., "rb")` and writes what it reads onto `out/<name>`. The restore is the one place where a file's bytes are written into a canonical output on the strength of a digest, and the bytes written are not the bytes that were hashed. A link swapped in at `copy` between the two calls would put any file that the user can read into `threats.md` or `attack-chains.md`. It needs write access to the plan directory, and the read has no size cap.
+- **Recommendation**: Read the copy once with `tp.read_capped(copy, tp.MAX_AGENT_INPUT_BYTES)`, refuse unless `tp.sha256_hex(raw) == recorded`, and write `raw`. The check and the use then see the same bytes, as `plan_input_bytes` does. About 0.03 d, with a test that swaps the copy for a link.
 
 ### INFO
 
-#### tachi-VULN-e29065b7c07a: A04 Insecure Design — `_input_entry` reads a pointer file with no cap and follows links (S7-4)
+#### tachi-VULN-622d93f84377: A03 Injection, tree source is copied with no filter on Mermaid directives (S8-3)
 
-- **Type**: SAST
-- **File**: `scripts/tachi-stage.py:350`. Call sites `:342`, `:500` and `:502`
-- **CVSS**: not scored (hardening). CWE-770
+- **Type**: SAST (hardening)
+- **File**: `scripts/tachi_parsers.py:3288` (`attack_tree_source`), embedded by `scripts/assemble-report.py:914` and checked at `:1106`
+- **CVSS**: not scored. CWE-79, CWE-116
+- **KEV**: N/A
+- **Introduced by**: not a regression. An agent wrote the report's Mermaid before PR 2 too. PR 2 makes code the author of Section 5, so code is now where a filter belongs.
+- **Description**: A tree file passes if it is strict UTF-8, free of the forbidden characters and holds one `mermaid` block (seven checks). What the block says is not read. A tree written under influence from the scanned repository can carry `click N href "javascript:..."`, an `%%{init}%%` directive that loosens Mermaid's security level, or a `javascript:` or `data:` URI in a label. `assemble-report.py` copies it byte for byte into `attack-trees/` and re-fences it in `threat-report.md`. The fence cannot be closed from inside (probed). Whether the text runs depends on the renderer: GitHub and the common editor previews use Mermaid's strict level, which ignores `click` and encodes labels.
+- **Recommendation**: Add a problem word to `attack_tree_source` for a block that holds a `click` or `href` line, an `%%{` directive, or `javascript:` or `data:` in a label, so `reconcile` and `assemble-report.py` refuse it with the same words. The tree agent's reference already forbids `click` as a node ID. About 0.05 d.
+
+#### tachi-VULN-d8365daeb408: A04 Insecure Design, `_candidates` is quadratic in memory and time on two large linked groups (S8-4)
+
+- **Type**: SAST (hardening)
+- **File**: `scripts/attack-chains.py:325`, with the author's marker at `:324`
+- **CVSS**: not scored. CWE-770
+- **KEV**: N/A
+- **Introduced by**: this branch. The marker records the ceiling, so this is a measurement of it.
+- **Description**: For each finding, `_candidates` lists every finding of each linked group that its component can reach. Two groups of n findings on one connected component cost n squared list entries. Measured through the function: 1,500 per group took 0.3 s and 78 MB, and 6,000 per group took 6.9 s and 544 MB. A `threats.md` has a 16 MiB cap, but no real run holds 12,000 findings in two layers, so this is a bound that no input reaches today.
+- **Recommendation**: Take the marker's own upgrade (find each group's first connected finding lazily), or end `plan` with a `skipped` outcome when the finding set passes a stated bound. Pin the ceiling in `test_chain_script.py`.
+
+#### tachi-VULN-5fb900a4e61a: A04 Insecure Design, a guard written as `assert` (S8-5)
+
+- **Type**: SAST (hardening)
+- **File**: `scripts/check-threat-model.py:713`
+- **CVSS**: not scored. CWE-617
 - **KEV**: N/A
 - **Introduced by**: this branch
-- **Description**: `_input_entry` reads a whole file with a plain `open` and `read()`. Every other input read in these scripts uses the 16 MiB cap and the no-follow reader. The risk-score stage reaches the uncapped read with an operator-named `--risk-scores` file that nothing else reads first (the command text never passes the flag). At `:500` it re-reads the baseline `risk-scores.md` that the capped reader has just accepted, and at `:502` it reads that baseline's SARIF after a `getsize` check. That is SA-6's double read, now without the cap and the no-follow guarantee. No attacker path exists beyond the operator's own arguments, or an injected one (#360), so this is hardening.
-- **Recommendation**: Read through the capped no-follow reader (`tachi_scoring_rules._read_bytes` or `tachi_parts`' equivalent), and pass the bytes the baseline reader already has, as SA-6's fix does. About 0.03 d.
+- **Description**: `_first_error` asserts `planned is not None and provenance is not None`. The `data.problems` test just above makes that true (a missing table or ID map is an envelope problem), so the assert never fails in a working run. Under `python -O` it is removed, and a violation would be a `TypeError` that `run_entry` turns into exit 4, which still fails closed.
+- **Recommendation**: Replace it with `if planned is None or provenance is None: return _error("envelope", ...)`, so the guard does not depend on an interpreter flag.
+
+#### tachi-VULN-14d1f0eb2e88: A01 Broken Access Control, `read_chain_outcome` reads with `read_text` (S8-6)
+
+- **Type**: SAST (hardening)
+- **File**: `scripts/tachi_parsers.py:3259`
+- **CVSS**: not scored. CWE-59, CWE-770
+- **KEV**: N/A
+- **Introduced by**: this branch, in the style of the open finding `tachi-VULN-d229b69fb5e4` (F-391)
+- **Description**: The helper opens `<target_dir>/threats.md` with `Path.read_text`, with no size cap and following a link. `extract-report-data.py` reads the same file the same way a few lines earlier (`:2803`), so this adds a second read and no new path. The text goes only to `parse_chain_outcome`, whose output alphabet is closed (probed: a quote, a Typst call, a line separator and a 100,000-character reason all read as `malformed`).
+- **Recommendation**: Fix it with `d229b69fb5e4`: read through `tp.read_capped`, or let the caller pass the text it already holds (`extract-report-data.py:2958` already does).
 
 ---
+## PR 1's findings and advisory: status at this tip
 
-## T064 advisory: status at this tip
-
-Checked in the code at `f43440b`.
-
-| T064 finding | At this tip |
+| Finding | At this tip |
 |---|---|
-| SA-1, SA-3, SA-4, SA-5, SA-6, SA-7, SA-8, SA-10, SA-11, SA-12, SA-13 | Present, unchanged |
-| SA-2 | Resolved by W3's ruling on the controls render (question 5): an evidence file the resolver refuses is flagged (`input:evidence.file:unresolved`, warning `evidence-file-unresolved`, exit 5) and no longer ends the render. `tachi_parts.evidence_path_problem` (`:429`) now has no caller (O-1) |
-| SA-9 | A ruling, unchanged: no escaper changed after T064 |
-| SA-14 to SA-18 | INFO, unchanged: the code they name did not change |
+| S7-1 quadratic Section 7 separator | Fixed: `_TITLE_SEPARATOR` is `(?<=\s)[\u2014\u2013-](?=\s)` and the plus split is `str.split`. A 200,000-character whitespace run splits in 3 ms |
+| S7-2 unquoted placeholders in command texts | Fixed: every path placeholder in the `python3 scripts/...` calls of the three commands and the orchestrator is in single quotes, and each command says that a path with a single quote stops the run. No unquoted path placeholder is left (grep) |
+| S7-3 `atomic_write` mode by path | Fixed: `os.fchmod` on the descriptor and the umask read once at import (`tachi_parts.py:2750`, `:2779`) |
+| S7-4 `_input_entry` uncapped read | Fixed: it reads through the capped, no-follow reader (`tachi-stage.py:478`) |
+| SA-12 duplicated helpers | Resolved by PR 2's hoist: one `read_capped` (O_NOFOLLOW, O_NONBLOCK, regular file, cap), one `first_forbidden` and one `walk_out`/`undeclared_paths` in `tachi_parts.py`, used by all four PR 2 scripts and both renderers. The hoist is where S8-1 sits (the walk it inherited) |
+| SA-1 to SA-11, SA-13 | PR 1 closed them (T146); the code that PR 2 adds takes the same path rules (`path_problem`, `path_guard_problem`, `snapshot_key`) and none of it reopens one |
+| SA-14 to SA-18 | INFO, unchanged |
 
-The changes to the seven script files after T064's tip were read. The only effects on T064's findings are the one above and one strengthening: a lone surrogate (`U+D800` to `U+DFFF`) joins the forbidden set. The rest is documentation, wiring and the retirement of the old generator. S7-3 and S7-4 are new facets of SA-4 and SA-6: fix each with its T064 sibling.
+## Advisory pass
+
+**Model-written content into scripts** (records, briefs, ID map, Phase 1 tables, chain files, tree files). Each crosses through the strict loader (size cap, no BOM, strict UTF-8 and JSON, no duplicate key, depth 8, no surrogate), a closed key set and an allow-list for every ID and path, before any rule reads it. `check-threat-model.py` rebuilds every stored path from `--run-dir` and refuses one that differs, so a brief cannot point a later reader elsewhere. Lineage walks are cycle-safe (`_attempts` stops at depth 3, `_pair_problems` keeps a member list). The fuzz above found nothing. A chain file's counts are read through `_COUNT` (1 to 6 digits), so `int()` never meets a long digit run.
+
+**Tree IDs and other IDs becoming paths** (KB 24). A tree's name is built only from a canonical, allow-listed finding ID (`tree_name`, `_tree_path`); `trees` refuses a batch input that names another path; `_check_listing` stops a run on any `.md` that it does not write, a directory or a link included; the target directory, the `attack-trees/` directory and each file go through `islink` and `path_guard_problem` (lstat walk, no link below `--run-dir`) before a read or a write; and `atomic_write` replaces a link and never follows it. `_baseline_trees` lists with `scandir` but admits a name only when it is the one `_tree_path` builds and `path_guard_problem` passes it from the working directory. Dispatch IDs take the same route in `_listing` and `watch`. No finding, apart from the walk's gap (S8-1).
+
+**Agent and command text.** The orchestrator now carries the rule "Run shipped scripts only" (no `$(...)`, no backticks, no `xargs`, no `bash -c`; a missing script stops the run and names `install.sh`), and every command call in the diff names a shipped script. `watch` takes only dispatch IDs (allow-listed, at most one wave) and a fixed 90-minute bound that the command line cannot change. The 14 threat agents keep `Read, Glob, Grep` only. Component names reach briefs and agents as free text up to 200 characters (`_name`): the validators bound their shape, not their meaning, and the control that matters is the agents' tool list. That is #360's scope, so it is not counted here. The orchestrator still holds `Bash` and `Write`, so the rule is a text rule and not a permission: a settings-level allow-list for `python3 scripts/*` would make it a control.
 
 ## Observations (not counted)
 
-- **O-1. A security helper with no caller.** `tachi_parts.evidence_path_problem` (`:429`) was written for the retry path that SA-2 proposed. W3 chose to flag instead, so nothing calls it. Delete it, or keep it with a note, so it does not rot.
-- **O-2. CI supply chain.** The F-374 jobs in `.github/workflows/tachi-install-fidelity.yml` install test dependencies by lower bound (`pytest>=8`, `pytest-timeout>=2`, `pyyaml>=6`, and `pytest-cov>=4.1`, which is new) and pin the actions by tag (`checkout@v4`, `setup-python@v5`). The convention predates the branch. The workflows are otherwise sound: `pull_request` and not `pull_request_target`, `permissions: contents: read`, no secrets, and no `github.event` text interpolated into a `run:` step. A pinned requirements file with hashes, and action commit SHAs, would make CI reproducible.
-- **O-3. Pre-existing crash paths on hostile cells** (unchanged lines of `tachi_parsers.py`, reached by the report and infographic extractors). `_parse_int` (`:137`) raises `ValueError` for a cell with more than 4,300 digits on a CPython with the int-string limit, and `parse_compensating_controls_md` (`:2358` to `:2368`) raises on a risk-reduction figure of `.`. Both verified in a scratch clone.
-- **O-4. Pre-existing patterns the probe flagged** in unchanged lines: `extract-report-data.py:875`, `:877` and `:882` (Mermaid parsing), `extract-infographic-data.py:635` and `tachi_parsers.py:2729`. Same quadratic class as S7-1. Their call shapes were not traced. Candidates for T080.
-- **O-5. Scan-log chain.** Two earlier entries do not verify under `.security/README.md`'s rule: entry 5 (F-112) hashes with no predecessor, and entry 34 (F-338) chains from the entry before its predecessor, which looks like two scans appending from one head. The log is append-only, so it was not edited. This scan's entry chains from the stored hash of the last entry and verifies from there.
+- **O-1. `entry_defect` quotes the exception.** `tachi_parts.entry_defect` puts up to 200 printable characters of an unexpected exception into the exit-4 message. A hostile input that reaches a defect can therefore choose part of a terminal line (control characters are blanked). Fuzzing found no defect to reach it with.
+- **O-2. CI supply chain.** The workflow diff is comments and module lists only. O-2 of PR 1's scan (lower-bound test dependencies, actions pinned by tag) stands. `pull_request`, `contents: read`, no secrets, and no `github.event` text in a `run:` step.
+- **O-3. `.tmp-*` files.** `atomic_write` leaves a `.tmp-*` file only if the process is killed between `mkstemp` and `os.replace`. `close` would list it as an undeclared path, which is the right outcome.
+- **O-4. `watch` counts a record by name.** A file at `records/<id>.json` ends the wait, whatever it holds. Step 2.8 is what reads it, and the fuzz shows it refuses a bad one.
 
 ## Carried open from earlier scans
 
-- `tachi-VULN-d229b69fb5e4` (LOW, F-391): build mode follows links in `scripts/extract-report-data.py`. The file is in this diff, but none of this branch's changes is near the code (`:2536` to `:2548`, `:2562` to `:2568`). Still open. It is not marked REMEDIATED.
+- `tachi-VULN-d229b69fb5e4` (LOW, F-391): build mode follows links in `scripts/extract-report-data.py`. Still open; S8-6 is a sibling.
 - `tachi-VULN-e9b741b0e343` (INFO, F-185): a helper under `specs/185-cwe-catalog-expansion/`. Not in this diff, not re-evaluated.
 
 ## SCA
 
-SCA: No dependency manifests changed — skipping dependency audit.
+SCA: No dependency manifests changed, skipping dependency audit.
 
-No `requirements.txt`, `pyproject.toml`, `package.json`, lock file or other manifest from the skill's list is in the diff, so no CycloneDX SBOM was written (step 6e writes one when a manifest changed). The shipped scripts import the standard library and each other only (see Method). The CI dependency ranges are in O-2.
+No `requirements.txt`, `pyproject.toml`, `package.json`, lock file or other manifest from the skill's list is in the diff, so no CycloneDX SBOM was written. The shipped scripts import the standard library and each other only.
 
 > SCA findings are based on Claude training knowledge (cutoff: August 2025). Supplement with real-time CVE scanning (npm audit, pip-audit, Snyk) for production workloads.
 
@@ -165,13 +187,13 @@ No acknowledgment decisions made in this scan.
 
 ## Artifacts
 
-- Scan log: `.security/scan-log.jsonl` (one entry appended)
-- Vulnerability events: `.security/vulnerabilities.jsonl` (four DETECTED events appended)
+- Scan log: `.security/scan-log.jsonl` (one entry appended; its chain hash is computed from the stored hash of the entry before it)
+- Vulnerability events: `.security/vulnerabilities.jsonl` (six DETECTED events, and four REMEDIATED for S7-1 to S7-4)
 - Risk acceptances: `.security/exceptions.jsonl` (none: no blocking finding)
-- SARIF report: `.security/reports/f43440bc6347.sarif`
+- SARIF report: `.security/reports/d7a4ee2aa322.sarif`
 - CycloneDX SBOM: not written (no manifest changed)
 
-**Init-baseline target.** `tests/fixtures/regenerate-baseline.sh` treats one file under `.security/` as a substitution target: `reports/8ab6c9c718cb980629717b1216c12587f861411e.sarif`, whose baseline copy is `tests/fixtures/init-baseline-tree/.security/reports/` with the same name. This scan does not edit it, and the files it adds match none of the script's placeholder patterns. The script's target selection was re-run read-only before and after the writes: the same 61 files both times, equal to the 61 files of the baseline tree, so no regeneration is needed for them.
+**Init-baseline target (AR-T11).** `tests/fixtures/regenerate-baseline.sh` takes its targets from every tracked or untracked file that holds one of the 12 canonical placeholders (it excludes `CHANGELOG.md`, images and the baseline tree). One of them is under `.security/`: `reports/8ab6c9c718cb980629717b1216c12587f861411e.sarif`, whose copy is in `tests/fixtures/init-baseline-tree/.security/reports/`. This scan does not edit it, and the three files it adds (`d7a4ee2aa322.sarif`, `scan-log.jsonl`, `vulnerabilities.jsonl`) hold no placeholder, so they are not targets. The script's selection was re-run read-only before and after the writes: 55 files both times, equal to the 55 files of the baseline tree. No regeneration is needed for this scan, and this lane did not run the script. Lane CO's T137 regenerates for its own edits.
 
 ---
 
