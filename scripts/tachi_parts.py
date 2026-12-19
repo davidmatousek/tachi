@@ -339,6 +339,9 @@ STAGE_RECORD_SCHEMA = "tachi.stage-record/1"
 # PR 2's JSON files (ADR-050 D15: "tachi.<kind>/<major>"; contracts/threat-model-records.md and contracts/part-files.md section 6).
 DISPATCH_RECORD_SCHEMA = "tachi.dispatch-record/1"
 BRIEF_SCHEMA = "tachi.brief/1"
+# The fixed prompt ("Fixed Prompt" in dispatch-record-brief-shared.md); %s is the brief's absolute path (S1P-A141).
+FIXED_PROMPT = ("Read and follow the brief at %s. Before you report, read the section Ending Your Report in "
+                ".claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.")
 IDMAP_SCHEMA = "tachi.idmap/1"
 INVENTORY_SCHEMA = "tachi.phase1-inventory/1"
 DISPATCH_TABLE_SCHEMA = "tachi.phase1-dispatch/1"
@@ -2307,7 +2310,7 @@ def validate_dispatch_record(obj: Any) -> Dict[str, Any]:
     if origin == "coverage-gap" and len(components) != 1:
         _fail("a coverage-gap record has exactly one component")
     brief = _file_path(obj["brief"], "brief", (BUILD_DIR, "briefs", dispatch_id + ".json"))
-    if obj["prompt"] != "Read and follow the brief at %s." % brief:
+    if obj["prompt"] != FIXED_PROMPT % brief:
         _fail("prompt is not the fixed line with the brief's path")
     if type(obj["end_marker"]) is not bool:
         _fail("end_marker is not a boolean")

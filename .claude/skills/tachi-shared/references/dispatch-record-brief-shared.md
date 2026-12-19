@@ -110,7 +110,7 @@ One record per dispatch, at most 64 KiB. It is a manifest, not a copy of the ret
   "origin": "planned",
   "scope": { "components": ["Component A", "Component B"] },
   "brief": "{out}/.tachi-build/briefs/dsp-001.json",
-  "prompt": "Read and follow the brief at {out}/.tachi-build/briefs/dsp-001.json.",
+  "prompt": "Read and follow the brief at {out}/.tachi-build/briefs/dsp-001.json. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.",
   "end_marker": true,
   "status": "complete",
   "supersedes": null,
@@ -210,16 +210,18 @@ A kept ID is the one the finding has in the tables, and so in `threats.md`. When
 Each agent is dispatched with this one line, and nothing else:
 
 ```
-Read and follow the brief at {brief_path}.
+Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.
 ```
 
 `{brief_path}` is the brief's absolute path. A replacement takes the same line with its own brief's path. The record's `prompt` equals this line with the path filled in, so each dispatch can be audited against it.
+
+The second sentence is why every agent reads the marker's text. An agent's own spec loads the finding format only when it writes a finding, so without the sentence an agent that found nothing never sees the text. The sentence names the section, never its lines, so the marker's words keep their two homes. It names the reference by its repository-relative path, as each agent spec's reference table does.
 
 ---
 
 ## End Marker
 
-A complete Phase 2 return closes with an end marker, so the dispatcher can tell a finished return from a cut-off one. This section is the one home of the detector: how the orchestrator reads a return, and what it records for each ending. The agents' text is not here. It is in `finding-format-shared.md`, in the section "Ending Your Report", which every threat agent reads. That text tells an agent to end a report that lists every finding with `TACHI-END`, alone on its last line, and to end one whose findings can't all fit with `TACHI-OVERFLOW`, alone on its last line. No agent spec names either line.
+A complete Phase 2 return closes with an end marker, so the dispatcher can tell a finished return from a cut-off one. This section is the one home of the detector: how the orchestrator reads a return, and what it records for each ending. The agents' text is not here. It is in `finding-format-shared.md`, in the section "Ending Your Report", which the fixed prompt tells every threat agent to read before it reports. That text tells an agent to end a report that lists every finding with `TACHI-END`, alone on its last line, and to end one whose findings can't all fit with `TACHI-OVERFLOW`, alone on its last line. No agent spec names either line.
 
 **The detector.** The orchestrator judges each dispatch once, from what reaches its context, and writes the dispatch's record then. On Claude Code 2.1.331 a delivered report reaches it only as a hand-back message, and every other ending only as a notification.
 

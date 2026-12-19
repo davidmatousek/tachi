@@ -18,7 +18,7 @@ Versions follow D15: every new JSON file names `schema: "tachi.<kind>/<major>"`.
 ```
 schema "tachi.dispatch-record/1" | dispatch_id DSP (= file stem) | agent_type ROSTER
 origin "planned"|"redispatch"|"coverage-gap" | scope {"components": [NAME] 1-500, unique, in inventory; exactly 1 for "coverage-gap"}
-brief PATH = {out}/.tachi-build/briefs/{dispatch_id}.json | prompt = "Read and follow the brief at " + brief + "."
+brief PATH = {out}/.tachi-build/briefs/{dispatch_id}.json | prompt = "Read and follow the brief at " + brief + ". Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing."
 end_marker bool | status "complete"|"superseded"|"unrecovered" (complete <=> end_marker true; "coverage-gap" is never superseded)
 supersedes DSP|null (non-null <=> origin "redispatch") | superseded_by [DSP] (non-empty <=> superseded)
 reason "no_end_marker"|"overflow_error"|"agent_failed"|"timed_out"|null (null <=> complete; T090, "The detector" below)
@@ -197,7 +197,8 @@ Phase 2 has no plan. The orchestrator dispatches by these rules, writing a brief
 
 - A record with `end_marker` `true` is `complete`. Any other is truncated: `superseded` or `unrecovered`, by the lineage rules above.
 - The marker isn't a finding. It is stripped before compiling and never enters `threats.md`. The overflow line carries no object, and nothing reads it past its first word.
-- The agents' text for the two lines is in `finding-format-shared.md`, which every threat agent reads, and this table is in `dispatch-record-brief-shared.md`'s End Marker section. ADR-050 D6 holds the words of both.
+- The agents' text for the two lines is in `finding-format-shared.md`, which the fixed prompt tells every threat agent to read before it reports, and this table is in `dispatch-record-brief-shared.md`'s End Marker section. ADR-050 D6 holds the words of both.
+- **The fixed prompt sends every agent to the ending (ruled at W5′, 2026-12-19, S1P-A140 and S1P-A141).** T130's first live attempt showed that an agent loads the finding format only when it writes a finding, so an agent that found nothing never saw the marker's text. The prompt's second sentence names the section "Ending Your Report" and the file, never the two lines. `tachi_parts.FIXED_PROMPT` holds the line.
 - **Drift fails loudly** (S1P-A39). Every path to `complete` runs through a report whose last line is exactly the marker. So a frame or a notification whose wording changes can only make a dispatch truncated, or pending until its watch times it out. It can never make a cut report complete. The one silent case, a delivery that drops a long report's middle lines, is checked at T130. The predicate's home names the recorded version, 2.1.331, beside the frame example, and `test_contract_text_374.py` pins it (ADR-050 D6).
 
 **The watch** (T090, S1P-A33 to S1P-A35; the PM's S1P-PM9; ADR-050 D6, "A dispatch that never returns"). It bounds a dispatch that never returns, so that a blocked tool call in a Phase 2 agent can't hang the run.

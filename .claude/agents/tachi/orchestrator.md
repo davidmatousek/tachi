@@ -365,7 +365,7 @@ Before you dispatch, write the brief to `{out}/.tachi-build/briefs/{dispatch_id}
 
 #### Dispatch
 
-Dispatch with the Agent tool. Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID, and send this prompt and nothing else, with the brief's absolute path filled in: `Read and follow the brief at <brief path>.` Every notice about an agent carries its `description`, so the ID is how a notice names its dispatch.
+Dispatch with the Agent tool. Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID, and send this prompt and nothing else, with the brief's absolute path filled in: `Read and follow the brief at <brief path>. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.` Every notice about an agent carries its `description`, so the ID is how a notice names its dispatch.
 
 Start at most 16 dispatches at once, which leaves margin under the platform's limit of 20. The planned set is one wave. When more are pending, start the lowest-numbered ones that fit, and start each further wave only after every dispatch of the wave before it has its record.
 

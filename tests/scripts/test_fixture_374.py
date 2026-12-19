@@ -1144,7 +1144,7 @@ def test_pr2r_every_record_brief_and_table_passes_its_validator_and_agrees_with_
         brief = briefs[file_name]
         tachi_parts.validate_brief(brief)
         assert file_name == record["dispatch_id"] + ".json" and brief["dispatch_id"] == record["dispatch_id"] and brief["agent_type"] == record["agent_type"]
-        assert record["brief"] == build + "briefs/" + file_name and record["prompt"] == "Read and follow the brief at %s." % record["brief"]
+        assert record["brief"] == build + "briefs/" + file_name and record["prompt"] == tachi_parts.FIXED_PROMPT % record["brief"]
         assert brief["targets"] == record["scope"]["components"] and {fold(c) for c in brief["targets"]} <= known
         assert brief["inputs"] == {"architecture": snapshot, "inventory": build + "phase1/inventory.json", "dispatch_table": build + "phase1/dispatch.json"}
         assert set(brief) == {"schema", "dispatch_id", "agent_type", "targets", "inputs", "baseline_focus"}

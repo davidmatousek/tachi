@@ -117,7 +117,7 @@ class World(object):
         brief.update({"dispatch_id": dsp, "targets": [component], "baseline_focus": None})
         path = str(self.build / "briefs" / (dsp + ".json"))
         record = {"schema": tp.DISPATCH_RECORD_SCHEMA, "dispatch_id": dsp, "agent_type": "tachi-spoofing", "origin": "coverage-gap",
-                  "scope": {"components": [component]}, "brief": path, "prompt": "Read and follow the brief at %s." % path,
+                  "scope": {"components": [component]}, "brief": path, "prompt": tp.FIXED_PROMPT % path,
                   "end_marker": status == "complete", "status": status, "supersedes": None, "superseded_by": [],
                   "reason": None if status == "complete" else reason, "count": 0, "local_ids": []}
         for place, document in (("briefs", brief), ("records", record)):
@@ -367,7 +367,7 @@ def test_the_envelope_names_a_brief_that_disagrees_with_its_record(world):
 def test_the_envelope_names_a_stored_path_that_is_not_the_one_the_run_dir_builds(world):
     w = world("forms")
     other = str(w.build / "briefs" / "dsp-006.json")
-    w.edit("records/dsp-007.json", lambda d: d.update({"brief": other, "prompt": "Read and follow the brief at %s." % other}))
+    w.edit("records/dsp-007.json", lambda d: d.update({"brief": other, "prompt": tp.FIXED_PROMPT % other}))
     result = w.check()
     assert result.code == 4 and result.error["code"] == "envelope" and "dsp-007" in result.error["message"]
 
@@ -472,7 +472,7 @@ def test_a_lineage_that_passes_three_attempts_fails(world):
         document["dispatch_id"] = "dsp-025"
         if place == "records":
             brief = str(w.build / "briefs" / "dsp-025.json")
-            document.update({"brief": brief, "prompt": "Read and follow the brief at %s." % brief, "supersedes": "dsp-023"})
+            document.update({"brief": brief, "prompt": tp.FIXED_PROMPT % brief, "supersedes": "dsp-023"})
         (w.build / place / "dsp-025.json").write_text(json.dumps(document), encoding="utf-8")
     w.edit("records/dsp-023.json", lambda d: d.update({"status": "superseded", "end_marker": False, "reason": "no_end_marker", "superseded_by": ["dsp-025"],
                                                       "count": 0, "local_ids": []}))

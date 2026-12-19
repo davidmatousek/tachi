@@ -4,7 +4,7 @@ Built in steps. W0 (T003) wrote the CLI, the seeded helpers, the serializer and 
 registry. T019 (W1) filled the base parts: the architecture, the baseline run directory, the stub
 codebase and the gated subset. T040 (W2) fills the PR 1 variants, listed below. T148 and T103 fill
 the parts that are still stubs (chain-cap, pr2-runs, and the PR 2 half of id-reuse).
-Standard library only, Python 3.9 syntax.
+Standard library only (and the repository's own scripts/tachi_parts.py, for the fixed prompt), Python 3.9 syntax.
 
     python3 tests/scripts/generate_large_arch_fixture.py --out DIR [--variant NAME|all]
 
@@ -85,6 +85,9 @@ import sys
 from collections.abc import Sequence
 from fractions import Fraction
 from typing import Optional
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+import tachi_parts  # noqa: E402  -- the shipped fixed prompt (S1P-A141), so the records can't drift from it
 
 SEED = 374  # Fixed. Changing it changes every committed byte.
 
@@ -5619,7 +5622,7 @@ def pr2r_provenance_files(name: str, root: str) -> dict:
         count = len(items) if live else d["partial"]
         files["run/tachi-build/records/%s.json" % d["id"]] = dumps({
             "schema": "tachi.dispatch-record/1", "dispatch_id": d["id"], "agent_type": d["agent"], "origin": d["origin"],
-            "scope": {"components": d["scope"]}, "brief": brief, "prompt": "Read and follow the brief at %s." % brief, "end_marker": live,
+            "scope": {"components": d["scope"]}, "brief": brief, "prompt": tachi_parts.FIXED_PROMPT % brief, "end_marker": live,
             "status": d["status"], "supersedes": d["supersedes"], "superseded_by": d["superseded_by"], "reason": d["reason"], "count": count,
             "local_ids": pr2r_local_ids(d["agent"], count)})
         files["run/tachi-build/briefs/%s.json" % d["id"]] = dumps({

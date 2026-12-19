@@ -1272,9 +1272,21 @@ def test_the_records_closed_values_agree_in_the_reference_the_orchestrator_and_t
     assert {strip_ticks(row[2]).strip('"') for row in rule.rows if row[2].strip()} == set(RECORD_VALUES["reason"]) | {"null"}
 
 
+def test_the_fixed_prompt_sends_every_agent_to_the_ending():
+    """S1P-A141: the prompt names the finding format's ending section, never the marker's lines, and one constant holds the line."""
+    prompt = fixed_prompt()
+    assert tachi_parts.FIXED_PROMPT % "{brief_path}" == prompt
+    path = ".claude/skills/tachi-shared/references/finding-format-shared.md"
+    assert path == FINDING_FORMAT and path in prompt and (REPO_ROOT / path).is_file()
+    assert "### Ending Your Report" in text_of(FINDING_FORMAT), "the section the prompt names was renamed"
+    assert "the section Ending Your Report in" in prompt
+    assert not any(token in prompt for token in end_marker_tokens()), "the marker's words keep their two homes"
+    assert '"' not in prompt and "`" not in prompt, "the line is written as JSON and as inline code"
+
+
 def test_the_orchestrator_sends_the_fixed_prompt_and_classifies_returns_by_the_reference_s_end_marker_rule():
     text = spec_text("orchestrator")
-    assert fixed_prompt() == "Read and follow the brief at {brief_path}."
+    assert fixed_prompt() == "Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing."
     assert fixed_prompt().replace("{brief_path}", "<brief path>") in text
     assert "by the end-marker rule in the End Marker section of the dispatch record and brief reference" in text
     assert "This file adds no rule of its own, so the predicate has one home." in text
@@ -4135,7 +4147,7 @@ def test_the_orchestrator_loads_the_templates_and_the_end_marker_is_in_its_one_h
     # The templates that the orchestrator writes its working files from (T094) and the end marker's two lines (T157), as PR 2's text needs them.
     assert end_marker_tokens() == {"TACHI-END", "TACHI-OVERFLOW"}
     assert "**MANDATORY**: Read `%s`" % DISPATCH_RECORD_BRIEF in spec_text("orchestrator")
-    assert "TACHI-END" in text_of(FINDING_FORMAT), "the marker's words are in the shared finding format, which every threat agent reads"
+    assert "TACHI-END" in text_of(FINDING_FORMAT), "the marker's words are in the shared finding format, to which the fixed prompt sends every threat agent"
     for stem in ("orchestrator", "threat-report"):
         assert "TACHI-END" not in spec_text(stem), "%s.md carries the marker's words, which have one home" % stem
 
