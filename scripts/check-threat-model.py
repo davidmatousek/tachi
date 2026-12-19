@@ -332,12 +332,16 @@ class Records(object):
             snapshots.add(inputs["architecture"])
         if self.briefs:
             for snapshot in sorted(snapshots):
-                if os.path.dirname(snapshot) != self.run_dir or os.path.islink(snapshot) or not os.path.isfile(snapshot):
-                    self.problem("snapshot", "the architecture snapshot is not a regular file directly in the run directory")
+                if os.path.dirname(snapshot) != self.run_dir or os.path.basename(snapshot) != "architecture.md" or os.path.islink(snapshot) or not os.path.isfile(snapshot):
+                    self.problem("snapshot", "the architecture snapshot is not `architecture.md`, a regular file directly in the run directory")
             if len(snapshots) > 1:
                 self.problem("snapshot", "the briefs name more than one architecture snapshot")
-        if self.table is not None and names is not None and not {_fold(row["component"]) for row in self.table["rows"]} <= names:
-            self.problem("phase1/dispatch.json", "a row names a component that is not in the inventory")
+        if self.table is not None and names is not None:
+            rows = {_fold(row["component"]) for row in self.table["rows"]}
+            if not rows <= names:
+                self.problem("phase1/dispatch.json", "a row names a component that is not in the inventory")
+            if names - rows:   # S1P-A120: a component with no row plans no agent, and P-11 would pass it
+                self.problem("phase1/dispatch.json", "an inventory component has no dispatch row")
 
 
 # =============================================================================
@@ -601,7 +605,9 @@ def section_6_mismatches(text: str, reference: Dict[str, Any], groups: Sequence[
     for row in reference["open"]:
         canonical = tp.canonical_finding_id(row["id"])
         risk_of[canonical] = _level(row["risk_level"]) or "Note"
-        layer_of[canonical] = _layer_number(layers_of.get(canonical)) or component_layer.get(_fold(row["component"]), 0)
+        cell = layers_of.get(canonical)
+        # ADR-050 D2: a link of the chain is passed over only when it holds no value, so a non-layer cell such as `Unclassified` decides (S1P-A119)
+        layer_of[canonical] = _layer_number(cell) if str(cell or "").strip() else component_layer.get(_fold(row["component"]), 0)
     group_of = {member: group for group in groups for member in group["members"] if member in risk_of}
     cells = _group_rows(text)
     units: List[Tuple[str, int]] = []

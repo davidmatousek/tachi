@@ -115,15 +115,15 @@ The run is planned once at Step 1.5, so a failure at any later step has a plan t
 ## Step 1.4: Architecture Snapshot
 
 1. If the architecture file exists at `{architecture_path}`:
-   - Copy the file verbatim to `{output_dir}/{architecture_filename}` (e.g., `architecture.md`)
+   - Copy the file verbatim to `{output_dir}/architecture.md`, whatever the source file is called
    - Preserve ALL content including any YAML frontmatter — this is a verbatim file copy, no modifications
    - Display:
      ```
-     Architecture snapshot: {output_dir}/{architecture_filename}
+     Architecture snapshot: {output_dir}/architecture.md
      ```
 2. If the architecture file does not exist: skip silently (Step 2 validation handles missing file errors).
 
-> **Note**: The snapshot is informational only — a record of the architecture input at the time of analysis. The orchestrator in Step 2 still receives architecture content via `<architecture-input>` tags as before.
+> **Note**: The snapshot is load-bearing. The orchestrator stops before Phase 1 without `{output_dir}/architecture.md`, and Phase 2's briefs and the affected-assets populator read it. The architecture content also still goes to the orchestrator in `<architecture-input>` tags.
 
 ## Step 1.5: Plan the Run
 
@@ -179,8 +179,7 @@ The run-level plan gives `fail` and `close` something to end. It plans no units 
 
    The populator is the single value authority: do NOT author the
    `## Affected Assets` block or guess/assign any finding's `affected_assets`
-   values yourself. (If no architecture.md snapshot exists in {output_dir},
-   skip the populator.)
+   values yourself.
 
    When you finish, end your reply with the report plan's line, exactly as your
    instructions give it, or with the line `TACHI PLAN skipped` when Phase 5 is
@@ -312,6 +311,7 @@ python3 scripts/attack-chains.py check --run-dir '{output_dir}' --plan {plan_id}
    | 0 | Run the provenance check (item 2) |
    | 5 | The check rewrote the outcome record, or moved an earlier run's chain file. Print its warnings and run the provenance check |
    | 2 | Print the error and run the provenance check: a usage error or a defect in this check is no reason to stop the run |
+   | anything else | Print the error and run the provenance check (item 2) |
 
 2. Check the run's provenance and completeness (FR-N4.5, FR-N4.6, P-11, FR-E.10 and FR-E.19), with the baseline that Step 0 detected:
 
@@ -328,6 +328,7 @@ python3 scripts/check-threat-model.py --run-dir '{output_dir}' --plan {plan_id} 
    | 5 | Done, with warnings: a Section 6 mismatch, a reissued ID, a repeated correlation member or an unrecovered coverage gap. Print the warnings and continue to Step 2.9 |
    | 4 | A provenance or completeness check failed. Go to Step F with `--reason check-failed` |
    | 2 | A guard or a usage check failed. Go to Step F with `--reason check-failed` |
+   | anything else | Go to Step F with `--reason check-failed` |
 
 ## Step 2.9: Assemble the Report
 
@@ -374,6 +375,7 @@ python3 scripts/tachi-stage.py close --stage threat-model --out '{output_dir}' -
    | 0 | Go to Step 3 |
    | 5 | Done, with warnings. Keep the `warnings` and `undeclared_paths` it printed, and go to Step 3 |
    | 2 | A hand-off file, the plan or its digest failed a check, so the run can't be closed. Go to Step F with `--reason check-failed` |
+   | anything else | Go to Step F with `--reason check-failed` |
 
 ## Step 3: Report Results
 
@@ -431,7 +433,7 @@ python3 scripts/tachi-stage.py fail --stage threat-model --out '{output_dir}' --
    - It records the failure, moves any output this run changed into the plan's `failed/` directory, and puts the earlier run's outputs back, so the output directory never holds a failed file under a canonical name.
    - Only this call's exit 2 means stop with the error. Neither `fail` runs a second time.
 
-3. Then stop with the four-line `TACHI THREAT-MODEL FAILED` error that the last `fail` printed, and add this remedy:
+3. Then stop with the `TACHI THREAT-MODEL FAILED` error that the last `fail` printed, and add this remedy:
 
    ```
    To re-run: stop this run's agents, then start a new session and run /tachi.threat-model again. In Claude Code, exit with /exit and choose to stop the running tasks. The re-run writes to a fresh output directory: never point it at {output_dir}.

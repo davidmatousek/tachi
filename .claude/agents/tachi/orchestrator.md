@@ -743,9 +743,7 @@ python3 scripts/populate-affected-assets.py \
 
 The populator is deterministic and idempotent — re-running replaces the block in place, never duplicates it. The block is **always written**, even when the architecture carries no asset tags (every finding then lists `[]`), so the `affected_assets` surface is always present for the generator to copy (FR-005 always-present default).
 
-**Edge case — no architecture snapshot**: If no `architecture.md` snapshot exists in `{output_dir}` (the command's Step 1.4 was skipped because the source architecture file did not exist), skip the populator. The generator then emits `affected_assets: []` for every result per the FR-005 always-present default. In normal runs the snapshot exists (command Step 1.4), so this branch is not reached.
-
-After the block is written (or skipped per the edge case), proceed to Phase 5: Report.
+After the block is written, proceed to Phase 5: Report.
 
 ---
 

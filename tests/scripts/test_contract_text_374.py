@@ -2827,11 +2827,11 @@ SCRIPT_EXITS = {
     "architecture-source": {"0", "1", "2", "5"},
     # PR 2's calls (T097; ADR-050 D4, contracts/cli.md). Each set is what the script returns, as the exit table lists it.
     "id-mark": {"0", "1", "2"},
-    "chains-check": {"0", "2", "5"},      # attack-chains.py check: argparse's 2, and a defect, are both 2 (S1P-A93)
-    "provenance-check": {"0", "2", "4", "5"},
+    "chains-check": {"0", "2", "5", "anything else"},      # attack-chains.py check: argparse's 2, and a defect, are both 2 (S1P-A93)
+    "provenance-check": {"0", "2", "4", "5", "anything else"},   # S1P-A121: an exit 1 from a failed import or a traceback
     "assemble-report": {"0", "4", "anything else"},   # 1 and 2 are "anything else": a plan exists, so Step F runs
     "generate-sarif": {"0", "4", "anything else"},
-    "close": {"0", "2", "5"},
+    "close": {"0", "2", "5", "anything else"},   # S1P-A121: close has no exit 1 of its own, but a traceback from it exits 1
 }
 
 RISK_SCORE_CALLS = [
@@ -4040,12 +4040,14 @@ def test_step_2_8_runs_the_chain_check_then_the_provenance_check_and_routes_them
         assert "provenance check" in row
     assert chains["5"].startswith("The check rewrote the outcome record") and "Print its warnings" in chains["5"], "5 prints its warnings (AR-T5)"
     assert chains["2"].startswith("Print the error and run the provenance check")
+    assert chains["anything else"] == "Print the error and run the provenance check (item 2)", "S1P-A121: an unexpected code is a chain event too (R-24)"
     provenance = routes(text, "## Step 2.8:", THREAT_MODEL_COMMAND, nth=1)
     assert set(provenance) == SCRIPT_EXITS["provenance-check"]
     assert provenance["0"] == "Continue to Step 2.9"
     assert provenance["5"].startswith("Done, with warnings") and "Print the warnings and continue to Step 2.9" in provenance["5"]
     assert provenance["4"].endswith("Go to Step F with `--reason check-failed`"), "exit 4 runs fail (D4, row 4)"
     assert provenance["2"].endswith("Go to Step F with `--reason check-failed`"), "a plan exists, so a 2 runs fail (D4, row 2)"
+    assert provenance["anything else"] == "Go to Step F with `--reason check-failed`", "S1P-A121"
     assert "{output_dir}/.tachi-build/threat-model/{plan_id}/checks/" in step, "the hand-off files close and fail fold in (D12)"
 
 
@@ -4076,6 +4078,7 @@ def test_step_2_10_generates_the_sarif_then_closes_the_run_then_reports():
     assert close["0"] == "Go to Step 3"
     assert close["5"].startswith("Done, with warnings") and "go to Step 3" in close["5"], "5 prints its warnings (AR-T5)"
     assert close["2"].endswith("Go to Step F with `--reason check-failed`")
+    assert close["anything else"] == "Go to Step F with `--reason check-failed`", "S1P-A121: a traceback from close exits 1"
     assert "--stage threat-model" in calls(step)[1] and "{plan_id} --plan-digest {plan_digest}" in calls(step)[1], "the run-level plan"
     assert text.index("## Step 2.10:") < text.index("## Step 3:"), "Step 3 comes after the close"
     assert "print them after the summary" in step_of(text, "## Step 3:", THREAT_MODEL_COMMAND)
@@ -4438,3 +4441,41 @@ def test_no_routing_row_from_step_2_to_step_2_10_stops_without_step_f_except_the
     assert len(rows) >= 20, len(rows)
     stops = [where for where, action in rows if "step f" not in action.lower() and "stop" in action.lower()]
     assert stops == ["## Step 2.8: table 0, exit 2"], stops   # the chain check's 2 is a chain event, and a chain event never stops the run (R-24)
+
+
+# --- W4's fix pass (PR 2): S1P-A118, S1P-A121 and S1P-A134 ---------------------------------------------------------------------------------
+
+def test_step_1_4_copies_the_architecture_to_the_fixed_snapshot_name_and_nothing_says_the_snapshot_is_optional_s1p_a118():
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 1.4:", THREAT_MODEL_COMMAND)
+    assert "Copy the file verbatim to `{output_dir}/architecture.md`" in step
+    assert "Architecture snapshot: {output_dir}/architecture.md" in step
+    orchestrator = text_of(ORCHESTRATOR_SPEC)
+    for body in (text, orchestrator):
+        for gone in ("{architecture_filename}", "informational only", "skip the populator", "Edge case — no architecture snapshot"):
+            assert gone not in body, gone
+    assert "load-bearing" in step and "stops before Phase 1 without `{output_dir}/architecture.md`" in step
+    assert "`{out}/architecture.md`, is missing, stop before you write anything" in orchestrator, "the orchestrator's stop names the fixed snapshot"
+    assert "skipped per the edge case" not in orchestrator
+
+
+def test_every_exit_table_of_steps_2_8_to_2_10_ends_with_an_anything_else_row_and_only_the_chain_checks_continues_s1p_a121():
+    text = text_of(THREAT_MODEL_COMMAND)
+    wanted = {("## Step 2.8:", 0): "Print the error and run the provenance check (item 2)",
+              ("## Step 2.8:", 1): "Go to Step F with `--reason check-failed`",
+              ("## Step 2.9:", 0): "Go to Step F with `--reason render-failed`",
+              ("## Step 2.10:", 0): "Go to Step F with `--reason render-failed`",
+              ("## Step 2.10:", 1): "Go to Step F with `--reason check-failed`"}
+    for (anchor, nth), action in wanted.items():
+        table = table_after(text, anchor, nth=nth, where=THREAT_MODEL_COMMAND)
+        assert table.rows[-1][0] == "anything else", (anchor, nth, "the last row is not the catch-all")
+        assert table.rows[-1][-1] == action, (anchor, nth, table.rows[-1][-1])
+        assert [row[0] for row in table.rows].count("anything else") == 1, (anchor, nth)
+    continuing = [key for key, action in wanted.items() if "Step F" not in action]
+    assert continuing == [("## Step 2.8:", 0)], continuing
+
+
+def test_step_f_names_the_failed_error_without_counting_its_lines_s1p_a134():
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step F:", THREAT_MODEL_COMMAND)
+    assert "four-line" not in step and "four line" not in step
+    assert "stop with the `TACHI THREAT-MODEL FAILED` error that the last `fail` printed" in step

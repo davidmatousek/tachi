@@ -406,6 +406,27 @@ def test_the_envelope_names_a_snapshot_that_is_not_one_regular_file_directly_in_
     assert w.check().error["code"] == "envelope"   # two snapshots
 
 
+def test_the_envelope_names_a_snapshot_that_is_a_regular_file_but_not_architecture_md_s1p_a124(world):
+    # The snapshot's name is fixed (ADR-050 D4, S1P-A118): the compiled model is a regular file in the run directory too, and is no snapshot.
+    w = world("forms")
+    w.edit("briefs/dsp-008.json", lambda d: d["inputs"].update({"architecture": str(w.run / "threats.md")}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope", (result.code, result.out)
+    assert "architecture.md" in result.error["message"]
+    w = world("forms")   # the control: the snapshot itself passes
+    assert w.check().code == 0
+
+
+def test_the_envelope_names_an_inventory_component_that_has_no_dispatch_row_s1p_a120(world):
+    # The reverse of "a row names a component that is not in the inventory": a dropped row plans no agent for its component, so P-11 would pass it.
+    w = world("forms")
+    dropped = json.loads((w.build / "phase1" / "inventory.json").read_text(encoding="utf-8"))["components"][0]["name"]
+    w.edit("phase1/dispatch.json", lambda d: d.update({"rows": [r for r in d["rows"] if r["component"].casefold() != dropped.casefold()]}))
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope", (result.code, result.out)
+    assert "no dispatch row" in result.error["message"]
+
+
 def test_the_envelope_names_a_scope_component_that_is_not_in_the_inventory_and_a_missing_table_or_map(world):
     w = world("forms")
     w.edit("records/dsp-009.json", lambda d: d["scope"].update({"components": d["scope"]["components"] + ["ghost-service"]}))
@@ -692,6 +713,30 @@ def test_the_unclassified_row_is_needed_when_a_finding_has_no_layer(world):
     w.replace("| L1 — Foundation Model | 1 | High |", "| L1 — Foundation Model | 1 | High |\n| Unclassified | 3 | High |")
     found = mismatches(w.check())
     assert len(found) == 1 and "Unclassified" in found[0]
+
+
+def unclassify_s1(w):
+    """The ``truncation`` run's S-1, a Low finding on edge-gateway (an L4 component), with both of its layer cells set to ``Unclassified``."""
+    w.replace("| S-1 | NEW | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | edge-gateway | Unclassified |")
+    w.replace("| S-1 | NEW | Spoofing | — | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | Spoofing | — | edge-gateway | Unclassified |")
+
+
+def test_a_finding_whose_layer_cells_say_unclassified_is_counted_unclassified_s1p_a119(world):
+    # ADR-050 D2's chain falls back to the component's layer only when no cell holds a value; `Unclassified` is a value (a cell the contract allows).
+    w = world("truncation")
+    unclassify_s1(w)
+    w.replace("| L4 — Deployment Infrastructure | 4 | Critical |", "| L4 — Deployment Infrastructure | 3 | Critical |\n| Unclassified | 1 | Low |")
+    result = w.check()
+    assert result.code == 0 and mismatches(result) == [], (result.code, mismatches(result))
+
+
+def test_a_section_6_that_keeps_an_unclassified_finding_in_its_components_layer_is_a_mismatch_s1p_a119(world):
+    w = world("truncation")
+    unclassify_s1(w)
+    result = w.check()   # Section 6 still counts S-1 at L4 and has no Unclassified row
+    found = mismatches(result)
+    assert result.code == 5 and found, (result.code, result.out)
+    assert any("Unclassified" in f for f in found) and any("L4" in f for f in found), found
 
 
 def test_a_correlation_group_counts_once_at_its_group_risk_level(world):
