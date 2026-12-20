@@ -53,22 +53,29 @@ The orchestrator detects baselines in priority order:
 
 ### Finding Registry Extraction Format
 
-Parse all finding tables (Sections 3, 4, 4a) from the baseline `threats.md` to build the finding registry:
+Build the finding registry from the shipped projection, and never Read the baseline `threats.md` whole:
+
+```bash
+python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'
+```
+
+It prints one compact JSON line per baseline finding, in the form below, and no `threat` or `mitigation` text. Exit 0 means it printed, and there may be no line. Exit 1 or 2 means the baseline is unparseable, so fall back to stateless mode. Section 4a is not part of the projection.
 
 ```yaml
 registry_entry:
-  id: "S-3"                    # Finding ID (primary correlation key)
-  category: "spoofing"          # Threat category from ID prefix
+  finding_id: "S-3"             # Finding ID (primary correlation key)
+  table: "spoofing"             # The category table the row is in
   component: "API Gateway"      # Target component
-  threat: "description..."      # Full threat description
   likelihood: "HIGH"            # Assessed likelihood
   impact: "HIGH"                # Assessed impact
   risk_level: "Critical"        # Computed risk level
-  mitigation: "countermeasure..." # Recommended mitigation
-  fingerprints:
-    findingId/v1: "S-3"         # Primary correlation key
-    primaryLocationLineHash: "a1b2c3d4e5f6a1b2" # SHA-256(ruleId|component_name) truncated to 16 hex
+  maestro_layer: "L3"           # MAESTRO layer
+  owasp_reference: null         # AI tables only
+  pattern: null                 # Section 7's agentic pattern, when present
+  location_key: "a1b2c3d4e5f6a1b2" # SHA-256(ruleId|component_name) truncated to 16 hex
 ```
+
+The registry's `finding_id` is the `findingId/v1` key, and `location_key` is the validation signal that the next section calls `primaryLocationLineHash`.
 
 ### Fingerprint Correlation Algorithm
 

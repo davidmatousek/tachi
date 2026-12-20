@@ -4617,3 +4617,16 @@ def test_the_report_agent_reads_each_trees_path_from_tree_paths_and_an_empty_map
     assert "an empty map means this batch has no tree units" in section
     assert "which is the directory that holds `.tachi-build/`" not in text, "the agent no longer derives the path in prose"
     assert frontmatter_list(text, "tools") == ["Read", "Glob", "Grep", "Write"], "no agent gains a tool (H10)"
+
+
+def test_the_orchestration_skills_registry_format_comes_from_the_projection_and_names_no_whole_file_parse():
+    # ADR-050 rev. 4: the registry is the projection's lines, so the skill no longer says to parse the baseline's tables.
+    section = section_text(text_of(ORCHESTRATION_SKILL), "### Finding Registry Extraction Format", ORCHESTRATION_SKILL, keep_fences=True)
+    calls = [f.body.strip() for f in fences(section) if f.label.lower() in SHELL_LABELS]
+    assert calls == ["python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'"], calls
+    assert "never Read the baseline `threats.md` whole" in section
+    assert "Parse all finding tables" not in text_of(ORCHESTRATION_SKILL)
+    assert "no `threat` or `mitigation` text" in section
+    assert "Exit 1 or 2 means the baseline is unparseable" in section
+    yaml = next(f.body for f in fences(section) if f.label.lower() == "yaml")
+    assert "threat:" not in yaml and "mitigation:" not in yaml and "location_key:" in yaml
