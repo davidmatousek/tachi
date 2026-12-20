@@ -1,13 +1,13 @@
 # Agent Assignments: Large-Architecture Pipeline Resilience (F-374)
 
-**Source**: `tasks.md` v1.7 (2026-12-19), which folds W5′'s first session and the PM's T134 ruling (S1P-A140 to A162 and S1P-PM18 to PM28): the FX″ fix wave (T164–T175), the post-cure default run (T176), T163, and T132's split into T132a and T132b. v1.6 (2026-11-25) folds the rulings made during W2′ (S1P-A22 to A63 and S1P-PM7 to PM11) into v1.5. v1.5 (2026-11-24) folded session S1′'s W2′-entry rulings (S1P-T1 to T16, S1P-A1 to A17 and S1P-PM1 to PM6) into v1.4. v1.4 came after the `/aod.analyze` gate, which re-ran clean, and carries the triple sign-off of 2026-11-22 (PM and Architect APPROVED_WITH_CONCERNS, Team-Lead APPROVED). Produced by `/aod.tasks` Step 6. Where this file and tasks.md differ, tasks.md governs.
+**Source**: `tasks.md` v1.8 (2026-12-20; adds FX‴, T177–T179, after T176's attempt 1) and v1.7 (2026-12-19), which folds W5′'s first session and the PM's T134 ruling (S1P-A140 to A162 and S1P-PM18 to PM28): the FX″ fix wave (T164–T175), the post-cure default run (T176), T163, and T132's split into T132a and T132b. v1.6 (2026-11-25) folds the rulings made during W2′ (S1P-A22 to A63 and S1P-PM7 to PM11) into v1.5. v1.5 (2026-11-24) folded session S1′'s W2′-entry rulings (S1P-T1 to T16, S1P-A1 to A17 and S1P-PM1 to PM6) into v1.4. v1.4 came after the `/aod.analyze` gate, which re-ran clean, and carries the triple sign-off of 2026-11-22 (PM and Architect APPROVED_WITH_CONCERNS, Team-Lead APPROVED). Produced by `/aod.tasks` Step 6. Where this file and tasks.md differ, tasks.md governs.
 
 **Agents**: only exact names from `.claude/agents/_README.md`.
 - The `tachi-*` agents are subjects under test, never assignees.
 - The team-lead assigns and signs off, and is never an assignee.
 - The `orchestrator` runs every wave and holds the gates.
 
-**Scope**: 176 tasks in two PRs. PR 1 is 91 tasks (Tracks S and R, #423, delivered as `d03ee9a`). PR 2 is 85 tasks (Track O, #425, base `main`): v1.5 adds T151, T152, T154 and T155, and leaves T153 unused; v1.6 adds T156–T162; W5′ added T163; v1.7 adds T164–T176 and splits T132 into T132a and T132b. Task IDs aren't monotonic after v1.0, so phase and wave carry the order.
+**Scope**: 179 tasks in two PRs (v1.8 adds T177–T179 to PR 2, which is now 88). PR 1 is 91 tasks (Tracks S and R, #423, delivered as `d03ee9a`). PR 2 is 85 tasks (Track O, #425, base `main`): v1.5 adds T151, T152, T154 and T155, and leaves T153 unused; v1.6 adds T156–T162; W5′ added T163; v1.7 adds T164–T176 and splits T132 into T132a and T132b. Task IDs aren't monotonic after v1.0, so phase and wave carry the order.
 
 ## 1. Agent Assignment Matrix
 
@@ -252,6 +252,14 @@ One row per task, grouped by PR and then by wave. Estimates are in eng-days. "c"
 | T173 | — | CS | `senior-backend-engineer` | 0.10 | C-1's lane confirms by diff that the watch, the dispatch-record path and the end marker are unchanged (S1P-PM27) |
 | T174 | — | X | `devops` | 0.15 | The gated suite in a scratch clone, the offline end-to-end run on 3.12 and 3.14.4, the coverage figures, one push and CI on the head SHA |
 | T175 | — | G | `orchestrator` | 0.10 | FX″'s pricing gate: the team-lead's re-projection on the measured basis against T0 + 10.2; the NEXT-SESSION handoff |
+
+**FX‴** (3 tasks; v1.8, the check-8 and rule-3 fix wave in session three, S1P-A163, S1P-A164, S1P-A166, S1P-PM34 to PM38)
+
+| Task | Story | Lane | Agent | Effort (d) | Notes |
+|---|---|---|---|---|---|
+| T177 | — | FX | `senior-backend-engineer` | 0.50 | `tree_source` in report tree units (planner, validator, `threat-report.md`, contract, ADR row, tests and fixtures) and S1P-A164's rule-3 text; one lane |
+| T178 | — | X | `devops` | 0.15 | Gates G-1 to G-5 (CI, tests, T176-data dry run, install check, the 2.1.331 printout probe) and the unchanged-surface diffs |
+| T179 | — | G | `team-lead` | 0.05 | G-6: the bound's re-projection on the measured basis |
 
 **W6′** (5 tasks)
 
