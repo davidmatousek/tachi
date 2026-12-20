@@ -6145,12 +6145,12 @@ def pr2r_report_files(root: str) -> dict:
 # --- the threats-md stage (ADR-050 D6 item O-beta, rev. 4's reference form; S1P-A147) ----------------------------------------------------------
 # Two scenarios on the forms run's findings. `threats-md`: a baseline whose category tables and Section 7 hold the carried rows, and parts that write each
 # UNCHANGED item of a category table or Section 7 in the reference form (the keys of tachi_parts.THREATS_MD_REFERENCE_KEYS). `threats-md-legacy`: a legacy
-# baseline whose Section 7 is a list, not a table: the planner finds nothing to resolve a reference from, so it flags the plan (params.baseline_readable false) and
+# baseline whose Section 7 is a list, not a table: the planner finds nothing to resolve a reference from, so it flags the plan (params.full_form true) and
 # every UNCHANGED item is written in the full form from the start. Only the stage's own files are built: the sections manifest, the plan, batch inputs and parts, and the baseline.
 #
 # T166's planner (confirmed): the plan's `refs` holds the baseline pointer as {PR2R_THREATS_MD_POINTER: <baseline run directory>}, as the trees plan's does, and the
 # plan's `inputs` gains `PR2R_THREATS_MD_BASELINE_INPUT`, the baseline's threats.md as {path, sha256, bytes}. A baseline the planner can't read from (a legacy file
-# with no Section 7 table) pins no input and sets params.baseline_readable false; a test runs the shipped planner on a materialized copy and compares.
+# with no Section 7 table) pins no input and sets params.full_form true; a test runs the shipped planner on a materialized copy and compares.
 PR2R_THREATS_MD_POINTER = "baseline_dir"
 PR2R_THREATS_MD_BASELINE_INPUT = "baseline_threats"
 PR2R_THREATS_MD_NAMES = ("threats-md", "threats-md-legacy")
@@ -6177,9 +6177,9 @@ def pr2r_threats_md_baseline(world: dict) -> str:
 
 
 def pr2r_threats_md_flag(legacy: bool) -> dict:
-    """The plan param that tells the orchestrator to write the full form. T166's planner: `baseline_readable` false for a baseline it can't read from. The
-    architect's rev. 4 renames it `full_form` (true: the full form is required), which is a change to this one line."""
-    return {"baseline_readable": False} if legacy else {}
+    """The plan param that tells the orchestrator to write the full form: ADR-050 rev. 4's `full_form`, always present (true when the planner can't use the
+    baseline). This is the one line to change if the planner's name or rule moves."""
+    return {"full_form": legacy}
 
 
 def pr2r_threats_md_legacy_baseline(world: dict) -> str:
@@ -6263,7 +6263,7 @@ def pr2r_threats_md_stage(name: str, root: str) -> dict:
     out, plan_id = root + "/run", PR2R_IDS["threats-md"]
     base, rel = "%s/.tachi-build/threats-md/%s" % (out, plan_id), "run/tachi-build/threats-md/%s/" % plan_id
     specs = pr2r_threats_md_specs(world, legacy)
-    refs, params = {PR2R_THREATS_MD_POINTER: root + "/baseline"}, {"scoring_date": PR2_RUN_DATE}
+    refs, params = ({} if legacy else {PR2R_THREATS_MD_POINTER: root + "/baseline"}), {"scoring_date": PR2_RUN_DATE}
     params.update(pr2r_threats_md_flag(legacy))
     stage_files, entries = pr2r_stage_batches("threats-md", plan_id, base, specs, refs, params)
     inputs = {"sections": pr2r_plan_input(out + "/.tachi-build/sections.json", manifest)}
@@ -6292,7 +6292,7 @@ def pr2r_threats_md_expected(name: str, root: str) -> str:
     ]
     if legacy:
         notes.append("The baseline is a legacy one: its Section 7 is a bulleted list, so the planner can't read it, pins no baseline input and sets "
-                     "params.baseline_readable false, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form.")
+                     "params.full_form true, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form.")
     else:
         notes.append("The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item "
                      "would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern "

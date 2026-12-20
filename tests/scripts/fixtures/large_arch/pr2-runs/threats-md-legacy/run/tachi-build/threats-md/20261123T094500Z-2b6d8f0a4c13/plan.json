@@ -12,7 +12,7 @@
         "S-4",
         "S-5"
       ],
-      "input_sha256": "c1e7c44c522b4c8d16bd9aeb3d96adc54a0041b17b77ea07b085b1c7628f5fce",
+      "input_sha256": "b7de59b9e1bb9ea56d2e5b36f1618f3cf4828106f405d523e15ea5201cae660c",
       "parent": null,
       "state": "done"
     },
@@ -25,7 +25,7 @@
         "T-3",
         "T-4"
       ],
-      "input_sha256": "91a4cf0d6e856aee7d9cedbcc2c074ae25ceb25fa8872808b8ecd7ef345f9085",
+      "input_sha256": "84199160fde815f8ab04c265f69ecd334d7dc3e7ce35c7904c26327b28fc7a29",
       "parent": null,
       "state": "done"
     },
@@ -37,7 +37,7 @@
         "R-3",
         "R-4"
       ],
-      "input_sha256": "e0a850ad25e148e214454322ccc201966651ac495774b68200473f7d140633ae",
+      "input_sha256": "fddacc5b1e241f84133b513a8eec2a92cf143c197c5b27dc81fb2a6e0a79cb01",
       "parent": null,
       "state": "done"
     },
@@ -50,7 +50,7 @@
         "I-4",
         "I-5"
       ],
-      "input_sha256": "7525f32d5d9b588b2f8bc8f35f5e3b79c99532e52a5ce5b038f63ba0aac5c630",
+      "input_sha256": "7a8a0cf8c1edc5f45adfe1d1fe1007aa3afd143867b625b3ab1729d905775110",
       "parent": null,
       "state": "done"
     },
@@ -62,7 +62,7 @@
         "D-2",
         "D-3"
       ],
-      "input_sha256": "19cde53f740072077ce1bb8abe9fdbb2b0851e93edc6d1a40bb32d245e092c33",
+      "input_sha256": "dff38cd1ca455e68387fd51fb99cd81dd88ef30124201d92944f99d8b882a7c6",
       "parent": null,
       "state": "done"
     },
@@ -74,7 +74,7 @@
         "E-2",
         "E-3"
       ],
-      "input_sha256": "90bee7a54250aa610b617aaaa8b8748b075152e2112b3db9abd51d591acc4731",
+      "input_sha256": "7c6d7ae94b3bf385e5babcc082834e2a03e7daa1f5732225aad463d0e72465e8",
       "parent": null,
       "state": "done"
     },
@@ -92,7 +92,7 @@
         "AGP-1",
         "TE-1"
       ],
-      "input_sha256": "d8425b032d773e5356df5163e2e48f1872bedbca3e3115fd9c079f6b74ba6f56",
+      "input_sha256": "ed09d99e6f911b3d5dc645275b9687ada1fefb9c6eade28d91f9a9947ace1bd1",
       "parent": null,
       "state": "done"
     },
@@ -113,7 +113,7 @@
         "OI-2",
         "MI-1"
       ],
-      "input_sha256": "793badb969c5c0d9cf4386a20caad22d1683e94d35a869d20361b9bbad6212c5",
+      "input_sha256": "5abc795fcf2b18f6ef52ea05c9e44524f6cf8af7b07af50eb4ae85783e46f079",
       "parent": null,
       "state": "done"
     },
@@ -125,7 +125,7 @@
         "R-2",
         "I-2"
       ],
-      "input_sha256": "509b7c3d0e92bf78a0a3546cd0c8a83f8df31fc2ef242dc11a6f80f77ad7dde4",
+      "input_sha256": "be9bf1df4f2190bc44b8112e416e10c566a1110e85b811663017d719666abae3",
       "parent": null,
       "state": "done"
     },
@@ -155,7 +155,7 @@
         "E-2",
         "E-3"
       ],
-      "input_sha256": "abca9e3a73e68017ce2f531ab16279117adab8e9b93e74e261b7af23e16a0df4",
+      "input_sha256": "8d48d62043c4e8bdba68c45bc4b3fd8eb3e9893c0805f52bad8f43c02a2f4e2f",
       "parent": null,
       "state": "done"
     },
@@ -185,7 +185,7 @@
         "MI-1",
         "TE-1"
       ],
-      "input_sha256": "e8676c61386478906e6f71923e8685b41f170cfba033ccefd94a142383f821fb",
+      "input_sha256": "f8ca92e5fc79800f66665c2069212880a1a160fe2dda327295edd319e43ffb82",
       "parent": null,
       "state": "done"
     }
@@ -200,14 +200,12 @@
   },
   "out_snapshot": null,
   "params": {
-    "baseline_readable": false,
+    "full_form": true,
     "scoring_date": "2026-11-23"
   },
   "plan_id": "20261123T094500Z-2b6d8f0a4c13",
   "preimage": {},
-  "refs": {
-    "baseline_dir": "/synthetic-case/baseline"
-  },
+  "refs": {},
   "retry_budget": {
     "limit": 22,
     "used": 0

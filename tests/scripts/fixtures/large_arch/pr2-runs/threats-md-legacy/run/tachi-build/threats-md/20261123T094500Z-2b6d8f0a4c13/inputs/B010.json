@@ -26,14 +26,12 @@
     "E-3"
   ],
   "params": {
-    "baseline_readable": false,
+    "full_form": true,
     "scoring_date": "2026-11-23"
   },
   "part_path": "/synthetic-case/run/.tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13/parts/B010.a1.json",
   "plan_id": "20261123T094500Z-2b6d8f0a4c13",
-  "refs": {
-    "baseline_dir": "/synthetic-case/baseline"
-  },
+  "refs": {},
   "schema": "tachi.batch-input/1",
   "stage": "threats-md",
   "tree_paths": {},

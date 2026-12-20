@@ -1674,8 +1674,8 @@ def test_pr2r_the_threats_md_plan_pins_the_manifest_and_the_baseline_pointer_wit
     assert plan["inputs"]["sections"] == {"path": out + "/.tachi-build/sections.json", "sha256": pr2r_sha(manifest_bytes), "bytes": len(manifest_bytes)}
     # S1P-A147: the plan's refs hold the pointer that baseline.source names, and the baseline file's digest is in inputs
     assert t.manifest["frontmatter"]["baseline"]["source"] == "baseline/threats.md"
-    assert plan["refs"] == {gen.PR2R_THREATS_MD_POINTER: gen.PR2R_ROOT + "/baseline"}
-    assert plan["params"] == dict({"scoring_date": "2026-11-23"}, **gen.pr2r_threats_md_flag(legacy))
+    assert plan["refs"] == ({} if legacy else {gen.PR2R_THREATS_MD_POINTER: gen.PR2R_ROOT + "/baseline"}), "an unusable baseline has no pointer"
+    assert plan["params"] == {"scoring_date": "2026-11-23", "full_form": legacy}
     if not legacy:
         assert plan["inputs"]["baseline_threats"] == {"path": gen.PR2R_ROOT + "/baseline/threats.md", "sha256": pr2r_sha(baseline_bytes), "bytes": len(baseline_bytes)}
     expected = pr2r_docs[name]["threats_md"]
@@ -1698,7 +1698,7 @@ def test_pr2r_every_threats_md_batch_input_and_part_validates_and_the_plan_cover
         assert result.state == "done", (entry["batch_id"], result.detail)
         section = {u["section"] for u in batch["units"]}
         assert len(section) == 1 and entry["input_sha256"] == pr2r_sha(committed[pr2r_path(name, t.stage.base + "inputs/%s.json" % entry["batch_id"])])
-        assert batch["refs"] == t.plan["refs"] and batch["tree_paths"] == {} and len(entry["finding_ids"]) <= sizes[section.copy().pop()]
+        assert batch["refs"] == t.plan["refs"] and batch["params"] == t.plan["params"] and batch["tree_paths"] == {} and len(entry["finding_ids"]) <= sizes[section.copy().pop()]
         seen.setdefault(section.pop(), []).extend(canon(f) for f in entry["finding_ids"])
     resolved = [canon(f) for f in t.manifest["resolved"]]
     prefixes = {s.key: s.prefixes for s in tachi_parts.THREATS_MD_SECTIONS if s.keyed == "prefixes"}
