@@ -3,7 +3,10 @@ Binding release notes for #374 (PRD-374 ruling R-1; spec, "Release notes, per PR
 Each PR has one top-level section. When a PR's release publishes, the text of its section, from the line
 after its heading to the next top-level heading, goes under release-please's version heading and above
 its "Bug Fixes" list. PR 2 appends its own section below this one.
+PR 2's section (T135) carries the spec's items 1, 2 and 5 as its sections 1, 2 and 3, with the narrative fallback
+and the known limitations. The last top-level heading, "Not release text", holds T138's drafts: never apply it.
 -->
+
 
 # PR 1 (Tracks S and R), Refs #374
 
@@ -191,3 +194,200 @@ About 90% of the scorer's tokens at max were thinking. Nine of its 26 agents eac
 - That the controls stage finds the same controls, or assigns the same statuses, as v4.48.4.
 - That tachi's own retry path works in a live run. Every live batch finished at its first attempt, so the retry and failure paths are tested offline only.
 - A fully rendered controls file (item 4), or any change to `threats.sarif`.
+
+# PR 2 (Track O), the second and last #374 release
+
+This release is the second of two fixes for #374 (large-architecture pipeline resilience), and it finishes the work on `/tachi.threat-model`. Large threat models are now written in bounded pieces that shipped code joins and checks, so no single response has to hold `threats.md`, the report or the SARIF file:
+
+- **`threats.md`** is written in bounded parts that a shipped step joins. Each finding carried unchanged from the baseline is copied from it by that step, never retyped by the model.
+- **`threats.sarif`** comes from a shipped generator over the finished `threats.md`, with one alert per open finding and a stable key (item 1).
+- **The attack-chain phase** now records its outcome in `threats.md` on every run, under `## Attack Chain Outcome`: `chains written (N)`, `0 chains passed filter (<reason>)` or `skipped (<reason>)`, with the candidate, consolidated and surfaced counts. A shipped script forms the chains, and the model writes a title and a narrative only for the surfaced ones. `attack-chains.md` lists each surfaced chain in full, then up to 100 other chains as one-line rows, then a count of the rest. When no chain was written, the report's Section 6 and the PDF state the recorded outcome instead of leaving it out.
+- **The report** is assembled by a shipped step from bounded parts. The attack trees are planned and written in batches, carried trees are copied as files, and each tree in the report is the same Mermaid source as its file in `attack-trees/`. The report's one-sentence attack-tree summaries are written from each tree's own source.
+- **Each threat agent's dispatch** leaves a record, and the run checks the records against `threats.md` before it finishes (item 2).
+- **Finding IDs are no longer reissued** (item 1).
+
+On a baseline-aware run of about 25 components and nearly 500 open findings (about 400 carried from the baseline), `/tachi.threat-model` wrote `threats.md` from bounded parts joined by a shipped step. Every finding appears exactly once, and every carried (UNCHANGED) finding matches the baseline exactly. That run used the default effort. At maximum effort, a system of this size reaches the orchestrator's context limit: see "Known limitations".
+
+### Upgrading
+
+1. **Re-install.** Update your tachi clone, re-run `<tachi-repo>/scripts/install.sh` from your project's root, and restart Claude Code. This release adds `scripts/join-threats-md.py`, `scripts/attack-chains.py`, `scripts/check-threat-model.py` and `scripts/assemble-report.py`, and installs `scripts/generate-threats-sarif.py`. `/tachi.threat-model` stops with `TACHI NOT INSTALLED` and the missing file when one is absent.
+2. **Code Scanning.** Point your `threats.sarif` upload at the run's timestamped output directory, with `category: threat-model`, as both snippets in the developer guide now do. If you uploaded `threats.sarif` without a category before, delete that old configuration once from Code Scanning's tool status page. Then re-apply your `Tachi` alert dismissals once (item 1).
+3. **The PDF report's Python packages.** The PDF of a run whose `threats.md` holds a coverage attestation needs PyYAML for your `python3`, beside Typst and `mmdc`. Install it before you run `/tachi.security-report`.
+4. **Large systems.** Run `/tachi.threat-model` at the default effort. See "Maximum effort on large systems" under "Known limitations".
+
+### 1. `threats.sarif` alerts
+
+- **One re-key.** The first upload of `threats.sarif` after upgrading closes every `Tachi` alert once and opens one alert per open finding. Dismissals don't carry over, so re-apply them once. Before this release, these alerts could close and reopen when nothing was fixed, and a regroup of correlated findings dropped some.
+- **The upload line.** The developer guide's snippets now upload `threats.sarif` from the run's timestamped output directory with `category: threat-model`. An earlier upload made without a category stays in Code Scanning as a stale configuration until you delete it, once. If you already upload under a category of your own, keep it: a new category re-keys too.
+- **Stable from then on.** Each result carries tachi's own `primaryLocationLineHash`, computed from the finding's ID, and points at your architecture file by its repo-relative path. A regroup, a new primary, a re-assessment, a new output directory or a later upgrade doesn't re-key an alert, and a regroup drops none.
+- **What still re-keys.** A run with no baseline renumbers its findings, so its alerts re-key. Moving or renaming the architecture file re-keys every alert once. Keep successive runs in the same output folder, so that each run takes the previous one as its baseline and keeps its finding IDs.
+- **Alert count.** The file holds one result, and so one alert, per open finding. Distinct findings on one component and category now get separate alerts, where before they could share one. RESOLVED findings aren't in the file. When you upload all three SARIF files, each finding shows once per tool.
+- **IDs are no longer reissued, so numbering can skip.** Shipped code now writes an `**ID high-water mark**` line into `threats.md`, and each run numbers every ID prefix above it, so a run's IDs can have gaps. The first run after upgrading takes the mark from the baseline's open and resolved findings. A NEW finding that still gets an ID the baseline used is reported as a warning, `id:reissued`, and the run finishes. One gap remains: an ID resolved before the baseline run, which the baseline no longer lists, can still be issued once more.
+- **Correlation.** Peers are results of their own, and a result's group is in its `correlation-group`, `correlation-role` and `correlation-primary` properties. The message of a correlated result ends with one sentence that names its group and its primary, or on a primary its peers (up to 10, then a count), such as `Correlated in CG-3; primary S-1.` on a peer. `partialFingerprints` holds only the hash and `findingId/v1`. The correlation group and the baseline run ID have moved from `partialFingerprints` to `properties` (`correlation-group`, `baseline-run-id`). If you read either from `partialFingerprints`, or peers from `relatedLocations`, read the properties instead.
+- **Properties.** Each result's `properties` now hold exactly `tags`, `maestro-layer`, `severity` (Section 7's risk level), `baselineState`, `affected_assets` and, where the run has a baseline, `baseline-run-id`, plus the correlation keys above. Keys that earlier files carried, `likelihood`, `impact`, `owasp_id`, `asi07_emission`, `feature` and `pattern_category`, are no longer written, and the agentic pattern is now a `maestro-pattern:<value>` tag instead of a property of its own. The values remain in `threats.md`.
+- **Fixed values.** The rule descriptions, tags and taxonomies, the schema link and the tool version are fixed by tachi, the same on every run of a release, as the scorer and controls files have been since the previous release. The tool version is tachi's release version, and `informationUri` is tachi's repository rather than a placeholder (#412).
+- **How this was checked.** No Code Scanning scratch repository was used. The alert behavior above is modeled from GitHub's documentation of how Code Scanning matches alerts, and tested offline: keys hold across a regroup and an unchanged re-run, and no two open findings share one.
+
+### 2. Runs that stop
+
+Where `/tachi.threat-model` used to work around a problem, it now stops and says what failed. A failed run prints the same four-line error as the scorer and controls stages:
+
+```text
+TACHI THREAT-MODEL FAILED: <reason>
+Batch <id>: <finding IDs>   (or: Agent: <type>)
+Remedy: <what to do>
+Kept for diagnosis: <plan directory>
+```
+
+It moves any of `threats.md`, `threats.sarif`, `threat-report.md` and `attack-chains.md` that the run changed into the plan's `failed/` folder and puts the previous run's files back, so no failed file sits under an output's name. For a re-run, stop the run's agents first: exit with `/exit` and choose to stop the running tasks, start a new session, and run `/tachi.threat-model` into a fresh output directory, never the failed run's.
+
+The new stops:
+
+- **A typed agent that can't be spawned, now checked.** The previous release's instructions told the orchestrator to stop rather than stand a generic agent in for a typed tachi agent. That stop is now verified in a live run: with one threat agent missing, the run failed with `agent-not-spawned`, named the agent, and dispatched no substitute. Remedy: re-run `install.sh`.
+- **A threat agent's report that is cut off or overflows.** Each threat agent's prompt now sends it to the instructions for ending its report, so every report, including one with no findings, ends with a fixed end line. A report without that line, or an agent that overflowed, is re-dispatched one component at a time within capped retries. If it still can't finish, the run fails with `unrecoverable-batch`.
+- **A threat agent that doesn't return.** A Phase 2 dispatch that doesn't return within 90 minutes is timed out and replaced, one component at a time. A run that still can't finish stops with the error. An agent that timed out may still be running after the run ends, so stop it before you re-run, as above.
+- **The provenance and completeness check.** Before the run finishes, a shipped check reads the dispatch records against `threats.md`. Every finding in `threats.md` must trace to exactly one source: an agent's dispatch record, the baseline or a pattern rule. Every finding in every dispatch record must have exactly one outcome: kept, matched to a carried finding, merged into a named finding or superseded by a re-dispatch. A run with no dispatch records fails. A failure ends the run with `check-failed`, and the error names up to 20 finding IDs.
+- **The tree count.** The report's Section 5 must hold exactly one attack tree for each open Critical and High finding in `threats.md`. Code counts them against `threats.md`, not against the tree agents' own list, and a mismatch ends the run with `check-failed`.
+- **Trees the report didn't assemble.** Every tree file must be listed in the merged tree manifest, and a tree file missing from it ends the run with `check-failed`. Section 5 is always assembled by the shipped step from the tree files, which writes the whole report itself and stamps it, so a report written any other way is overwritten.
+- **A tree or report batch that can't finish.** The tree and report stages plan their work in batches, as the scorer and controls stages do. An invalid part is retried, and when the retries run out the run fails with `unrecoverable-batch`.
+- **The orchestrator's context limit.** A run that reaches it fails with `check-failed`, after the line "The orchestrator returned nothing: the run reached the orchestrator's context limit." No `threats.md`, SARIF or report is written, and your baseline and earlier outputs are untouched. See "Known limitations".
+- **A bug fix in every stage's cleanup.** When an earlier output file goes missing while a stage runs and the stage then fails, the failure now puts the earlier file back. Before, it stayed missing. This also changes `/tachi.risk-score` and `/tachi.compensating-controls`, where it happens only if an output is deleted during the run.
+
+**Warnings.** These runs complete. The summary ends with the warnings, and the stage exits 5 (done, with warnings).
+
+- `section6:mismatch`: a count or percentage in `threats.md` Section 6 (the risk summary) disagrees with Section 7. One known cause is a Section 6 without its Total row (#479).
+- `id:reissued`: a NEW finding got an ID that the baseline used (item 1).
+- `correlation-member-repeated`: a finding is listed in two or more correlation groups.
+- `coverage-gap:unrecovered:<reason>`: a coverage-gap re-analysis couldn't finish, so a component's coverage gap stays open.
+- `chain-outcome:rewritten`: the attack-chain outcome record disagreed with `attack-chains.md`. The check rewrites the record as `skipped (<what disagreed>)` and moves the file aside as `attack-chains.inconsistent.md`, so the chain output isn't presented as complete.
+- An undeclared path: a file that the run doesn't declare appeared in the output directory during the run.
+
+### 3. What stays with the model, and what stays fragile
+
+- **`threats.md`'s tables stay model-authored.** The orchestrator still writes each NEW and UPDATED row, and every row's status, MAESTRO layer and OWASP reference. Carried (UNCHANGED) rows are copied unchanged from the baseline by the shipped step, so they match the baseline exactly. Section 6 is checked, not computed. The dispatch records under `.tachi-build/` are manifests: they list what each agent was sent and the findings it returned, as the orchestrator recorded them, and they don't prove what an agent did.
+- **Batch stages with no time bound.** The tree and report stages of `/tachi.threat-model`, and `/tachi.risk-score` and `/tachi.compensating-controls`, have no time bound. An agent whose tool call never returns holds its stage, and so the run. The sign of a hang: the stage has written no new part file for 90 minutes. Count from the newest file in `{out}/.tachi-build/<stage>/<plan ID>/parts/`, or from the stage's start if there is none, where `{out}/.tachi-build/<stage>/current.json` names the plan ID. A working batch takes far less. The remedy: exit with `/exit` and choose to stop the running tasks, start a new session, and run the command again. For `/tachi.threat-model`, give the re-run a fresh output directory too. A re-run in the same session could wait on the hung agent. Follow-up: #468.
+
+The isolated-operation runbook, `docs/guides/ISOLATED_OPERATION_TACHI.md`, covers both kinds of unfinished run under "When a run does not finish".
+
+### Narrative fallback
+
+The report agents and the chain narratives follow the same rule as the scorer and controls agents in the previous release: prose states a count, band, percentage or finding only through slots, placeholders that shipped code fills, so the prose can't contradict the tables. A field that breaks the rule, with a digit outside a slot or a slot that is malformed or doesn't resolve, doesn't fail the run. Code writes that field's fixed sentence instead.
+
+- **The report.** A field over its length limit is cut at the limit, and a cut inside a slot also gives the field its fixed sentence. The limits, in characters: 2,000 for a finding's narrative, 300 for an attack-tree summary and 400 for a roadmap dependency note. Each section passage has its own limit, from 120 for a theme title to 4,000. Neither a fallback nor a cut drops a row or rejects a part. The report itself shows no flag: the report stage's record under `.tachi-build/` counts each fallback in `narrative_fallbacks` and each cut in `truncations`, the report's forms of the `input:<field>:narrative-fallback` and `input:<field>:truncated` flags.
+- **The chain narratives.** A surfaced chain's title is at most 120 characters and its narrative at most 2,000, and neither is cut. A chain whose title or narrative breaks the rule, or runs over its limit, is listed in the chain step's `narrative_fallbacks` with a `narrative-fallback` warning, and the orchestrator rewrites the text of those chains once. A chain that fails again takes a fixed title and narrative built from its members alone: `Attack chain from <first finding> to <last finding>`, and the sentence below followed by its findings in order, from the initial exploit to the terminal impact.
+
+In this release's live runs, the highest fallback rate was 1.0% of the report's units (5 of 507, in one run), and no chain narrative fell back, so no stage needed a follow-up.
+
+<details>
+<summary>The fixed sentences</summary>
+
+| Field | Fixed sentence |
+|---|---|
+| Report: a finding's narrative | No narrative is shown for this finding because the text the agent wrote broke the narrative rules. |
+| Report: an attack-tree summary | No summary is shown for this attack tree because the text the agent wrote broke the narrative rules. |
+| Report: a roadmap dependency note | No dependency note is shown because the text the agent wrote broke the narrative rules. |
+| Report: a theme's title | Untitled theme |
+| Report: any other passage | This passage is not shown because the text the agent wrote broke the narrative rules. |
+| A chain's narrative | No narrative is shown for this chain because the text written for it broke the narrative rules. |
+
+</details>
+
+### Known limitations
+
+- **Maximum effort on large systems.** At maximum effort (`--effort max` or `CLAUDE_CODE_EFFORT_LEVEL=max`), `/tachi.threat-model` can run out of the orchestrator's context on a large, baseline-aware run. We verified this release on a system of about 25 components with about 400 findings carried from its baseline. At the default effort, the run completed with room to spare. At maximum effort, both verification runs stopped after about an hour, in the step that writes `threats.md`. Each failed with `TACHI THREAT-MODEL FAILED` and the line "The orchestrator returned nothing: the run reached the orchestrator's context limit." Neither wrote `threats.md`, SARIF or a report, and neither changed the baseline or your files. If this happens, run again at the default effort: exit with `/exit` and choose to stop the running tasks, start a new session with no effort override (none of `--effort max`, `CLAUDE_CODE_EFFORT_LEVEL=max` or `/effort max`, and no maximum effort level in your settings), and run `/tachi.threat-model` into a fresh output directory, never the failed run's. A second run at maximum effort on the same system is likely to fail the same way, and `--skip-report` doesn't help, because the limit is reached before the report. The failure's printed remedy doesn't yet say to lower the effort. Effort levels between the default and maximum weren't verified at this scale. A default-effort run may report fewer new findings than a maximum-effort run would: in verification it found about half as many, and their quality wasn't compared. Follow-up: #469.
+- **Larger systems.** This release was verified live on a baseline-aware run of about 25 components, nearly 500 open findings and about 400 carried findings, at the default effort. Larger systems may still reach the orchestrator's context limit at the default effort. When they do, the run fails loudly with no outputs and leaves the baseline untouched, and the runbook's "When a run does not finish" says how to recognise it and what to do. It is a limit on scale, not on carried findings, which are copied from the baseline and can't drift. If the default run fails too, report it with the run's component and finding counts.
+- **The report's summary sections on large runs.** On large runs, the report's executive summary, threat-category, cross-cutting-theme and remediation-roadmap sections may be drafted from part of their input, because those inputs can be larger than the report agent reads at once. `threats.md`, the SARIF file and the attack trees are not affected, and `threats.md` remains the complete list. The report's attack-tree summaries are written from each tree's own source. Follow-up: #474.
+- **The orchestrator's own commands.** Typed agents do the analysis under their published contracts. In the verification runs there were no stand-in agents, no program files written and no code handed back, and every rendered file carries its renderer's stamp. The orchestrator still sometimes runs commands of its own that its contract doesn't allow: read-only look-ups with tools such as `grep`, `sed` or `awk`, and in one run a short inline Python program that printed a value. These commands write no files. Carried findings don't come from them: the shipped step copies carried findings from the baseline and checks them. Follow-up: #471.
+- **Near-duplicates on large baselines.** On a large baseline, the orchestrator may skip the step that matches a NEW finding against similar carried ones, so a NEW finding may repeat a carried one. The run says so in its closing summary, but doesn't yet record the skip reliably in `threats.md`'s Delta Summary. Follow-up: #475.
+- **Architecture files not named `architecture.md`, on the scorer and controls commands.** When your architecture file has another name, pass `--architecture-path <path>` to `/tachi.risk-score` and `/tachi.compensating-controls`. Without it, both warn `architecture-path:body-line:no-snapshot`, finish with warnings (exit 5) and key their alerts to `docs/security/architecture.md`, while `threats.sarif` uses your file's real path. Follow-up: #428.
+- **Controls Sections 2 and 4** are still written by the controls agent, with every score, band and `CF` cell filled by the renderer, as in the previous release. Follow-up: #432.
+
+### What this release checked, and what it doesn't claim
+
+**Checked:**
+
+- **Large inputs, live, at the default effort.** On a synthetic architecture of about 25 components with a baseline, two runs on the post-fix design wrote `threats.md` from 59 and 60 bounded parts: every open finding in Section 7 exactly once, and every carried (UNCHANGED) row equal to the baseline's in every column. Both stayed well under the orchestrator's context limit. Every agent the orchestrator dispatched was a typed tachi agent. In the run on the final build, every inline attack tree matched its file, the tree count matched the Critical and High findings, and the report stage caught two invalid parts and retried them, with nothing lost.
+- **Live stops.** A missing threat agent stopped the run with `agent-not-spawned` and no substitute. A planted truncation was re-dispatched by component, and a second one that couldn't recover failed the run with `unrecoverable-batch`. Timed-out dispatches were replaced, and a run that couldn't recover failed with the error. On both maximum-effort runs, the failure closed the open stage and left the baseline and earlier outputs untouched.
+- **The PDF.** `/tachi.security-report` on a large run with attack chains produced the PDF with its Attack Chain Analysis page.
+- **The isolated-operation runbook.** One small run of all three commands under the published session profile, on macOS, finished with no permission prompt or denial and wrote only where the runbook says.
+
+**Not claimed:**
+
+- That the report runs at maximum effort on a large system. Neither maximum-effort run reached the report (#469).
+- That the orchestrator runs only shipped commands (#471).
+- That the report's summary sections are drafted from their whole input on large runs (#474).
+- That agents read the reference files their instructions require.
+- That a run finds the same findings as v4.48.5, or as another run.
+- That Code Scanning behaves as modeled: no scratch repository was used (item 1).
+- A rendered `threats.md`: its tables stay model-authored (section 3).
+
+# Not release text: T138's drafts
+
+Nothing below this heading goes into a release. It is the draft for T138's post-merge bookkeeping, which the orchestrator applies at merge with the user's go-ahead. T135 ran no `gh issue edit`, `close` or `comment`.
+
+## T138 post-merge bookkeeping (draft)
+
+Use plain `gh` calls only, never an AOD stage or board script. `<sha>` and `<version>` are the squash commit and the release that PR 2 produces.
+
+**1. Close #412**, with a one-line comment:
+
+```bash
+gh issue close 412 --repo davidmatousek/tachi --comment "Fixed by #423 and #425: every SARIF file that tachi's shipped emitters write now carries https://github.com/davidmatousek/tachi as informationUri, the templates and instructions say so, and tests pin it; the superseded adapter copy is #427's, and the examples follow #364."
+```
+
+**2. Tick N12 on #397, and annotate N4 without ticking it** (S1P-PM44: N4's "no improvised scripts" part isn't finished, since SC-3 is unclaimed). Read the body with `gh issue view 397 --json body -q .body`, replace exactly these two lines (N4 stays unchecked), and write it back with `gh issue edit 397 --body-file <file>`. Change nothing else.
+
+```text
+- [ ] N4 (fix in #374)
+```
+becomes
+```text
+- [ ] N4 (part done in #374: instruction text in PR 1, #423; typed dispatch records, the checks and Phase 2's re-dispatch in PR 2, #425; the orchestrator's own commands outside its contract stay open in #471)
+```
+
+```text
+- [ ] N12
+```
+becomes
+```text
+- [x] N12 (#374: the scorer and controls files in PR 1, #423; threats.sarif in PR 2, #425)
+```
+
+N12 stands, because the identity check's trigger for baseline SARIF state didn't fire: each key depends only on the finding's ID, the file and the architecture path. N4's "no improvised scripts" part isn't finished, so N4 stays unchecked and its line names #471.
+
+**3. #374 closes through PR 2's merge.** Nothing to run.
+
+**4. #356 and #443 stay open.** PR 2's body says "Refs #443", and no closing keyword for #443 or #356 appears in the title, the body or the squash message. #356 stays open because `threats.md`'s tables stay model-authored, so Phase 3's prefix folding is recorded and pinned, not changed. #443's first four items landed in PR 2, and the rest remain.
+
+**5. The one comment on #374**, posted once, after the merge:
+
+```bash
+gh issue comment 374 --repo davidmatousek/tachi --body-file <file>
+```
+
+with this body:
+
+```markdown
+Closed by #425, the second of #374's two PRs, squash-merged as <sha> and released in v<version>. The first, #423, shipped in v4.48.5.
+
+What #425 finished:
+
+- **K4.** Phase 3.5 records its outcome in `threats.md` on every run (`chains written (N)`, `0 chains passed filter (<reason>)` or `skipped (<reason>)`, with the candidate, consolidated and surfaced counts). One algorithm runs in a shipped script, and the model writes titles and narratives for the surfaced chains only. `attack-chains.md` is bounded, and a check rewrites a record that disagrees with the file.
+- **K5.** `threat-report.md` is assembled by a shipped step from bounded parts. The trees are planned in batches, carried trees are copied as files, inline trees equal their files, and code checks the tree count and the tree manifest. The report's attack-tree summaries are written from each tree's own source.
+- **`threats.md` and `threats.sarif` at scale.** `threats.md` is written in bounded parts that a shipped step joins, with every carried (UNCHANGED) row copied from the baseline. `threats.sarif` comes from a shipped generator: one result per open finding, a stable key, and one re-key at upgrade. Finding IDs are no longer reissued.
+- **From #397.** N4's dispatch records, provenance and completeness checks, Phase 2's end marker, re-dispatch and 90-minute watch, and the typed-agent stop, checked live. N12 for `threats.sarif`. N12 is ticked on #397; N4 stays open there, its line naming what PR 2 did and what remains.
+- **#412** is closed.
+- **Verified live** on a baseline-aware synthetic run of about 25 components, nearly 500 open findings and about 400 carried, at the default effort: every finding exactly once in Section 7, and every carried row equal to the baseline.
+
+Not finished, each carried by a follow-up and stated in the release notes:
+
+- **The report at maximum effort (PRD-374 R-28): not met.** Both real maximum-effort runs on the final build reached the orchestrator's context limit while writing `threats.md`, before the report, and failed cleanly with no outputs and the baseline untouched. Open in #469.
+- The orchestrator's own commands outside its contract, including one inline program: #471. N4's "no improvised scripts" part stays open there.
+- The report's summary sections drafted from part of their input on large runs: #474.
+- No time bound on the tree, report, scorer and controls batch stages: #468.
+- The near-duplicate step skipped on large baselines: #475.
+- Controls Sections 2 and 4 rendered by code: #432.
+- #356 stays open (`threats.md`'s tables stay model-authored, so its folding is recorded and pinned, not changed). #443 stays open for its remaining items.
+
+Follow-ups filed at delivery: #468 to #480, with #428, #430 and #433 updated. Live confirmation on the next large real-world run is tracked outside this issue. The release notes are on the release page and in `specs/374-large-architecture-pipeline-resilience/release-notes.md`.
+```
