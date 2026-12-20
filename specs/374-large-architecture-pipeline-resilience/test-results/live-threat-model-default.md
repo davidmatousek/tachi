@@ -10,7 +10,7 @@
 | Outputs | None under a canonical name: no `threats.md`, `threats.sarif`, `threat-report.md`, `attack-chains.md` or `attack-trees/`. The run directory holds the snapshot and `.tachi-build/` only |
 | Step F | Worked as designed: `fail` ran with `--reason unrecoverable-batch`, the pre-images had nothing to restore (a fresh directory), the plan directory is kept for diagnosis, the stage record's status is `failed`, and the baseline run directory is untouched. The final reply named the failing dispatch, the remedy, the kept plan directory and the fresh-directory re-run rule |
 | Phase 2 | 78 dispatches in 5 waves: 14 planned, 64 re-dispatches. 31 `complete`, 38 `superseded`, 9 `unrecovered`. Every reason on a record that isn't complete is `no_end_marker` (47). 0 `agent_failed`, 0 `timed_out`, 0 overflow |
-| Output tokens | **437,758**: main session (Opus 5.5) 7,872; orchestrator (Opus 5.5) 134,526; 78 threat agents (Sonnet 5.5) 295,360 |
+| Output tokens | **437,758**: main session (Opus 5.5) 7,872; orchestrator (Sonnet 5.5, its pinned `sonnet`) 134,526; 78 threat agents (Sonnet 5.5) 295,360 |
 | Wall time | **14 min 45 s** from submit to the final reply (the session's own timer). The orchestrator ran 13 min 51 s |
 | `/usage`, "Current week (all models)" | 23% before, 24% after |
 | TW-L1 | Doesn't fire (15 min, one usage window) |
