@@ -7601,6 +7601,116 @@ def test_a_row_that_breaks_its_tables_keys_or_values_is_invalid_and_its_detail_n
         assert value not in result.detail, "the detail never gives the value"
 
 
+# The reference form of an UNCHANGED item (S1P-A147, part 1): the keys it may hold, written apart from the code.
+REFERENCE_KEYS_OF = {"spoofing": ("finding_id", "status", "maestro_layer"), "agentic": ("finding_id", "status", "maestro_layer", "owasp_reference"),
+                     "llm": ("finding_id", "status", "maestro_layer", "owasp_reference"), "actions": ("finding_id", "status", "pattern", "maestro_layer")}
+REFERENCE_SECTIONS = ["spoofing", "tampering", "repudiation", "information_disclosure", "denial_of_service", "elevation_of_privilege", "agentic", "llm", "actions"]
+
+
+def reference_item(section, fid):
+    keys = REFERENCE_KEYS_OF.get(section, REFERENCE_KEYS_OF["spoofing"])
+    full = md_item(section, fid, status="UNCHANGED")
+    return {key: full[key] for key in keys}
+
+
+def reference_part(section, **override):
+    return md_part(section, items=[reference_item(section, fid) for fid in FINDING_TABLES[section]], **override)
+
+
+def test_the_reference_key_set_is_exposed_for_the_nine_tables_that_take_it_and_no_other():
+    keys = _api("THREATS_MD_REFERENCE_KEYS")
+    assert sorted(keys) == sorted(REFERENCE_SECTIONS)
+    for section in REFERENCE_SECTIONS:
+        assert tuple(keys[section]) == REFERENCE_KEYS_OF.get(section, REFERENCE_KEYS_OF["spoofing"]), section
+
+
+@pytest.mark.parametrize("section", REFERENCE_SECTIONS)
+def test_an_unchanged_item_in_the_reference_form_is_done_in_each_table_kind_and_comes_back_unchanged(section):
+    part = reference_part(section)
+    before = json.dumps(part, sort_keys=True)
+    result = classify_md(part, section)
+    assert result.state == "done", result.detail
+    assert result.part["items"] == part["items"], "the item keeps only its reference keys"
+    assert json.dumps(part, sort_keys=True) == before, "the object it was given is left alone"
+
+
+@pytest.mark.parametrize("section", REFERENCE_SECTIONS)
+def test_an_unchanged_item_in_the_full_form_is_still_done(section):
+    part = md_part(section, items=[md_item(section, fid, status="UNCHANGED") for fid in FINDING_TABLES[section]])
+    result = classify_md(part, section)
+    assert result.state == "done", result.detail
+    assert result.part["items"] == part["items"]
+
+
+def test_a_part_may_mix_a_reference_item_a_full_unchanged_item_and_a_new_item():
+    items = [reference_item("tampering", "T-1"), md_item("tampering", "T-2", status="NEW")]
+    assert classify_md(md_part("tampering", items=items), "tampering").state == "done"
+    items = [reference_item("tampering", "T-1"), md_item("tampering", "T-2", status="UNCHANGED")]
+    assert classify_md(md_part("tampering", items=items), "tampering").state == "done"
+
+
+@pytest.mark.parametrize("status", ["NEW", "UPDATED"])
+@pytest.mark.parametrize("section", REFERENCE_SECTIONS)
+def test_a_new_or_updated_item_has_no_reference_form(section, status):
+    items = [dict(reference_item(section, fid), status=status) for fid in FINDING_TABLES[section]]
+    result = classify_md(md_part(section, items=items), section)
+    assert result.state == "invalid" and "lacks the key" in result.detail, result.detail
+
+
+@pytest.mark.parametrize("extra", ["mitigation", "component", "risk_level", "invented"])
+@pytest.mark.parametrize("section", ["tampering", "llm", "actions"])
+def test_a_reference_item_with_a_key_outside_the_reference_set_is_invalid_and_the_detail_names_the_item(section, extra):
+    items = [reference_item(section, fid) for fid in FINDING_TABLES[section]]
+    items[0][extra] = "text"
+    result = classify_md(md_part(section, items=items), section)
+    assert result.state == "invalid" and result.part is None
+    assert result.detail.startswith("item %s: " % FINDING_TABLES[section][0]), result.detail
+    assert ("has the unknown key %s" % extra) in result.detail or "lacks the key" in result.detail, result.detail
+
+
+@pytest.mark.parametrize("missing", ["finding_id", "status", "maestro_layer", "owasp_reference"])
+def test_a_reference_item_that_lacks_a_reference_key_is_invalid_and_the_detail_names_the_key(missing):
+    items = [reference_item("llm", fid) for fid in FINDING_TABLES["llm"]]
+    del items[1][missing]
+    result = classify_md(md_part("llm", items=items), "llm")
+    assert result.state == "invalid" and result.part is None
+    if missing == "finding_id":  # an item with no ID is read before its keys
+        assert result.detail == "an item's finding_id is not an allow-listed ID"
+    elif missing == "status":  # no status: not a reference form, so the full form is read
+        assert "lacks the key status" in result.detail, result.detail
+    else:
+        assert ("lacks the key %s" % missing) in result.detail, result.detail
+
+
+def test_a_section_7_reference_item_without_its_pattern_is_invalid():
+    items = [reference_item("actions", fid) for fid in FINDING_TABLES["actions"]]
+    del items[0]["pattern"]
+    result = classify_md(md_part("actions", items=items), "actions")
+    assert result.state == "invalid" and "lacks the key pattern" in result.detail, result.detail
+
+
+def test_a_full_unchanged_item_that_lacks_one_key_is_a_missing_key_and_not_a_reference_form():
+    items = [md_item("tampering", fid, status="UNCHANGED") for fid in FINDING_TABLES["tampering"]]
+    del items[0]["mitigation"]
+    result = classify_md(md_part("tampering", items=items), "tampering")
+    assert (result.state, result.detail) == ("invalid", "item T-1: lacks the key mitigation")
+
+
+def test_the_closed_values_of_a_reference_item_are_still_checked():
+    for change in ({"maestro_layer": "L8"}, {"status": "unchanged"}):
+        items = [dict(reference_item("tampering", fid), **change) for fid in FINDING_TABLES["tampering"]]
+        assert classify_md(md_part("tampering", items=items), "tampering").state == "invalid", change
+    items = [dict(reference_item("actions", fid), pattern="none") for fid in FINDING_TABLES["actions"]]
+    result = classify_md(md_part("actions", items=items), "actions")
+    assert result.state == "invalid" and "pattern" in result.detail and "none" not in result.detail
+
+
+def test_a_resolved_table_and_a_row_table_have_no_reference_form():
+    assert classify_md(md_part("resolved", items=[{"finding_id": "T-9", "status": "UNCHANGED"}, {"finding_id": "I-10", "status": "UNCHANGED"}]),
+                       "resolved").state == "invalid"
+    assert classify_md(md_part("lifecycle", items=[{"status": "UNCHANGED"}, {"status": "UNCHANGED"}]), "lifecycle").state == "invalid"
+
+
 def test_a_detail_names_the_row_by_its_number_in_its_table_and_the_finding_by_its_canonical_id():
     part = md_part("components", items=[md_item("components"), md_item("components", description=7), md_item("components")])
     result = classify(part, ids=[], kind=THREATS_MD, units=md_units("components", 3, 12))

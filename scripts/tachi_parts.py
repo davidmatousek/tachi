@@ -507,6 +507,11 @@ THREATS_MD_SECTIONS: Tuple[ThreatsMdSection, ...] = (
     ThreatsMdSection("baseline_reference", ("### Baseline Reference",), "row", (), ("field", "value"), ("Field", "Value"), 59),
 )
 THREATS_MD_BY_KEY: Dict[str, ThreatsMdSection] = {section.key: section for section in THREATS_MD_SECTIONS}
+# The reference form of an `UNCHANGED` item (S1P-A147, part 1): the keys it may hold in the eight category tables and Section 7, in header order. They are
+# `finding_id`, `status` and `maestro_layer`, with `owasp_reference` in the AI tables and `pattern` in Section 7. The joiner copies the rest from the baseline.
+THREATS_MD_REFERENCE_KEYS: Dict[str, Tuple[str, ...]] = {
+    section.key: tuple(key for key in section.keys if key in ("finding_id", "status", "maestro_layer", "owasp_reference", "pattern"))
+    for section in THREATS_MD_SECTIONS if section.keyed == "prefixes" or section.key == "actions"}
 
 # The run-level `threat-model` stage record's counts, and the provenance hand-off's: FR-N4.5's three provenance classes, the renumbered and folded
 # kept dispositions, and FR-E.19's reissued IDs, beside the reference set's two counts (part-files.md sections 5 and 6).
@@ -1734,20 +1739,26 @@ def _threats_md_units(units: Any, planned: List[str]) -> Tuple[ThreatsMdSection,
 
 def _threats_md_item(item: Dict[str, Any], section: ThreatsMdSection, finding_id: Optional[str]) -> Dict[str, Any]:
     """One row of a ``threats-md`` part, against its table's keys: the closed key set, every value text, the closed values of a finding table in their sets
-    and every other value as evidence. Returns the row with its evidence stripped, and ``finding_id`` (a canonical ID) in place of the part's spelling.
+    and every other value as evidence. An ``UNCHANGED`` item of a category table or Section 7 may hold only ``THREATS_MD_REFERENCE_KEYS`` instead. Returns the row with its evidence stripped, and ``finding_id`` (a canonical ID) in place of the part's spelling.
 
     A closed value is checked as written and never cut or stripped, so a padded ``NEW`` is not one. Evidence loses its edge whitespace, may not be empty
     after that, and is checked for step 10's characters and length. A detail names the key and never gives the value. An unknown key is named only when its
     spelling is a plain name, because the agent chose it.
     """
-    missing = [key for key in section.keys if key not in item]
+    keys = section.keys
+    reference = THREATS_MD_REFERENCE_KEYS.get(section.key)
+    if reference is not None and item.get("status") == "UNCHANGED" and any(key not in item for key in keys):
+        # Not the full form. It is the reference form, unless it holds a key that only the full form has: then it is a full form that lacks a key.
+        if not any(key in item for key in keys if key not in reference):
+            keys = reference
+    missing = [key for key in keys if key not in item]
     if missing:
         _fail("lacks the key %s" % missing[0])
-    extra = [key for key in item if key not in section.keys]
+    extra = [key for key in item if key not in keys]
     if extra:
         _fail("has the unknown key %s" % extra[0] if isinstance(extra[0], str) and _NAME.fullmatch(extra[0]) else "has an unknown key")
     clean: Dict[str, Any] = {}
-    for key in section.keys:
+    for key in keys:
         value = item[key]
         if not isinstance(value, str):
             _fail("%s is not text" % key)
