@@ -4521,7 +4521,8 @@ def test_phase_0_reads_the_registry_from_the_baseline_index_and_never_reads_the_
     assert "never Read the baseline whole" in section
     assert "Read only the first 40 lines of the file" in section, "the metadata comes from the frontmatter alone"
     assert "no `threat` or `mitigation` text" in section
-    assert "treat the baseline as unparseable" in section and "proceed in stateless mode" in section
+    assert "Exit 0 means it printed, and there may be no line. Exit 1 or 2 means the baseline is unparseable" in section
+    assert "proceed in stateless mode" in section
     assert len([f for f in fences(spec_text("orchestrator")) if "baseline-index" in f.body]) == 1, "one fence runs the projection"
 
 
@@ -4540,10 +4541,34 @@ def test_phase_4_writes_unchanged_items_by_reference_and_never_reads_the_baselin
     bullet = next(line for line in section.splitlines() if line.startswith("- **An UNCHANGED finding is written by reference.**"))
     assert "only `finding_id`, `status` (`UNCHANGED`) and `maestro_layer`, and in `agentic` and `llm` also `owasp_reference`" in bullet
     assert "only `finding_id`, `status`, `maestro_layer` and `pattern`" in bullet, "Section 7's reference form"
-    assert "copies `component`, `threat`, `likelihood`, `impact`, `risk_level` and `mitigation` from the baseline" in bullet
+    assert "copies `component`, `threat`, `likelihood`, `impact`, `risk_level` and `mitigation` from the baseline's row for the same ID in a category table" in bullet
+    assert "and `component`, `threat`, `risk_level` and `mitigation` only in `actions`" in bullet, "ADR-050 rev. 4: Section 7 has no likelihood or impact"
     assert "you never Read the baseline whole" in bullet
     assert "`NEW` and `UPDATED` items, and the row sections, are written in full" in bullet
-    assert "asks for the full form" in bullet, "a legacy baseline or an unresolvable ID costs a retry, not a finding"
+
+
+def test_phase_4_writes_the_full_form_when_the_entry_says_so_and_handles_a_differing_row():
+    section = _orchestrator_phase("### Write the Parts")
+    bullet = next(line for line in section.splitlines() if line.startswith("- **When to write an item in full.**"))
+    assert "when the entry's `full_form` is true, and when the entry's `problem` asks for it, because an ID has no baseline row" in bullet
+    assert "Grep finds for its ID, in the baseline file only" in bullet
+    assert "When `problem` says `differs from the baseline row`, write that item again in the reference form, or mark the finding `UPDATED`" in bullet
+
+
+def test_a_resolved_finding_is_written_in_full_with_its_risk_from_the_projection_and_its_prose_from_grep():
+    section = _orchestrator_phase("### Write the Parts")
+    bullet = next(line for line in section.splitlines() if line.startswith("- **A RESOLVED finding is written in full.**"))
+    assert "`last_risk_level` is the `risk_level` that the projection holds for its ID" in bullet
+    assert "`component` and `threat` come from the baseline row that Grep finds for that ID, in the baseline file only" in bullet
+
+
+def test_no_orchestrator_phase_takes_section_4a_groups_from_the_baseline():
+    # ADR-050 rev. 4 lane note 8: the baseline's 4a groups are not in the projection, so nothing may rely on a whole-file Read for them.
+    text = spec_text("orchestrator")
+    assert "Assemble Section 4a using correlation groups:" in text and "dispatch rules reference" in section_text(text, "### Correlation Detection", ORCHESTRATOR_SPEC)
+    corr = section_text(text, "### Correlation Detection", ORCHESTRATOR_SPEC, keep_fences=True)
+    assert "baseline" not in corr.lower(), "Section 4a is built from this run's findings"
+    assert "Section 4a: Correlated Findings (not part of the projection)" in text_of(BASELINE_CORRELATION)
 
 
 def test_typed_dispatch_rule_3_says_how_to_inspect_a_file_and_names_the_projection():
