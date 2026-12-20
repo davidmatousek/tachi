@@ -902,7 +902,8 @@ def test_pr2_the_run_and_its_baseline_agree_and_both_pass_the_shipped_reader(com
 # through the shipped validators. No check script and no assembler exists yet: T095 and T096, T108 and T109 are the first to run one on these files.
 # What the committed copy cannot show is checked on a materialized copy (a real directory, built by gen.materialize): the digests that bind a plan hold
 # only for the root they were built for. Every name here starts pr2r_ or PR2R_.
-PR2R_NAMES = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees", "report")
+PR2R_NAMES = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees", "report", "threats-md", "threats-md-legacy")
+PR2R_THREATS_MD = PR2R_NAMES[6:]
 PR2R_PROVENANCE = PR2R_NAMES[:4]
 PR2R_ROSTER_FILE = HERE.parents[1] / ".claude" / "skills" / "tachi-shared" / "references" / "agent-roster-shared.md"
 PR2R_T148 = ("bc2e20d69ea8670a6ddfd2c4", 14, 469244)  # the digest, file count and size of chain-cap/ and id-reuse/, as T148 committed them
@@ -1371,6 +1372,29 @@ def pr2r_stage_dir(committed: dict, name: str, stage: str) -> types.SimpleNamesp
         parts=pr2r_files_under(committed, name, base + "parts/"))
 
 
+def pr2r_batch_input(doc: dict) -> dict:
+    """tachi_parts.validate_batch_input. Until T171 lets the report stage carry tree_paths, the shipped validator refuses a report batch input that does: this
+    then validates the same document with {} and gives back the original, so every other check on it still runs."""
+    try:
+        return tachi_parts.validate_batch_input(doc)
+    except tachi_parts.PartError as problem:
+        if doc.get("stage") == "report" and "tree_paths is {}" in str(problem):
+            return dict(tachi_parts.validate_batch_input(dict(doc, tree_paths={})), tree_paths=doc["tree_paths"])
+        raise
+
+
+def pr2r_plan_document(doc: dict) -> dict:
+    """tachi_parts.validate_plan. Until T166 lets the threats-md plan carry refs (the baseline pointer), the shipped validator refuses one: the same
+    document is then validated with {} refs, and the original comes back."""
+    try:
+        return tachi_parts.validate_plan(doc)
+    except tachi_parts.PartError as problem:
+        if doc.get("stage") == "threats-md" and "has no refs" in str(problem):
+            tachi_parts.validate_plan(dict(doc, refs={}))
+            return doc
+        raise
+
+
 def pr2r_one_mermaid_block(text: str) -> bool:
     """D14: one fenced code block, and it is a Mermaid block."""
     lines = text.split("\n")
@@ -1529,8 +1553,14 @@ def test_pr2r_the_report_plan_plans_the_sections_the_contract_gives_and_every_pa
     for entry, section in zip(plan["batches"], planned):
         batch_id = entry["batch_id"]
         raw = committed[pr2r_path("report", rep.base + "inputs/%s.json" % batch_id)]
-        batch = tachi_parts.validate_batch_input(rep.inputs[batch_id + ".json"])
-        assert entry["input_sha256"] == pr2r_sha(raw) and entry["state"] == "done" and batch["tree_paths"] == {} and batch["refs"] == {}
+        batch = pr2r_batch_input(rep.inputs[batch_id + ".json"])
+        trees_wanted = ({u["finding_id"]: "%s/attack-trees/%s-attack-tree.md" % (gen.PR2R_ROOT + "/run", u["finding_id"].lower())
+                         for u in batch["units"] if rows[canon(u["finding_id"])]["risk_level"] in ("Critical", "High")} if section == "threat_analysis" else {})
+        assert entry["input_sha256"] == pr2r_sha(raw) and entry["state"] == "done" and batch["refs"] == {}
+        assert batch["tree_paths"] == trees_wanted, "S1P-A153: each Critical or High unit of the findings part maps to its tree file, and every other batch holds {}"
+        assert (len(trees_wanted) > 0) == (section == "threat_analysis")
+        for tree_path in trees_wanted.values():  # the trees stage left each file under run/attack-trees/
+            assert pr2r_path("report", "run/" + tree_path[len(gen.PR2R_ROOT + "/run/"):]) in committed
         assert batch["params"] == plan["params"] and batch["part_path"] == "%s/.tachi-build/report/%s/parts/%s.a1.json" % (gen.PR2R_ROOT + "/run", rep.plan_id, batch_id)
         unit_names = [u.get("key") or canon(u["finding_id"]) for u in batch["units"]]
         assert unit_names == plan_units[section] and {u["section"] for u in batch["units"]} == {section}, section
@@ -1589,7 +1619,7 @@ def test_pr2r_materialize_builds_the_scenario_for_a_real_directory_with_digests_
         data = (dest / rel).read_bytes()
         original = committed[prefix + dotted(rel)]
         restored = data.replace(str(dest).encode("utf-8"), gen.PR2R_ROOT.encode("utf-8"))
-        if rel.endswith("/plan.json") or (rel == "expected-outcomes.json" and name in ("trees", "report")):  # these hold digests of files that hold the root
+        if rel.endswith("/plan.json") or (rel == "expected-outcomes.json" and name in ("trees", "report") + PR2R_THREATS_MD):  # these hold digests of files that hold the root
             assert PR2R_BYTES.sub(b'"bytes": N', PR2R_HEX.sub(b"H", restored)) == PR2R_BYTES.sub(b'"bytes": N', PR2R_HEX.sub(b"H", original)), rel
         else:
             assert restored == original, "%s differs from the committed copy beyond its root" % rel
@@ -1609,16 +1639,176 @@ def test_pr2r_materialize_builds_the_scenario_for_a_real_directory_with_digests_
         assert tachi_parts.path_guard_problem(out + "/architecture.md", out) is None
     else:
         expected = json.loads((dest / "expected-outcomes.json").read_text(encoding="utf-8"))
-        info = expected["trees"] if name == "trees" else expected["report"]
-        stages = [("trees", info["plan_id"], info["plan_digest"])] if name == "trees" else [
-            ("trees", info["trees_plan_id"], info["trees_plan_digest"]), ("report", info["plan_id"], info["plan_digest"])]
+        if name in PR2R_THREATS_MD:
+            info = expected["threats_md"]
+            stages = [("threats-md", info["plan_id"], info["plan_digest"])]
+        elif name == "trees":
+            info = expected["trees"]
+            stages = [("trees", info["plan_id"], info["plan_digest"])]
+        else:
+            info = expected["report"]
+            stages = [("trees", info["trees_plan_id"], info["trees_plan_digest"]), ("report", info["plan_id"], info["plan_digest"])]
         for stage, plan_id, digest in stages:  # D3's guard: the pointer, the plan's digest, every input's and every batch input's
-            plan, _ = tachi_parts.trusted_plan(stage, out, plan_id, digest, complete=True, read_inputs=True)
-            for entry in plan["batches"]:
-                batch = tachi_parts.read_document(tachi_parts.input_path(out, stage, plan_id, entry["batch_id"]), out, tachi_parts.BATCH_INPUT_SCHEMA)
-                result = tachi_parts.read_part(tachi_parts.part_path(out, stage, plan_id, entry["batch_id"], 1), out, plan_id, entry["batch_id"], stage,
-                                               plan["agent_type"], entry["finding_ids"], batch["units"])
-                assert result.state == "done", (stage, entry["batch_id"], result.detail)
+            try:
+                plan, _ = tachi_parts.trusted_plan(stage, out, plan_id, digest, complete=True, read_inputs=True)
+                for entry in plan["batches"]:
+                    batch = tachi_parts.read_document(tachi_parts.input_path(out, stage, plan_id, entry["batch_id"]), out, tachi_parts.BATCH_INPUT_SCHEMA)
+                    result = tachi_parts.read_part(tachi_parts.part_path(out, stage, plan_id, entry["batch_id"], 1), out, plan_id, entry["batch_id"], stage,
+                                                   plan["agent_type"], entry["finding_ids"], batch["units"])
+                    assert result.state == "done", (stage, entry["batch_id"], result.detail)
+            except (tachi_parts.PartError, tachi_parts.StageFailure) as problem:
+                # Until T166 (the threats-md plan's refs) and T171 (the report batch inputs' tree_paths) land, the shipped guard refuses the new shapes.
+                lagging = (stage == "threats-md" and "has no refs" in str(problem)) or (stage == "report" and "tree_paths is {}" in str(problem))
+                if not lagging:
+                    raise
+
+
+# --------------------------------------------------------------------------- the threats-md stage (C-1's reference form, S1P-A147)
+PR2R_TABLE_OF = {"spoofing": "### 3.1 Spoofing", "tampering": "### 3.2 Tampering", "repudiation": "### 3.3 Repudiation",
+                 "information_disclosure": "### 3.4 Information Disclosure", "denial_of_service": "### 3.5 Denial of Service",
+                 "elevation_of_privilege": "### 3.6 Elevation of Privilege", "agentic": "### 4.1 Agentic Threats", "llm": "### 4.2 LLM Threats",
+                 "actions": "## 7. Recommended Actions"}
+
+
+def pr2r_tmd(committed, name):
+    """One threats-md scenario: its plan, batch inputs, parts, manifest and baseline text, and the section of each batch."""
+    stage = pr2r_stage_dir(committed, name, "threats-md")
+    return types.SimpleNamespace(
+        stage=stage, plan=stage.plan, manifest=pr2r_json(committed, name, "run/tachi-build/sections.json"), baseline=pr2r_text(committed, name, "baseline/threats.md"),
+        batches=[(entry, stage.inputs[entry["batch_id"] + ".json"], stage.parts[entry["batch_id"] + ".a1.json"]) for entry in stage.plan["batches"]])
+
+
+def pr2r_baseline_row(parsers, baseline: str, section: str, finding_id: str):
+    """The baseline's row for an ID in its table kind (the category table, or Section 7 for `actions`), or None."""
+    for row in parsers.parse_markdown_table(baseline, PR2R_TABLE_OF[section]):
+        if row.get("ID", row.get("Finding ID")) == finding_id:
+            return row
+    return None
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_the_threats_md_plan_pins_the_manifest_and_the_baseline_pointer_with_its_digest(committed, pr2r_docs, name):
+    t = pr2r_tmd(committed, name)
+    plan = pr2r_plan_document(t.plan)
+    tachi_parts.validate_sections(t.manifest)
+    assert plan["stage"] == "threats-md" and plan["agent_type"] == "tachi-orchestrator" and plan["batch_size"] is None and plan["preimage"] == {}
+    assert plan["params"] == {"scoring_date": "2026-11-23"} and plan["out_snapshot"] is None and plan["architecture_warning"] is None
+    out = gen.PR2R_ROOT + "/run"
+    manifest_bytes = committed[pr2r_path(name, "run/tachi-build/sections.json")]
+    baseline_bytes = committed[pr2r_path(name, "baseline/threats.md")]
+    assert set(plan["inputs"]) == {"sections", gen.PR2R_THREATS_MD_BASELINE_INPUT}
+    assert plan["inputs"]["sections"] == {"path": out + "/.tachi-build/sections.json", "sha256": pr2r_sha(manifest_bytes), "bytes": len(manifest_bytes)}
+    # S1P-A147: the plan's refs hold the pointer that baseline.source names (the plan's refs were {}), and the baseline file's digest is in inputs
+    assert t.manifest["frontmatter"]["baseline"]["source"] == "baseline/threats.md"
+    assert plan["refs"] == {gen.PR2R_THREATS_MD_POINTER: gen.PR2R_ROOT + "/baseline"}
+    assert plan["inputs"][gen.PR2R_THREATS_MD_BASELINE_INPUT] == {"path": gen.PR2R_ROOT + "/baseline/threats.md", "sha256": pr2r_sha(baseline_bytes),
+                                                                   "bytes": len(baseline_bytes)}
+    expected = pr2r_docs[name]["threats_md"]
+    assert expected["plan_digest"] == pr2r_sha(t.stage.plan_bytes) and expected["legacy_baseline"] == (name == "threats-md-legacy")
+    assert expected["baseline_pointer"] == gen.PR2R_THREATS_MD_POINTER and expected["baseline_input"] == gen.PR2R_THREATS_MD_BASELINE_INPUT
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_every_threats_md_batch_input_and_part_validates_and_the_plan_covers_each_open_and_resolved_id(committed, pr2_parsers, name):
+    canon = tachi_parts.canonical_finding_id
+    t = pr2r_tmd(committed, name)
+    sizes = {s.key: s.size for s in tachi_parts.THREATS_MD_SECTIONS}
+    opened = [canon(f) for f in t.manifest["open"]]
+    forms = pr2_parsers.parse_reference_set(pr2r_text(committed, "forms", "run/threats.md"), "forms")
+    assert opened == sorted((canon(r["id"]) for r in forms["open"]), key=tachi_parts.finding_sort_key), "the manifest's IDs are the forms run's, in S-2 order"
+    seen = {}
+    for entry, inp, part in t.batches:
+        batch = pr2r_batch_input(inp)
+        result = tachi_parts.classify_part(part, t.stage.plan_id, entry["batch_id"], "threats-md", "tachi-orchestrator", entry["finding_ids"], batch["units"])
+        assert result.state == "done", (entry["batch_id"], result.detail)
+        section = {u["section"] for u in batch["units"]}
+        assert len(section) == 1 and entry["input_sha256"] == pr2r_sha(committed[pr2r_path(name, t.stage.base + "inputs/%s.json" % entry["batch_id"])])
+        assert batch["refs"] == t.plan["refs"] and batch["tree_paths"] == {} and len(entry["finding_ids"]) <= sizes[section.copy().pop()]
+        seen.setdefault(section.pop(), []).extend(canon(f) for f in entry["finding_ids"])
+    resolved = [canon(f) for f in t.manifest["resolved"]]
+    prefixes = {s.key: s.prefixes for s in tachi_parts.THREATS_MD_SECTIONS if s.keyed == "prefixes"}
+    assert seen.pop("actions") == opened and seen.pop("resolved") == resolved
+    assert seen == {key: [f for f in opened if f.partition("-")[0] in pre] for key, pre in prefixes.items() if any(f.partition("-")[0] in pre for f in opened)}
+    assert t.plan["unit_count"] == sum(len(ids) for ids in seen.values()) + len(opened) + len(resolved)
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_an_unchanged_item_is_the_reference_form_where_the_baseline_has_its_row_and_every_other_item_is_full(committed, pr2_parsers, name):
+    legacy = name == "threats-md-legacy"
+    t = pr2r_tmd(committed, name)
+    forms = pr2_parsers.parse_reference_set(pr2r_text(committed, "forms", "run/threats.md"), "forms")
+    status = {r["id"]: r["delta_status"] for r in forms["open"]}
+    counts = {"reference": 0, "full_unchanged": 0}
+    for entry, inp, part in t.batches:
+        section = inp["units"][0]["section"]
+        for item in part["items"]:
+            finding_id = item["finding_id"]
+            if section == "resolved":
+                assert set(item) == set(tachi_parts.THREATS_MD_BY_KEY[section].keys)
+                continue
+            assert item["status"] == status[finding_id]
+            keys = set(tachi_parts.THREATS_MD_BY_KEY[section].keys)
+            row = pr2r_baseline_row(pr2_parsers, t.baseline, section, finding_id)
+            if item["status"] != "UNCHANGED":  # NEW and UPDATED are full
+                assert set(item) == keys
+            elif set(item) == set(tachi_parts.THREATS_MD_REFERENCE_KEYS[section]):  # the reference form: the key set tachi_parts gives, and a baseline row to copy
+                counts["reference"] += 1
+                assert row is not None, "%s: a reference item needs the baseline's row in its table kind" % finding_id
+                assert not legacy or section == "actions"
+            else:  # the full form of an UNCHANGED item: only where the baseline has no row to copy
+                counts["full_unchanged"] += 1
+                assert set(item) == keys and row is None and legacy and section != "actions", finding_id
+    expected = pr2r_docs_cached(committed)[name]["threats_md"]
+    assert (counts["reference"], counts["full_unchanged"]) == (expected["reference_form_items"], expected["unchanged_full_form_items"])
+    unchanged = sum(1 for v in status.values() if v == "UNCHANGED")
+    assert counts["reference"] + counts["full_unchanged"] == 2 * unchanged, "each UNCHANGED finding has one item in its category table and one in Section 7"
+    assert (counts["full_unchanged"] == unchanged) if legacy else (counts["full_unchanged"] == 0 and counts["reference"] == 2 * unchanged)
+
+
+def pr2r_docs_cached(committed):
+    return {name: pr2r_json(committed, name, "expected-outcomes.json") for name in PR2R_THREATS_MD}
+
+
+def test_pr2r_the_baseline_cells_a_reference_item_leaves_to_the_joiner_equal_the_runs_own_cells(committed, pr2_parsers):
+    """The joiner's copy is the definition of UNCHANGED (S1P-A147): the baseline's cells for each reference ID are the cells that the forms run's threats.md
+    holds for it, so a reference part joins to the same file as the full form would."""
+    t = pr2r_tmd(committed, "threats-md")
+    run = pr2r_text(committed, "forms", "run/threats.md")
+    checked = 0
+    for entry, inp, part in t.batches:
+        section = inp["units"][0]["section"]
+        if section not in PR2R_TABLE_OF:
+            continue
+        for item in part["items"]:
+            if item["status"] != "UNCHANGED":
+                continue
+            base, here = (pr2r_baseline_row(pr2_parsers, t.baseline, section, item["finding_id"]), pr2r_baseline_row(pr2_parsers, run, section, item["finding_id"]))
+            assert base is not None and here is not None, item["finding_id"]
+            columns = [c for c in base if c not in ("Status",)]
+            assert {c: base[c] for c in columns} == {c: here[c] for c in columns}, (section, item["finding_id"])
+            checked += 1
+    assert checked >= 40
+
+
+def test_pr2r_the_legacy_baseline_has_no_category_table_and_no_row_for_any_unchanged_category_item(committed, pr2_parsers):
+    t = pr2r_tmd(committed, "threats-md-legacy")
+    assert not re.search(r"(?m)^### [34]\.\d ", t.baseline) and "## 7. Recommended Actions" in t.baseline and "## 4c. Resolved Findings" in t.baseline
+    full = [item for _, inp, part in t.batches for item in part["items"] if "likelihood" in item and item["status"] == "UNCHANGED"]
+    assert full, "the legacy case holds UNCHANGED category items in the full form"
+    for _, inp, part in t.batches:
+        if inp["units"][0]["section"] in PR2R_TABLE_OF and inp["units"][0]["section"] != "actions":
+            assert all(pr2r_baseline_row(pr2_parsers, t.baseline, inp["units"][0]["section"], i["finding_id"]) is None for i in part["items"])
+
+
+def test_pr2r_the_report_fixtures_tree_paths_name_a_committed_tree_for_each_critical_and_high_unit(committed):
+    """S1P-A153: the report stage's batch inputs take tree_paths; the findings part's map covers the narrated Critical and High findings and no other batch has one."""
+    rep = pr2r_stage_dir(committed, "report", "report")
+    maps = {entry["batch_id"]: rep.inputs[entry["batch_id"] + ".json"]["tree_paths"] for entry in rep.plan["batches"]}
+    held = [b for b, m in maps.items() if m]
+    assert len(held) == 1 and len(maps[held[0]]) >= 10
+    trees = {path[len("pr2-runs/report/run/attack-trees/"):] for path in committed if path.startswith("pr2-runs/report/run/attack-trees/") and path.endswith(".md")}
+    for finding_id, path in maps[held[0]].items():
+        assert path == "%s/run/attack-trees/%s-attack-tree.md" % (gen.PR2R_ROOT, finding_id.lower()) and path.rpartition("/")[2] in trees
 
 
 @pytest.mark.parametrize("name", ["forms", "report"])

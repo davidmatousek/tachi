@@ -31,7 +31,25 @@
   "refs": {},
   "schema": "tachi.batch-input/1",
   "stage": "report",
-  "tree_paths": {},
+  "tree_paths": {
+    "AG-1": "/synthetic-case/run/attack-trees/ag-1-attack-tree.md",
+    "AG-2": "/synthetic-case/run/attack-trees/ag-2-attack-tree.md",
+    "AG-3": "/synthetic-case/run/attack-trees/ag-3-attack-tree.md",
+    "D-2": "/synthetic-case/run/attack-trees/d-2-attack-tree.md",
+    "E-1": "/synthetic-case/run/attack-trees/e-1-attack-tree.md",
+    "E-3": "/synthetic-case/run/attack-trees/e-3-attack-tree.md",
+    "I-1": "/synthetic-case/run/attack-trees/i-1-attack-tree.md",
+    "I-4": "/synthetic-case/run/attack-trees/i-4-attack-tree.md",
+    "I-5": "/synthetic-case/run/attack-trees/i-5-attack-tree.md",
+    "LLM-1": "/synthetic-case/run/attack-trees/llm-1-attack-tree.md",
+    "LLM-2": "/synthetic-case/run/attack-trees/llm-2-attack-tree.md",
+    "LLM-3": "/synthetic-case/run/attack-trees/llm-3-attack-tree.md",
+    "LLM-5": "/synthetic-case/run/attack-trees/llm-5-attack-tree.md",
+    "LLM-6": "/synthetic-case/run/attack-trees/llm-6-attack-tree.md",
+    "LLM-7": "/synthetic-case/run/attack-trees/llm-7-attack-tree.md",
+    "S-4": "/synthetic-case/run/attack-trees/s-4-attack-tree.md",
+    "T-1": "/synthetic-case/run/attack-trees/t-1-attack-tree.md"
+  },
   "units": [
     {
       "agentic_pattern": "trust_exploitation",

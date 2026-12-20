@@ -1,0 +1,35 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "attempt": 1,
+  "batch_id": "B009",
+  "finding_ids": [
+    "S-2",
+    "R-2",
+    "I-2"
+  ],
+  "params": {
+    "scoring_date": "2026-11-23"
+  },
+  "part_path": "/synthetic-case/run/.tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13/parts/B009.a1.json",
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "refs": {
+    "baseline_dir": "/synthetic-case/baseline"
+  },
+  "schema": "tachi.batch-input/1",
+  "stage": "threats-md",
+  "tree_paths": {},
+  "units": [
+    {
+      "finding_id": "S-2",
+      "section": "resolved"
+    },
+    {
+      "finding_id": "R-2",
+      "section": "resolved"
+    },
+    {
+      "finding_id": "I-2",
+      "section": "resolved"
+    }
+  ]
+}

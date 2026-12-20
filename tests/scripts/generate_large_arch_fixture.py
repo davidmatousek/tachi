@@ -5267,11 +5267,11 @@ def part_id_reuse_pr1_pr2(rng: Rng) -> dict:
 # that bind the plan, its inputs and its parts hold there too. Names here start pr2r_ or PR2R_.
 PR2R_ROOT = "/synthetic-case"
 PR2R_VERSION = "4.48.5"
-PR2R_IDS = {"trees": "20261123T101500Z-7a1c3e5d9b02", "report": "20261123T103000Z-4e8f2a6c1d07"}
-PR2R_CREATED = {"trees": "2026-11-23T10:15:00Z", "report": "2026-11-23T10:30:00Z"}
-PR2R_STAGE_AGENT = {"trees": "tachi-attack-tree-delta", "report": "tachi-threat-report"}
+PR2R_IDS = {"trees": "20261123T101500Z-7a1c3e5d9b02", "report": "20261123T103000Z-4e8f2a6c1d07", "threats-md": "20261123T094500Z-2b6d8f0a4c13"}
+PR2R_CREATED = {"trees": "2026-11-23T10:15:00Z", "report": "2026-11-23T10:30:00Z", "threats-md": "2026-11-23T09:45:00Z"}
+PR2R_STAGE_AGENT = {"trees": "tachi-attack-tree-delta", "report": "tachi-threat-report", "threats-md": "tachi-orchestrator"}
 PR2R_TREES_BATCH = 12  # the trees stage's batch size (S1P-A57)
-PR2R_SCENARIOS = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees", "report")
+PR2R_SCENARIOS = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees", "report", "threats-md", "threats-md-legacy")
 PR2R_BASELINE_TREE_NOTE = "Carried from the baseline run."  # the line that tells a baseline's tree from a fresh one
 
 # The Phase 2 roster (.claude/skills/tachi-shared/references/agent-roster-shared.md), in its order: the agent, its dispatch key, the prefix its own
@@ -5967,7 +5967,7 @@ def pr2r_row(finding: dict) -> dict:
             "mitigation": finding["mit_short"], "agentic_pattern": finding["pattern"], "delta_status": finding["status"]}
 
 
-def pr2r_report_specs(world: dict) -> list:
+def pr2r_report_specs(world: dict, root: str) -> list:
     """The report stage's batches in the template's order, as pr2r_stage_batches takes them (plus each batch's section): a section part holds fragments,
     a findings part one item for each finding. No attack_chains part is planned, because threats.md holds no outcome record (S1P-A58)."""
     findings = world["findings"]
@@ -6016,7 +6016,8 @@ def pr2r_report_specs(world: dict) -> list:
     items = [{"finding_id": f["id"], "narrative": PR2R_NARRATIVES[label_below("pr2r:narrative:" + f["id"], len(PR2R_NARRATIVES))] % {"id": f["id"]},
               "tree_summary": ("The tree for {{finding:%s}} starts at a connected component and ends at the weakness named above." % f["id"])
               if f["risk"] in ("Critical", "High") else None} for f in narrated]
-    specs.append({"section": "threat_analysis", "kind": "findings", "finding_ids": [f["id"] for f in narrated], "items": items, "units": rows, "fragments": []})
+    specs.append({"section": "threat_analysis", "kind": "findings", "finding_ids": [f["id"] for f in narrated], "items": items, "units": rows, "fragments": [],
+                  "tree_paths": {f["id"]: pr2r_report_tree_path(root, f["id"]) for f in narrated if f["risk"] in ("Critical", "High")}})
     specs.append(section("cross_cutting_themes", [("themes", None)]))
     specs[-1]["fragments"] = [
         {"slot_key": "theme.1.title", "text": "Shared credentials recur"},
@@ -6045,12 +6046,19 @@ def pr2r_report_specs(world: dict) -> list:
     return specs
 
 
+# ASSUMPTION (S1P-A153, T169; for T171 to confirm): the report stage's batch input holds `tree_paths` as {finding ID: absolute path} for each unit of that batch
+# whose finding is Critical or High (the threat_analysis findings batch is the one that carries tree units), the path being `<out>/attack-trees/<id-lowercase>-attack-tree.md`.
+# Every other report batch keeps `{}`. This function is the one place that spells the path.
+def pr2r_report_tree_path(root: str, finding_id: str) -> str:
+    return "%s/run/attack-trees/%s-attack-tree.md" % (root, finding_id.lower())
+
+
 def pr2r_report_stage(root: str) -> dict:
     """The report stage of the forms run after assemble-report.py trees: the plan pins the trees plan, the merged manifest and threats.md."""
     case, trees = pr2r_case("forms"), pr2r_trees_stage(root)
     world, out, plan_id = case["world"], root + "/run", PR2R_IDS["report"]
     base, rel = "%s/.tachi-build/report/%s" % (out, plan_id), "run/tachi-build/report/%s/" % plan_id
-    specs = pr2r_report_specs(world)
+    specs = pr2r_report_specs(world, root)
     params = {"scoring_date": PR2_RUN_DATE, "reference_digest": pr2r_reference_digest(world), "trees_plan_id": PR2R_IDS["trees"]}
     stage_files, entries = pr2r_stage_batches("report", plan_id, base, specs, {}, params)
     unit_count = sum(len(spec["units"]) for spec in specs)
@@ -6134,6 +6142,169 @@ def pr2r_report_files(root: str) -> dict:
     return files
 
 
+# --- the threats-md stage (ADR-050 D6 item O-beta, rev. 4's reference form; S1P-A147) ----------------------------------------------------------
+# Two scenarios on the forms run's findings. `threats-md`: a baseline whose category tables and Section 7 hold the carried rows, and parts that write each
+# UNCHANGED item of a category table or Section 7 in the reference form (the keys of tachi_parts.THREATS_MD_REFERENCE_KEYS). `threats-md-legacy`: a legacy
+# baseline that has Section 4c and Section 7 only, so its category tables have no row for any ID: the parts write each UNCHANGED category item in the full
+# form (which is what the joiner's "no baseline row" problem makes the orchestrator write on its retry), and a Section 7 item, whose row the baseline holds,
+# stays in the reference form. Only the stage's own files are built: the sections manifest, the plan, batch inputs and parts, and the baseline.
+#
+# ASSUMPTION (S1P-A147, T169; for T166 to confirm): the plan's `refs` holds the baseline pointer as {PR2R_THREATS_MD_POINTER: <baseline run directory>}, as the
+# trees plan's does, and the plan's `inputs` gains `PR2R_THREATS_MD_BASELINE_INPUT`, the baseline's threats.md as {path, sha256, bytes}. These two names are
+# the one place to change if T166 spells them otherwise.
+PR2R_THREATS_MD_POINTER = "baseline_dir"
+PR2R_THREATS_MD_BASELINE_INPUT = "baseline"
+PR2R_THREATS_MD_NAMES = ("threats-md", "threats-md-legacy")
+PR2R_STRIDE_HEADINGS = {"S": "3.1 Spoofing (S)", "T": "3.2 Tampering (T)", "R": "3.3 Repudiation (R)", "I": "3.4 Information Disclosure (I)",
+                        "D": "3.5 Denial of Service (D)", "E": "3.6 Elevation of Privilege (E)"}
+
+
+def pr2r_threats_md_baseline(world: dict) -> str:
+    """The baseline's threats.md with its category tables: one row for each finding the baseline held (the run's NEW findings are not in it), a carried
+    row's cells as the run's UNCHANGED item holds them, then Section 4c and Section 7 as the forms baseline has them."""
+    held = [f for f in world["findings"] if f["status"] != STATUS_NEW]
+    out = pr2_frontmatter(PR2_BASELINE_DATE, PR2_BASELINE_RUN_ID) + [
+        "# Threat Model Report", "", "This file is a baseline run's threats.md, cut down to Sections 3, 4, 4c and 7.", "", "## 3. STRIDE Tables", ""]
+    header = ("ID", "Status", "Component", "MAESTRO Layer", "Threat", "Likelihood", "Impact", "Risk Level", "Mitigation")
+    ai_header = ("ID", "Status", "Component", "MAESTRO Layer", "Threat", "OWASP Reference", "Likelihood", "Impact", "Risk Level", "Mitigation")
+    for prefix, title in PR2R_STRIDE_HEADINGS.items():
+        out += ["### " + title, "", table(header, [_finding_row(dict(f, status=STATUS_UNCHANGED), False) for f in held if f["prefix"] == prefix]), ""]
+    out += ["## 4. AI Threat Tables", ""]
+    for title, prefixes in (("4.1 Agentic Threats (AG)", ("AG", "AGP", "TE")), ("4.2 LLM Threats (LLM)", ("LLM", "OI", "MI"))):
+        out += ["### " + title, "", table(ai_header, [_finding_row(dict(f, status=STATUS_UNCHANGED), True) for f in held if f["prefix"] in prefixes]), ""]
+    out += ["## 4c. Resolved Findings", "", table(("ID", "Component", "Threat", "Last Risk Level", "Resolution Reason"), PR2R_EARLIER), "", "---", "",
+            "## 7. Recommended Actions", "", table(PR2_ACTION_COLUMNS, ir2_baseline_rows(world))]
+    return "\n".join(out)
+
+
+def pr2r_threats_md_manifest(world: dict) -> str:
+    """The section manifest the orchestrator writes after Phase 4: the run's frontmatter values, the open and resolved IDs, and 0 for every row table (the
+    scenario plans the finding-keyed tables only)."""
+    ids = sorted((f["id"] for f in world["findings"]), key=tachi_parts.finding_sort_key)
+    return dumps({
+        "schema": tachi_parts.SECTIONS_SCHEMA,
+        "frontmatter": {"date": PR2_RUN_DATE, "input_format": "mermaid" if world["cfg"]["mermaid"] else "free-text", "classification": "confidential",
+                        "run_id": PR2_RUN_ID, "baseline": {"source": "baseline/threats.md", "date": PR2_BASELINE_DATE, "finding_count": baseline_count(world),
+                                                           "run_id": PR2_BASELINE_RUN_ID},
+                        "coverage_gate": {"status": "pass", "gaps": []}},
+        "open": ids, "resolved": [r["id"] for r in world["resolved"]],
+        "rows": {section.key: 0 for section in tachi_parts.THREATS_MD_SECTIONS if section.keyed == "row"}})
+
+
+def pr2r_threats_md_item(section: str, finding: dict, legacy: bool) -> dict:
+    """One finding's item in its table's part. An UNCHANGED item is the reference form, except in a legacy baseline's category tables, where the baseline has
+    no row to copy from."""
+    layer = layer_label(finding["layer"])
+    if section == "actions":
+        full = {"finding_id": finding["id"], "status": finding["status"], "pattern": EM if finding["pattern"] == "none" else finding["pattern"],
+                "component": finding["comp"], "maestro_layer": layer, "threat": finding["short"], "risk_level": finding["risk"], "mitigation": finding["mit_short"]}
+    else:
+        full = {"finding_id": finding["id"], "status": finding["status"], "component": finding["comp"], "maestro_layer": layer, "threat": finding["threat"],
+                "likelihood": finding["like"], "impact": finding["imp"], "risk_level": finding["risk"], "mitigation": finding["mit"]}
+        if section in ("agentic", "llm"):
+            full["owasp_reference"] = finding["ref"]
+    if finding["status"] == STATUS_UNCHANGED and not (legacy and section != "actions"):
+        return {key: full[key] for key in tachi_parts.THREATS_MD_REFERENCE_KEYS[section]}
+    return full
+
+
+def pr2r_threats_md_specs(world: dict, legacy: bool) -> list:
+    """The planner's batches over the finding-keyed tables, in the template's order: parts of the table's size, contiguous and balanced (the planner's
+    _runs), as pr2r_stage_batches takes them."""
+    ids = sorted((f["id"] for f in world["findings"]), key=tachi_parts.finding_sort_key)
+    by_id = {f["id"]: f for f in world["findings"]}
+    resolved = {r["id"]: r for r in world["resolved"]}
+    specs = []
+    for section in tachi_parts.THREATS_MD_SECTIONS:
+        if section.keyed == "prefixes":
+            members = [i for i in ids if i.partition("-")[0] in section.prefixes]
+        elif section.keyed == "open":
+            members = ids
+        elif section.keyed == "resolved":
+            members = list(resolved)
+        else:
+            continue
+        planned = -(-len(members) // section.size) if members else 0
+        base, extra = divmod(len(members), planned) if planned else (0, 0)
+        at = 0
+        for number in range(planned):
+            chunk = members[at:at + base + (1 if number < extra else 0)]
+            at += len(chunk)
+            if section.keyed == "resolved":
+                items = [{"finding_id": i, "component": resolved[i]["comp"], "threat": resolved[i]["short"], "last_risk_level": resolved[i]["risk"],
+                          "resolution_reason": resolved[i]["reason"]} for i in chunk]
+            else:
+                items = [pr2r_threats_md_item(section.key, by_id[i], legacy) for i in chunk]
+            specs.append({"section": section.key, "finding_ids": chunk, "units": [{"section": section.key, "finding_id": i} for i in chunk], "items": items})
+    for number, spec in enumerate(specs, start=1):
+        spec["batch_id"] = "B%03d" % number
+    return specs
+
+
+def pr2r_threats_md_stage(name: str, root: str) -> dict:
+    legacy = name == "threats-md-legacy"
+    world = pr2r_case("forms")["world"]
+    baseline = pr2r_baseline_text(world) if legacy else pr2r_threats_md_baseline(world)
+    manifest = pr2r_threats_md_manifest(world)
+    out, plan_id = root + "/run", PR2R_IDS["threats-md"]
+    base, rel = "%s/.tachi-build/threats-md/%s" % (out, plan_id), "run/tachi-build/threats-md/%s/" % plan_id
+    specs = pr2r_threats_md_specs(world, legacy)
+    refs, params = {PR2R_THREATS_MD_POINTER: root + "/baseline"}, {"scoring_date": PR2_RUN_DATE}
+    stage_files, entries = pr2r_stage_batches("threats-md", plan_id, base, specs, refs, params)
+    inputs = {"sections": pr2r_plan_input(out + "/.tachi-build/sections.json", manifest),
+              PR2R_THREATS_MD_BASELINE_INPUT: pr2r_plan_input(root + "/baseline/threats.md", baseline)}
+    plan = pr2r_plan_text("threats-md", inputs, refs, params, None, sum(len(spec["units"]) for spec in specs), entries)
+    files = {rel + path: text for path, text in stage_files.items()}
+    files[rel + "plan.json"] = plan
+    files["run/tachi-build/threats-md/current.json"] = dumps({"schema": "tachi.plan-pointer/1", "plan_id": plan_id})
+    files["run/tachi-build/sections.json"] = manifest
+    files["baseline/threats.md"] = baseline
+    return {"files": files, "plan": plan, "plan_digest": pr2r_sha(plan), "specs": specs, "world": world, "baseline": baseline, "legacy": legacy}
+
+
+def pr2r_threats_md_expected(name: str, root: str) -> str:
+    stage = pr2r_threats_md_stage(name, root)
+    legacy, specs = stage["legacy"], stage["specs"]
+    reference = [i for spec in specs for i in spec["items"] if i.get("status") == STATUS_UNCHANGED and len(i) <= 5 and "mitigation" not in i]
+    carried_full = [i for spec in specs for i in spec["items"] if i.get("status") == STATUS_UNCHANGED and "mitigation" in i]
+    notes = [
+        "The stage's own files for the forms run: the sections manifest the orchestrator writes after Phase 4, the plan, one batch input and part for each "
+        "planned part, and the baseline that the manifest's baseline.source names. The manifest counts 0 rows for every table that no finding keys, so the plan "
+        "holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
+        "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest (S1P-A147), beside the sections manifest. The "
+        "names of the two are an assumption that the planner's code confirms (generate_large_arch_fixture.py, PR2R_THREATS_MD_POINTER and "
+        "PR2R_THREATS_MD_BASELINE_INPUT).",
+    ]
+    if legacy:
+        notes.append("The baseline is a legacy one: Section 4c and Section 7 only, as the forms baseline is. Its category tables have no row for any ID, so every "
+                     "UNCHANGED item of a category table is written in the full form (the joiner's 'no baseline row' problem makes the orchestrator do so on "
+                     "its retry), and a Section 7 item, whose row the baseline holds, stays in the reference form.")
+    else:
+        notes.append("The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item "
+                     "would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern "
+                     "in Section 7. NEW and UPDATED items, and Section 4c's rows, are the full form.")
+    doc = {
+        "schema": "tachi.fixture-expected/1", "variant": "pr2-runs", "scenario": name, "stage": "threats-md-join",
+        "summary": "S-4's PR 2 threats-md parts with carried rows by reference (S1P-A147)" + (" against a legacy baseline." if legacy else "."),
+        "run": {"date": PR2_RUN_DATE, "baseline": "baseline/threats.md", "sections": "run/tachi-build/sections.json",
+                "plan_dir": "run/tachi-build/threats-md/%s" % PR2R_IDS["threats-md"],
+                "how": "gen.materialize(scenario, directory) writes the scenario for that directory (the plan, batch inputs and their digests hold only for the "
+                       "root they were built for). Then join-threats-md.py --out <directory>/run PLAN"},
+        "notes": notes,
+        "threats_md": {"plan_id": PR2R_IDS["threats-md"], "plan_digest": stage["plan_digest"], "baseline_pointer": PR2R_THREATS_MD_POINTER,
+                       "baseline_input": PR2R_THREATS_MD_BASELINE_INPUT, "legacy_baseline": legacy,
+                       "batches": [{"batch_id": spec["batch_id"], "section": spec["section"], "finding_ids": spec["finding_ids"]} for spec in specs],
+                       "reference_form_items": len(reference), "unchanged_full_form_items": len(carried_full)},
+    }
+    return dumps(doc)
+
+
+def pr2r_threats_md_files(name: str, root: str) -> dict:
+    files = dict(pr2r_threats_md_stage(name, root)["files"])
+    files["expected-outcomes.json"] = pr2r_threats_md_expected(name, root)
+    return files
+
+
 def pr2r_scenario_files(name: str, root: str) -> dict:
     """One scenario's files for a root, relative to the scenario's own directory, in the committed copy's naming (tachi-build/)."""
     if name in ("forms", "truncation", "reissue-mark", "reissue-no-mark"):
@@ -6142,6 +6313,8 @@ def pr2r_scenario_files(name: str, root: str) -> dict:
         return pr2r_trees_files(root)
     if name == "report":
         return pr2r_report_files(root)
+    if name in PR2R_THREATS_MD_NAMES:
+        return pr2r_threats_md_files(name, root)
     raise ValueError("unknown scenario: %r" % name)
 
 

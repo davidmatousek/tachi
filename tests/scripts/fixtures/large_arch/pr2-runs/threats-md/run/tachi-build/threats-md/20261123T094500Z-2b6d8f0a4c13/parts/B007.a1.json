@@ -1,0 +1,99 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B007",
+  "finding_ids": [
+    "AG-1",
+    "AG-2",
+    "AG-3",
+    "AG-4",
+    "AG-5",
+    "AG-6",
+    "AG-7",
+    "AGP-01",
+    "TE-1"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "finding_id": "AG-1",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "owasp_reference": "ASI-06",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "AG-2",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "owasp_reference": "ASI-10",
+      "status": "UNCHANGED"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "AG-3",
+      "impact": "HIGH",
+      "likelihood": "HIGH",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Tag memory entries with provenance and trust level, sanitise them on read and let operators review and expire entries written by tool-server-1. Track coverage of this control as a release criterion for tool-server-1 and record any exception with an expiry date.",
+      "owasp_reference": "ASI-06",
+      "risk_level": "Critical",
+      "status": "UPDATED",
+      "threat": "Memory written by tool-server-1 is trusted on later runs, so one poisoned entry changes the behaviour of every future task. audit-ledger trusts tool-server-1 to pass tool call arguments and results along unchanged, which removes the second chance to catch the problem downstream. The agent acts at machine speed on behalf of the operator, so a single manipulated decision can cause many unwanted changes before a person notices. Rated HIGH likelihood because the path needs no special position and uses interfaces that are exposed by design, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    },
+    {
+      "finding_id": "AG-4",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "owasp_reference": "ASI-08",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "AG-5",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "owasp_reference": "ASI-02",
+      "status": "UNCHANGED"
+    },
+    {
+      "component": "planner-agent",
+      "finding_id": "AG-6",
+      "impact": "LOW",
+      "likelihood": "HIGH",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Apply per-task and per-tool quotas to planner-agent, alert on unusual call patterns and block calls once a cost ceiling is reached. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "owasp_reference": "ASI-08",
+      "risk_level": "Medium",
+      "status": "NEW",
+      "threat": "planner-agent does not limit the rate or total number of tool calls per task, so abuse of a costly tool goes unnoticed until the invoice arrives. planner-agent runs in the Agent Runtime Zone and exchanges task plans and tool selections with model-gateway over HTTPS (TLS 1.3), so anything able to reach model-gateway can also reach this weakness. Actions taken by the agent look legitimate in the logs, which slows detection and complicates rollback. Rated HIGH likelihood because the path needs no special position and uses interfaces that are exposed by design, and LOW impact because the effect is contained and easy to reverse once it is noticed."
+    },
+    {
+      "component": "intake-agent",
+      "finding_id": "AG-7",
+      "impact": "LOW",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Neutralise urgency and pressure wording in intake-agent, present alternatives with their trade-offs and require a deliberate action to approve. Confirm the fix with a targeted test against intake-agent, and keep the evidence with the change record for later audits.",
+      "owasp_reference": "ASI-09",
+      "risk_level": "Low",
+      "status": "NEW",
+      "threat": "Persuasive phrasing from intake-agent pushes operators to approve proposals quickly, which reduces careful review. The exposure follows from how intake-agent receives free-text shipment requests from edge-gateway and hands them to the next stage without an independent check. People defer to the agent more than its reliability justifies, which weakens the human oversight the design depends on. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and LOW impact because the effect is contained and easy to reverse once it is noticed."
+    },
+    {
+      "component": "worker-2",
+      "finding_id": "AGP-01",
+      "impact": "MEDIUM",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Monitor combined activity across agents, set aggregate budgets for groups of workers and separate the channels that agents can use to coordinate. Recommended controls: behavioural baselining of the collective agent system and alerts on coordinated bursts.",
+      "owasp_reference": "ASI-07",
+      "risk_level": "Medium",
+      "status": "NEW",
+      "threat": "Worker agents coordinate through the shared message bus and memory so that each stays under its individual limits while together they exceed the authority intended for any one of them, and no single-agent control observes the combined behaviour. The weakness sits at layer Agent Framework of the stack, so every workflow that depends on work orders and route candidates inherits the exposure. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    },
+    {
+      "finding_id": "TE-1",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "owasp_reference": "ASI-09",
+      "status": "UNCHANGED"
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

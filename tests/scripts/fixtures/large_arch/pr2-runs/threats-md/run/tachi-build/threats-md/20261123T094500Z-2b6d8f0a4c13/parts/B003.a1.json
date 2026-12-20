@@ -1,0 +1,30 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B003",
+  "finding_ids": [
+    "R-1",
+    "R-3",
+    "R-4"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "finding_id": "R-1",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "R-3",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "R-4",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "status": "UNCHANGED"
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

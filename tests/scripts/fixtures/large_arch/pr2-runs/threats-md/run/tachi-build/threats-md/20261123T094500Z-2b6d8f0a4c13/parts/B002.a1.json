@@ -1,0 +1,42 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B002",
+  "finding_ids": [
+    "T-1",
+    "T-2",
+    "T-3",
+    "T-4"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "finding_id": "T-1",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "T-2",
+      "maestro_layer": "L2 \u2014 Data Operations",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "T-3",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "status": "UNCHANGED"
+    },
+    {
+      "component": "auth-broker",
+      "finding_id": "T-4",
+      "impact": "MEDIUM",
+      "likelihood": "LOW",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "mitigation": "Validate credential assertions and session grants against a strict schema at the boundary of auth-broker, reject unknown fields and normalise encodings before any downstream use. Confirm the fix with a targeted test against auth-broker, and keep the evidence with the change record for later audits.",
+      "risk_level": "Low",
+      "status": "NEW",
+      "threat": "Unsanitised credential assertions and session grants reach auth-broker and are processed as trusted structure, so crafted input changes how later steps interpret the record. The weakness sits at layer Security and Compliance of the stack, so every workflow that depends on credential assertions and session grants inherits the exposure. Altered data is then treated as authoritative by every consumer, so the damage spreads before anyone compares it with the source. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

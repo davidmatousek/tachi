@@ -1,0 +1,48 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B005",
+  "finding_ids": [
+    "D-1",
+    "D-2",
+    "D-3"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "component": "edge-gateway",
+      "finding_id": "D-1",
+      "impact": "MEDIUM",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
+      "mitigation": "Isolate calls from edge-gateway to the dependency with timeouts and bulkheads, serve degraded results where possible and alert on dependency health. Track coverage of this control as a release criterion for edge-gateway and record any exception with an expiry date.",
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "A dependency of edge-gateway becomes unavailable and the failure cascades because edge-gateway waits on it synchronously for every request. Because edge-gateway serves the Edge DMZ, a single failure here reaches each consumer of inbound API requests at once. Operators lose the ability to book or amend shipments while the condition lasts, and recovery depends on manual intervention. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    },
+    {
+      "component": "intake-agent",
+      "finding_id": "D-2",
+      "impact": "MEDIUM",
+      "likelihood": "HIGH",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Cap payload size, nesting depth and parse time in intake-agent, and reject requests that exceed the limits before allocation. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "A single oversized or deeply nested payload makes intake-agent spend disproportionate memory and CPU parsing free-text shipment requests. Because intake-agent serves the Agent Runtime Zone, a single failure here reaches each consumer of free-text shipment requests at once. The outage propagates to dependent agents, which stall or retry and prolong the disruption. Rated HIGH likelihood because the path needs no special position and uses interfaces that are exposed by design, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "D-3",
+      "impact": "LOW",
+      "likelihood": "HIGH",
+      "maestro_layer": "L2 \u2014 Data Operations",
+      "mitigation": "Add jittered exponential backoff and a retry budget to worker-2, and enable a circuit breaker so that vector-store-a can recover. Confirm the fix with a targeted test against vector-store-a, and keep the evidence with the change record for later audits.",
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "Retry storms from worker-2 multiply the load on vector-store-a when it slows down, turning a brief delay into a sustained outage. Because vector-store-a serves the Data Zone, a single failure here reaches each consumer of embedded documents and metadata at once. The outage propagates to dependent agents, which stall or retry and prolong the disruption. Rated HIGH likelihood because the path needs no special position and uses interfaces that are exposed by design, and LOW impact because the effect is contained and easy to reverse once it is noticed."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}
