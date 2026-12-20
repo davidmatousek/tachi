@@ -94,6 +94,7 @@ if sys.version_info < (3, 9):  # the floor, checked before any other import (ADR
 
 import argparse
 import datetime
+import json
 import os
 import platform
 import re
@@ -554,18 +555,26 @@ def _tree_path(out: str, plan_id: str, finding_id: str) -> str:
     return os.path.join(tp.plan_dir(out, TREES, plan_id), "trees", "%s-attack-tree.md" % tp.canonical_finding_id(finding_id).lower())
 
 
+def _finished_tree(out: str, finding_id: str) -> str:
+    """Where ``assemble-report.py trees`` leaves a finding's tree for the report agents: ``<out>/attack-trees/<id in lower case>-attack-tree.md``, built from
+    ``--out`` and the finding ID alone (``_tree_path``'s name)."""
+    return os.path.join(out, "attack-trees", "%s-attack-tree.md" % tp.canonical_finding_id(finding_id).lower())
+
+
 def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], units: List[Dict[str, Any]]) -> None:
     """Write a batch's input for its current attempt, and record its digest in the plan's entry.
 
     The input's ``refs`` and ``params`` are verbatim copies of the plan's: the plan is the authority, and the agent
     reads only its batch input (the dispatch prompt is fixed). A retry's input is written the same way, so it
-    copies the plan's ``refs`` and not its parent's (ruled at W2). A ``trees`` batch also names the path of each of its trees (``_tree_path``).
+    copies the plan's ``refs`` and not its parent's (ruled at W2). A ``trees`` batch also names the path of each of its trees (``_tree_path``), and a
+    ``report`` batch the finished tree of each of its units that bears one (``_finished_tree``, S1P-A153); every other batch has ``{}``.
     """
     body = {
         "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan["plan_id"], "batch_id": entry["batch_id"], "stage": stage,
         "agent_type": plan["agent_type"], "finding_ids": list(entry["finding_ids"]), "attempt": entry["attempt"],
         "part_path": tp.part_path(out, stage, plan["plan_id"], entry["batch_id"], entry["attempt"]),
-        "tree_paths": {finding_id: _tree_path(out, plan["plan_id"], finding_id) for finding_id in entry["finding_ids"]} if stage == TREES else {},
+        "tree_paths": ({finding_id: _tree_path(out, plan["plan_id"], finding_id) for finding_id in entry["finding_ids"]} if stage == TREES
+                       else {unit["finding_id"]: _finished_tree(out, unit["finding_id"]) for unit in units if unit.get("tree") is True} if stage == REPORT else {}),
         "units": units, "refs": plan["refs"], "params": plan["params"],
     }
     text = _write_document(stage, tp.input_path(out, stage, plan["plan_id"], entry["batch_id"]), body,
@@ -893,13 +902,14 @@ def _controls_units(stage: str, risk_scores: Any, threats: Any, baseline_flag: O
 
 
 def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: Dict[str, str], architecture_warning: Optional[Dict[str, str]],
-                params: Dict[str, Any], batch_size: Optional[int], batches: List[tuple], snapshot: bool) -> Dict[str, Any]:
+                params: Dict[str, Any], batch_size: Optional[int], batches: List[tuple], snapshot: bool, first_problem: Optional[str] = None) -> Dict[str, Any]:
     """Write a plan, one batch input for each batch and the pre-image copies, then replace the current-plan pointer, and return what ``plan`` prints.
 
     ``batches`` is ``[(finding IDs, unit rows)]`` in plan order, and the units of a batch are its unit rows, as verbatim data. ``batch_size`` is the plan's
     ``batch_size`` (``None`` for a plan with no unit and for a stage whose sizes are per section). ``snapshot`` says whether the plan snapshots ``{out}``:
     PR 1's two stages and the run-level plan do, and the batch stages don't (``close`` checks the run, RR3). Nothing is written until here, so a plan that
-    ends earlier leaves no pointer, and the pointer comes last, so a failed write never makes a half plan the current one.
+    ends earlier leaves no pointer, and the pointer comes last, so a failed write never makes a half plan the current one. ``first_problem``, when given,
+    is every wave entry's ``problem`` on this first attempt (``threats-md``: a baseline that can't be read).
     """
     if len(batches) > MAX_BATCHES:
         raise StageError(2, stage, "the plan needs %d batches, and a batch ID allows %d" % (len(batches), MAX_BATCHES), "reduce the input, or report this as a bug")
@@ -922,7 +932,8 @@ def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: D
     text = _write_document(stage, tp.plan_path(out, stage, plan_id), plan, tp.PLAN_SCHEMA, tp.validate_plan)
     _write_document(stage, tp.pointer_path(out, stage), {"schema": tp.POINTER_SCHEMA, "plan_id": plan_id}, tp.POINTER_SCHEMA, tp.validate_pointer)
     units_of = {entry["batch_id"]: units for entry, (_, units) in zip(plan["batches"], batches)}
-    return {"plan_id": plan_id, "plan_digest": tp.sha256_hex(text.encode("utf-8")), "waves": _waves(out, stage, plan_id, plan["batches"], units_of)}
+    problems = {entry["batch_id"]: first_problem for entry in plan["batches"]} if first_problem else None
+    return {"plan_id": plan_id, "plan_digest": tp.sha256_hex(text.encode("utf-8")), "waves": _waves(out, stage, plan_id, plan["batches"], units_of, problems)}
 
 
 def _refuse_other_pointers(stage: str, given: Dict[str, Any]) -> None:
@@ -1051,6 +1062,39 @@ def _plan_pr2(stage: str, out: str, date: str, batch_size: Optional[int], threat
     return _plan_report(stage, out, params, batch_size, threats, trees_plan, trees_plan_digest)
 
 
+# What a wave entry's ``problem`` says when the baseline can't be read (S1P-A147): the reference form can't be resolved, so every item goes in full.
+FULL_FORM = "the baseline can't be read, so write every UNCHANGED item in the full form"
+
+
+def _threats_md_baseline(stage: str, source: Optional[str]) -> tuple:
+    """The baseline of a ``threats-md`` plan, resolved from the manifest's ``frontmatter.baseline.source`` as the trees stage resolves it (R-6): ``(inputs,
+    refs, readable)``.
+
+    No source is no baseline: ``({}, {}, True)``. A path that the shared resolver rejects is exit 2, except one that names nothing, which is a baseline that
+    can't be read. A baseline whose directory resolves has ``refs.baseline_dir``, and its ``threats.md`` is pinned as the input ``baseline_threats``, so the joiner
+    reads only that version. It is unreadable (``readable`` false) when it is missing, can't be read or decoded, or has no Section 7 table to resolve a
+    reference from (a legacy file), and the planner then flags every wave entry, so a run costs no retry for it.
+    """
+    if source is None:
+        return {}, {}, True
+    resolution = rules.resolve_baseline(flag=None, baseline_source=source, cwd=Path(os.getcwd()))
+    if resolution.run_dir is None:
+        if resolution.reason != "missing":
+            raise StageError(2, stage, "the baseline %s is not acceptable (%s)" % (source, resolution.reason),
+                             "fix frontmatter.baseline.source in the section manifest: a threats.md below the working directory, with no link in its path")
+        return {}, {}, False
+    refs = {"baseline_dir": os.fspath(resolution.run_dir)}
+    path = os.fspath(resolution.files["threats.md"]) if "threats.md" in resolution.files else None
+    try:
+        if path is None:
+            raise StageError(1, stage, "the baseline has no threats.md", "")
+        raw = _read_capped(stage, path, "name a smaller file", regular=True)
+        found = parse_reference_set(raw.decode("utf-8"), source=path)
+    except (StageError, UnicodeDecodeError, ReferenceSetError):
+        return {}, refs, False
+    return {"baseline_threats": _input_entry(stage, path, raw)}, refs, found["form"] == "table" and bool(found["open"])
+
+
 def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optional[int]) -> Dict[str, Any]:
     """``plan --stage threats-md`` (item O-beta): the parts that the orchestrator writes itself, one table of ``threats.md`` each, from the section manifest.
 
@@ -1060,6 +1104,10 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
     (``THREATS_MD_SECTIONS``), contiguous and balanced: a table keyed by row has the manifest's row count, and a table keyed by finding has the open IDs of its
     prefixes (Section 7: every open ID; Section 4c: the resolved ones). A row unit is ``{section, row}`` with the table's 1-based row number, a finding unit
     ``{section, finding_id}`` in S-2 order, and a row part's batch names no finding.
+
+    The manifest's ``frontmatter.baseline.source`` also gives the baseline (``_threats_md_baseline``, S1P-A147): its ``threats.md`` is the plan's input
+    ``baseline_threats``, its directory is ``refs.baseline_dir``, and a baseline that can't be read puts ``params.baseline_readable`` false and the full-form
+    problem (``FULL_FORM``) on every wave entry.
     """
     path = os.path.join(out, tp.BUILD_DIR, "sections.json")
     manifest = _read_document(stage, path, out, tp.SECTIONS_SCHEMA, "the section manifest")
@@ -1076,7 +1124,10 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
             units = [{"section": section.key, "finding_id": found} for found in ids]
         for start, stop in _runs(len(units), size or section.size):
             batches.append((ids[start:stop], units[start:stop]))
-    return _write_plan(stage, out, {"sections": _input_entry(stage, path)}, {}, None, params, None, batches, snapshot=False)
+    sections = _input_entry(stage, path)
+    pinned, refs, readable = _threats_md_baseline(stage, manifest["frontmatter"]["baseline"]["source"])
+    return _write_plan(stage, out, dict(pinned, sections=sections), refs, None, params if readable else dict(params, baseline_readable=False), None, batches,
+                       snapshot=False, first_problem=None if readable else FULL_FORM)
 
 
 def _band(finding: Dict[str, Any]) -> str:
@@ -1520,7 +1571,8 @@ def reconcile_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
                 continue
             if _retry(stage, out, plan, entry, result.state):
                 retried = [entry["batch_id"]] if entry["state"] == "pending" else [entry["batch_id"] + "-1", entry["batch_id"] + "-2"]
-                problems.update({batch_id: "missing" if result.state == "missing" else result.detail or result.state for batch_id in retried})
+                said = "missing" if result.state == "missing" else result.detail or result.state
+                problems.update({batch_id: said + ("; " + FULL_FORM if plan["params"].get("baseline_readable", True) is False else "") for batch_id in retried})
                 continue
             entry["state"] = "failed"
         exhausted.append(entry)
@@ -1749,6 +1801,28 @@ def _accepted_parts(stage: str, out: str, plan: Dict[str, Any]) -> List[Dict[str
     return parts
 
 
+def _close_open_batch_stages(out: str, reason: str) -> List[Dict[str, str]]:
+    """The run-level ``fail``'s sweep (S1P-A150): each PR 2 batch stage whose current-plan pointer exists under the run and has no stage record gets its
+    ``failed`` record, as ``fail --stage <it>`` writes it (this plan's own ``batches`` counts, its pre-images put back, its plan directory kept), with the
+    run's ``reason``. A stage that already has a record is left alone, so Step F's own item never collides with it.
+
+    The plan's digest is computed here, from the plan file, and the plan is held to ``trusted_plan``'s checks first (its inputs and batch inputs unchanged). A
+    plan that fails them, or that can't be closed, is refused with a warning and no record, and the sweep goes on. Returns those warnings.
+    """
+    warnings: List[Dict[str, str]] = []
+    for name in (THREATS_MD, TREES, REPORT):
+        plan_id = _current_plan(out, name)
+        if plan_id is None or os.path.lexists(tp.stage_record_path(out, name, plan_id)):
+            continue
+        try:
+            digest = _digest_or_none(tp.plan_path(out, name, plan_id), out) or ""
+            tp.trusted_plan(name, out, plan_id, digest)
+            fail_stage(name, out, plan_id, digest, reason)
+        except StageError as exc:
+            warnings.append(tp.record_warning("stage-not-closed:" + name, "the %s plan %s was not closed: %s" % (name, plan_id, exc.reason)))
+    return warnings
+
+
 def fail_stage(stage: str, out: Any, plan_id: str, digest: str, reason: str, detail: Optional[str] = None) -> tuple:
     """End a stage that can't finish, and return ``(exit code, printed object, the message to print)``.
 
@@ -1760,7 +1834,7 @@ def fail_stage(stage: str, out: Any, plan_id: str, digest: str, reason: str, det
     PR 2's stages differ in what they own and what their record holds (part-files.md section 5). A batch stage (``threats-md``, ``trees``, ``report``)
     owns no canonical file, so it moves and restores nothing; its record's ``counts`` are ``{units}``, its warnings only the trust warnings below, and it
     names no undeclared path (``close`` checks the run, and its plan takes no snapshot). The run-level ``threat-model`` stage owns D4's four files and
-    ``fail`` runs the declared-paths check over the run, as for PR 1's stages. It also folds whichever of the two hand-off files exist and load
+    ``fail`` runs the declared-paths check over the run, as for PR 1's stages. It first closes each batch stage whose plan is open (``_close_open_batch_stages``). It also folds whichever of the two hand-off files exist and load
     (``_read_handoff``), in ``close``'s order: the record's ``counts`` and Phase 2's ``batches`` come from ``provenance.json``, and when that check failed the
     record's message, finding IDs and remedy come from its error, with ``--reason`` as the code. A file that exists but doesn't load is left out and the run
     still fails, with the warning ``handoff-invalid:<check>`` in its place; a missing file raises none, because a run can fail before Step 2.8.
@@ -1791,6 +1865,7 @@ def fail_stage(stage: str, out: Any, plan_id: str, digest: str, reason: str, det
         warnings.append({"code": "pointer-mismatch", "detail": "current.json does not name this plan, so nothing was moved"})
 
     what, remedy = REASONS[reason]
+    swept = _close_open_batch_stages(out, reason) if stage == THREAT_MODEL else []
     first = next((e for e in plan["batches"] if e["state"] == "failed"), None) if reason == "unrecoverable-batch" else None
     kept = tp.plan_dir(out, stage, plan_id)
     batch_stage = stage in tp.BATCH_STAGES
@@ -1821,7 +1896,7 @@ def fail_stage(stage: str, out: Any, plan_id: str, digest: str, reason: str, det
         error.update(message=provenance["error"]["message"], finding_ids=list(provenance["error"]["finding_ids"]), remedy=provenance["error"]["remedy"])
     counts = ({"units": plan["unit_count"]} if batch_stage else dict(provenance["counts"]) if provenance is not None
               else {} if stage == THREAT_MODEL else {"units": plan["unit_count"], "open": plan["unit_count"]})
-    every_warning = planned_warning + warnings + folded + undeclared_warnings
+    every_warning = planned_warning + warnings + folded + undeclared_warnings + swept
     record = tp.stage_record(stage, out, plan, input_digest, counts, [], _cap_warnings(every_warning), undeclared, status="failed", error=error)
     if provenance is not None:
         record["batches"] = dict(provenance["batches"])  # Phase 2's six counts: the run-level plan has no batch of its own
@@ -2069,6 +2144,52 @@ def id_mark(threats: Any, baseline: Any = None) -> tuple:
 
 
 # =============================================================================
+# baseline-index (S1P-A147, part 2): the baseline's findings without their prose
+# =============================================================================
+
+def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
+    """The findings of a baseline ``threats.md`` as one object each, in S-2 order, with no ``threat`` or ``mitigation`` text (read-only).
+
+    Each object is ``{id, table, component, likelihood, impact, risk_level, maestro_layer, owasp_reference, pattern, location_key}``: the row of the finding's
+    category table (``_table_rows``), the ``pattern`` of its Section 7 row, and ``location_key``, ``baseline-correlation.md``'s secondary match key
+    (the first 16 hex digits of the SHA-256 of ``<ID>|<component>``). The ID is canonical, and the first row of an ID wins. A cell that the baseline's form
+    lacks is ``null``: ``owasp_reference`` outside the AI tables, and every cell but ``component`` and ``risk_level``, which Section 7 gives, for a finding
+    that has no category row. A baseline with no finding in either place is exit 2, because an empty projection is never a pass (KB 22).
+    """
+    stage = THREAT_MODEL
+    path = os.path.abspath(os.fspath(baseline))
+    _raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
+    try:
+        listed = parse_reference_set(text, source=path)["open"]
+        reason = None
+    except ReferenceSetError as exc:
+        listed, reason = [], "%s. Expected %s" % (exc.reason, exc.expected)
+    pattern = {tp.canonical_finding_id(found["id"]): found.get("agentic_pattern") for found in listed}
+    found_rows: Dict[str, Dict[str, Any]] = {}
+    for section in tp.THREATS_MD_SECTIONS:
+        if section.keyed == "prefixes":
+            for row in _table_rows(text, section.key):
+                if tp.id_matches("finding", row["finding_id"]):
+                    found_rows.setdefault(tp.canonical_finding_id(row["finding_id"]), dict(row, table=section.key))
+    for found in listed:
+        canonical = tp.canonical_finding_id(found["id"])
+        found_rows.setdefault(canonical, {"table": _CATEGORY_OF[canonical.partition("-")[0]], "component": found.get("component"),
+                                          "risk_level": found.get("risk_level")})
+    if not found_rows:
+        raise StageError(2, stage, "the baseline %s holds no finding%s" % (path, "" if reason is None else " (" + reason + ")"),
+                         "name the threats.md of a finished run, with its category tables or its Section 7")
+    lines = []
+    for canonical in sorted(found_rows, key=tp.finding_sort_key):
+        row = found_rows[canonical]
+        line: Dict[str, Any] = {"id": canonical, "table": row["table"]}
+        line.update({key: row.get(key) for key in ("component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference")})
+        line["pattern"] = pattern.get(canonical)
+        line["location_key"] = tp.sha256_hex(("%s|%s" % (canonical, row.get("component") or "")).encode("utf-8"))[:16]
+        lines.append(line)
+    return lines
+
+
+# =============================================================================
 # watch (Phase 2's bound; ADR-050 D6, S1P-PM9; contracts/threat-model-records.md, "The watch")
 # =============================================================================
 
@@ -2186,6 +2307,12 @@ def _run_id_mark(args: argparse.Namespace) -> int:
     return code
 
 
+def _run_baseline_index(args: argparse.Namespace) -> int:
+    for line in baseline_index(args.baseline):
+        sys.stdout.write(json.dumps(line, separators=(",", ":")) + "\n")
+    return 0
+
+
 def _run_watch(args: argparse.Namespace) -> int:
     code, printed = watch(args.out, args.dispatch_ids)
     _emit(printed)
@@ -2244,6 +2371,10 @@ def _build_parser() -> argparse.ArgumentParser:
     baseline.add_argument("--baseline", help="the baseline run's threats.md, which holds the earlier mark (or, with none, the findings to seed one from)")
     baseline.add_argument("--no-baseline", action="store_true", help="the run has no baseline")
     mark.set_defaults(run=_run_id_mark)
+
+    index = commands.add_parser("baseline-index", help="print one JSON line for each finding of a baseline threats.md, with no threat or mitigation text")
+    index.add_argument("--baseline", required=True, help="the baseline run's threats.md, which is only read")
+    index.set_defaults(run=_run_baseline_index)
 
     waiting = commands.add_parser("watch", help="wait until every dispatch of a Phase 2 wave has its record, or the deadline passes")
     waiting.add_argument("--out", required=True, help="the run's output directory; the records are looked for under it, and nothing is written")

@@ -5429,7 +5429,9 @@ PR2_PLAN_VIOLATIONS = [
     ("threats-md", "a batch size", lambda p: p.update(batch_size=12)),
     ("report", "a batch size", lambda p: p.update(batch_size=12)),
     ("threats-md", "a pointer", lambda p: p.update(refs={"threats": "/work/run/threats.md"})),
+    ("threats-md", "a pointer beside the baseline's", lambda p: p.update(refs={"baseline_dir": "/work/baseline", "threats": "/work/run/threats.md"})),
     ("report", "a pointer", lambda p: p.update(refs={"threats": "/work/run/threats.md"})),
+    ("report", "the baseline pointer", lambda p: p.update(refs={"baseline_dir": "/work/baseline"})),
     ("threats-md", "an architecture warning", lambda p: p.update(architecture_warning={"code": "architecture-path:explicit:missing", "detail": "d"})),
     # `trees` has a size when it has a unit.
     ("trees", "no size for a plan with units", lambda p: p.update(batch_size=None)),
@@ -8644,3 +8646,61 @@ def test_a_pr_1_stage_reads_no_batch_input_for_its_history_and_a_batch_stage_rea
     assert calls == []
     batch_stage_history(tmp_path / "trees", "trees", ("S-1", "T-2"), trees_part(items=[rule_3_item("carried_forward"), tree_item("T-2")]), RULE_3_UNITS)
     assert calls == [("B001.json", "tachi.batch-input/1")]
+
+
+def test_a_threats_md_plan_may_hold_the_baseline_pointer_and_pin_the_baseline():
+    """S1P-A147: ``refs.baseline_dir`` is the one pointer of a ``threats-md`` plan, and the baseline's ``threats.md`` is one more input."""
+    plan = valid_pr2_plan("threats-md")
+    plan["refs"] = {"baseline_dir": "/work/baseline"}
+    plan["inputs"]["baseline_threats"] = {"path": "/work/baseline/threats.md", "sha256": HEX, "bytes": 10}
+    plan["params"]["baseline_readable"] = False
+    assert _api("validate_plan")(plan) is plan
+
+
+def valid_report_batch_input(ids=("S-1", "T-2", "D-4"), trees=("S-1", "T-2")):
+    """A findings batch of the report stage: each unit that bears a tree, and the finished tree that its path names (S1P-A153)."""
+    data = valid_pr2_batch_input("report", ids=ids)
+    data["units"] = [{"section": "threat_analysis", "finding_id": i, "tree": i in trees} for i in ids]
+    data["tree_paths"] = {i: "%s/attack-trees/%s-attack-tree.md" % (RUN_OUT, i.lower()) for i in trees}
+    return data
+
+
+REPORT_TREE_VIOLATIONS = {
+    "no path for a unit that bears a tree": drop(("tree_paths", "T-2")),
+    "a path for a unit that bears none": setter(("tree_paths", "D-4"), "/work/out/attack-trees/d-4-attack-tree.md"),
+    "a path for a finding that is no unit": setter(("tree_paths", "R-9"), "/work/out/attack-trees/r-9-attack-tree.md"),
+    "no path at all": setter(("tree_paths",), {}),
+    "paths that are a list": setter(("tree_paths",), ["a", "b"]),
+    "a path in another directory": setter(("tree_paths", "S-1"), "/work/out/trees/s-1-attack-tree.md"),
+    "a path in the plan's trees directory": setter(("tree_paths", "S-1"), "/work/out/.tachi-build/trees/%s/trees/s-1-attack-tree.md" % PLAN),
+    "a path with another name": setter(("tree_paths", "S-1"), "/work/out/attack-trees/t-2-attack-tree.md"),
+    "a path in capitals": setter(("tree_paths", "S-1"), "/work/out/attack-trees/S-1-attack-tree.md"),
+    "a path that is only a name": setter(("tree_paths", "S-1"), "/s-1-attack-tree.md"),
+    "a relative path": setter(("tree_paths", "S-1"), "attack-trees/s-1-attack-tree.md"),
+    "a path with a dot-dot": setter(("tree_paths", "S-1"), "/work/../out/attack-trees/s-1-attack-tree.md"),
+    "a path with a backslash": setter(("tree_paths", "S-1"), "/work/out/attack-trees/s\\1.md"),
+    "a path that isn't text": setter(("tree_paths", "S-1"), 7),
+    "a key that is no finding ID": setter(("tree_paths", "x"), "/work/out/attack-trees/x-attack-tree.md"),
+}
+
+
+def test_a_report_batch_input_names_the_finished_tree_of_each_unit_that_bears_one():
+    for ids, trees in ((("S-1", "T-2", "D-4"), ("S-1", "T-2")), (("D-4",), ()), (("LLM-12", "AGP-3"), ("LLM-12", "AGP-3"))):
+        data = valid_report_batch_input(ids, trees)
+        assert _api("validate_batch_input")(data) is data
+
+
+@pytest.mark.parametrize("label", sorted(REPORT_TREE_VIOLATIONS))
+def test_a_report_batch_input_names_one_tree_path_for_each_tree_bearing_unit_and_no_other(label):
+    data = valid_report_batch_input()
+    REPORT_TREE_VIOLATIONS[label](data)
+    raises_invalid(_api("validate_batch_input"), data)
+
+
+def test_a_report_batch_with_no_unit_that_bears_a_tree_names_none():
+    data = valid_report_batch_input(("D-4",), ())
+    data["tree_paths"] = {"D-4": "/work/out/attack-trees/d-4-attack-tree.md"}
+    raises_invalid(_api("validate_batch_input"), data)
+    data["units"][0]["tree"] = "yes"  # only a true ``tree`` bears one
+    data["tree_paths"] = {}
+    assert _api("validate_batch_input")(data) is data

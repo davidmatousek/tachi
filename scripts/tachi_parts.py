@@ -2127,8 +2127,8 @@ def _stage_shape(plan: Dict[str, Any]) -> None:
     * ``batch_size`` is null for the run-level plan (it plans no units) and for the two per-section stages, whose sizes are constants of ``tachi-stage.py``.
       Any other stage records an integer, and null only when it has no batch.
     * The run-level ``threat-model`` plan has no unit and no batch. Its pre-images are D4's four files, which the closed ``preimage`` already checks.
-    * A batch stage takes no ``{out}`` snapshot, and ``threats-md`` and ``report`` have no pointers (``refs`` is ``{}``). ``threats-md`` has no
-      architecture warning either.
+    * A batch stage takes no ``{out}`` snapshot, and ``report`` has no pointers (``refs`` is ``{}``). ``threats-md`` has one, the baseline run directory
+      (``refs.baseline_dir``, S1P-A147), and no other. ``threats-md`` has no architecture warning either.
     * The ``trees`` and ``report`` plans record ``params.reference_digest``, the SHA-256 of the reference set's canonical JSON.
     """
     stage = plan["stage"]
@@ -2141,8 +2141,10 @@ def _stage_shape(plan: Dict[str, Any]) -> None:
         _fail("the run-level plan has no unit and no batch")
     if stage in BATCH_STAGES and plan["out_snapshot"] is not None:
         _fail("a batch stage's plan takes no out_snapshot")
-    if stage in SECTION_STAGES and plan["refs"] != {}:
+    if stage == "report" and plan["refs"] != {}:
         _fail("this stage's plan has no refs")
+    if stage == "threats-md" and set(plan["refs"]) - {"baseline_dir"}:
+        _fail("this stage's plan holds no pointer but baseline_dir")
     if stage == "threats-md" and plan["architecture_warning"] is not None:
         _fail("this stage's plan has no architecture warning")
     if stage in ("trees", "report"):
@@ -2174,18 +2176,23 @@ def validate_batch_input(obj: Any) -> Dict[str, Any]:
     parts = path_parts(_path_text(obj["part_path"], "part_path", absolute=True), allow_absolute=True)
     if parts[-3:] != (plan_id, "parts", "%s.a%d.json" % (batch_id, attempt)):
         _fail("part_path is not <plan_id>/parts/<batch_id>.a<attempt>.json")
-    if obj["stage"] != "trees":
-        if obj["tree_paths"] != {}:
-            _fail("tree_paths is {} outside the trees stage")
-    else:  # one path for each finding, each directly under the plan's trees/ directory (part-files.md section 3)
-        paths = obj["tree_paths"]
+    if not isinstance(obj["units"], list) or len(obj["units"]) > MAX_IDS or not all(isinstance(u, dict) for u in obj["units"]):
+        _fail("units is not a list of at most %d objects" % MAX_IDS)
+    paths = obj["tree_paths"]
+    if obj["stage"] == "trees":  # one path for each finding, each directly under the plan's trees/ directory (part-files.md section 3)
         if not isinstance(paths, dict) or set(paths) != set(finding_ids):
             _fail("tree_paths is not one path for each finding ID")
         for path in paths.values():
             if path_parts(_path_text(path, "tree_paths", absolute=True), allow_absolute=True)[-3:-1] != (plan_id, "trees"):
                 _fail("a tree path is not under <plan_id>/trees/")
-    if not isinstance(obj["units"], list) or len(obj["units"]) > MAX_IDS or not all(isinstance(u, dict) for u in obj["units"]):
-        _fail("units is not a list of at most %d objects" % MAX_IDS)
+    else:  # ``{}``, except in a report batch, which names the finished tree of each of its tree-bearing units (S1P-A153)
+        planned = {u.get("finding_id") for u in obj["units"] if u.get("tree") is True} if obj["stage"] == "report" else set()
+        if not isinstance(paths, dict) or set(paths) != planned:
+            _fail("tree_paths is {} outside the trees stage, and a report batch's names exactly its units that bear a tree")
+        for found, path in paths.items():
+            name = "%s-attack-tree.md" % canonical_finding_id(found).lower() if id_matches("finding", found) else None
+            if path_parts(_path_text(path, "tree_paths", absolute=True), allow_absolute=True)[-2:] != ("attack-trees", name):
+                _fail("a tree path is not <out>/attack-trees/<id in lower case>-attack-tree.md")
     _refs(obj["refs"])
     _params(obj["params"])
     return obj
