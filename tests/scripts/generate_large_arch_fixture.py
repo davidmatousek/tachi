@@ -6145,7 +6145,7 @@ def pr2r_report_files(root: str) -> dict:
 # --- the threats-md stage (ADR-050 D6 item O-beta, rev. 4's reference form; S1P-A147) ----------------------------------------------------------
 # Two scenarios on the forms run's findings. `threats-md`: a baseline whose category tables and Section 7 hold the carried rows, and parts that write each
 # UNCHANGED item of a category table or Section 7 in the reference form (the keys of tachi_parts.THREATS_MD_REFERENCE_KEYS). `threats-md-legacy`: a legacy
-# baseline whose Section 7 is a list, not a table: the planner finds nothing to resolve a reference from, so it flags the plan (params.full_form true) and
+# baseline whose Section 7 is a numbered list, not a table: the planner finds nothing to resolve a reference from, so it flags the plan (params.full_form true) and
 # every UNCHANGED item is written in the full form from the start. Only the stage's own files are built: the sections manifest, the plan, batch inputs and parts, and the baseline.
 #
 # T166's planner (confirmed): the plan's `refs` holds the baseline pointer as {PR2R_THREATS_MD_POINTER: <baseline run directory>}, as the trees plan's does, and the
@@ -6183,12 +6183,13 @@ def pr2r_threats_md_flag(legacy: bool) -> dict:
 
 
 def pr2r_threats_md_legacy_baseline(world: dict) -> str:
-    """A legacy baseline: the front matter, Section 4c, and a Section 7 that is a bulleted list, which the reference-set reader cannot take rows from."""
+    """A legacy baseline: the front matter, Section 4c, and a Section 7 that is a numbered list of bolded IDs: the reference-set reader reads it (form list), and a list holds no row to copy from."""
     rows = ir2_baseline_rows(world)
     return "\n".join(pr2_frontmatter(PR2_BASELINE_DATE, PR2_BASELINE_RUN_ID) + [
-        "# Threat Model Report", "", "This file is an old baseline run's threats.md: Section 7 is a list of bullets, with no table.", "",
+        "# Threat Model Report", "", "This file is an old baseline run's threats.md: Section 7 is a numbered list of bolded finding IDs, with no table (the "
+        "list form that the shared reader still reads).", "",
         "## 4c. Resolved Findings", "", table(("ID", "Component", "Threat", "Last Risk Level", "Resolution Reason"), PR2R_EARLIER), "", "---", "",
-        "## 7. Recommended Actions", ""] + ["- %s: %s" % (row[0], row[6]) for row in rows])
+        "## 7. Recommended Actions", ""] + ["%d. **%s**: %s" % (number, row[0], row[6]) for number, row in enumerate(rows, start=1)])
 
 
 def pr2r_threats_md_manifest(world: dict) -> str:
@@ -6291,7 +6292,7 @@ def pr2r_threats_md_expected(name: str, root: str) -> str:
         "sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
     ]
     if legacy:
-        notes.append("The baseline is a legacy one: its Section 7 is a bulleted list, so the planner can't read it, pins no baseline input and sets "
+        notes.append("The baseline is a legacy one: its Section 7 is a numbered list, the reader's list form, so the planner finds no row to copy from, pins no baseline input and sets "
                      "params.full_form true, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form.")
     else:
         notes.append("The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item "

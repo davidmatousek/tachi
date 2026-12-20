@@ -1764,10 +1764,11 @@ def test_pr2r_the_baseline_cells_a_reference_item_leaves_to_the_joiner_equal_the
     assert checked >= 40
 
 
-def test_pr2r_the_legacy_baseline_has_no_section_7_table_so_the_reference_set_reader_refuses_it(committed, pr2_parsers):
+def test_pr2r_the_legacy_baseline_is_a_threats_md_the_shared_reader_reads_in_its_list_form_and_holds_no_row_to_copy(committed, pr2_parsers):
     t = pr2r_tmd(committed, "threats-md-legacy")
-    with pytest.raises(pr2_parsers.ReferenceSetError):
-        pr2_parsers.parse_reference_set(t.baseline, "legacy")
+    found = pr2_parsers.parse_reference_set(t.baseline, "legacy")  # a real legacy shape: it parses, so every reader of committed threats.md files takes it
+    assert found["form"] == "list" and found["open"], "Section 7 is a numbered list of bolded IDs, not a table"
+    assert not re.search(r"(?m)^\| *(Finding )?ID ", t.baseline.split("## 7. Recommended Actions")[1]), "no table row for the joiner to copy a cell from"
     assert gen.pr2r_threats_md_flag(True).items() <= t.plan["params"].items() and "baseline_threats" not in t.plan["inputs"]
     assert any(item.get("status") == "UNCHANGED" for _, _, part in t.batches for item in part["items"])
 

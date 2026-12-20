@@ -2,7 +2,7 @@
   "notes": [
     "The stage's own files for the forms run: the sections manifest the orchestrator writes after Phase 4, the plan, one batch input and part for each planned part, and the baseline that the manifest's baseline.source names. The manifest counts 0 rows for every table that no finding keys, so the plan holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
     "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
-    "The baseline is a legacy one: its Section 7 is a bulleted list, so the planner can't read it, pins no baseline input and sets params.full_form true, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form."
+    "The baseline is a legacy one: its Section 7 is a numbered list, the reader's list form, so the planner finds no row to copy from, pins no baseline input and sets params.full_form true, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form."
   ],
   "run": {
     "baseline": "baseline/threats.md",
