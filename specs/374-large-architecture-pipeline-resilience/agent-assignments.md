@@ -1,13 +1,13 @@
 # Agent Assignments: Large-Architecture Pipeline Resilience (F-374)
 
-**Source**: `tasks.md` v1.6 (2026-11-25), which folds the rulings made during W2′ (S1P-A22 to A63 and S1P-PM7 to PM11) into v1.5. v1.5 (2026-11-24) folded session S1′'s W2′-entry rulings (S1P-T1 to T16, S1P-A1 to A17 and S1P-PM1 to PM6) into v1.4. v1.4 came after the `/aod.analyze` gate, which re-ran clean, and carries the triple sign-off of 2026-11-22 (PM and Architect APPROVED_WITH_CONCERNS, Team-Lead APPROVED). Produced by `/aod.tasks` Step 6. Where this file and tasks.md differ, tasks.md governs.
+**Source**: `tasks.md` v1.7 (2026-12-19), which folds W5′'s first session and the PM's T134 ruling (S1P-A140 to A162 and S1P-PM18 to PM28): the FX″ fix wave (T164–T175), the post-cure default run (T176), T163, and T132's split into T132a and T132b. v1.6 (2026-11-25) folds the rulings made during W2′ (S1P-A22 to A63 and S1P-PM7 to PM11) into v1.5. v1.5 (2026-11-24) folded session S1′'s W2′-entry rulings (S1P-T1 to T16, S1P-A1 to A17 and S1P-PM1 to PM6) into v1.4. v1.4 came after the `/aod.analyze` gate, which re-ran clean, and carries the triple sign-off of 2026-11-22 (PM and Architect APPROVED_WITH_CONCERNS, Team-Lead APPROVED). Produced by `/aod.tasks` Step 6. Where this file and tasks.md differ, tasks.md governs.
 
 **Agents**: only exact names from `.claude/agents/_README.md`.
 - The `tachi-*` agents are subjects under test, never assignees.
 - The team-lead assigns and signs off, and is never an assignee.
 - The `orchestrator` runs every wave and holds the gates.
 
-**Scope**: 161 tasks in two PRs. PR 1 is 91 tasks (Tracks S and R, #423, delivered as `d03ee9a`). PR 2 is 70 tasks (Track O, #425, base `main`): v1.5 adds T151, T152, T154 and T155, and leaves T153 unused; v1.6 adds T156–T162. Task IDs aren't monotonic after v1.0, so phase and wave carry the order.
+**Scope**: 176 tasks in two PRs. PR 1 is 91 tasks (Tracks S and R, #423, delivered as `d03ee9a`). PR 2 is 85 tasks (Track O, #425, base `main`): v1.5 adds T151, T152, T154 and T155, and leaves T153 unused; v1.6 adds T156–T162; W5′ added T163; v1.7 adds T164–T176 and splits T132 into T132a and T132b. Task IDs aren't monotonic after v1.0, so phase and wave carry the order.
 
 ## 1. Agent Assignment Matrix
 
@@ -219,19 +219,39 @@ One row per task, grouped by PR and then by wave. Estimates are in eng-days. "c"
 | T127 | — | X | `devops` | 0.15 | The integration's residual (v1.5): a plain re-merge only if `main` moved, the parity re-check, D16's figures, the push and TW-CI |
 | T128 | — | ADR | `architect` | 0.15 | Hold the P1′ checkpoint, after T124–T127 |
 
-**W5′** (9 tasks)
+**W5′** (12 tasks, in three sessions; v1.7)
 
 | Task | Story | Lane | Agent | Est. (d) | Task, in brief |
 |---|---|---|---|---|---|
-| T129 | — | X | `devops` | 0.15 | Set up W5′'s scratch adopters: the branch build installed with `scripts/install.sh`;… |
-| T130 | US1b | L | `tester` | 0.50 | Run `/tachi.threat-model` baseline-aware on the fixture, at the adopter default effort… |
-| T131 | US1b | L | `tester` | 0.50 | Unless TW-L1 fired, run `/tachi.threat-model` at `effort=max`, covering the report… |
-| T132 | US4 | L | `tester` | 0.30 | Check the typed-agent stop: a small threat-model run with one roster agent uninstalled… |
-| T133 | — | G | `orchestrator` | 0.10 | Run the W5′ gate (M5b) |
-| T134 | — | PM | `product-manager` | 0.10 c | Conditional, only on a return from T130 or T133 |
+| T129 | — | X | `devops` | 0.15 | Set up W5′'s scratch adopters: the branch build installed with `scripts/install.sh`;… (done) |
+| T130 | US1b | L | `tester` | 0.50 | Run `/tachi.threat-model` baseline-aware on the fixture, at the adopter default effort… (done: two attempts, the pre-cure evidence) |
+| T131 | US1b | L | `tester` | 0.50 | The max run and the PDF run. v1.7: part 2 (the PDF) done; part 1 held for a real max run in session three, `CLAUDE_CODE_EFFORT_LEVEL=max claude --effort max` (S1P-PM21) |
+| T132a | US4 | L | `tester` | 0.10 | v1.7, session two on the current build: the typed-agent stop (US-4 #1), after T145 (S1P-PM27) |
+| T132b | — | L | `tester` | 0.20 | v1.7, session three on the final build: R-27's smoke runs, with their fallback rates (S1P-PM27) |
+| T133 | — | G | `orchestrator` | 0.10 | Run the W5′ gate (M5b); v1.7: on the final build, after T176, T131 and T132b |
+| T134 | — | PM | `product-manager` | 0.10 c | Conditional, only on a return from T130 or T133 (fired; ruled S1P-PM18 to PM28, Path A) |
 | T145 | US1b | L | `tester` | 0.30 | After T111, plant a truncation in a live run of the built branch, by S-9's method (PM-T2); after T160, in its session |
-| T160 | US1b | L | `tester` | 0.25 | v1.6: the watch's live demonstration, Runs 1 and 2, first in the second session; TW-W's disposition decided in advance (S1P-A37) |
-| T161 | — | FX′ | `senior-backend-engineer` | 0.20 c | v1.6, conditional on TW-W or TW-D: remove the watch before merge, fix and re-run once, or re-amend the deadline |
+| T160 | US1b | L | `tester` | 0.25 | v1.6: the watch's live demonstration, Runs 1 and 2, first in the second session; TW-W's disposition decided in advance (S1P-A37); v1.7: it releases FX″'s CS, OT and ADR lanes |
+| T161 | — | FX′ | `senior-backend-engineer` | 0.20 c | v1.6, conditional on TW-W or TW-D: remove the watch before merge, fix and re-run once, or re-amend the deadline; v1.7: it lands before C-1 |
+| T163 | — | FX′ | `senior-backend-engineer` | 0.20 | Added at W5′ under TW-L2: the fixed dispatch line sends agents to "Ending Your Report" (S1P-A140 to A145; done, `8652673`) |
+| T176 | US1b | L | `tester` | 0.30 | v1.7, session three: the post-cure default run, S1P-A160's ten checks and the 800k pass criterion; it claims US-1b #1 (S1P-PM22, PM24) |
+
+**FX″** (12 tasks; v1.7, the Path A fix wave beside W5′'s session two)
+
+| Task | Story | Lane | Agent | Est. (d) | Task, in brief |
+|---|---|---|---|---|---|
+| T164 | — | ADR | `architect` | 0.30 | C-1's contract text and ADR-050 rev. 4: D1's sentence (S1P-PM20), D6's O-β and failure clause, the Known limitations; S1P-A150's and S1P-A153's contract lines |
+| T165 | — | CP | `senior-backend-engineer` | 0.15 | C-1's reference form for UNCHANGED items in `tachi_parts`, with validator cases; first slice for T167, T169 and T171 |
+| T166 | — | CS | `senior-backend-engineer` | 0.45 | C-1 in `tachi-stage.py`: the plan's baseline pointer, digest and readability flag (slice 1, for T167), then `baseline-index` |
+| T167 | — | J | `senior-backend-engineer` | 0.45 | C-1's joiner: references resolved on the pinned baseline, exact copy, `invalid` on no row, the exit-4 clause for both forms, the stamp digest |
+| T168 | — | OT | `senior-backend-engineer` | 0.20 | C-1's orchestrator text (Phases 0, 1a, 3 and 4 on the projection) and `baseline-correlation.md`; rule 3's and reconcile's ride-alongs; pins |
+| T169 | — | F | `tester` | 0.15 | The fixtures for C-1 (`pr2-runs` in the reference form) and S1P-A153 (the report batch inputs' `tree_paths`) |
+| T170 | — | CS | `senior-backend-engineer` | 0.20 | S1P-A150: the run-level `fail` closes open batch stages, with the plan's counts |
+| T171 | — | CS | `senior-backend-engineer` | 0.15 | S1P-A153's data form: the planner fills `tree_paths` in the `report` stage, and the validator checks it |
+| T172 | — | OT | `senior-backend-engineer` | 0.15 | The ride-alongs: S1P-A158's sentence, Step F's sentence, `threat-report.md`'s `tree_paths` text, with pins (S1P-PM28) |
+| T173 | — | CS | `senior-backend-engineer` | 0.10 | C-1's lane confirms by diff that the watch, the dispatch-record path and the end marker are unchanged (S1P-PM27) |
+| T174 | — | X | `devops` | 0.15 | The gated suite in a scratch clone, the offline end-to-end run on 3.12 and 3.14.4, the coverage figures, one push and CI on the head SHA |
+| T175 | — | G | `orchestrator` | 0.10 | FX″'s pricing gate: the team-lead's re-projection on the measured basis against T0 + 10.2; the NEXT-SESSION handoff |
 
 **W6′** (5 tasks)
 
@@ -265,7 +285,8 @@ One row per task, grouped by PR and then by wave. Estimates are in eng-days. "c"
 | W2′ | S1′ | X: `devops` (0.60); ADR: `architect` (0.40); G: `orchestrator` (0.10); HL: `senior-backend-engineer` (1.10, +0.30 k, fired); R3b: `senior-backend-engineer` (1.75); OS: `senior-backend-engineer` (1.00, +0.30 k, not fired); O2: `senior-backend-engineer` (0.85); F: `tester` (0.45); L: `tester` (0.30); T: `senior-backend-engineer` (0.95, +0.25 k, fired); OCt: `tester` (0.35); OC: `senior-backend-engineer` (1.05) | v1.6: T085 → the entry gate → T151 → T152 (E1–E5) → T116 → T117 → T150 (HL): 2.05, + 0.1. R3b, T and OS end within 0.1 of it | 2.6 |
 | W3′ | S1′ | OC: `senior-backend-engineer` (0.85); O3: `senior-backend-engineer` (0.99); X: `devops` (0.50); O2: `senior-backend-engineer` (0.77); T: `senior-backend-engineer` (0.48); P′: `senior-backend-engineer` (0.60); G: `orchestrator` (0.10) | v1.6: O3's T097, T101 and T119, 0.99, since T111 ran in W2′, + 0.2 (T111's fallback: O2 at 1.22, window 1.55) | 1.25 |
 | W4′ | S2′ | PM: `product-manager` (0.00, +0.10 c/k); E2E: `tester` (0.40, +0.10 c/k); REV: `code-reviewer` (0.35); SEC: `security-analyst` (0.25); X: `devops` (0.15); ADR: `architect` (0.15) | v1.5: T124 (0.4) → T127's residual (0.15): 0.55 + 0.15 | 0.7 |
-| W5′ | L′ | X: `devops` (0.15); L: `tester` (1.85, in two sessions: T130 → T131, 1.0; T160 → T145 → T132, 0.85); G: `orchestrator` (0.10); PM: `product-manager` (0.00, +0.10 c/k); FX′: `senior-backend-engineer` (0.00, +0.20 c/k) | the live matrix's wall clock, with T145 and v1.6's T160 and checks | 2.1 |
+| W5′ | L′ | X: `devops` (0.15); L: `tester` (v1.7: three sessions. Session one, done: T130's two attempts and T131's PDF part. Session two, on the current build: T160 → T145 → T132a, 0.65. Session three, on the final build: T176 → T131's max part → T132b, about 0.8); G: `orchestrator` (0.10, T133 in session three); PM: `product-manager` (T134 fired and ruled); FX′: `senior-backend-engineer` (T163 0.20, done; +0.20 c/k for T161) | the live matrix's wall clock; session one measured 0.71 eng-days (S1P-PM19) | 2.1 (plan basis) |
+| FX″ (v1.7) | L′'s second session | ADR: `architect` (0.30); CP: `senior-backend-engineer` (0.15); CS: `senior-backend-engineer` (0.90); J: `senior-backend-engineer` (0.45); OT: `senior-backend-engineer` (0.35); F: `tester` (0.15); X: `devops` (0.15); G: `orchestrator` (0.10) | T160's TW-W disposition (0.25) → CS's T166 → T170 → T171 (0.8); then T173, T174 and T175, 0.3 | 1.35, with session two inside it |
 | W6′ | S3′ | CO: `product-manager` (0.30); CO: `architect` (0.20); CO: `devops` (0.40); CO: `orchestrator` (0.15) | T136 → T137 → T138: 0.6 + 0.15 | 0.75 (+0.15 coordination) |
 
 ### Sessions (`/aod.build`, at most three waves per session)
@@ -278,7 +299,7 @@ One row per task, grouped by PR and then by wave. Estimates are in eng-days. "c"
 | S3 | PR 1's W6 | PR 1 delivered, T082 and T083 (M6a) |
 | S1′ | PR 2's W2′ and W3′, in PR 2's own worktree. W2′ includes its entry: T085, the entry gate, the hoist and the two entry pushes. Two waves, so it stays under the three-wave ceiling | the NEXT-SESSION handoff at T122 |
 | S2′ | PR 2's W4′ | P1′, T128 |
-| L′ | PR 2's W5′ | the W5′ gate, T133 (M5b) |
+| L′ | PR 2's W5′, in three sessions (v1.7): one (done), two beside FX″, and three on the final build after FX″ | session one ended at T134's ruling; FX″ ends at T175's handoff; session three ends at the W5′ gate, T133 (M5b) |
 | S3′ | PR 2's W6′ | PR 2 delivered, T138 and T139 (M6b) |
 
 **Lane CO** (W6, W6′) runs one agent per close-out task: `product-manager` for the notes and bookkeeping, `architect` for the KB entry, design rows and follow-ups, `devops` for the regeneration and delivery, and `orchestrator` for the completion report and the tail (F4). Lane X holds W5's and W5′'s adopter setup (T072, T129). Lane F regenerates the fixture at the start of T103 (C2), inside W2′'s entry gate and before the pre-hoist push (S1P-A5). Lane X also makes W2′'s three pushes (T114). Lane HL (v1.5) runs #443's hoist at W2′'s entry (T151, T152), then the joiner (T106, T107).
@@ -297,6 +318,7 @@ One row per task, grouped by PR and then by wave. Estimates are in eng-days. "c"
 | G1′e (v1.5) | T155 (orchestrator) | W2′'s entry | T085's parity (done); T154's cross-read; T103's regeneration slice; the entry census, which is PR 2's pre-state (S1P-PM5); T152's E1–E5 and S1P-PM2's check before any code against the hoist | TW-HL; TW-CI at the pre-hoist push and at the entry push (T114); TW-N3 |
 | G2′ | T122 (orchestrator, invoking the team-lead) | W3′'s end | PR 2 re-projected from actual lane times | PR 2's bound (→ T123), TW-N3, TW-CI (T098) |
 | G3′ | T127 (devops), then T128 (architect) | W4′'s end | T127's residual (v1.5): a plain re-merge only if `main` moved, and the parity re-check; one push green against the entry's totals; ADR-050 D16's coverage gate, with its figures recorded (the owning lanes close any shortfall); P1′ | TW-CI (→ T071) |
+| GFX″ (v1.7) | T174 (devops), then T175 (orchestrator, invoking the team-lead) | FX″'s end, before session three | T173's diff; the gated suite, the offline end-to-end run on 3.12 and 3.14.4 and the coverage figures, in a scratch clone; one push and CI on the head SHA; the measured re-projection | TW-CI; PR 2's bound (above T0 + 10.2 measured, or T0 + 15.0 on either basis → the PM, S1P-PM19) |
 | G4′ | T133 (orchestrator) | W5′'s end (M5b) | the live matrix's dispositions; v1.6: T160's demonstration, S1P-A39's whole-report check and T162's threshold | TW-L1 (from T130 → T134), TW-L2, TW-L3, TW-CTX, the PM's 25% fallback return (→ T134); v1.6: TW-W (→ T161, or T134 on a second failure) and TW-D (→ T161) |
 | G5′ | T139 (orchestrator) | after PR 2 merges (M6b) | the completion report for the team-lead's sign-off; the `[POST-MERGE]` tail issue | — |
 
@@ -319,6 +341,7 @@ Each window is max(longest stated chain × 1.25, chain + push-and-gate tail), ro
 | 2, v1.5 | T0 + 7.0 (the plan's basis) | 2.5 | 1.4 | 0.7 | 2.0 | 0.75 | 0.15 | **T0 + 14.5** | 11.45 / 22.95 |
 | 2, v1.6 | T0 + 7.0 (the plan's basis) | 2.6 | 1.25 | 0.7 | 2.1 | 0.75 | 0.15 | **T0 + 14.55** | 11.4 / 23.0 |
 | 2, v1.6 measured | T0 + 3.02 (now) | 1.45 (the rest) | 1.25 | 0.7 | 2.1 | 0.75 | 0.15 | **about T0 + 9.4** | — |
+| 2, v1.7 measured (S1P-PM19) | T0 + 4.9 (after W5′'s session one) | — | — | — | FX″ with session two inside it, 1.35; session three, 0.9 | 0.75 | 0.15 | **about T0 + 8.1** on this plan; the PM's central is T0 + 9.2, and the re-trip point T0 + 10.2 | — |
 
 - **PR 1** against TW-0, re-based to **T0 + 11.0** (condition 4, Option A): a margin of 0.95.
 - **PR 2** against its bound, **T0 + 15.0**:
@@ -326,6 +349,7 @@ Each window is max(longest stated chain × 1.25, chain + push-and-gate tail), ro
   - T150's runtime floor (+0.1) lengthens W2′'s chain (re-run F10);
   - W3′'s throttle (+0.1) and T124's re-run (+0.05) are now in the central (F8). v1.5 removes both: H14 is retired, and T124's re-run is conditional;
   - **v1.5:** T0 + 14.5 on the plan's basis, a margin of 0.5. On the measured basis it is about T0 + 10.15. Across the hoist's estimate band it runs from T0 + 14.25 to 14.85, and TW-HL caps the fallback at about T0 + 14.75.
+  - **v1.7 (S1P-PM19):** the measured basis governs. The bound stays T0 + 15.0, and the re-trip point is reset to T0 + 10.2 measured, checked at T175, T133 and T138. The plan basis, about T0 + 18.2, is recorded only.
   - **v1.6:** T0 + 14.55 on the plan's basis, a margin of 0.45, or T0 + 14.85 under T111's fallback. On the measured basis it is about T0 + 9.4 (9.7). T161, if it fires, adds about 0.1. Only T111's fallback with T161 and a longer second W5′ session together passes T0 + 15.0 (about 15.1), and T089's rule then sends it to the PM. S1P-PM11 dropped the batch-stage extension (about +0.35).
 - **Ratio.** PR 1 implies 0.45, on 22.57 base eng-days. Confidence LOW–MEDIUM.
 - **W1′** runs inside PR 1's W2–W3 (T0 + 2.95 to 7.0), off PR 2's critical path.
@@ -360,6 +384,7 @@ Each window is max(longest stated chain × 1.25, chain + push-and-gate tail), ro
   - W1, W2 and W3′ reach five, and W3 has four;
   - W2′ has six lanes (HL, R3b, OS, T, OC and O2), but never more than five in flight (v1.5). It reaches five at the hoist's start and again from about W2′ + 1.17 to 1.53, with fewer in between. **v1.6:** O2's T111 and T157, OC's T159 and the ADR lane's T162 run now, beside T152b and T091b (four lanes in flight). Once T152's E1–E5 are green, the five code lanes (OS, T, OC, R3b, HL) want slots: when a sixth would dispatch, OS holds T092's code first, then HL holds T107, since both have the most slack. FX′ (T161) runs only in W5′, when no other senior-backend-engineer lane does;
   - W1′ added O2's T093 only during PR 1's W3.
+  - **FX″ (v1.7)** has four lanes in flight (CP, CS, J and OT), and five only if T161 runs on FX′ before C-1. Each file has one writer at a time: CP hands `tachi_parts.py` to CS once T165 commits, and CS, OT and the ADR lane wait for T160's TW-W disposition because they share T161's files. CS carries 0.9 d in a 1.35 window (67%), under the 80% rule.
 - **The conditional fix lane (FX).** T146 covers W4's review findings, and T147 covers W5's TW-L2 fix-and-rerun (0.25 d each). It counted toward the cap. PR 1 is delivered, so it can't run again (v1.5).
 - **The five-lane fallback (H14)** is retired at v1.5: with no FX lane, PR 2 yields nothing. It used to make O2 hold T094 in W2′, and P′ slip first in W3′.
 - **The load rule.** No agent instance runs above 80% of its wave window.
@@ -368,12 +393,12 @@ Each window is max(longest stated chain × 1.25, chain + push-and-gate tail), ro
 
 | Agent | Tasks | Effort (d), conditional and contingency included |
 |---|---|---|
-| `senior-backend-engineer` | 83 | 26.25 |
-| `tester` | 21 | 7.20 |
-| `devops` | 20 | 4.02 |
-| `architect` | 13 | 2.25 |
+| `senior-backend-engineer` | 92 | 28.30 |
+| `tester` | 24 | 7.65 |
+| `devops` | 21 | 4.17 |
+| `architect` | 14 | 2.55 |
 | `product-manager` | 7 | 1.20 |
-| `orchestrator` | 10 | 1.10 |
+| `orchestrator` | 11 | 1.20 |
 | `code-reviewer` | 2 | 0.65 |
 | `security-analyst` | 3 | 0.60 |
 | `debugger` | 2 | 0.40 |
