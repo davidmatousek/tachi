@@ -37,7 +37,7 @@ Scripts recompute every path from `--out` and these IDs, never from a path store
 | `schema`, `plan_id`, `batch_id`, `stage`, `agent_type`, `finding_ids` | as in §1 |
 | `attempt` | an integer, 1–3 |
 | `part_path` | an absolute path under `<plan_id>/parts/` |
-| `tree_paths` | in `trees`, `{finding_id: absolute path under <plan_id>/trees/}`, one per ID; `{}` elsewhere |
+| `tree_paths` | in `trees`, `{finding_id: absolute path under <plan_id>/trees/}`, one per ID. In a `report` batch of `threat_analysis`, `{finding_id: <out>/attack-trees/<id-lowercase>-attack-tree.md}`, one per unit whose `tree` is true (an open Critical or High finding), with `<out>` absolute; `{}` when the batch has no such unit (ADR-050 rev. 4, S1P-A153: "The report's `tree_paths`", below). `{}` elsewhere |
 | `units` | the batch's unit rows, as verbatim data. In `compensating-controls`, an UNCHANGED unit's row also holds its baseline's persisted narrative text and its evidence-class values (`evidence[]`, `matrix_row`, `recommendation_body`), all decoded, for the agent to copy. So a carried string is escaped once per render (ADR-050 D2, RR1). In `threats-md`, each unit is `{section, finding_id}` or `{section, row}` (item O-β). In `report`, a section part's unit is `{section, key, …}` and a findings part's is `{section, finding_id, …}` (item O-γ) |
 | `refs` | an object mapping the stage's closed pointer names (architecture, threats, baseline files, target) to absolute paths that the command validated. It is a verbatim copy of the plan's `refs` (§4), written for the agent, and no script reads it (ruled at W2) |
 | `params` | an object of the stage's closed parameters, for example `scoring_date` as `YYYY-MM-DD` |
@@ -250,7 +250,7 @@ Each reading is one the sources left open. `tachi_parts` (T012, T013), `tachi-st
 
 The renderer's read lands in that commit or after it. The schema string stays `tachi.plan/1`, because no release has shipped the old key set.
 
-## Stage payload: `threats-md` (item O-β; ADR-050 D6, rev. 3)
+## Stage payload: `threats-md` (item O-β; ADR-050 D6, rev. 3, with C-1's carried rows at rev. 4)
 
 The orchestrator writes these parts itself, after Phase 4 and its section manifest (`threat-model-records.md`, "The section manifest"), and `join-threats-md.py` joins them. Every part holds rows of one table, and nothing in a part is markdown.
 
@@ -296,6 +296,31 @@ Where `output-schemas.md` and the template disagree, the template governs, excep
   - Edge whitespace is removed at intake, by PR 1's W1 reading for every evidence string, and a value that is empty after that rejects the part.
 - No `threats-md` value is narrative, so step 11 doesn't run.
 
+**Carried rows by reference (ADR-050 rev. 4, C-1; S1P-A147, S1P-PM20).** An `UNCHANGED` item of the eight category tables or of `actions` (Section 7) takes one of two forms. Every other item, `NEW` and `UPDATED` items and every row section's included, keeps the full key set above.
+
+| Table kind | The reference form's keys, in header order | The cells the joiner copies from the baseline's row |
+|---|---|---|
+| the six STRIDE tables | `finding_id`, `status`, `maestro_layer` | `component`, `threat`, `likelihood`, `impact`, `risk_level`, `mitigation` |
+| `agentic`, `llm` | `finding_id`, `status`, `maestro_layer`, `owasp_reference` | as for the STRIDE tables |
+| `actions` | `finding_id`, `status`, `pattern`, `maestro_layer` | `component`, `threat`, `risk_level`, `mitigation` |
+
+- **The reference form** holds exactly the keys in its row, with `status` `UNCHANGED`. `maestro_layer` is Phase 1a's re-derivation and `owasp_reference` its 2025-to-2026 re-keying, so neither can come from the baseline. `pattern` is Phase 3.6's.
+- **The full form** holds the table's whole key set, as before rev. 4, and stays valid for every `UNCHANGED` item.
+- **No other mix.** An `UNCHANGED` item that holds any key outside its reference set is read as the full form, so a missing key is `lacks the key <k>`. A reference-form item with an extra key is `has the unknown key <k>`. Both are `invalid` at step 8 (`tachi_parts.THREATS_MD_REFERENCE_KEYS`).
+- **The source row** is the pinned baseline's row of the same ID in the same table kind: the category table for a category row, and the baseline's Section 7 for an `actions` row. The category tables are read by `tachi_parsers.parse_markdown_table` under their headings, and Section 7 by `parse_reference_set` in its table form. When two rows name one ID, the first wins. A row is **usable** when its table has every copied column, its reader didn't find it too wide or lacking, and its copied cells pass this section's checks for a full-form item.
+- **Held to the baseline at `reconcile`.** A part that passes steps 1 to 10 is then held to the pinned baseline, as a `trees` part is held to its tree files:
+  - a reference-form item whose ID has no usable source row makes the part `invalid`, and the detail names the item and says `no baseline row`. Its retry writes the item in the full form, or as `UPDATED` when the orchestrator means to change it;
+  - a full-form `UNCHANGED` item whose ID has a usable source row must equal it: each copied cell equals the baseline's cell as the reader returns it. One that differs makes the part `invalid`, and the detail names the item and the key and says `differs from the baseline row`, never either value. Its retry writes the item in the reference form, or as `UPDATED`;
+  - a full-form `UNCHANGED` item with no usable source row is accepted as written. Nothing exists to compare it with (ADR-050 Known limitations, "Carried rows with no readable baseline row").
+
+  The retry is §4's `invalid` retry, with the same units, and its wave entry's `problem` is that detail.
+- **The joiner copies.** It resolves each reference-form item the same way, on the version that the plan's `inputs.baseline_threats` pins, and copies each cell exactly as the reader returns it. It never re-scores, re-words, trims or re-derives a cell. An item that still has no usable row is exit 2, naming the item and `no baseline row`. After a clean `reconcile` that can't happen, because the plan pins the baseline's digest, so it is a backstop.
+- **The baseline the plan pins.** `plan` resolves the section manifest's `frontmatter.baseline.source` (`threat-model-records.md`, "The section manifest"):
+  - a resolved file is pinned as `inputs.baseline_threats`, `{path, sha256, bytes}`, and `refs` is `{"baseline_dir": <the baseline's run directory>}`;
+  - `params.full_form` is `true` when the manifest names a baseline that `plan` can't use: the resolver refuses it, the file is missing, or the reference-set reader doesn't read it in the table form. It is `false` otherwise, a run with no baseline included;
+  - with no usable baseline, `inputs` holds no `baseline_threats` and `refs` stays `{}`. `plan` says why on stderr and still exits 0, so the run writes every carried row in the full form and loses none.
+- **Section 4c has no reference form.** A `resolved` item keeps its five keys. The orchestrator takes its `last_risk_level` from the projection's `risk_level` (`cli.md`, `baseline-index`), and its `component` and `threat` from the baseline row that a Grep for that ID's row returns, never from a whole-file Read. Nothing checks these two cells against the baseline (ADR-050 Known limitations).
+
 **The orchestrator's protocol** (T112):
 1. After Phase 4, write `.tachi-build/sections.json` once.
 2. Run `tachi-stage.py plan --stage threats-md --out {out} --date {date}`.
@@ -303,9 +328,10 @@ Where `output-schemas.md` and the template disagree, the template governs, excep
 4. Run `reconcile` until it exits 0, writing the parts it lists. On 4, stop with ADR-050 D4's error.
 5. Run `join-threats-md.py --out {out} PLAN`. On anything but 0, stop with D4's error.
 
-**What `plan` and `reconcile` print for `threats-md`.** This overrides `cli.md`'s wave entry for this stage only, and T088 folds it into `cli.md`. Each wave entry is `{batch_id, input_path, part_path, section, finding_ids, rows, problem}`:
+**What `plan` and `reconcile` print for `threats-md`.** This overrides `cli.md`'s wave entry for this stage only, and T088 folds it into `cli.md`. Each wave entry is `{batch_id, input_path, part_path, section, finding_ids, rows, problem, full_form}`:
 - `rows` is `[first, last]`, 1-based, for a row section, and `null` for a finding section;
-- `problem` is `null` on a first attempt, and `missing` for a part that wasn't written. Otherwise it is the earlier attempt's first validation failure, naming the item and the key, never the value.
+- `problem` is `null` on a first attempt, and `missing` for a part that wasn't written. Otherwise it is the earlier attempt's first validation failure, naming the item and the key, never the value. A `no baseline row` problem asks for that item in the full form, and a `differs from the baseline row` problem for the reference form or `UPDATED` (rev. 4);
+- `full_form` is the plan's `params.full_form`, on every entry and every attempt (rev. 4). When it is `true`, every `UNCHANGED` item is written in the full form from the start.
 
 So the orchestrator writes each part without reading its batch input. The batch input stays the record that the plan's digest pins.
 
@@ -336,14 +362,16 @@ So the orchestrator writes each part without reading its batch input. The batch 
   - Section 5a's `Coverage gate passed — all required threat categories evaluated for every component.`, when `gate_gaps` is empty;
   - Section 6's sentence before the risk-level table.
 - **No other prose** is written. The joiner writes nothing for Phase 3.5's record, the populator's block or the two body lines, because their scripts upsert them after the join.
-- **The stamp** follows D4, with `renderer=join-threats-md.py`. The input digest covers the manifest's digest and the accepted parts' items in plan order.
+- **Carried cells.** A reference-form item's copied cells are written as the full form's are, through the same cell sink, so a carried cell is escaped once per join (rev. 4).
+- **The stamp** follows D4, with `renderer=join-threats-md.py`. The input digest covers the manifest's digest, the pinned baseline's digest when the plan pins one (rev. 4), and the accepted items in plan order, each reference-form item with its copied cells.
 
 **The joiner's checks and exit codes.**
 - **Exit 1:** the plan, the manifest or a part is missing or unreadable.
-- **Exit 2:** the plan's digest differs, a batch isn't `done`, the manifest's digest differs from the one the plan recorded, or the manifest or a part fails re-validation.
+- **Exit 2:** the plan's digest differs, a batch isn't `done`, the manifest's or the pinned baseline's digest differs from the one the plan recorded, or the manifest or a part fails re-validation, a reference-form item with no usable baseline row included (rev. 4; the backstop to `reconcile`'s hold).
 - **Exit 4:** the staged file, read back from disk, fails a check:
   - `tachi_parsers.parse_reference_set` must return exactly the manifest's `open` IDs and its `resolved` IDs (none when it is null), with no duplicate. Each finding's values must equal its item's, under the reader's own normalization.
   - No character in step 10's set may appear (P0-4's backstop, through `tachi_parts.forbidden_character`).
+  - **The carried-cell clause (rev. 4; S1P-A147, S1P-PM20 condition 2).** For every `UNCHANGED` item, in the reference form or the full form, whose ID has a usable row in the pinned baseline, each copied cell of the staged file, read back by the same reader, equals the baseline's cell. Section 7's cells are read through `parse_reference_set`, and the category tables' through `parse_markdown_table` under their headings. A difference is a problem that names the table, the key and the ID, never either value.
 - **Exit 0:** the staged file replaces `{out}/threats.md` (`os.replace`). On any other code the canonical file isn't written.
 - Heading order and the headers are constants, so the joiner doesn't check them at run time. A drift test pins them against the template once T119 has aligned it.
 
@@ -420,6 +448,10 @@ A field that falls back or is cut is counted in the report stage's record (`narr
   - **`tree`,** in `threat_analysis` only, is a boolean.
   - **`group_id` and `members`,** in `remediation_roadmap` only, are on a correlation group's primary and on no other unit. `group_id` is the group's ID as Section 4a writes it. `members` holds the Section 7 rows of the group's members, in the top-level form above, in member order with the primary first, as `parse_correlation_groups` returns them over the open IDs (D8).
 - **`refs` is `{}`.** No report agent reads `threats.md` (ADR-050 D6), and each batch input stays within its 4 MiB cap.
+- **The report's `tree_paths` (ADR-050 rev. 4, S1P-A153).** The agent reads each tree from the path its batch input gives, never from a path it derives.
+  - **The planner.** A `threat_analysis` batch input's `tree_paths` maps each unit whose `tree` is true to `<out>/attack-trees/<id-lowercase>-attack-tree.md`, with `<out>` absolute, as `os.path.abspath` gives it. Those files exist, because the report plan pins a finished trees plan (`_trusted_trees_plan`) whose merged manifest lists them. Every other batch input of the stage, and a `threat_analysis` batch with no such unit, has `{}`. A retry's batch input holds the entries of its own units.
+  - **The validator** (`tachi_parts`' batch-input check). In `report`, the map's keys are exactly the batch's units whose `tree` is true, each value is exactly the path above for its key, and the path passes `path_guard_problem` under `--out`. Any other map is refused, as an input that fails its schema.
+  - **The agent.** An empty map means the batch has no tree unit (`threat-report.md`).
 - **§4's readings apply,** with a batch's units in place of its IDs, as for `threats-md`. A batch of two or more units that is `missing` or `unparseable` is halved, and an `invalid` or one-unit batch is retried with the same units.
 
 **The assembler's layout** (`assemble-report.py report`). It numbers the sections present in template order (ADR-050 D14), as `## <n>. <title>`. It takes each finding's lead and roadmap cells from the batch inputs, whose digests the plan pins, and the reference set from `threats.md` as Step 2.9 finds it. Every cell takes D3's cell sink, every fragment D3's prose sink, and each slot resolves against that reference set.
@@ -530,14 +562,15 @@ D4's "any canonical file whose bytes have changed since the plan" includes a fil
 ### PR 2's plans (S1P-A57, R8)
 
 - **`params`** are closed per stage:
-  - `threat-model` and `threats-md`: `{scoring_date}`;
+  - `threat-model`: `{scoring_date}`;
+  - `threats-md`: `{scoring_date, full_form}`. `full_form` is a boolean, ruled at ADR-050 rev. 4 ("Carried rows by reference", above);
   - `trees`: `{scoring_date, rule_applied, reference_digest}`. `rule_applied` is `Rule 1`, `Rule 2`, `no-baseline` or `no-op`, the rule the planner applied (D14), and the merged manifest copies it;
   - `report`: `{scoring_date, reference_digest, trees_plan_id}`.
 
   `scoring_date` is `--date`, as in PR 1, and `reference_digest` comes from the one shared helper. These agree with lane T's RD-4 and RD-10.
 - **`inputs`** are named per stage, as T092's planner writes them (S1P-A107):
   - `threat-model`: `{}`, because the run-level plan reads no file;
-  - `threats-md`: `sections`, the section manifest;
+  - `threats-md`: `sections`, the section manifest, and `baseline_threats`, the baseline `threats.md`, when the plan pins one (rev. 4). Its `refs` is then `{"baseline_dir": …}`, and `{}` otherwise;
   - `trees`: `threats`;
   - `report`: `threats`, `trees_plan` (the trees plan's `plan.json`) and `tree_manifest` (`attack-trees/.manifest.json`), and `attack_chains` only for `chains written` with a surfaced chain (S1P-A58).
 

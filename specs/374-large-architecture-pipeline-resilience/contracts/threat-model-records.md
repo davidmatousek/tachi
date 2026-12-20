@@ -1,6 +1,6 @@
 # Contract: dispatch records, briefs, the ID map and chain files (PR 2)
 
-> Normative for F-374. ADR-050 decision D11 to D14, with D6's items O-α for Phase 2's dispatches and O-β for the section manifest, owns this contract; where this file and the ADR disagree, the ADR governs. Pointers are to `b040fa1`.
+> Normative for F-374. ADR-050 decision D11 to D14, with D6's items O-α for Phase 2's dispatches and O-β for the section manifest (its baseline pointer at rev. 4), owns this contract; where this file and the ADR disagree, the ADR governs. Pointers are to `b040fa1`.
 
 ## Record, brief and chain schemas (PR 2)
 
@@ -256,4 +256,9 @@ The orchestrator writes `{out}/.tachi-build/sections.json` once, in one Write, a
 - **Strings** (W2′ entry erratum S1P-A18; ADR-050 D3's P0-4). No string among the frontmatter's values holds a `"`, a `\` or a character that `tachi_parts.forbidden_character` returns, because the joiner writes each one double-quoted and takes it from an input that isn't a part.
 - **Refusal.** `tachi-stage.py plan --stage threats-md` strict-loads the manifest from its fixed path, and exits 2 when any rule above fails. The orchestrator then stops with ADR-050 D4's error, and the command runs `fail`.
 - **One version.** The plan records the manifest's digest in `inputs`. The joiner reads the manifest at the same fixed path, and exits 2 unless its digest matches.
+- **The baseline pointer (ADR-050 rev. 4, C-1; S1P-A147).** `frontmatter.baseline.source` is also the `threats-md` plan's pointer to the baseline whose rows the joiner copies. `plan --stage threats-md` resolves it with the shared resolver, as the trees stage resolves `baseline.source` (R-6), so the frontmatter, the copied rows and the trees name one baseline.
+  - **Pinned.** A resolved file is recorded in the plan's `inputs` as `baseline_threats`, with its digest, and its run directory in `refs` as `baseline_dir`. The joiner reads only that version.
+  - **Not used.** A source that the resolver refuses, a file that is missing, or one that the reference-set reader doesn't read in the table form is not pinned. `plan` prints why on stderr, records `params.full_form` `true`, and exits 0: every `UNCHANGED` item is then written in the full form (`part-files.md`, "Carried rows by reference"). A refused path is never read.
+  - **No baseline.** `baseline.source` `null` pins nothing, and `refs` stays `{}`. `resolved` is then null, as above, and the run has no `UNCHANGED` item.
+  - The manifest's schema doesn't change: `baseline.source` already holds the value, and its string rules above already apply.
 - **Size.** At fixture scale the manifest is about 7 KB. It stays within S-1's single-write budget up to about 1,400 open findings, at two-space indentation.
