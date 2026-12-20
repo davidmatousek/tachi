@@ -198,3 +198,31 @@ About **T0 + 18.3**: the PM's 18.2 (W4′'s 15.10, T163's 0.2, FX″'s buffered 
 
 - Session three starts on the final build once CI is green at the head SHA. If CI is red, re-check X's and F's lane clause (108 min each) before session three.
 - T133 records both bases with this record's wall clock, audits the window before T129's first record (at most +0.2), and re-projects against T0 + 10.2.
+
+## FX‴'s pricing gate (T179, 2026-12-20)
+
+**Session three,** at `81d1b475` (T177's fix, pushed; G-2 to G-5 passed, and CI's matrix, G-1, was still running at this gate). The team-lead re-projected per TL-T6 as gate G-6 (S1P-A166), under S1P-PM14, S1P-PM19 and S1P-PM38.
+
+### Result: inside the re-trip point, so nothing routes to the PM
+
+| Check (T179) | Value | Fires? |
+|---|---|---|
+| PR 2 on the measured basis, above the re-trip point (T0 + 10.2) | **about T0 + 7.3** (band 7.2 to 8.3) | No: a margin of about 2.9, and 1.9 at the band's top |
+| PR 2 on the measured basis, above the bound (T0 + 15.0) | about T0 + 7.3 | No: a margin of about 7.7 |
+| PR 2 on the plan's basis (S1P-PM13: recorded only) | about T0 + 19.45 (18.3, plus the lane 0.5, X 0.15, CI and install 0.1, T176 attempt 2 0.35 and this gate 0.05) | Routes nothing (S1P-PM19) |
+| TW-ESC's rate scaling | session three so far at about 0.4 of its priced lines (about 3.0 h against about 8 h) | No: under 1.0 |
+| TW-ESC's 50% lane clause, on worked time | FX (T177, 0.5 d) about 10 min, 0.04×; X (T178, 0.15 d, 72 min) about 60 min with CI's watch, 0.83× | No |
+
+### The actuals and the re-projection
+
+- **The larger reading** (8 h per eng-day; the gap from 00:10 to 10:00 excluded, S1P-PM15). From about 10:00: T176 attempt 1 with setup and analysis to 11:00, the triad rulings to 11:45, T177's lane 11:50 to 12:00, G-2 to G-5 by 12:25, CI to about 13:00. That is about 3.0 h, **0.375 eng-days**, closing at about **T0 + 5.7**. FX‴ itself (rulings, lane, gates, CI) is about 2.0 h, or 0.25, against 0.7 priced.
+- **The narrow reading.** The commits read earlier than the orchestrator's account: v1.8 at 11:11 (`8bba39ce`), T177 at 11:22 (`81d1b475`), CI started at 11:22, and the system clock read about 11:30 at this gate. That gives about 2.0 h with CI's end, or 0.25, and PR 2 at about T0 + 7.2. The larger reading governs, as at T175.
+- **Re-projection.** 5.7, plus the rest of session three at 5.7 h, or 0.7 (a new install 0.3 h, T176 attempt 2 1.1, T131's max run with setup 1.5 and its record 0.75, T132b 1.25, T133 0.8), plus W6′ 0.75 and coordination 0.15 unscaled = **about T0 + 7.3**.
+- **Against Path A's pricing.** That's about 0.2 to 0.4 under its 7.5 to 7.7 (the PM's reading 7.7, S1P-PM38), because the 0.5 d lane ran in about 10 minutes.
+- **The band's top.** The rest of session three pessimistic (8.9 h, 1.1), one red CI re-push (+0.075), a fresh session (+0.04), T133's audit (+0.2), S1P-A34's re-amend (+0.05) and T131's second max attempt (+0.25) give about **T0 + 8.3**. There is no third attempt at either level (S1P-PM38), so a further failure reaches the PM as scope, not as time.
+
+### TW-ESC's lane clause, the risk and the handoff
+
+- **X's pre-set check.** If G-1 comes back red, the fix and its re-gate land on X (and on FX for a code-side cause). The clause fires past about 108 min (1.5 × 72), about one red re-push and one re-gate from now. The orchestrator re-checks it before T176 attempt 2, and if it fires, it goes to the PM.
+- **G-3's thin margin, a risk and not a cost.** The largest tree-bearing report input on T176's run directory measured 79,061 B against the 80 KiB rule (81,920 B), leaving 2,859 B, about 3.5%. T176 attempt 2, T131 and T132b each plan their own report inputs, and longer trees could cross it. It isn't in the band. If one does, T177's clause (`REPORT_SIZES["threat_analysis"]` to 16) is about 0.25 d with gates and CI, so the top stays about T0 + 8.55, under 10.2. The real exposure is whether that run stands under the fixed attempt budget, which the architect and the PM rule. Each fix-build run's record should give its largest report input. G-3's figure isn't in `fx3-pr2.md` yet, so T178's record should carry it.
+- **T133** records both bases with the wall clock, re-projects against T0 + 10.2, and aligns the bound row's "either basis" wording with S1P-PM19 (S1P-PM38 item 6).
