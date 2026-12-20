@@ -1988,3 +1988,237 @@ def test_scale_many_parts_and_halved_batches_join_into_the_same_file_as_one_part
     assert len(reference["open"]) == 216 and len(reference["resolved"]) == 70 and reference["duplicates"] == []
     record = plain_run.record()
     assert record["counts"]["open"] == 216 and record["counts"]["resolved"] == 70 and record["counts"]["units"] == record["counts"]["rendered"]
+
+
+# =============================================================================
+# 12. C-1: UNCHANGED rows by reference (T167; ADR-050 rev. 4, S1P-A147 part 1, S1P-PM20)
+# =============================================================================
+#
+# An UNCHANGED item of a category table or Section 7 may hold only ``tp.THREATS_MD_REFERENCE_KEYS``, and the joiner copies the other cells from the baseline
+# ``threats.md`` that the plan pins. # reading: the plan records that baseline as the digest-checked input ``BASELINE_INPUT`` (T166's slice 1 puts the
+# pointer in ``refs`` and the digest in ``inputs``; the joiner reads the plan through one accessor, ``_baseline_of``, so this name is the one place to change).
+
+BASELINE_INPUT = "baseline_threats"
+UNCHANGED_IDS = ("R-1", "S-1", "AG-1")
+FINDING_SECTIONS = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
+
+
+def pin_baseline(run, raw):
+    """Record ``raw`` as the plan's baseline threats.md, as T166 will, and return its path."""
+    path = run.tmp / "baseline" / MD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(raw)
+    run.doc["inputs"][BASELINE_INPUT] = {"path": str(path), "sha256": tp.sha256_hex(raw), "bytes": len(raw)}
+    run.write_plan()
+    return path
+
+
+def as_reference(ids=UNCHANGED_IDS):
+    """A part's mutation: each UNCHANGED item of ``ids`` is written in the reference form, with only the keys that the orchestrator keeps."""
+    def mutate(part):
+        for item in part["items"]:
+            if "finding_id" in item and item.get("status") == "UNCHANGED" and tp.canonical_finding_id(item["finding_id"]) in ids:
+                prefix = item["finding_id"].partition("-")[0]
+                table = "actions" if "pattern" in item else next(section.key for section in FINDING_SECTIONS if prefix in section.prefixes)
+                for key in [key for key in item if key not in tp.THREATS_MD_REFERENCE_KEYS[table]]:
+                    del item[key]
+    return mutate
+
+
+def baseline_bytes(joiner, tmp_path, world=None):
+    """The threats.md of an earlier run, which is what a baseline is."""
+    first = Run(tmp_path / "first", world).ready()
+    assert first.join(joiner).code == 0
+    return first.text.encode("utf-8")
+
+
+def second_run(tmp_path, raw, world=None, mutate=None, pin=True):
+    run = Run(tmp_path / "second", world, plan_id=OTHER_PLAN_ID).write_manifest().plan()
+    if pin:
+        pin_baseline(run, raw)
+    return run.write_parts(mutate=mutate)
+
+
+def finding_row(text, key, finding):
+    """The shared reader's row of ``finding`` in category table ``key`` (decoded, bold stripped), as a dict by header."""
+    section = tp.THREATS_MD_BY_KEY[key]
+    return next(row for row in table_rows(text, last_heading(section)) if tp.canonical_finding_id(row["ID"]) == finding)
+
+
+def section_7_row(text, finding):
+    return next(row for row in tachi_parsers.parse_reference_set(text)["open"] if tp.canonical_finding_id(row["id"]) == finding)
+
+
+def test_c1_a_reference_item_takes_every_carried_cell_from_the_baseline_unchanged(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    run = second_run(tmp_path, raw, mutate=as_reference())
+    kept = [item for entry in run.doc["batches"] for item in json.loads(run.part_path(entry["batch_id"]).read_text(encoding="utf-8"))["items"]
+            if item.get("status") == "UNCHANGED" and "finding_id" in item]
+    assert len(kept) == 2 * len(UNCHANGED_IDS) and all("threat" not in item and "mitigation" not in item for item in kept), "the parts are in the reference form"
+    assert run.join(joiner).code == 0
+    before = raw.decode("utf-8")
+    for finding, key in (("R-1", "repudiation"), ("S-1", "spoofing"), ("AG-1", "agentic")):
+        assert finding_row(run.text, key, finding) == finding_row(before, key, finding)
+        carried = {name: value for name, value in section_7_row(run.text, finding).items() if name in ("component", "threat", "risk_level", "mitigation")}
+        assert carried == {name: value for name, value in section_7_row(before, finding).items() if name in carried}
+    assert finding_row(run.text, "repudiation", "R-1")["Mitigation"] == "Keep a log of \\\\"  # a cell with hostile text, as the baseline held it
+    assert finding_row(run.text, "agentic", "AG-1")["Threat"] == "Threat AG-1 against LLM Agent"
+    assert tachi_parsers.parse_reference_set(run.text)["open"] == tachi_parsers.parse_reference_set(before)["open"]
+
+
+def test_c1_the_full_form_stays_valid_and_a_reference_run_writes_the_same_cells(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    full = second_run(tmp_path / "full", raw)
+    reference = second_run(tmp_path / "ref", raw, mutate=as_reference())
+    assert full.join(joiner).code == 0 and reference.join(joiner).code == 0
+    strip = lambda text: re.sub(r"<!-- tachi-provenance.*", "", text)  # noqa: E731  -- the stamp's digest is its own test
+    # the one difference is the reader's own normalization: it drops the bold markers of S-1's threat, which the full form wrote as the part had them
+    assert strip(reference.text) == strip(full.text).replace("**bold**", "bold")
+
+
+def test_c1_an_id_with_no_baseline_row_in_its_table_kind_is_an_invalid_part_that_names_it(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    lines = raw.decode("utf-8").split("\n")
+    seven = lines.index("## 7. Recommended Actions")
+    without_section_7_row = "\n".join(line for number, line in enumerate(lines) if not (number > seven and line.startswith("| S-1 |"))).encode("utf-8")
+    assert tachi_parsers.parse_reference_set(without_section_7_row.decode("utf-8"))  # still a baseline, with S-1 in its category table only
+    run = second_run(tmp_path, without_section_7_row, mutate=as_reference(("S-1",))).earlier()
+    before = tree_state(run.out)
+    res = run.join(joiner)
+    assert_failure(res, 2, "is invalid", "S-1", "no baseline row", "Section 7", "write the item in the full form")
+    assert tree_state(run.out) == before and (run.out / MD).read_bytes() == EARLIER
+    # ... and the same ID in its category table is found: only the table kind that lacks it fails
+    run = second_run(tmp_path / "again", raw, mutate=as_reference(("S-1",)))
+    assert run.join(joiner).code == 0
+
+
+def test_c1_an_id_that_the_baseline_never_held_is_invalid(joiner, tmp_path):
+    baseline_world = base_world(findings=[f for f in copy.deepcopy(OPEN_FINDINGS) if f["id"] != "AG-1"])
+    raw = baseline_bytes(joiner, tmp_path, baseline_world)
+    run = second_run(tmp_path, raw, mutate=as_reference(("AG-1",)))
+    assert_failure(run.join(joiner), 2, "AG-1", "no baseline row", "the agentic table", "Batch B")
+
+
+def test_c1_a_legacy_baseline_costs_a_retry_and_never_a_finding(joiner, tmp_path):
+    legacy = ("# Threat Model Report\n\n## 7. Recommended Actions\n\n1. **S-1** - Spoofing of the gateway\n2. **R-1** - Missing audit trail\n").encode("utf-8")
+    assert tachi_parsers.parse_reference_set(legacy.decode("utf-8"))["form"] == "list"
+    run = second_run(tmp_path, legacy, mutate=as_reference()).earlier()
+    assert_failure(run.join(joiner), 2, "is invalid", "S-1", "no baseline row")
+    assert (run.out / MD).read_bytes() == EARLIER
+    # the retry in the full form is what the part then holds, and it joins
+    full = second_run(tmp_path / "retry", legacy)
+    assert full.join(joiner).code == 0 and "no baseline" not in full.text
+
+
+@pytest.mark.parametrize("raw", [b"", b"\xff\xfe not utf-8", b"## 7. Recommended Actions\n\nnothing here\n"], ids=["empty", "undecodable", "no table"])
+def test_c1_an_unreadable_baseline_is_a_baseline_with_no_rows(joiner, tmp_path, raw):
+    run = second_run(tmp_path, raw, mutate=as_reference())
+    assert_failure(run.join(joiner), 2, "no baseline row")
+
+
+def test_c1_a_plan_with_no_baseline_makes_every_reference_item_invalid_and_leaves_the_full_form_alone(joiner, tmp_path):
+    run = second_run(tmp_path, b"", mutate=as_reference(), pin=False)
+    assert "baseline_threats" not in run.doc["inputs"]
+    assert_failure(run.join(joiner), 2, "no baseline row")
+    assert Run(tmp_path / "full").ready().join(joiner).code == 0
+
+
+def test_c1_a_baseline_whose_row_does_not_validate_is_no_baseline_row(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path).decode("utf-8")
+    lines = raw.split("\n")
+    row = next(number for number, line in enumerate(lines) if line.startswith("| S-1 |") and line.count(" | ") == 8)  # the category table's row
+    cells = lines[row].split(" | ")
+    cells[-2] = "Gigantic"  # the Risk Level cell of the category table
+    lines[row] = " | ".join(cells)
+    run = second_run(tmp_path, "\n".join(lines).encode("utf-8"), mutate=as_reference(("S-1",)))
+    assert_failure(run.join(joiner), 2, "S-1", "no baseline row that holds a usable value")
+
+
+def test_c1_a_re_keyed_owasp_reference_and_a_re_derived_layer_win_over_the_baselines(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    world = base_world()
+    next(f for f in world["findings"] if f["id"] == "AG-1").update(owasp="ASI-07", layer="L3 " + EM + " Agent Frameworks")
+    run = second_run(tmp_path, raw, world=world, mutate=as_reference())
+    assert run.join(joiner).code == 0
+    row, before = finding_row(run.text, "agentic", "AG-1"), finding_row(raw.decode("utf-8"), "agentic", "AG-1")
+    assert (row["OWASP Reference"], before["OWASP Reference"]) == ("ASI-07", "ASI-01")
+    assert (row["MAESTRO Layer"], before["MAESTRO Layer"]) == ("L3 " + EM + " Agent Frameworks", LAYER)
+    assert {name: cell for name, cell in row.items() if name not in ("OWASP Reference", "MAESTRO Layer")} == {
+        name: cell for name, cell in before.items() if name not in ("OWASP Reference", "MAESTRO Layer")}
+
+
+def test_c1_the_baseline_is_read_only_at_the_version_the_plan_pins(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    run = second_run(tmp_path, raw, mutate=as_reference())
+    path = Path(run.doc["inputs"][BASELINE_INPUT]["path"])
+    path.write_bytes(raw.replace(b"Threat AG-1", b"Another AG-1"))
+    before = tree_state(run.out)
+    assert_failure(run.join(joiner), 2, "changed")
+    assert tree_state(run.out) == before
+
+
+def test_c1_a_full_form_unchanged_item_whose_carried_cells_differ_from_the_baseline_fails_the_exit_4_check(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    world = base_world()
+    next(f for f in world["findings"] if f["id"] == "R-1").update(mitigation="A mitigation that the baseline never held", likelihood="LOW")
+    run = second_run(tmp_path, raw, world=world).earlier()
+    res = run.join(joiner)
+    assert_failure(res, 4, CHECK_FAILED, "Section 7's mitigation for R-1 differs from the baseline's", "the repudiation table's mitigation for R-1 differs from the baseline's",
+                   "the repudiation table's likelihood for R-1 differs from the baseline's")
+    assert "S-1" not in res.err.split("Remedy:")[0] and (run.out / MD).read_bytes() == EARLIER, "only R-1 is named, and the canonical file is untouched"
+
+
+def test_c1_a_changed_cell_is_no_failure_for_an_updated_item_and_an_unchanged_item_without_a_baseline_row_is_unchecked(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    world = base_world()
+    next(f for f in world["findings"] if f["id"] == "T-2").update(mitigation="UPDATED means the cells may differ")  # T-2 is UPDATED
+    next(f for f in world["findings"] if f["id"] == "T-10").update(status="UNCHANGED", mitigation="no baseline row to compare with")
+    lines = raw.decode("utf-8").split("\n")
+    kept = "\n".join(line for line in lines if not line.startswith("| T-10 |")).encode("utf-8")
+    run = second_run(tmp_path, kept, world=world)
+    assert run.join(joiner).code == 0
+    assert finding_row(run.text, "tampering", "T-2")["Mitigation"] == "UPDATED means the cells may differ"
+
+
+def test_c1_a_carried_cell_that_the_staged_file_loses_is_exit_4(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)
+    run = second_run(tmp_path, raw, mutate=as_reference()).earlier()
+    with tampering_with_staged(MD, lambda text: text.replace("Threat AG-1 against LLM Agent", "Threat AG-1 against the LLM Agent")):
+        res = run.join(joiner)
+    assert_failure(res, 4, CHECK_FAILED, "the agentic table's threat for AG-1 differs from the baseline's", "Section 7's threat for AG-1 differs")
+    assert (run.out / MD).read_bytes() == EARLIER
+
+
+def accepted_items(run, plan_id):
+    items = []
+    for entry in run.doc["batches"]:
+        items += tp.read_part(str(run.part_path(entry["batch_id"])), str(run.out), plan_id, entry["batch_id"], STAGE, AGENT, entry["finding_ids"],
+                              run.batch_input(entry["batch_id"])["units"]).part["items"]
+    return items
+
+
+def test_c1_the_stamps_digest_covers_the_baselines_digest(joiner, tmp_path):
+    world = base_world()
+    next(f for f in world["findings"] if f["id"] == "S-1").update(threat="A threat with no bold markers")  # so that a copy and the full form agree to the byte
+    raw = baseline_bytes(joiner, tmp_path, world)
+    run = second_run(tmp_path, raw, world=world, mutate=as_reference())
+    assert run.join(joiner).code == 0
+    digest = tp.read_stamp(run.text)["input_digest"]
+    assert digest == run.record()["input_digest"]
+    # the items are the file's, as the baseline filled them: the full form of the same run
+    full = second_run(tmp_path / "full", raw, world=world)
+    full_items = accepted_items(full, OTHER_PLAN_ID)
+    assert accepted_items(run, OTHER_PLAN_ID) != full_items, "the parts as the orchestrator wrote them are shorter"
+    sections = sha256_of(run.manifest_path)
+    assert digest == tp.input_digest({"sources": {"sections": sections, "baseline": tp.sha256_hex(raw)}, "params": run.doc["params"], "items": full_items,
+                                      "fragments": []})
+    assert digest != tp.input_digest({"sources": {"sections": sections}, "params": run.doc["params"], "items": full_items, "fragments": []})
+    # a baseline of other bytes gives another digest, though every cell that it carries is the same
+    again = second_run(tmp_path / "other", raw + b"\n<!-- a trailing comment -->\n", world=world, mutate=as_reference())
+    assert again.join(joiner).code == 0
+    assert tp.read_stamp(again.text)["input_digest"] != digest
+    # a run with no baseline keeps the digest it always had
+    plain_run = Run(tmp_path / "plain").ready()
+    assert plain_run.join(joiner).code == 0
+    assert tp.read_stamp(plain_run.text)["input_digest"] == tp.input_digest(
+        {"sources": {"sections": sha256_of(plain_run.manifest_path)}, "params": plain_run.doc["params"], "items": accepted_items(plain_run, PLAN_ID), "fragments": []})

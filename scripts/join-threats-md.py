@@ -38,8 +38,16 @@ failure (a digest or pointer mismatch, a batch that isn't done, a manifest or pa
 forbidden character in an input), 4 a check on the staged file failed or a file could not be written. A failure prints D4's four-line message on stderr.
 Stdout is one JSON object, ``{"record", "counts"}``.
 
-Nothing here reads the clock except the stage record's ``finished_utc``. The input digest of the stamp covers the manifest's digest, the plan's
-parameters and the accepted parts' items in plan order, and never the plan ID, so the file is byte-stable across plans (NFR-2). Standard library plus
+**Carried rows (C-1; ADR-050 rev. 4, S1P-A147, S1P-PM20).** An ``UNCHANGED`` item of a category table or Section 7 may be in the reference form
+(``tachi_parts.THREATS_MD_REFERENCE_KEYS``). Its other cells are copied here from the baseline ``threats.md`` that the plan pins (``BASELINE_INPUT``, a
+digest-checked input), from the row of the same ID in the same kind of table, read through ``parse_markdown_table`` and ``parse_reference_set`` and so
+under the reader's normalization and no other: no cell is re-scored, re-worded, trimmed or re-derived. An ID with no usable baseline row (or a plan with
+no baseline) makes its part ``invalid`` (exit 2, naming the item and "no baseline row"), so the retry writes the full form. The exit-4 check adds a
+clause: every carried cell of an ``UNCHANGED`` item that has a baseline row, in either form, is read back from the staged file and equals the baseline's.
+
+Nothing here reads the clock except the stage record's ``finished_utc``. The input digest of the stamp covers the manifest's digest, the baseline's digest
+(when the plan pins one), the plan's parameters and the accepted parts' items in plan order, and never the plan ID, so the file is byte-stable across
+plans (NFR-2). Standard library plus
 the shared helpers, and Python 3.9 syntax.
 """
 from __future__ import annotations
@@ -68,6 +76,7 @@ MD = "threats.md"
 MANIFEST = "sections.json"
 SCHEMA_VERSION = "1.4"  # D15: threats.md stays 1.4
 TITLE = "# Threat Model Report"
+BASELINE_INPUT = "baseline_threats"  # ASSUMPTION (T166 slice 1): the name of the plan's digest-checked input that holds the baseline threats.md
 
 # The eight tables of Sections 3 and 4, in order: a finding is placed in one by its prefix, and Section 7's Category cell is the table's title.
 FINDING_TABLES = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
@@ -129,6 +138,76 @@ def _read_manifest(out: str, plan: Mapping[str, Any], kept: str) -> Tuple[Dict[s
     return manifest, recorded[0]["sha256"]
 
 
+def _baseline_of(plan: Mapping[str, Any], held: Mapping[str, bytes]) -> Optional[Tuple[bytes, str]]:
+    """The pinned baseline ``threats.md`` as ``(its bytes, its digest)``, or ``None`` for a plan with no baseline run.
+
+    The one place that reads the plan's pointer: ``trusted_plan`` has already checked the file against the digest that the plan records, so these are the
+    bytes of the version that plan pinned.
+    """
+    entry = plan["inputs"].get(BASELINE_INPUT)
+    return None if entry is None else (held[BASELINE_INPUT], entry["sha256"])
+
+
+def _carried_keys(section: Any) -> List[str]:
+    """The cells of a category table or Section 7 that an ``UNCHANGED`` item takes from the baseline: those that its reference form doesn't hold."""
+    return [key for key in section.keys if key not in tp.THREATS_MD_REFERENCE_KEYS[section.key]]
+
+
+def _baseline_rows(raw: Optional[bytes]) -> Dict[str, Dict[str, Dict[str, str]]]:
+    """``{table key: {canonical ID: {carried key: the baseline's cell}}}`` for each table that has a reference form, read as the readers give it.
+
+    The category tables are read by ``parse_markdown_table`` under their heading, and Section 7 by ``parse_reference_set``. A baseline that can't be
+    decoded or read, a row that is too wide, a column that the baseline's table lacks, and a row that the reader found lacking in Section 7 give no
+    entry, so an item that names it is ``invalid`` and costs a retry in the full form, never a finding. The first row of an ID wins.
+    """
+    rows: Dict[str, Dict[str, Dict[str, str]]] = {key: {} for key in tp.THREATS_MD_REFERENCE_KEYS}
+    try:
+        text = (raw or b"").decode("utf-8")
+    except UnicodeDecodeError:
+        return rows
+    for section in FINDING_TABLES:
+        names, lines, overlong = dict(zip(section.keys, section.header)), [], []
+        table = tachi_parsers.parse_markdown_table(text, section_header=section.headings[-1], row_lines=lines, overlong=overlong)
+        for row, line in zip(table, lines):
+            try:
+                finding = tp.canonical_finding_id(row.get(names["finding_id"], ""))
+            except ValueError:
+                continue
+            if line not in overlong and all(names[key] in row for key in _carried_keys(section)):
+                rows[section.key].setdefault(finding, {key: row[names[key]] for key in _carried_keys(section)})
+    actions = tp.THREATS_MD_BY_KEY["actions"]
+    try:
+        reference = tachi_parsers.parse_reference_set(text, MD)
+    except tachi_parsers.ReferenceSetError:
+        return rows
+    if reference["form"] == "table":
+        for found in reference["open"]:
+            finding = tp.canonical_finding_id(found["id"])
+            if finding not in reference["lacking"]:
+                rows["actions"].setdefault(finding, {key: found[key] for key in _carried_keys(actions)})
+    return rows
+
+
+def _carry(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]], batch: str, label: str, kept: str) -> Dict[str, Any]:
+    """An ``UNCHANGED`` item in the reference form, with its carried cells copied from the baseline's row. Any other item comes back as it is.
+
+    The copy is validated as a full-form item is (closed values, characters, no empty cell). A row that isn't there, or that doesn't validate, is exit 2
+    with the part's own wording, ``invalid``, naming the item and "no baseline row".
+    """
+    section = tp.THREATS_MD_BY_KEY[table]
+    if table not in tp.THREATS_MD_REFERENCE_KEYS or all(key in item for key in section.keys):
+        return item
+    row = rows.get(table, {}).get(item["finding_id"])
+    reason = "has no baseline row in %s" % ("Section 7" if table == "actions" else "the %s table" % table)
+    if row is not None:
+        try:
+            return tp._threats_md_item(dict(item, **row), section, item["finding_id"])
+        except tp.PartError as exc:
+            reason = "has no baseline row that holds a usable value (%s)" % exc.detail
+    raise tp.StageFailure(2, STAGE, "the part of batch %s is invalid (%s %s)" % (batch, item["finding_id"], reason),
+                          "re-run the batch: write the item in the full form", batch=(batch, label), kept=kept)
+
+
 def _expected_units(manifest: Mapping[str, Any]) -> Dict[str, List[Any]]:
     """What the manifest says each table holds, in the order the file shows it: the row numbers of a table that no finding keys, and the canonical IDs of
     a finding table in S-2 order. Section 7 holds every open ID and Section 4c every resolved one, so one Section 7 row per ID and Section 4c's set hold
@@ -155,10 +234,11 @@ def _batch_label(entry: Mapping[str, Any], units: Sequence[Mapping[str, Any]]) -
     return "rows %d to %d of %s" % (min(rows), max(rows), section) if rows and isinstance(section, str) else "no finding"
 
 
-def _collect(out: str, plan: Mapping[str, Any], kept: str) -> Tuple[Dict[str, Dict[Any, Dict[str, Any]]], List[Dict[str, Any]]]:
+def _collect(out: str, plan: Mapping[str, Any], rows: Mapping[str, Mapping[str, Mapping[str, str]]],
+             kept: str) -> Tuple[Dict[str, Dict[Any, Dict[str, Any]]], List[Dict[str, Any]]]:
     """Every ``done`` batch's part, re-validated against its batch input: ``(items by table and unit, the accepted items in plan order)``.
 
-    A unit is a row number, or a canonical finding ID. The plan lists a halved batch's children next to it, so plan order is unit order. A halved parent
+    An ``UNCHANGED`` item in the reference form is filled from ``rows``, the baseline's (``_carry``). A unit is a row number, or a canonical finding ID. The plan lists a halved batch's children next to it, so plan order is unit order. A halved parent
     holds no part of its own, and ``trusted_plan`` has already refused a batch that is still ``pending`` or ``failed``. A part that no longer validates
     is exit 1 if it is missing and exit 2 otherwise, and names its batch.
     """
@@ -176,7 +256,8 @@ def _collect(out: str, plan: Mapping[str, Any], kept: str) -> Tuple[Dict[str, Di
         if result.state != "done":
             raise tp.StageFailure(1 if result.state == "missing" else 2, STAGE, "the part of batch %s is %s (%s)" % (batch_id, result.state, result.detail),
                                   "re-run the command: only a part that validates counts", batch=(batch_id, _batch_label(entry, units)), kept=kept)
-        items = result.part["items"]
+        items = [_carry(item, units[0]["section"], rows, batch_id, _batch_label(entry, units), kept) if "finding_id" in item else item
+                 for item in result.part["items"]]
         table = found.setdefault(units[0]["section"], {})
         unit_keys = [unit["row"] for unit in units] if "row" in units[0] else [item["finding_id"] for item in items]
         for unit_key, item in zip(unit_keys, items):
@@ -330,6 +411,35 @@ def _expected_findings(tables: Mapping[str, Sequence[Mapping[str, Any]]], spelli
     return {"open": opened, "resolved": resolved}
 
 
+def _carried(tables: Mapping[str, Sequence[Mapping[str, Any]]], rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Dict[str, Dict[str, Dict[str, str]]]:
+    """What the baseline holds for each ``UNCHANGED`` item that it has a row for, whichever form the item came in: the sources of the carried-cell clause."""
+    return {key: {finding: rows[key][finding] for finding in (tp.canonical_finding_id(item["finding_id"]) for item in tables[key] if item["status"] == "UNCHANGED")
+                  if finding in rows[key]} for key in tp.THREATS_MD_REFERENCE_KEYS}
+
+
+def _check_carried(text: str, carried: Mapping[str, Mapping[str, Mapping[str, str]]], by_id: Mapping[str, Mapping[str, Any]]) -> List[str]:
+    """The carried-cell clause (S1P-A147, S1P-PM20 condition 2): each carried cell of the staged file, read back, equals the baseline's under the reader's
+    normalization. ``by_id`` is Section 7's rows as the reference-set reader gave them, and the category tables are read here, each under its heading."""
+    problems: List[str] = []
+    for key, wanted in carried.items():
+        section = tp.THREATS_MD_BY_KEY[key]
+        read: Dict[str, Mapping[str, Any]] = {}
+        if key == "actions":
+            read = dict(by_id)
+        else:
+            names = {header: name for name, header in zip(section.keys, section.header)}
+            for row in tachi_parsers.parse_markdown_table(text, section_header=section.headings[-1]):
+                try:
+                    read.setdefault(tp.canonical_finding_id(row.get(section.header[0], "")), {names[header]: cell for header, cell in row.items() if header in names})
+                except ValueError:
+                    pass
+        for finding in sorted(wanted, key=tp.finding_sort_key):
+            for field, value in wanted[finding].items():
+                if finding not in read or read[finding].get(field) != value:
+                    problems.append("%s's %s for %s differs from the baseline's" % ("Section 7" if key == "actions" else "the %s table" % key, field, finding))
+    return problems
+
+
 def _compare(label: str, read: Sequence[Mapping[str, Any]], expected: Mapping[str, Mapping[str, str]], problems: List[str]) -> None:
     """One list of the reference set (``open`` for Section 7, ``resolved`` for Section 4c) against the manifest's IDs and the items' values."""
     by_id = {tp.canonical_finding_id(found["id"]): found for found in read}
@@ -348,7 +458,8 @@ def _compare(label: str, read: Sequence[Mapping[str, Any]], expected: Mapping[st
                 problems.append("%s's %s for %s differs from the part's" % (label, field, key))
 
 
-def _check_reference_set(text: str, expected: Mapping[str, Mapping[str, Mapping[str, str]]]) -> List[str]:
+def _check_reference_set(text: str, expected: Mapping[str, Mapping[str, Mapping[str, str]]],
+                         carried: Mapping[str, Mapping[str, Mapping[str, str]]]) -> List[str]:
     """Section 7 and Section 4c, read back through the reference-set reader that the next stage uses, against the manifest and the validated items."""
     problems: List[str] = []
     try:
@@ -362,10 +473,12 @@ def _check_reference_set(text: str, expected: Mapping[str, Mapping[str, Mapping[
         problems.append("Section 7 lacks a column that a stage needs (%s)" % (", ".join(needs) or "the table form"))
     _compare("Section 7", reference["open"], expected["open"], problems)
     _compare("Section 4c", reference["resolved"], expected["resolved"], problems)
+    problems += _check_carried(text, carried, {tp.canonical_finding_id(found["id"]): found for found in reference["open"]})
     return problems
 
 
-def _check_staged(staged: Mapping[str, str], rendered: str, digest: str, expected: Mapping[str, Mapping[str, Mapping[str, str]]]) -> List[str]:
+def _check_staged(staged: Mapping[str, str], rendered: str, digest: str, expected: Mapping[str, Mapping[str, Mapping[str, str]]],
+                  carried: Mapping[str, Mapping[str, Mapping[str, str]]]) -> List[str]:
     """Everything that can be wrong with the file as it now sits on disk. Empty when it is right."""
     text = staged[MD]
     problems: List[str] = []
@@ -380,7 +493,7 @@ def _check_staged(staged: Mapping[str, str], rendered: str, digest: str, expecte
         problems.append("the markdown's provenance stamp is missing or wrong")
     elif text.rstrip("\n").split("\n")[-1] != tp.stamp_comment(RENDERER, digest):
         problems.append("the provenance stamp is not the last line of the markdown")
-    problems += _check_reference_set(text, expected)
+    problems += _check_reference_set(text, expected, carried)
     return problems[:PROBLEM_LIMIT]
 
 
@@ -398,17 +511,22 @@ def _run(args: argparse.Namespace) -> int:
     if not os.path.lexists(os.path.join(out, tp.BUILD_DIR, MANIFEST)):  # D4 puts a missing manifest at exit 1, ahead of the guard's exit 2 for an input that vanished
         raise tp.StageFailure(1, STAGE, "the section manifest is missing", "re-run the command: the orchestrator writes it after Phase 4")
 
-    plan, _inputs = tp.trusted_plan(STAGE, out, args.plan, args.plan_digest, complete=True, read_inputs=True, kept=True)
+    plan, held = tp.trusted_plan(STAGE, out, args.plan, args.plan_digest, complete=True, read_inputs=True, kept=True)
     manifest, manifest_digest = _read_manifest(out, plan, kept)
     expected = _expected_units(manifest)
-    found, accepted = _collect(out, plan, kept)
+    baseline = _baseline_of(plan, held)
+    rows = _baseline_rows(baseline[0] if baseline else None)
+    found, accepted = _collect(out, plan, rows, kept)
     tables = _tables(expected, found, kept)
 
     spelling = {tp.canonical_finding_id(value): value for value in list(manifest["open"]) + list(manifest["resolved"] or ())}
-    digest = tp.input_digest({"sources": {"sections": manifest_digest}, "params": plan["params"], "items": accepted, "fragments": []})
+    sources = {"sections": manifest_digest}
+    if baseline:
+        sources["baseline"] = baseline[1]
+    digest = tp.input_digest({"sources": sources, "params": plan["params"], "items": accepted, "fragments": []})
     rendered = _render(manifest, tables, spelling, digest)
     wanted = _expected_findings(tables, spelling)
-    tp.stage_and_move(STAGE, out, args.plan, {MD: rendered}, lambda staged: _check_staged(staged, rendered, digest, wanted), kept)
+    tp.stage_and_move(STAGE, out, args.plan, {MD: rendered}, lambda staged: _check_staged(staged, rendered, digest, wanted, _carried(tables, rows)), kept)
 
     counts = {"units": plan["unit_count"], "open": len(manifest["open"]), "resolved": len(manifest["resolved"] or ()),
               "rendered": sum(len(items) for items in tables.values())}
