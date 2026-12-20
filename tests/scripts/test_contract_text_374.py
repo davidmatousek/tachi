@@ -1000,11 +1000,17 @@ def adr_marker_paragraphs() -> List[str]:
     return [paragraph for paragraph in "\n".join(quoted).split("\n\n") if paragraph.strip()]
 
 
+# S1P-A158 (T172): the one sentence that "Ending Your Report" gains. The marker's words and the predicate are unchanged.
+HAND_BACK_SENTENCE = "Your report is the message you hand back, not text written before it."
+
+
 def finding_format_marker_paragraphs(text: str) -> List[str]:
     """The paragraphs of finding-format-shared.md's "Ending Your Report", with each marker code block read as a code span."""
     section = section_text(text, "### Ending Your Report", FINDING_FORMAT, keep_fences=True)
     section = re.sub(r"```[^\n]*\n(.*?)\n```", lambda match: "`%s`" % match.group(1), section, flags=re.S)
-    return [paragraph.strip() for paragraph in re.split(r"\n\s*\n", section) if paragraph.strip()]
+    paragraphs = [paragraph.strip() for paragraph in re.split(r"\n\s*\n", section) if paragraph.strip()]
+    # T172 (S1P-A158) adds one sentence to the section. It is no part of the marker's words, so ADR-050 D6's five paragraphs are compared without it.
+    return [paragraph for paragraph in paragraphs if paragraph != HAND_BACK_SENTENCE]
 
 
 def test_finding_format_carries_the_end_marker_in_the_words_of_adr_050():
@@ -4290,7 +4296,7 @@ ORCHESTRATOR_BARE = frozenset({"{plan_id}", "{plan_digest}", "{date}", "{stage}"
 ORCHESTRATOR_RUNS = {
     ("tachi-stage.py", "watch"), ("tachi-stage.py", "plan"), ("tachi-stage.py", "reconcile"), ("tachi-stage.py", "fail"),
     ("attack-chains.py", "plan"), ("attack-chains.py", "render"), ("join-threats-md.py", None), ("assemble-report.py", "trees"),
-    ("populate-affected-assets.py", None),
+    ("populate-affected-assets.py", None), ("tachi-stage.py", "baseline-index"),
 }
 
 
@@ -4491,3 +4497,98 @@ def test_step_f_names_the_failed_error_without_counting_its_lines_s1p_a134():
     step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step F:", THREAT_MODEL_COMMAND)
     assert "four-line" not in step and "four line" not in step
     assert "stop with the `TACHI THREAT-MODEL FAILED` error that the last `fail` printed" in step
+
+
+# =============================================================================
+# 15. FX'' lane OT (T168, T172): C-1's orchestrator text and the ride-alongs (S1P-A147, S1P-A153, S1P-A155, S1P-A156, S1P-A158, S1P-PM28)
+# =============================================================================
+
+BASELINE_INDEX_CALL = "python3 scripts/tachi-stage.py baseline-index --baseline '{baseline_path}'"
+BASELINE_CORRELATION = ORCHESTRATION + "/references/baseline-correlation.md"
+INSPECTION_RULE = "To inspect a file, use Read, Grep or Glob. Bash runs only the shipped scripts this file names."
+RECONCILE_RULE = "Run `reconcile` only when every entry of the plan has a part, because each missing batch costs one retry from the budget."
+
+
+def _orchestrator_phase(heading: str) -> str:
+    return section_text(spec_text("orchestrator"), heading, ORCHESTRATOR_SPEC, keep_fences=True)
+
+
+def test_phase_0_reads_the_registry_from_the_baseline_index_and_never_reads_the_baseline_whole():
+    section = _orchestrator_phase("### Baseline Parsing")
+    calls = [f.body.strip() for f in fences(section) if f.label.lower() in SHELL_LABELS]
+    assert calls == [BASELINE_INDEX_CALL], calls
+    assert not command_problems(calls[0], shipped_scripts()), "H13: one python3 call, literal arguments"
+    assert "never Read the baseline whole" in section
+    assert "Read only the first 40 lines of the file" in section, "the metadata comes from the frontmatter alone"
+    assert "no `threat` or `mitigation` text" in section
+    assert "treat the baseline as unparseable" in section and "proceed in stateless mode" in section
+    assert len([f for f in fences(spec_text("orchestrator")) if "baseline-index" in f.body]) == 1, "one fence runs the projection"
+
+
+def test_phase_1a_works_from_the_projection_and_phase_3a_matches_on_the_location_key_and_records_a_skipped_similarity_step():
+    text = spec_text("orchestrator")
+    phase_1a = section_text(text, "#### Carry-Forward Algorithm", ORCHESTRATOR_SPEC)
+    assert "never Read the baseline whole" in phase_1a and "`baseline-index`" in phase_1a
+    phase_3a = section_text(text, "### Phase 3a: Merge and Deduplication (Baseline Mode Only)", ORCHESTRATOR_SPEC)
+    assert "with an identical location key" in phase_3a and "primaryLocationLineHash" not in phase_3a
+    assert "record it as skipped with one line in the delta summary: `similarity step skipped`" in phase_3a, "S1P-A154"
+    assert "The registry holds none" in phase_3a
+
+
+def test_phase_4_writes_unchanged_items_by_reference_and_never_reads_the_baseline_whole():
+    section = _orchestrator_phase("### Write the Parts")
+    bullet = next(line for line in section.splitlines() if line.startswith("- **An UNCHANGED finding is written by reference.**"))
+    assert "only `finding_id`, `status` (`UNCHANGED`) and `maestro_layer`, and in `agentic` and `llm` also `owasp_reference`" in bullet
+    assert "only `finding_id`, `status`, `maestro_layer` and `pattern`" in bullet, "Section 7's reference form"
+    assert "copies `component`, `threat`, `likelihood`, `impact`, `risk_level` and `mitigation` from the baseline" in bullet
+    assert "you never Read the baseline whole" in bullet
+    assert "`NEW` and `UPDATED` items, and the row sections, are written in full" in bullet
+    assert "asks for the full form" in bullet, "a legacy baseline or an unresolvable ID costs a retry, not a finding"
+
+
+def test_typed_dispatch_rule_3_says_how_to_inspect_a_file_and_names_the_projection():
+    rule_3 = re.search(r"^3\. \*\*Run shipped scripts only\.\*\*.*$", spec_text("orchestrator"), re.M)
+    assert rule_3, "typed dispatch rule 3 moved"
+    assert rule_3.group(0).endswith(INSPECTION_RULE), "S1P-A155: the inspection sentences close the rule"
+    assert "`scripts/tachi-stage.py` for `baseline-index` in Phase 0" in rule_3.group(0)
+    assert "`scripts/tachi-stage.py watch`" in rule_3.group(0)
+
+
+def test_the_orchestrator_reconciles_only_when_every_entry_has_a_part_and_the_sentence_is_in_the_threats_md_stage():
+    section = _orchestrator_phase("### Write the Parts")
+    assert RECONCILE_RULE in section, "S1P-A156"
+    assert section.index(RECONCILE_RULE) < section.index("tachi-stage.py reconcile --stage threats-md"), "the sentence comes before the call"
+
+
+def test_the_baseline_correlation_registry_names_the_projection_as_its_source():
+    section = section_text(text_of(BASELINE_CORRELATION), "## Finding Registry Extraction", BASELINE_CORRELATION, keep_fences=True)
+    calls = [f.body.strip() for f in fences(section) if f.label.lower() in SHELL_LABELS]
+    assert calls == ["python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'"], calls
+    assert "never from a whole-file Read of the baseline" in section
+    assert "It prints no `threat` or `mitigation` text" in section
+
+
+def test_the_end_marker_section_names_the_hand_back_and_keeps_the_markers_words():
+    text = text_of(FINDING_FORMAT)
+    section = section_text(text, "### Ending Your Report", FINDING_FORMAT, keep_fences=True)
+    assert section.count(HAND_BACK_SENTENCE) == 1, "S1P-A158: the section names the hand-back, once"
+    assert "hand back" in section
+    assert finding_format_marker_paragraphs(text) == adr_marker_paragraphs(), "the marker's five paragraphs are the ADR's, unchanged"
+    assert end_marker_tokens() == {"TACHI-END", "TACHI-OVERFLOW"}
+
+
+def test_step_f_says_plainly_that_a_run_whose_orchestrator_returned_nothing_reached_its_context_limit():
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step F:", THREAT_MODEL_COMMAND)
+    assert "When Step 2 sent you here because the orchestrator returned nothing" in step
+    assert "the run reached the orchestrator's context limit" in step
+    assert "no new reason is added" in step, "the reason enum stays as it was"
+    assert "stop with the `TACHI THREAT-MODEL FAILED` error that the last `fail` printed" in step
+
+
+def test_the_report_agent_reads_each_trees_path_from_tree_paths_and_an_empty_map_means_no_tree_units():
+    text = spec_text("threat-report")
+    section = section_text(text, "### Section 3: Threat Analysis", REPORT_SPEC)
+    assert "Read each tree's path from your batch input's `tree_paths`" in section
+    assert "an empty map means this batch has no tree units" in section
+    assert "which is the directory that holds `.tachi-build/`" not in text, "the agent no longer derives the path in prose"
+    assert frontmatter_list(text, "tools") == ["Read", "Glob", "Grep", "Write"], "no agent gains a tool (H10)"

@@ -30,17 +30,25 @@ Warning: Baseline file found but unparseable — falling back to stateless mode.
 
 ## Finding Registry Extraction
 
-Parse all finding tables from the baseline to build the finding registry.
+Build the finding registry from the shipped projection, never from a whole-file Read of the baseline:
+
+```bash
+python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'
+```
+
+It prints one compact JSON line per baseline finding: ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and the location key defined under Fingerprint Correlation. It prints no `threat` or `mitigation` text, so the registry holds none: the joiner copies those cells from the baseline for an UNCHANGED finding, and Phase 3a's similarity step is skipped when the carried text isn't in context.
 
 ### Table Parsing Order
 
+The projection reads the tables in this order:
+
 1. Section 3: STRIDE tables (3.1 Spoofing through 3.6 Elevation of Privilege)
 2. Section 4: AI threat tables (4.1 Agentic, 4.2 LLM)
-3. Section 4a: Correlated Findings (extract correlation group membership)
+3. Section 4a: Correlated Findings (not part of the projection)
 
 ### Per-Finding Fields
 
-For each finding row in a table, extract:
+Each row of the projection carries these fields, except `threat` and `mitigation`, which it leaves out:
 
 | Field | Source Column | Notes |
 |-------|-------------|-------|

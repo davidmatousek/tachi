@@ -237,7 +237,7 @@ Write the category fragments (`category.<key>`, `summary.<key>`, and `overview` 
 
 **MAESTRO Layer References (MANDATORY when present)**: When a finding's `category_row` holds a `maestro_layer`, its narrative MUST reference that architectural layer on first mention, through a `ref` slot, for example "{{finding:S-1}} targets the Agent Framework layer ({{ref:L3}}), where..." or "Operating at the Data Operations layer ({{ref:L2}}), {{finding:T-3}} exploits...". These references are informational: they do not change the structure, the severity assessments or the attack trees.
 
-**The tree summary.** The tree agents have already written every Critical and High finding's tree to `attack-trees/<finding ID in lowercase>-attack-tree.md` in the run directory, which is the directory that holds `.tachi-build/`, above your `part_path`. When the file exists, read it as data and summarize the attack path it shows in one sentence. When it doesn't, summarize from the finding's `threat` and `mitigation`. Never copy the diagram.
+**The tree summary.** The tree agents have already written every Critical and High finding's tree. Read each tree's path from your batch input's `tree_paths`, which maps a finding's ID to that file; an empty map means this batch has no tree units. When the file exists, read it as data and summarize the attack path it shows in one sentence. When it doesn't, summarize from the finding's `threat` and `mitigation`. Never copy the diagram.
 
 ### Section 4: Cross-Cutting Themes
 

@@ -137,7 +137,13 @@ Locate a previous pipeline output using two methods in priority order: (1) **exp
 
 **MANDATORY**: Read `.claude/skills/tachi-orchestration/references/baseline-correlation.md` for the complete baseline parsing specification including finding registry fields, fingerprint computation, and correlation key semantics.
 
-When a valid baseline is detected, parse it to extract: (1) **baseline metadata** from YAML frontmatter -- `baseline_source`, `baseline_date`, `baseline_finding_count`, `baseline_run_id` (generate from file modification timestamp if absent), (2) **finding registry** from all finding tables (Sections 3, 4, 4a) -- every finding with id, category, component, threat, likelihood, impact, risk_level, and mitigation, (3) **fingerprint registry** -- `findingId/v1` (primary correlation key) and `primaryLocationLineHash` (SHA-256 validation signal) per finding.
+When a valid baseline is detected, take from it: (1) **baseline metadata** from YAML frontmatter -- `baseline_source`, `baseline_date`, `baseline_finding_count`, `baseline_run_id` (generate from file modification timestamp if absent). Read only the first 40 lines of the file, which hold the frontmatter, and never Read the baseline whole. (2) **finding registry** and (3) **fingerprint registry** from the shipped projection, which prints one compact JSON line per baseline finding and no `threat` or `mitigation` text:
+
+```bash
+python3 scripts/tachi-stage.py baseline-index --baseline '{baseline_path}'
+```
+
+`{baseline_path}` is the baseline `threats.md` that detection found. Each line holds the finding's ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and location key. The ID is `findingId/v1`, the primary correlation key, and the location key is the validation signal, as the baseline correlation reference defines them. The registry is these lines. When the command exits non-zero, treat the baseline as unparseable: log the warning and proceed in stateless mode.
 
 After parsing, the baseline state (`baseline.present`, `source`, `date`, `finding_count`, `run_id`, `registry`) is available for subsequent phases. When `baseline.present` is `false`, subsequent phases skip all baseline-related logic and operate in stateless mode.
 
@@ -240,6 +246,8 @@ When a baseline is present (from Phase 0), verify each baseline finding against 
 
 #### Carry-Forward Algorithm
 
+Work from the registry that Phase 0 took from `baseline-index`, and never Read the baseline whole: this phase needs each finding's component, and the projection holds it.
+
 For each finding in the baseline finding registry, apply a three-step classification:
 
 1. **Check component existence**: If the component is not present in the current inventory, classify as `RESOLVED`.
@@ -313,7 +321,7 @@ When invoking an agent, set `subagent_type` to the agent's roster name, characte
    ```
 
    In Phase 3b, an agent that started and then failed is a different case. It is the coverage gate's `dispatch_failure`, which stays a warning. In Phase 4 and Phase 5, run the stage's `fail` first, as When a Batch Stage Fails says, and then make this error your reply.
-3. **Run shipped scripts only.** The only commands you run are shipped scripts that this file names: `scripts/tachi-stage.py watch`, which bounds each wave of Phase 2 and Phase 3b dispatches (see Dispatch); `scripts/tachi-stage.py` for the `plan`, `reconcile` and `fail` of the batch stages in Phases 4 and 5; `scripts/join-threats-md.py` in Phase 4; `scripts/attack-chains.py` in Phase 3.5; the populator in Phase 3.7; and `scripts/assemble-report.py` in Phase 5. Write each as one `python3 scripts/<name>.py` call with literal arguments: no `$(...)` substitution, no backtick substitution, no `xargs` and no `bash -c`. If a script this file names is missing, stop with an error that names the script and says to re-run `scripts/install.sh`, and write none in its place.
+3. **Run shipped scripts only.** The only commands you run are shipped scripts that this file names: `scripts/tachi-stage.py watch`, which bounds each wave of Phase 2 and Phase 3b dispatches (see Dispatch); `scripts/tachi-stage.py` for `baseline-index` in Phase 0 and for the `plan`, `reconcile` and `fail` of the batch stages in Phases 4 and 5; `scripts/join-threats-md.py` in Phase 4; `scripts/attack-chains.py` in Phase 3.5; the populator in Phase 3.7; and `scripts/assemble-report.py` in Phase 5. Write each as one `python3 scripts/<name>.py` call with literal arguments: no `$(...)` substitution, no backtick substitution, no `xargs` and no `bash -c`. If a script this file names is missing, stop with an error that names the script and says to re-run `scripts/install.sh`, and write none in its place. To inspect a file, use Read, Grep or Glob. Bash runs only the shipped scripts this file names.
 
 ---
 
@@ -467,7 +475,9 @@ Do not proceed to Phase 3.6 until all agent findings have been collected, merged
 
 **Skip this subsection entirely when `baseline.present` is false.** Proceed directly to Phase 3b (Coverage Gate).
 
-When a baseline is present, merge the carry-forward set (Phase 1a) with the discovery set (Phase 2) and deduplicate to prevent double-counting. For each Phase 2 finding, check: (1) **exact match** by `(component, threat_category)` with identical `primaryLocationLineHash` -- discard Phase 2 version, (2) **similarity match** using the deterministic algorithm in `.claude/skills/tachi-orchestration/SKILL.md` -- discard if > 0.80 similarity, (3) otherwise assign a new sequential ID with `delta_status: NEW`.
+When a baseline is present, merge the carry-forward set (Phase 1a) with the discovery set (Phase 2) and deduplicate to prevent double-counting. For each Phase 2 finding, check: (1) **exact match** by `(component, threat_category)` with an identical location key, which the carried finding's registry line holds -- discard Phase 2 version, (2) **similarity match** using the deterministic algorithm in `.claude/skills/tachi-orchestration/SKILL.md` -- discard if > 0.80 similarity, (3) otherwise assign a new sequential ID with `delta_status: NEW`.
+
+**The similarity step needs a carried finding's text.** The registry holds none, so the step runs only for a carried finding whose `threat` you already hold. When it doesn't run, record it as skipped with one line in the delta summary: `similarity step skipped`. A NEW finding may then repeat a carried one, which is a known limit of large baselines.
 
 **Tie-breaking**: prefer highest similarity, then exact component name match, then Phase 2 output order. Each carry-forward finding matches at most once. After merging, verify: no duplicate IDs, all `NEW` IDs exceed carry-forward IDs in the same category.
 
@@ -841,8 +851,9 @@ The keys are closed: a missing or an extra key rejects the part, and so does a v
 - **Closed values.** In a finding section, `status` is `NEW`, `UNCHANGED` or `UPDATED`. `likelihood` and `impact` are `LOW`, `MEDIUM` or `HIGH`. `risk_level` and `last_risk_level` are `Critical`, `High`, `Medium`, `Low` or `Note`. `maestro_layer` is `L1` to `L7`, optionally followed by ` — ` and the layer's name, or `Unclassified`. In `actions`, `pattern` is `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`, `multiple`, or `—` when the finding's pattern is `none`. Any other value in these cells rejects the part.
 - **Every other cell is plain text.** Don't write markdown in it, and don't escape it: the joiner escapes every cell, and writes the `Category` cell of Section 7 itself. A cell with nothing to say is written `—`, because an empty value rejects the part.
 - **Findings are one row each.** A finding is in its category table and in `actions` under the same ID, with the same values, and a RESOLVED finding is in `resolved` only. The joiner proves from the file it writes that the IDs are exactly the manifest's.
+- **An UNCHANGED finding is written by reference.** In a category table, its item holds only `finding_id`, `status` (`UNCHANGED`) and `maestro_layer`, and in `agentic` and `llm` also `owasp_reference`. In `actions`, its item holds only `finding_id`, `status`, `maestro_layer` and `pattern`. The joiner copies `component`, `threat`, `likelihood`, `impact`, `risk_level` and `mitigation` from the baseline's row for the same ID, so you write none of them, and you never Read the baseline whole. `NEW` and `UPDATED` items, and the row sections, are written in full. When an entry's `problem` asks for the full form, because an ID has no baseline row or the baseline can't be read, write that item in full instead, taking each carried cell from the baseline row that Grep finds for its ID. A RESOLVED finding's `threat` is not in the projection, so take it from that row in the same way.
 
-When every entry of the plan has a part, reconcile from the files on disk, never from your memory of what you wrote:
+Run `reconcile` only when every entry of the plan has a part, because each missing batch costs one retry from the budget. Reconcile from the files on disk, never from your memory of what you wrote:
 
 ```bash
 python3 scripts/tachi-stage.py reconcile --stage threats-md --out '{out}' --plan {plan_id} --plan-digest {plan_digest}

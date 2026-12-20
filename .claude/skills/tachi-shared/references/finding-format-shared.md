@@ -226,6 +226,8 @@ When constructing a finding, populate each field as follows:
 
 ### Ending Your Report
 
+Your report is the message you hand back, not text written before it.
+
 When your report lists every finding, end it with this line, alone and exactly as written, and write nothing after it:
 
 ```

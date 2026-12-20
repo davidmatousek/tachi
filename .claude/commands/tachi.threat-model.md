@@ -433,7 +433,7 @@ python3 scripts/tachi-stage.py fail --stage threat-model --out '{output_dir}' --
    - It records the failure, moves any output this run changed into the plan's `failed/` directory, and puts the earlier run's outputs back, so the output directory never holds a failed file under a canonical name.
    - Only this call's exit 2 means stop with the error. Neither `fail` runs a second time.
 
-3. Then stop with the `TACHI THREAT-MODEL FAILED` error that the last `fail` printed, and add this remedy:
+3. Then stop with the `TACHI THREAT-MODEL FAILED` error that the last `fail` printed. When Step 2 sent you here because the orchestrator returned nothing, say so plainly above the error: `The orchestrator returned nothing: the run reached the orchestrator's context limit.` The `{reason}` is still `check-failed`, and no new reason is added. Add this remedy:
 
    ```
    To re-run: stop this run's agents, then start a new session and run /tachi.threat-model again. In Claude Code, exit with /exit and choose to stop the running tasks. The re-run writes to a fresh output directory: never point it at {output_dir}.
