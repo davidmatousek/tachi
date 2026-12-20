@@ -129,3 +129,72 @@ The bound is frozen at T0 + 15.0, and any re-projection above it goes to the PM.
 
 - **S1P-PM9's fallback (b) shouldn't be the default here.** v1.6 made (b) the default for an overrun caused by the Phase 2 bound's own price. This overrun is W4′'s fix pass, and the watch's price is unchanged (T160, about +0.05). (a) should stand, with TW-W and TW-D deciding (b) at T133 on their own evidence.
 - **If the PM keeps the plan basis,** PR 2 needs one of two rulings now: raise the bound to at least T0 + 15.1 (T0 + 15.4 to cover the open conditionals), or cut work from W5′ or W6′.
+
+## FX″'s pricing gate (T175, 2026-12-19)
+
+**Session two,** at `0e8f2617` (T174's gates, PASS at `9aa78dad`), pushed at about 23:35 US Eastern. CI's matrix on the head SHA was still running at this gate. The team-lead re-projected per TL-T6, under S1P-PM15 and S1P-PM19.
+
+### Result: inside the re-trip point, so nothing routes to the PM before session three
+
+| Check (T175) | Value | Fires? |
+|---|---|---|
+| PR 2 on the measured basis, above the re-trip point (T0 + 10.2) | **about T0 + 7.1** (band 7.1 to 7.6) | No: a margin of about 3.1 |
+| PR 2 on the measured basis, above the bound (T0 + 15.0) | about T0 + 7.1 | No: a margin of about 7.9 |
+| PR 2 on the plan's basis (S1P-PM13: recorded only) | about T0 + 18.3 (was 18.2) | Routes nothing (S1P-PM13, S1P-PM19) |
+| TW-ESC's rate scaling | FX″ and session two ran at about 0.3 of their window (0.4 against 1.35) | No: under 1.0 |
+| TW-ESC's 50% lane clause, on worked time | the highest are F and X, at about 0.9× each | No |
+| T161 | didn't fire (T160 passed both runs) | released |
+
+### The actuals (S1P-PM15)
+
+- **Session one** stands at the PM's figure: 15:30 to 21:10, 5.7 h, **0.71 eng-days**, closing at **T0 + 4.9** (S1P-PM19).
+- **Session two and FX″** ran as one continuous session, from about 21:29 to the push at about 23:35, with this gate and the handoff after it. The commits corroborate it: T165's at 21:31 (`99859a7d`) is the first, and T174's record at 23:29 (`0e8f2617`) is the last.
+  - The live runs (T160's two runs, T145's two parts and T132a) ran from 21:33 to 22:43, beside the lanes. All passed, with no re-runs, and T173 confirmed their surfaces unchanged on the final build.
+  - FX″'s lanes ran from 21:30 to about 22:31, with integration at about 22:32.
+  - T174 ran from 22:33 to 23:35: the first gate run failed (203 new failures in the test builders and one fixture), the two test-side fixes took about 6 min, and the second gate run passed with no new failures.
+- **The conversion, as at W3′ and W4′:** 8 h per eng-day, taking the larger reading. The larger reading counts from session one's close at 21:10, which takes in the 19 minutes before session two even though no commit lands in them. It runs to about 00:10, CI's end, in case the session holds open for it. That is about 3.0 h, or **0.4 eng-days**. The narrow reading, from 21:29 to this gate at about 23:45, is about 2.3 h, or 0.3.
+- **FX″ closes at about T0 + 5.3** on the measured basis (4.9 + 0.4).
+- **The unplanned work.** ADR-050 rev. 4 added the hold at `reconcile`, about 0.1 d, in scope, and CS took it into its conformance pass. It's inside the 0.4 actual, so the measured basis adds nothing for it. The plan basis adds it at 0.1.
+
+### Re-projection
+
+| Item | Measured basis (eng-days) |
+|---|---|
+| Session one's close (S1P-PM19) | T0 + 4.9 |
+| Session two with FX″, actual (the larger reading) | +0.4 → **T0 + 5.3** |
+| Session three: T176 0.2, T131 part 1's real max run 0.25, their records 0.15, T132b about 0.2, T133 0.1 | +0.9 |
+| W6′ 0.75 and coordination 0.15 | +0.9 |
+| **PR 2, central** | **about T0 + 7.1** |
+
+- **Unscaled.** FX″ and session two together ran at about 0.3 of the v1.7 window (0.4 against 1.35), or about 0.16 of the PM's serial count (0.4 against 1.8 + 0.65). That is under 1.0, so TW-ESC's convention leaves the remaining windows unscaled.
+- **The band.** T133's audit of the window before T129's first record adds at most 0.2 (T0 + 7.3). The open conditionals are S1P-A34's re-amend (+0.05) and a second post-cure attempt at one effort level (about +0.25). All three give about **T0 + 7.6**. T161 is released.
+- **Against the PM's central.** About T0 + 7.1 is below the S1P-PM19 band (8.5 to 10.1), and below the v1.7 FX″ plan's reading (about 8.1) by about 1.0. FX″'s 1.8 and session two's 0.65 ran in about 0.4 eng-days together, with the two overlapping as v1.7 planned.
+- **Headroom for session three.** Its 0.9 is mostly live-run wall clock. Session one's attempt 2 alone ran about 3.4 h. The margin to T0 + 10.2 is about 3.1 eng-days, or about 25 worked hours, so session three and W6′ together can run to about 4.9 eng-days, 2.7 times their 1.8, before the re-trip point fires. T133 and T138's pre-merge step re-check it.
+
+### TW-ESC's 50% lane clause, on worked time
+
+| Lane | Tasks (budget) | Worked time (larger reading) | Ratio |
+|---|---|---|---|
+| ADR | T164 (0.3) | 22:13 to 22:22, about 9 min | about 0.06× |
+| CP | T165 (0.15) | 21:30 to 21:32, about 2 min | about 0.03× |
+| CS | T166, T170, T171, T173 (0.9), with rev. 4's hold (0.1) | 22:13 to about 22:30, and cause A's fix, about 23 min | about 0.05× |
+| J | T167 (0.45) | 21:32 to 21:44, about 12 min | about 0.05× |
+| OT | T168, T172 (0.35) | 22:13 to about 22:24, about 11 min | about 0.07× |
+| F | T169 (0.15, about 72 min) | 21:30 to about 22:31 counted as continuous, and cause B's fix, about 67 min | about 0.93× |
+| X | T174 (0.15, about 72 min) | 22:33 to the push at 23:35, with both fixes counted to it, about 62 min | about 0.86× |
+
+No lane ran more than 50% over its budget, so the clause doesn't fire. **One pre-set check:** if CI comes back red, the fix and its re-gate land on X (and on F or CS for a test-side cause). The clause fires if X's worked time passes about 108 min (1.5 × 72), or F's does. That is about one more fix and one more gate run. The orchestrator re-checks it before session three. If it fires, it goes to the PM.
+
+### The plan basis, recorded only (S1P-PM13)
+
+About **T0 + 18.3**: the PM's 18.2 (W4′'s 15.10, T163's 0.2, FX″'s buffered 2.25 and the extra live verification 0.6) plus rev. 4's hold (0.1). On v1.7's FX″ window (1.35 in place of 2.25), it's about T0 + 17.4. It was already past T0 + 15.0 when the PM set the re-trip point, and S1P-PM19 says the plan basis passing T0 + 15.0 alone trips nothing, so it routes nothing here.
+
+### For the PM's awareness (INFORM, no escalation)
+
+1. **A wording mismatch for the next fold.** T175's line and the bound's trip-wire row say "above T0 + 15.0 on either basis". S1P-PM19 says "on the measured basis", and the plan basis alone trips nothing. This gate reads them under S1P-PM19, the later and more specific ruling. The orchestrator should align both lines at T133's fold, so T133 and T138 don't read the plan basis's 18.3 as a trip.
+2. **The measured basis is now well under the PM's band.** Path A's fix wave cost about 0.4 worked days against the 1.8 priced. The PM may want to note this, since the re-trip point, 10.2 (9.2 + 1.0), now sits about 3.1 above the central. That is not a reason to re-set it, and no scope moves for timeline (S1P-PM17).
+
+### For the handoff (T175)
+
+- Session three starts on the final build once CI is green at the head SHA. If CI is red, re-check X's and F's lane clause (108 min each) before session three.
+- T133 records both bases with this record's wall clock, audits the window before T129's first record (at most +0.2), and re-projects against T0 + 10.2.

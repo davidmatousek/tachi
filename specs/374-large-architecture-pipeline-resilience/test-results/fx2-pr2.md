@@ -233,3 +233,7 @@ D16 sets the floor on the total (80%), which is met. `assemble-report.py` alone 
 - After the fixes, re-run f374-offline, py39-floor, report-posture and the census on the new committed tip, and re-read `assemble-report.py`'s coverage against 80%.
 - The `tachi-pytest.yml` suite and the end-to-end run need no re-run for these two test-side fixes, unless the fixes touch a shipped script.
 - CI would have failed on this tip: `f374-offline`, `f374-py39-floor` and `report-posture` (three of the eight jobs).
+
+## 6. The push and CI (T174)
+
+One push, `4dc71215..0e8f2617`, holding FX″'s code, the two fixes and session two's records. CI on the head SHA is **green, 7 of 7 workflows**: tachi pytest (macOS and Ubuntu), install fidelity, mmdc preflight, catalog-drift, gitleaks (CI parity), permissions-verify and maestro coverage. TW-CI doesn't fire, and T071 doesn't run.
