@@ -761,6 +761,19 @@ def _shipped():
     return tachi_parts, tachi_parsers
 
 
+def _planner():
+    """``scripts/tachi-stage.py``, loaded in this process once: a report batch's input is written by its own function."""
+    if "planner" not in _PLANNER:
+        from ..conftest import _load_hyphenated_script
+
+        _shipped()
+        _PLANNER["planner"] = _load_hyphenated_script("tachi_stage_for_runtime_floor", "tachi-stage.py")
+    return _PLANNER["planner"]
+
+
+_PLANNER = {}
+
+
 class _Steps(object):
     """One driver's steps in one interpreter: each one's arguments, exit code and streams, normalized, in the order run."""
 
@@ -813,9 +826,15 @@ def _batch_stage(out, stage, agent, plan_id, batches, params, inputs, batch_size
         units, batch_id = batch["units"], "B%03d" % number
         finding_ids = [unit["finding_id"] for unit in units if "finding_id" in unit]
         part = tp.part_path(str(out), stage, plan_id, batch_id, 1)
-        digest = _put_json(Path(tp.input_path(str(out), stage, plan_id, batch_id)), {
-            "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan_id, "batch_id": batch_id, "stage": stage, "agent_type": agent, "finding_ids": finding_ids,
-            "attempt": 1, "part_path": part, "tree_paths": batch.get("trees", {}), "units": units, "refs": {}, "params": params})
+        if stage == "report":  # the shipped planner writes a report batch's input, so its tree_paths is the planner's (S1P-A153)
+            Path(tp.input_path(str(out), stage, plan_id, batch_id)).parent.mkdir(parents=True, exist_ok=True)
+            entry = {"batch_id": batch_id, "attempt": 1, "finding_ids": finding_ids}
+            _planner()._write_batch_input(stage, str(out), {"plan_id": plan_id, "agent_type": agent, "refs": {}, "params": params}, entry, units)
+            digest = entry["input_sha256"]
+        else:
+            digest = _put_json(Path(tp.input_path(str(out), stage, plan_id, batch_id)), {
+                "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan_id, "batch_id": batch_id, "stage": stage, "agent_type": agent, "finding_ids": finding_ids,
+                "attempt": 1, "part_path": part, "tree_paths": batch.get("trees", {}), "units": units, "refs": {}, "params": params})
         _put_json(Path(part), {"schema": tp.PART_SCHEMA, "plan_id": plan_id, "batch_id": batch_id, "stage": stage, "agent_type": agent,
                                "finding_ids": finding_ids, "items": batch.get("items", []), "fragments": batch.get("fragments", [])})
         entries.append({"batch_id": batch_id, "parent": None, "attempt": 1, "finding_ids": finding_ids, "input_sha256": digest, "state": "done"})

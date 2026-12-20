@@ -8537,3 +8537,14 @@ def test_the_report_planner_names_a_tree_by_the_canonical_lower_case_id(stage, c
     sections, inputs = report_batches(hr)
     paths = inputs[sections.index("threat_analysis")]["tree_paths"]
     assert paths == {"AGP-3": str(hr.out / "attack-trees" / "agp-3-attack-tree.md"), "LLM-12": str(hr.out / "attack-trees" / "llm-12-attack-tree.md")}
+
+
+def test_a_baseline_over_the_input_cap_is_not_used_and_the_plan_says_why(stage, cli, tmp_path, monkeypatch):
+    """The read of the baseline refuses a file over ``MAX_AGENT_INPUT_BYTES`` (a ``StageError``): the plan goes on in the full form, with the reason on stderr."""
+    put_baseline(tmp_path, make_threats_md(["S-1"]) + "<!-- " + "padding " * 4000 + "-->\n")
+    monkeypatch.setattr(stage.tp, "MAX_AGENT_INPUT_BYTES", 20000)
+    h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md")
+    needs(res, 0, "plan --stage threats-md, over a baseline above the input cap")
+    plan = h.plan_json()
+    assert plan["refs"] == {} and "baseline_threats" not in plan["inputs"] and plan["params"]["full_form"] is True
+    assert "is not used (" in res.err and "over 20000 bytes" in res.err

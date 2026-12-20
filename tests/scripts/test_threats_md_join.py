@@ -2222,3 +2222,19 @@ def test_c1_the_stamps_digest_covers_the_baselines_digest(joiner, tmp_path):
     assert plain_run.join(joiner).code == 0
     assert tp.read_stamp(plain_run.text)["input_digest"] == tp.input_digest(
         {"sources": {"sections": sha256_of(plain_run.manifest_path)}, "params": plain_run.doc["params"], "items": accepted_items(plain_run, PLAN_ID), "fragments": []})
+
+
+def test_the_carried_cell_check_skips_a_category_row_whose_id_cell_is_not_a_finding_id(joiner):
+    """``_check_carried`` reads the category table back under its heading. A row whose first cell is no finding ID names nothing to compare, so it is
+    skipped, and the carried cell of the real row is still checked."""
+    section = tp.THREATS_MD_BY_KEY["tampering"]
+    header = "| " + " | ".join(section.header) + " |"
+    cells = {"finding_id": "T-1", "status": "UNCHANGED", "component": "Gateway", "maestro_layer": "L4", "threat": "A threat", "likelihood": "LOW",
+             "impact": "HIGH", "risk_level": "Low", "mitigation": "A mitigation"}
+    row = lambda **change: "| " + " | ".join(dict(cells, **change)[key] for key in section.keys) + " |"  # noqa: E731
+    text = "\n".join(["### 3.2 Tampering (T)", "", header, "|" + "---|" * len(section.header), row(finding_id="not an id"), row(), ""])
+    wanted = {"tampering": {"T-1": {"component": "Gateway", "threat": "A threat", "likelihood": "LOW", "impact": "HIGH", "risk_level": "Low",
+                                    "mitigation": "A mitigation"}}, "actions": {}}
+    assert joiner._check_carried(text, wanted, {}) == []
+    wanted["tampering"]["T-1"]["mitigation"] = "Another mitigation"
+    assert joiner._check_carried(text, wanted, {}) == ["the tampering table's mitigation for T-1 differs from the baseline's"]

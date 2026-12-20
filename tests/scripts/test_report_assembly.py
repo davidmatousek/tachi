@@ -500,6 +500,13 @@ class LazyEntry(object):
         return self.load().main(argv)
 
 
+def planner():
+    """``scripts/tachi-stage.py``, the shipped planner, loaded once: the report stage's batch inputs are written by its own function."""
+    if "planner" not in _ENTRY:
+        _ENTRY["planner"] = _load_hyphenated_script("tachi_stage_for_report_assembly", "tachi-stage.py")
+    return _ENTRY["planner"]
+
+
 @pytest.fixture
 def assembler(request):
     """``scripts/assemble-report.py``, loaded on first use (``LazyEntry``)."""
@@ -676,14 +683,24 @@ class World(object):
         self.threats_path.write_text(self.threats_text, encoding="utf-8")
 
     def write_batch(self, mode, batch_id, finding_ids, units, items, fragments=(), tree_paths=None):
-        """One batch's input and part (attempt 1), and the input's digest for the plan's entry."""
+        """One batch's input and part (attempt 1), and the input's digest for the plan's entry.
+
+        A ``report`` batch's input is written by the shipped planner's own ``_write_batch_input``, so its ``tree_paths`` is the planner's: the finished tree of each
+        ``threat_analysis`` unit that bears one, and ``{}`` elsewhere (S1P-A153). A ``trees`` batch's input is written here, with the paths it is given."""
         plan_id = self.ids[mode]
-        batch_input = {
-            "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan_id, "batch_id": batch_id, "stage": mode, "agent_type": STAGE_AGENT[mode],
-            "finding_ids": list(finding_ids), "attempt": 1, "part_path": str(self.part_path(mode, batch_id)),
-            "tree_paths": dict(tree_paths or {}), "units": units, "refs": self.refs(mode), "params": self.params(mode),
-        }
-        digest = write_json(self.input_path(mode, batch_id), batch_input)
+        if mode == "report":
+            planned = {"plan_id": plan_id, "agent_type": STAGE_AGENT[mode], "refs": self.refs(mode), "params": self.params(mode)}
+            entry = {"batch_id": batch_id, "attempt": 1, "finding_ids": list(finding_ids)}
+            self.input_path(mode, batch_id).parent.mkdir(parents=True, exist_ok=True)  # the planner makes the plan's directories before it writes
+            planner()._write_batch_input(mode, str(self.out), planned, entry, units)
+            digest = entry["input_sha256"]
+        else:
+            batch_input = {
+                "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan_id, "batch_id": batch_id, "stage": mode, "agent_type": STAGE_AGENT[mode],
+                "finding_ids": list(finding_ids), "attempt": 1, "part_path": str(self.part_path(mode, batch_id)),
+                "tree_paths": dict(tree_paths or {}), "units": units, "refs": self.refs(mode), "params": self.params(mode),
+            }
+            digest = write_json(self.input_path(mode, batch_id), batch_input)
         part = {"schema": tp.PART_SCHEMA, "plan_id": plan_id, "batch_id": batch_id, "stage": mode, "agent_type": STAGE_AGENT[mode],
                 "finding_ids": list(finding_ids), "items": items, "fragments": list(fragments)}
         write_json(self.part_path(mode, batch_id), part)
@@ -2847,7 +2864,11 @@ def test_report_a_critical_or_high_finding_with_no_tree_summary_exits_2_naming_i
     """The batch input and the part agree that S-1 has no tree, but the merged manifest has one for it, so Section 5 would have no one-sentence summary to show."""
     world = make("report")
     batch = world.batch_ids("report")[-2]
-    world.edit_input("report", batch, lambda doc: next(unit for unit in doc["units"] if unit["finding_id"] == "S-1").update(tree=False))
+    def no_tree(doc):
+        next(unit for unit in doc["units"] if unit["finding_id"] == "S-1").update(tree=False)
+        doc["tree_paths"].pop("S-1")  # the planner's map names exactly the units that bear a tree
+
+    world.edit_input("report", batch, no_tree)
     world.rewrite_json(world.part_path("report", batch), lambda doc: next(item for item in doc["items"] if item["finding_id"] == "S-1").update(tree_summary=None))
     res = run_refused(world, assembler, "report", 2)
     assert "no tree summary for S-1" in res.err, res.describe()
