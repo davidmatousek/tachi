@@ -2,7 +2,7 @@
 
 ## 0. Header
 
-- Last validated: 2026-11-24, on macOS 26.6.2 (arm64), Claude Code 2.1.331, auto mode, key-less, tachi build `v4.48.4-162-g1e3614a`, with the published 18-rule session profile at SHA-256 `36df2a9a98e301d783a06ff605d1be7f9548e10f805084b3fe225ff89eef9644`. That run covered the profile's startup and rule list, the MCP and sandbox state, and one run each of `/tachi.threat-model`, `/tachi.risk-score` and `/tachi.compensating-controls`, with a before-and-after write listing. The earlier live validation ran on 2026-11-20, on macOS 26.6.2 (arm64), Claude Code 2.1.330, auto mode (one Manual-mode check), key-less and keyed, tachi build `v4.48.2-103-gfe5125a`, with the session profile at SHA-256 `43496fb7d4fca098983a70648def8f1da2a2d1843528b5ca4c14444e32564279`. The published profile adds ten deny rules (§3). A key-less re-check on 2026-11-20 covered its startup, its rule list, the tool inventory, a refused isolated Agent call, the sandbox probes and one `/tachi.threat-model` run (§11).
+- Last validated: 2026-12-20, on macOS 26.6.2 (25G83, arm64), Claude Code 2.1.331, auto mode, key-less, tachi build `v4.48.5-297-g81d1b475`, with the published 18-rule session profile at SHA-256 `36df2a9a98e301d783a06ff605d1be7f9548e10f805084b3fe225ff89eef9644`. That run passed. It covered one run each of `/tachi.threat-model`, `/tachi.risk-score` and `/tachi.compensating-controls`, with a before-and-after write listing, on an architecture file under a different name, with no prompt, denial or tool error. The run before it was on 2026-11-24, on macOS 26.6.2 (arm64), Claude Code 2.1.331, auto mode, key-less, tachi build `v4.48.4-162-g1e3614a`, with the same profile. It covered the profile's startup and rule list, the MCP and sandbox state, and one run each of the same three commands, with a before-and-after write listing. The earlier live validation ran on 2026-11-20, on macOS 26.6.2 (arm64), Claude Code 2.1.330, auto mode (one Manual-mode check), key-less and keyed, tachi build `v4.48.2-103-gfe5125a`, with the session profile at SHA-256 `43496fb7d4fca098983a70648def8f1da2a2d1843528b5ca4c14444e32564279`. The published profile adds ten deny rules (§3). A key-less re-check on 2026-11-20 covered its startup, its rule list, the tool inventory, a refused isolated Agent call, the sandbox probes and one `/tachi.threat-model` run (§11).
 - Minimum Claude Code version: v2.1.285
 - Owner: the tachi maintainer
 - Platforms the claim covers: macOS, except `/tachi.security-report` on runs with diagrams (§6). Linux and WSL2: not yet run live. §6 lists the platforms this runbook targets, and §11 names the ones that ran in the live validation.
@@ -68,7 +68,7 @@ Some traffic stays on because Claude Code requires it: the model requests, the c
 
 typst builds the PDF from the installed templates in `templates/tachi/security-report/`, which import only local files. mmdc renders the attack-tree and attack-chain diagrams through a headless browser that it starts on your machine (§10). On macOS the browser cannot start inside the sandbox (§6). tachi's installed scripts in `scripts/` load no network library, and the only programs they start are mmdc runs. All of these run as sandboxed commands, child processes included, so under the profile none of them could reach a host other than the Gemini host ([sandboxing](https://code.claude.com/docs/en/sandboxing)).
 
-Nothing is fetched or installed mid-run. Install typst, mmdc (with the browser it uses) and python3 before a run. If typst or mmdc is missing, `/tachi.security-report` stops with an install hint, and no tachi command installs anything. The claim rests on the offline render check recorded in §11, which renders the diagrams with no network access and compares the images byte for byte. It does not rest on a run that logged no denials. Such a run shows only that nothing it tried was refused. §11 states how the check withheld network access.
+Nothing is fetched or installed mid-run. Install typst, mmdc (with the browser it uses) and python3 before a run. The PDF of a run that has a coverage attestation also needs PyYAML for that python3, beside typst and mmdc. It is a prerequisite, not a defect. If typst or mmdc is missing, `/tachi.security-report` stops with an install hint, and no tachi command installs anything. The claim rests on the offline render check recorded in §11, which renders the diagrams with no network access and compares the images byte for byte. It does not rest on a run that logged no denials. Such a run shows only that nothing it tried was refused. §11 states how the check withheld network access.
 
 ### Install time
 
@@ -489,6 +489,30 @@ Send each kind of problem to the party that can act on it. Keep the session tran
 | **A defect in Claude Code itself**, such as a sandbox bypass | Anthropic, not tachi (`SECURITY.md`, Out-of-scope) |
 
 The Anthropic pages and addresses in this table were retrieved on 2026-11-19. One observation can need two reports: an agent that leaves its task because of a tachi instruction goes to the program's channel and to tachi's advisory route.
+
+### When a run does not finish
+
+A run can stop before it ends in two ways: it reaches the orchestrator's context limit, or an agent stops answering. Each has a sign and a remedy. Trust the failure that the command prints and the stage records under `{out}/.tachi-build/` over the session's own summary of the run, which can wrongly say that a stage left no failure record.
+
+**A run that reached the orchestrator's context limit.** `/tachi.threat-model` runs its orchestrator in one context, so a large, baseline-aware run can fill it. At maximum effort this happened on a system of about 25 components with about 400 findings carried from its baseline, and the run completed at the default effort with room to spare.
+
+- **How to recognise it.** The session shows "Prompt is too long". The command prints `TACHI THREAT-MODEL FAILED` with the reason `check-failed`, after the line "The orchestrator returned nothing: the run reached the orchestrator's context limit." The run directory holds only the snapshot and `.tachi-build/`, whose `threats-md` stage holds part files and a stage record of `failed`, and no `threats.md`, SARIF, report, attack trees or chains. The previous run's outputs, the baseline and your files are untouched.
+- **What to do.**
+  1. Exit with `/exit` and choose to stop the running tasks.
+  2. Start a new session with no effort override: none of `--effort max`, `CLAUDE_CODE_EFFORT_LEVEL=max` or `/effort max`, and no maximum effort level in your settings. Run at the default effort.
+  3. Run `/tachi.threat-model` into a fresh output directory, never the failed run's. Keep that directory for diagnosis or delete it.
+- **What does not help.** A second run at maximum effort on the same system will likely fail the same way. `--skip-report` doesn't help, because the limit is reached in Phase 4, while `threats.md` is written, before the report. The effort levels between the default and maximum were not tested at this scale.
+- **The trade.** A default-effort run may report fewer new findings than a maximum-effort run would. In verification it found about half as many, and their quality was not compared.
+- **If the default run fails too,** your system is past the scale that was verified. Report it (§8) with the run's component and finding counts.
+
+**A stage that has hung.** Only some stages are bounded. Phase 2 of `/tachi.threat-model`, the threat agents' dispatch, has a watch: a dispatch that doesn't return within 90 minutes is timed out, and the run goes on or fails with an error. The four batch stages have no bound: `risk-score` (`/tachi.risk-score`), `compensating-controls` (`/tachi.compensating-controls`), and `trees`, then `report`, which `/tachi.threat-model` runs after Phase 4. An agent in one of them whose tool call never returns holds the stage, and so the run.
+
+- **The sign of a hang.** The stage has written no new part file for 90 minutes. Count from the newest file in `{out}/.tachi-build/<stage>/<plan ID>/parts/`, or from the stage's start if there is none yet. The plan ID is the one that `{out}/.tachi-build/<stage>/current.json` names. A working agent takes far less: the longest batch measured live took about 23 minutes, at maximum effort.
+- **The remedy, for each of the four commands.** Stop the run's agents, then run the command again in a new session. Exit with `/exit` and choose to stop the running tasks ("Exit and stop tasks" on Claude Code 2.1.331), start a new session, and run the command again. A re-run in the same session could wait on the hung agent. No late part can reach the re-run, because each run starts a new plan with its own plan ID and the scripts read only that plan's parts.
+- **For `/tachi.threat-model`,** give the re-run a fresh output directory too, because Phase 2's records carry no plan ID.
+- **A Phase 2 timeout** prints an error that says the agent may still be running. Stop it as above before you re-run.
+
+**A clean run that fails in Phase 2 with every dispatch record `no_end_marker`** likely means a Claude Code version that frames agent reports differently from 2.1.331, the version that the header names. Report it with the output of `claude --version`, as a defect in tachi (§8). The smoke run on each release is the live check for this.
 
 ## 9. Program mapping
 
