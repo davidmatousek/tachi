@@ -1781,6 +1781,87 @@ def _threats_md_item(item: Dict[str, Any], section: ThreatsMdSection, finding_id
     return clean
 
 
+def carried_keys(table: str) -> List[str]:
+    """The cells of a category table or Section 7 that an ``UNCHANGED`` item takes from the baseline: those that its reference form doesn't hold."""
+    return [key for key in THREATS_MD_BY_KEY[table].keys if key not in THREATS_MD_REFERENCE_KEYS[table]]
+
+
+def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dict[str, str]]]:
+    """``{table key: {canonical ID: {key: the baseline's cell}}}`` for the eight category tables and ``actions`` (Section 7): the one reader of a baseline
+    ``threats.md``'s rows, for ``reconcile``, the joiner and ``baseline-index`` (ADR-050 rev. 4, S1P-A147), read as the parsers give them.
+
+    ``parsers`` is ``tachi_parsers``, which comes in as an argument because this module imports no tachi module (C1). A category table is read by
+    ``parse_markdown_table`` under its heading, and holds each key whose column the baseline's table has (``finding_id`` in the baseline's own spelling). Section 7 is read by ``parse_reference_set`` in its table
+    form, and an ``actions`` row holds ``component``, ``threat``, ``risk_level``, ``mitigation`` and, when the reader gives one, ``pattern``. A baseline that
+    can't be decoded or read, and a row that is too wide or that the reader found lacking, give no entry. The first row of an ID wins.
+    """
+    rows: Dict[str, Dict[str, Dict[str, str]]] = {key: {} for key in THREATS_MD_REFERENCE_KEYS}
+    try:
+        text = (raw or b"").decode("utf-8")
+    except UnicodeDecodeError:
+        return rows
+    for section in THREATS_MD_SECTIONS:
+        if section.keyed != "prefixes":
+            continue
+        names, lines, overlong = dict(zip(section.keys, section.header)), [], []
+        table = parsers.parse_markdown_table(text, section_header=section.headings[-1], row_lines=lines, overlong=overlong)
+        for row, line in zip(table, lines):
+            try:
+                finding = canonical_finding_id(row.get(names["finding_id"], ""))
+            except ValueError:
+                continue
+            if line not in overlong:
+                rows[section.key].setdefault(finding, {key: row[names[key]] for key in section.keys if names[key] in row})  # ``finding_id`` as the baseline spells it
+    try:
+        reference = parsers.parse_reference_set(text, "threats.md")
+    except parsers.ReferenceSetError:
+        return rows
+    if reference["form"] == "table":
+        for found in reference["open"]:
+            finding = canonical_finding_id(found["id"])
+            if finding not in reference["lacking"]:
+                row = {key: found[key] for key in carried_keys("actions")}
+                if found.get("agentic_pattern") is not None:
+                    row["pattern"] = found["agentic_pattern"]
+                rows["actions"].setdefault(finding, row)
+    return rows
+
+
+def carried_cells(table: str, row: Optional[Mapping[str, str]]) -> Optional[Dict[str, str]]:
+    """The cells of a baseline row that an ``UNCHANGED`` item takes (``carried_keys``), or ``None`` for a row that is missing or lacks one."""
+    keys = carried_keys(table)
+    return None if row is None or any(key not in row for key in keys) else {key: row[key] for key in keys}
+
+
+def baseline_item(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """An item of ``table`` with its carried cells copied from the baseline's row of the same ID, as ``(the item, None)``, or ``(None, why)`` when the
+    baseline has no usable row for it. The copy is validated as a full-form item is (closed values, characters, no empty cell). ``why`` holds the words
+    ``no baseline row``, and never a value."""
+    section = THREATS_MD_BY_KEY[table]
+    cells = carried_cells(table, rows.get(table, {}).get(item["finding_id"]))
+    why = "has no baseline row in %s" % ("Section 7" if table == "actions" else "the %s table" % table)
+    if cells is not None:
+        try:
+            return _threats_md_item(dict(item, **cells), section, item["finding_id"]), None
+        except PartError as exc:
+            why = "has no baseline row that holds a usable value (%s)" % exc.detail
+    return None, why
+
+
+def baseline_problem(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Optional[str]:
+    """What is wrong with a validated ``UNCHANGED`` item of ``table`` against the baseline, for ``reconcile``'s hold (part-files.md, "Carried rows by
+    reference"), or ``None``. A reference-form item with no usable baseline row is ``<ID> has no baseline row ...``, and a full-form item whose copied cell
+    differs from a usable row's is ``<ID>'s <key> differs from the baseline row``. A full-form item with no usable row is accepted as written."""
+    if table not in THREATS_MD_REFERENCE_KEYS or item.get("status") != "UNCHANGED":
+        return None
+    copied, why = baseline_item(item, table, rows)
+    carried = carried_keys(table)
+    if any(key not in item for key in carried):
+        return None if copied is not None else "%s %s" % (item["finding_id"], why)
+    wrong = next((key for key in carried if copied is not None and item[key] != copied[key]), None)
+    return None if wrong is None else "%s's %s differs from the baseline row" % (item["finding_id"], wrong)
+
+
 def _classify_threats_md(obj: Dict[str, Any], planned: List[str], units: Any) -> PartResult:
     """A ``threats-md`` part: ``items`` holds exactly the rows that the batch input's units name, in their order, and ``fragments`` is empty.
 
@@ -2185,14 +2266,16 @@ def validate_batch_input(obj: Any) -> Dict[str, Any]:
         for path in paths.values():
             if path_parts(_path_text(path, "tree_paths", absolute=True), allow_absolute=True)[-3:-1] != (plan_id, "trees"):
                 _fail("a tree path is not under <plan_id>/trees/")
-    else:  # ``{}``, except in a report batch, which names the finished tree of each of its tree-bearing units (S1P-A153)
+    else:  # ``{}``, except in a report batch, which names the finished tree of each unit that bears one (S1P-A153, ADR-050 rev. 4)
         planned = {u.get("finding_id") for u in obj["units"] if u.get("tree") is True} if obj["stage"] == "report" else set()
         if not isinstance(paths, dict) or set(paths) != planned:
             _fail("tree_paths is {} outside the trees stage, and a report batch's names exactly its units that bear a tree")
+        out = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(obj["part_path"])))))  # <out>/.tachi-build/<stage>/<plan_id>/parts/<file>
         for found, path in paths.items():
-            name = "%s-attack-tree.md" % canonical_finding_id(found).lower() if id_matches("finding", found) else None
-            if path_parts(_path_text(path, "tree_paths", absolute=True), allow_absolute=True)[-2:] != ("attack-trees", name):
+            if not id_matches("finding", found) or path != os.path.join(out, "attack-trees", "%s-attack-tree.md" % canonical_finding_id(found).lower()):
                 _fail("a tree path is not <out>/attack-trees/<id in lower case>-attack-tree.md")
+            if os.path.isdir(out) and path_guard_problem(path, out) not in (None, "missing"):
+                _fail("a tree path fails the path guard under <out>")
     _refs(obj["refs"])
     _params(obj["params"])
     return obj

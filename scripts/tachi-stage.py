@@ -220,9 +220,11 @@ _plan_arguments = tp.plan_arguments
 _digest_or_none = tp.digest_or_none
 
 
-def _wave_entry(out: str, stage: str, plan_id: str, entry: Dict[str, Any], units: Optional[List[Dict[str, Any]]], problem: Optional[str]) -> Dict[str, Any]:
+def _wave_entry(out: str, stage: str, plan_id: str, entry: Dict[str, Any], units: Optional[List[Dict[str, Any]]], problem: Optional[str],
+                full_form: bool = False) -> Dict[str, Any]:
     """What ``plan`` and ``reconcile`` print for one batch to dispatch: PR 1's ``{batch_id, input_path}``, and for ``threats-md``, whose parts the
-    orchestrator writes without reading the batch input, also ``{part_path, section, finding_ids, rows, problem}`` (item O-beta; part-files.md).
+    orchestrator writes without reading the batch input, also ``{part_path, section, finding_ids, rows, problem, full_form}`` (item O-beta; part-files.md). ``full_form`` is the plan's ``params.full_form``, on
+    every entry and every attempt (ADR-050 rev. 4).
 
     ``rows`` is ``[first, last]``, 1-based and both included, for a row section, and ``None`` for a finding section. ``problem`` is ``None`` on a first
     attempt, and otherwise what was wrong with the attempt before (``_problem``).
@@ -231,14 +233,16 @@ def _wave_entry(out: str, stage: str, plan_id: str, entry: Dict[str, Any], units
     if stage == THREATS_MD:
         numbers = [unit["row"] for unit in units or [] if "row" in unit]
         shown.update(part_path=tp.part_path(out, stage, plan_id, entry["batch_id"], entry["attempt"]), section=units[0]["section"] if units else None,
-                     finding_ids=list(entry["finding_ids"]), rows=[numbers[0], numbers[-1]] if numbers else None, problem=problem)
+                     finding_ids=list(entry["finding_ids"]), rows=[numbers[0], numbers[-1]] if numbers else None, problem=problem,
+                     full_form=full_form)
     return shown
 
 
 def _waves(out: str, stage: str, plan_id: str, entries: List[Dict[str, Any]], units: Optional[Dict[str, List[Dict[str, Any]]]] = None,
-           problems: Optional[Dict[str, str]] = None) -> List[List[Dict[str, Any]]]:
-    """The batches to dispatch, in waves of at most ``WAVE_SIZE`` (S-8). ``units`` and ``problems`` are by batch ID, for the one stage that prints them."""
-    flat = [_wave_entry(out, stage, plan_id, e, (units or {}).get(e["batch_id"]), (problems or {}).get(e["batch_id"])) for e in entries]
+           problems: Optional[Dict[str, str]] = None, full_form: bool = False) -> List[List[Dict[str, Any]]]:
+    """The batches to dispatch, in waves of at most ``WAVE_SIZE`` (S-8). ``units`` and ``problems`` are by batch ID, and ``full_form`` the plan's, for the one stage
+    that prints them."""
+    flat = [_wave_entry(out, stage, plan_id, e, (units or {}).get(e["batch_id"]), (problems or {}).get(e["batch_id"]), full_form) for e in entries]
     return [flat[start:start + WAVE_SIZE] for start in range(0, len(flat), WAVE_SIZE)]
 
 
@@ -567,14 +571,15 @@ def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[s
     The input's ``refs`` and ``params`` are verbatim copies of the plan's: the plan is the authority, and the agent
     reads only its batch input (the dispatch prompt is fixed). A retry's input is written the same way, so it
     copies the plan's ``refs`` and not its parent's (ruled at W2). A ``trees`` batch also names the path of each of its trees (``_tree_path``), and a
-    ``report`` batch the finished tree of each of its units that bears one (``_finished_tree``, S1P-A153); every other batch has ``{}``.
+    ``threat_analysis`` batch of ``report`` the finished tree of each of its units that bears one (``_finished_tree``, S1P-A153); every other batch has ``{}``.
     """
     body = {
         "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan["plan_id"], "batch_id": entry["batch_id"], "stage": stage,
         "agent_type": plan["agent_type"], "finding_ids": list(entry["finding_ids"]), "attempt": entry["attempt"],
         "part_path": tp.part_path(out, stage, plan["plan_id"], entry["batch_id"], entry["attempt"]),
         "tree_paths": ({finding_id: _tree_path(out, plan["plan_id"], finding_id) for finding_id in entry["finding_ids"]} if stage == TREES
-                       else {unit["finding_id"]: _finished_tree(out, unit["finding_id"]) for unit in units if unit.get("tree") is True} if stage == REPORT else {}),
+                       else {unit["finding_id"]: _finished_tree(out, unit["finding_id"]) for unit in units
+                             if unit.get("section") == "threat_analysis" and unit.get("tree") is True} if stage == REPORT else {}),
         "units": units, "refs": plan["refs"], "params": plan["params"],
     }
     text = _write_document(stage, tp.input_path(out, stage, plan["plan_id"], entry["batch_id"]), body,
@@ -902,15 +907,13 @@ def _controls_units(stage: str, risk_scores: Any, threats: Any, baseline_flag: O
 
 
 def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: Dict[str, str], architecture_warning: Optional[Dict[str, str]],
-                params: Dict[str, Any], batch_size: Optional[int], batches: List[tuple], snapshot: bool, first_problem: Optional[str] = None) -> Dict[str, Any]:
+                params: Dict[str, Any], batch_size: Optional[int], batches: List[tuple], snapshot: bool) -> Dict[str, Any]:
     """Write a plan, one batch input for each batch and the pre-image copies, then replace the current-plan pointer, and return what ``plan`` prints.
 
     ``batches`` is ``[(finding IDs, unit rows)]`` in plan order, and the units of a batch are its unit rows, as verbatim data. ``batch_size`` is the plan's
     ``batch_size`` (``None`` for a plan with no unit and for a stage whose sizes are per section). ``snapshot`` says whether the plan snapshots ``{out}``:
     PR 1's two stages and the run-level plan do, and the batch stages don't (``close`` checks the run, RR3). Nothing is written until here, so a plan that
-    ends earlier leaves no pointer, and the pointer comes last, so a failed write never makes a half plan the current one. ``first_problem``, when given,
-    is every wave entry's ``problem`` on this first attempt (``threats-md``: a baseline that can't be read).
-    """
+    ends earlier leaves no pointer, and the pointer comes last, so a failed write never makes a half plan the current one.    """
     if len(batches) > MAX_BATCHES:
         raise StageError(2, stage, "the plan needs %d batches, and a batch ID allows %d" % (len(batches), MAX_BATCHES), "reduce the input, or report this as a bug")
     plan_id = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + os.urandom(6).hex()
@@ -932,8 +935,8 @@ def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: D
     text = _write_document(stage, tp.plan_path(out, stage, plan_id), plan, tp.PLAN_SCHEMA, tp.validate_plan)
     _write_document(stage, tp.pointer_path(out, stage), {"schema": tp.POINTER_SCHEMA, "plan_id": plan_id}, tp.POINTER_SCHEMA, tp.validate_pointer)
     units_of = {entry["batch_id"]: units for entry, (_, units) in zip(plan["batches"], batches)}
-    problems = {entry["batch_id"]: first_problem for entry in plan["batches"]} if first_problem else None
-    return {"plan_id": plan_id, "plan_digest": tp.sha256_hex(text.encode("utf-8")), "waves": _waves(out, stage, plan_id, plan["batches"], units_of, problems)}
+    return {"plan_id": plan_id, "plan_digest": tp.sha256_hex(text.encode("utf-8")),
+            "waves": _waves(out, stage, plan_id, plan["batches"], units_of, None, params.get("full_form") is True)}
 
 
 def _refuse_other_pointers(stage: str, given: Dict[str, Any]) -> None:
@@ -1062,37 +1065,36 @@ def _plan_pr2(stage: str, out: str, date: str, batch_size: Optional[int], threat
     return _plan_report(stage, out, params, batch_size, threats, trees_plan, trees_plan_digest)
 
 
-# What a wave entry's ``problem`` says when the baseline can't be read (S1P-A147): the reference form can't be resolved, so every item goes in full.
-FULL_FORM = "the baseline can't be read, so write every UNCHANGED item in the full form"
-
-
 def _threats_md_baseline(stage: str, source: Optional[str]) -> tuple:
     """The baseline of a ``threats-md`` plan, resolved from the manifest's ``frontmatter.baseline.source`` as the trees stage resolves it (R-6): ``(inputs,
-    refs, readable)``.
+    refs, full_form)`` (ADR-050 rev. 4, S1P-A147).
 
-    No source is no baseline: ``({}, {}, True)``. A path that the shared resolver rejects is exit 2, except one that names nothing, which is a baseline that
-    can't be read. A baseline whose directory resolves has ``refs.baseline_dir``, and its ``threats.md`` is pinned as the input ``baseline_threats``, so the joiner
-    reads only that version. It is unreadable (``readable`` false) when it is missing, can't be read or decoded, or has no Section 7 table to resolve a
-    reference from (a legacy file), and the planner then flags every wave entry, so a run costs no retry for it.
+    No source is no baseline: ``({}, {}, False)``. A baseline that the resolver refuses, that is missing or can't be read, or that the reference-set reader
+    doesn't read in its table form is not used and never read again: nothing is pinned, ``refs`` is ``{}``, ``full_form`` is true, stderr says why, and the
+    plan still succeeds, because a run with no usable baseline writes every carried row in the full form. A usable baseline is pinned as ``baseline_threats``,
+    and its run directory is ``refs.baseline_dir``.
     """
     if source is None:
-        return {}, {}, True
-    resolution = rules.resolve_baseline(flag=None, baseline_source=source, cwd=Path(os.getcwd()))
-    if resolution.run_dir is None:
-        if resolution.reason != "missing":
-            raise StageError(2, stage, "the baseline %s is not acceptable (%s)" % (source, resolution.reason),
-                             "fix frontmatter.baseline.source in the section manifest: a threats.md below the working directory, with no link in its path")
         return {}, {}, False
-    refs = {"baseline_dir": os.fspath(resolution.run_dir)}
+    resolution = rules.resolve_baseline(flag=None, baseline_source=source, cwd=Path(os.getcwd()))
     path = os.fspath(resolution.files["threats.md"]) if "threats.md" in resolution.files else None
-    try:
-        if path is None:
-            raise StageError(1, stage, "the baseline has no threats.md", "")
-        raw = _read_capped(stage, path, "name a smaller file", regular=True)
-        found = parse_reference_set(raw.decode("utf-8"), source=path)
-    except (StageError, UnicodeDecodeError, ReferenceSetError):
-        return {}, refs, False
-    return {"baseline_threats": _input_entry(stage, path, raw)}, refs, found["form"] == "table" and bool(found["open"])
+    why = resolution.reason or "no threats.md in its directory"
+    found = raw = None
+    if path is not None:
+        try:
+            raw = _read_capped(stage, path, "name a smaller file", regular=True)
+            found = parse_reference_set(raw.decode("utf-8"), source=path)
+            why = "its Section 7 is not in the table form"
+        except StageError as exc:
+            why = exc.reason
+        except UnicodeDecodeError:
+            why = "it is not strict UTF-8"
+        except ReferenceSetError as exc:
+            why = exc.reason
+    if found is None or found["form"] != "table":
+        sys.stderr.write("WARNING: the baseline %s is not used (%s), so every carried row is written in the full form\n" % (source, why))
+        return {}, {}, True
+    return {"baseline_threats": _input_entry(stage, path, raw)}, {"baseline_dir": os.fspath(resolution.run_dir)}, False
 
 
 def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optional[int]) -> Dict[str, Any]:
@@ -1106,8 +1108,8 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
     ``{section, finding_id}`` in S-2 order, and a row part's batch names no finding.
 
     The manifest's ``frontmatter.baseline.source`` also gives the baseline (``_threats_md_baseline``, S1P-A147): its ``threats.md`` is the plan's input
-    ``baseline_threats``, its directory is ``refs.baseline_dir``, and a baseline that can't be read puts ``params.baseline_readable`` false and the full-form
-    problem (``FULL_FORM``) on every wave entry.
+    ``baseline_threats``, its directory is ``refs.baseline_dir``, and ``params.full_form`` says whether every carried row must be written in full (a baseline
+    that can't be used). Every wave entry carries it.
     """
     path = os.path.join(out, tp.BUILD_DIR, "sections.json")
     manifest = _read_document(stage, path, out, tp.SECTIONS_SCHEMA, "the section manifest")
@@ -1125,9 +1127,8 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
         for start, stop in _runs(len(units), size or section.size):
             batches.append((ids[start:stop], units[start:stop]))
     sections = _input_entry(stage, path)
-    pinned, refs, readable = _threats_md_baseline(stage, manifest["frontmatter"]["baseline"]["source"])
-    return _write_plan(stage, out, dict(pinned, sections=sections), refs, None, params if readable else dict(params, baseline_readable=False), None, batches,
-                       snapshot=False, first_problem=None if readable else FULL_FORM)
+    pinned, refs, full_form = _threats_md_baseline(stage, manifest["frontmatter"]["baseline"]["source"])
+    return _write_plan(stage, out, dict(pinned, sections=sections), refs, None, dict(params, full_form=full_form), None, batches, snapshot=False)
 
 
 def _band(finding: Dict[str, Any]) -> str:
@@ -1481,14 +1482,29 @@ def _tree_result(out: str, plan_id: str, entry: Dict[str, Any], batch_input: Dic
     return None if invalid is None else tp.PartResult("invalid", invalid)
 
 
-def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any]) -> tp.PartResult:
+def _baseline_hold(result: tp.PartResult, batch_input: Dict[str, Any], rows: Dict[str, Dict[str, Dict[str, str]]]) -> tp.PartResult:
+    """A valid ``threats-md`` part held to the baseline that its plan pins (part-files.md, "Carried rows by reference"): ``invalid`` for the first item with
+    no usable baseline row in the reference form, or in the full form with a copied cell that differs from a usable row's (``tachi_parts.baseline_problem``),
+    so the batch is retried with the same units, and the part as it was otherwise."""
+    table = batch_input["units"][0]["section"] if batch_input["units"] else None
+    for item in result.part["items"] if table in tp.THREATS_MD_REFERENCE_KEYS else ():
+        problem = tp.baseline_problem(item, table, rows)
+        if problem is not None:
+            return tp.PartResult("invalid", problem)
+    return result
+
+
+def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], rows: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None) -> tp.PartResult:
     """A batch's part for its current attempt, read as D3 reads it. A part of PR 2's three batch stages is valid only against its batch input's units, so
-    the input is read too, and a ``trees`` batch whose part is valid is held to its tree files (``_tree_result``)."""
+    the input is read too. A ``trees`` batch whose part is valid is held to its tree files (``_tree_result``), and a ``threats-md`` batch to the baseline's
+    rows (``_baseline_hold``, given ``rows``)."""
     batch_input = _batch_input(stage, out, plan["plan_id"], entry) if stage in tp.BATCH_STAGES else None
     result = tp.read_part(tp.part_path(out, stage, plan["plan_id"], entry["batch_id"], entry["attempt"]), out,
                           plan["plan_id"], entry["batch_id"], stage, plan["agent_type"], entry["finding_ids"], batch_input and batch_input["units"])
     if stage == TREES and result.state == "done":
         return _tree_result(out, plan["plan_id"], entry, batch_input) or result
+    if stage == THREATS_MD and result.state == "done" and rows is not None:
+        return _baseline_hold(result, batch_input, rows)
     return result
 
 
@@ -1560,19 +1576,20 @@ def reconcile_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     plan = _trusted_plan(stage, out, plan_id, digest)
     before = _dump(plan)
     exhausted = []
+    rows = tp.baseline_rows(tpar, tp.plan_input_bytes(stage, plan["inputs"]["baseline_threats"], "baseline_threats", tp.plan_dir(out, stage, plan_id))
+                            if "baseline_threats" in plan["inputs"] else None) if stage == THREATS_MD else None  # the pinned version, read once
     problems: Dict[str, str] = {}  # what was wrong with the attempt just judged, by the ID of each batch that now waits for a retry
     for entry in list(plan["batches"]):  # a snapshot: children inserted below wait for the next reconcile
         if entry["state"] == "split":
             continue
         if entry["state"] != "failed":
-            result = _read_batch(stage, out, plan, entry)
+            result = _read_batch(stage, out, plan, entry, rows)
             if result.state == "done":
                 entry["state"] = "done"
                 continue
             if _retry(stage, out, plan, entry, result.state):
                 retried = [entry["batch_id"]] if entry["state"] == "pending" else [entry["batch_id"] + "-1", entry["batch_id"] + "-2"]
-                said = "missing" if result.state == "missing" else result.detail or result.state
-                problems.update({batch_id: said + ("; " + FULL_FORM if plan["params"].get("baseline_readable", True) is False else "") for batch_id in retried})
+                problems.update({batch_id: "missing" if result.state == "missing" else result.detail or result.state for batch_id in retried})
                 continue
             entry["state"] = "failed"
         exhausted.append(entry)
@@ -1587,7 +1604,7 @@ def reconcile_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
         code = 4
     elif pending:
         units = {e["batch_id"]: _batch_input(stage, out, plan_id, e)["units"] for e in pending} if stage == THREATS_MD else None  # the one stage that prints them
-        printed.update(status="pending", waves=_waves(out, stage, plan_id, pending, units, problems))
+        printed.update(status="pending", waves=_waves(out, stage, plan_id, pending, units, problems, plan["params"].get("full_form") is True))
         code = 3
     return code, printed, exhausted
 
@@ -1807,7 +1824,7 @@ def _close_open_batch_stages(out: str, reason: str) -> List[Dict[str, str]]:
     run's ``reason``. A stage that already has a record is left alone, so Step F's own item never collides with it.
 
     The plan's digest is computed here, from the plan file, and the plan is held to ``trusted_plan``'s checks first (its inputs and batch inputs unchanged). A
-    plan that fails them, or that can't be closed, is refused with a warning and no record, and the sweep goes on. Returns those warnings.
+    plan that fails them, or that can't be closed, is refused with the warning ``open-stage-not-closed:<stage>`` (the trust check's reason) and no record, and the sweep goes on. Returns those warnings.
     """
     warnings: List[Dict[str, str]] = []
     for name in (THREATS_MD, TREES, REPORT):
@@ -1819,7 +1836,7 @@ def _close_open_batch_stages(out: str, reason: str) -> List[Dict[str, str]]:
             tp.trusted_plan(name, out, plan_id, digest)
             fail_stage(name, out, plan_id, digest, reason)
         except StageError as exc:
-            warnings.append(tp.record_warning("stage-not-closed:" + name, "the %s plan %s was not closed: %s" % (name, plan_id, exc.reason)))
+            warnings.append(tp.record_warning("open-stage-not-closed:" + name, exc.reason))
     return warnings
 
 
@@ -2148,44 +2165,34 @@ def id_mark(threats: Any, baseline: Any = None) -> tuple:
 # =============================================================================
 
 def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
-    """The findings of a baseline ``threats.md`` as one object each, in S-2 order, with no ``threat`` or ``mitigation`` text (read-only).
+    """The findings of a baseline ``threats.md`` as one object each, with no ``threat`` or ``mitigation`` text (read-only; ADR-050 rev. 4, S1P-A147).
 
-    Each object is ``{id, table, component, likelihood, impact, risk_level, maestro_layer, owasp_reference, pattern, location_key}``: the row of the finding's
-    category table (``_table_rows``), the ``pattern`` of its Section 7 row, and ``location_key``, ``baseline-correlation.md``'s secondary match key
-    (the first 16 hex digits of the SHA-256 of ``<ID>|<component>``). The ID is canonical, and the first row of an ID wins. A cell that the baseline's form
-    lacks is ``null``: ``owasp_reference`` outside the AI tables, and every cell but ``component`` and ``risk_level``, which Section 7 gives, for a finding
-    that has no category row. A baseline with no finding in either place is exit 2, because an empty projection is never a pass (KB 22).
+    One object for the first row of each ID in the eight category tables, in template order and then row order, read by ``tachi_parts.baseline_rows``, the one
+    reader of a baseline's rows. The keys, in this order: ``finding_id`` (as the baseline spells it), ``table``, ``component``, ``likelihood``, ``impact``,
+    ``risk_level``, ``maestro_layer``, ``owasp_reference`` (``None`` in a STRIDE table), ``pattern`` (the ID's Section 7 cell, or ``None``) and
+    ``location_key`` (``baseline-correlation.md``'s: the first 16 hex digits of the SHA-256 of ``<finding_id>|<component>``). A cell that the baseline's table
+    lacks is ``None``. The path passes the resolver's checks for a baseline (exit 2, and exit 1 when it names nothing), the file is read as every input is
+    (exit 1 if it can't be, 2 over the cap or not UTF-8), and a file with none of the eight tables' headings is exit 2: an empty extraction is never a pass
+    (KB 22). A baseline whose tables have no row gives no line.
     """
     stage = THREAT_MODEL
-    path = os.path.abspath(os.fspath(baseline))
-    _raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
-    try:
-        listed = parse_reference_set(text, source=path)["open"]
-        reason = None
-    except ReferenceSetError as exc:
-        listed, reason = [], "%s. Expected %s" % (exc.reason, exc.expected)
-    pattern = {tp.canonical_finding_id(found["id"]): found.get("agentic_pattern") for found in listed}
-    found_rows: Dict[str, Dict[str, Any]] = {}
-    for section in tp.THREATS_MD_SECTIONS:
-        if section.keyed == "prefixes":
-            for row in _table_rows(text, section.key):
-                if tp.id_matches("finding", row["finding_id"]):
-                    found_rows.setdefault(tp.canonical_finding_id(row["finding_id"]), dict(row, table=section.key))
-    for found in listed:
-        canonical = tp.canonical_finding_id(found["id"])
-        found_rows.setdefault(canonical, {"table": _CATEGORY_OF[canonical.partition("-")[0]], "component": found.get("component"),
-                                          "risk_level": found.get("risk_level")})
-    if not found_rows:
-        raise StageError(2, stage, "the baseline %s holds no finding%s" % (path, "" if reason is None else " (" + reason + ")"),
-                         "name the threats.md of a finished run, with its category tables or its Section 7")
+    checked = rules.check_run_file(os.fspath(baseline), cwd=Path(os.getcwd()), expected_name="threats.md")
+    if checked.path is None:
+        raise StageError(1 if checked.reason == "missing" else 2, stage, "--baseline %s is not a baseline threats.md (%s)" % (os.fspath(baseline), checked.reason),
+                         "name the threats.md of a finished run, below the working directory, with no link in its path")
+    raw, text = _read_threats(stage, os.fspath(checked.path), "name the baseline run's threats.md", regular=True)
+    sections = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
+    if not any(section.headings[-1] in text for section in sections):
+        raise StageError(2, stage, "%s holds none of the category tables' headings" % checked.path, "name the threats.md of a finished run")
+    rows = tp.baseline_rows(tpar, raw)
     lines = []
-    for canonical in sorted(found_rows, key=tp.finding_sort_key):
-        row = found_rows[canonical]
-        line: Dict[str, Any] = {"id": canonical, "table": row["table"]}
-        line.update({key: row.get(key) for key in ("component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference")})
-        line["pattern"] = pattern.get(canonical)
-        line["location_key"] = tp.sha256_hex(("%s|%s" % (canonical, row.get("component") or "")).encode("utf-8"))[:16]
-        lines.append(line)
+    for section in sections:
+        for canonical, row in rows[section.key].items():
+            line: Dict[str, Any] = {"finding_id": row["finding_id"], "table": section.key}
+            line.update({key: row.get(key) for key in ("component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference")})
+            line["pattern"] = rows["actions"].get(canonical, {}).get("pattern")
+            line["location_key"] = tp.sha256_hex(("%s|%s" % (row["finding_id"], row.get("component") or "")).encode("utf-8"))[:16]
+            lines.append(line)
     return lines
 
 

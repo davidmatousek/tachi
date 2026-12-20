@@ -8704,3 +8704,77 @@ def test_a_report_batch_with_no_unit_that_bears_a_tree_names_none():
     data["units"][0]["tree"] = "yes"  # only a true ``tree`` bears one
     data["tree_paths"] = {}
     assert _api("validate_batch_input")(data) is data
+
+
+# ---------------------------------------------------------------------------- ADR-050 rev. 4: the one baseline-row reader, and the report's tree guard
+
+_BASELINE_DASH = "—"
+_BASELINE_STRIDE = ["| ID | Status | Component | MAESTRO Layer | Threat | Likelihood | Impact | Risk Level | Mitigation |", "|---|---|---|---|---|---|---|---|---|"]
+BASELINE_TEXT = "\n".join(
+    ["# Threat Model", "", "### 3.2 Tampering (T)", ""] + _BASELINE_STRIDE + [
+        "| T-1 | NEW | Gateway | L4 %s Deployment | Bodies are altered | LOW | HIGH | Low | Pin the transport |" % _BASELINE_DASH,
+        "| T-01 | NEW | Other | L4 %s Deployment | A second row of the same ID | LOW | HIGH | Low | Ignored |" % _BASELINE_DASH,
+        "| T-2 | NEW | Broker | L4 %s Deployment | A stray | pipe | LOW | HIGH | Low | Too wide |" % _BASELINE_DASH,
+        "", "## 7. Recommended Actions", "",
+        "| Finding ID | Status | Category | Pattern | Component | MAESTRO Layer | Threat | Risk Level | Mitigation |", "|---|---|---|---|---|---|---|---|---|",
+        "| T-1 | NEW | Tampering | emergent_behavior | Gateway | L4 %s Deployment | Bodies are altered | Low | Pin the transport |" % _BASELINE_DASH, ""])
+
+
+def baseline_rows_of(raw=BASELINE_TEXT.encode("utf-8")):
+    import tachi_parsers
+
+    return _api("baseline_rows")(tachi_parsers, raw)
+
+
+def test_the_baseline_reader_gives_each_tables_first_row_of_an_id_and_skips_a_row_that_is_too_wide():
+    rows = baseline_rows_of()
+    assert set(rows) == set(_api("THREATS_MD_REFERENCE_KEYS")) and list(rows["tampering"]) == ["T-1"], "the first row wins, and T-2's row is too wide"
+    assert rows["tampering"]["T-1"]["component"] == "Gateway" and rows["tampering"]["T-1"]["finding_id"] == "T-1"
+    assert rows["actions"]["T-1"] == {"component": "Gateway", "threat": "Bodies are altered", "risk_level": "Low", "mitigation": "Pin the transport",
+                                      "pattern": "emergent_behavior"}
+    assert baseline_rows_of(b"\xff\xfe") == {key: {} for key in rows} and baseline_rows_of(None) == {key: {} for key in rows}
+
+
+def test_the_baseline_reader_gives_no_actions_row_for_a_section_7_that_is_not_a_table():
+    rows = baseline_rows_of(b"# Threat Model\n\n## 7. Recommended Actions\n\n1. **T-1**: Pin the transport\n")
+    assert rows["actions"] == {}
+
+
+def reference_tampering(finding="T-1", **extra):
+    return dict({"finding_id": finding, "status": "UNCHANGED", "maestro_layer": "L4 %s Deployment" % _BASELINE_DASH}, **extra)
+
+
+def test_a_reference_form_item_is_copied_from_its_baseline_row_and_one_with_no_row_says_so():
+    rows = baseline_rows_of()
+    copied, why = _api("baseline_item")(reference_tampering(), "tampering", rows)
+    assert why is None and copied["component"] == "Gateway" and copied["likelihood"] == "LOW" and copied["mitigation"] == "Pin the transport"
+    assert copied["maestro_layer"] == "L4 %s Deployment" % _BASELINE_DASH, "the item's own cell is kept"
+    gone, why = _api("baseline_item")(reference_tampering("T-9"), "tampering", rows)
+    assert gone is None and "no baseline row" in why
+    assert _api("baseline_problem")(reference_tampering("T-9"), "tampering", rows).startswith("T-9 has no baseline row")
+    assert _api("baseline_problem")(reference_tampering(), "tampering", rows) is None
+
+
+def test_a_full_form_unchanged_item_must_equal_a_usable_baseline_row_and_may_stand_without_one():
+    rows = baseline_rows_of()
+    full = dict(reference_tampering(), component="Gateway", threat="Bodies are altered", likelihood="LOW", impact="HIGH", risk_level="Low",
+                mitigation="Pin the transport")
+    assert _api("baseline_problem")(full, "tampering", rows) is None
+    assert _api("baseline_problem")(dict(full, mitigation="Pin it"), "tampering", rows) == "T-1's mitigation differs from the baseline row"
+    assert _api("baseline_problem")(dict(full, finding_id="T-9", mitigation="Pin it"), "tampering", rows) is None, "no row to compare with"
+    assert _api("baseline_problem")(dict(full, status="UPDATED", mitigation="Pin it"), "tampering", rows) is None, "only UNCHANGED items are held"
+    assert _api("baseline_problem")({"component": "x"}, "components", rows) is None, "a table with no reference form is never held"
+
+
+def test_a_report_tree_path_must_pass_the_path_guard_under_the_run_directory(tmp_path):
+    out = tmp_path / "run"
+    parts = out / ".tachi-build" / "report" / PLAN / "parts"
+    parts.mkdir(parents=True)
+    data = valid_report_batch_input(("S-1",), ("S-1",))
+    data["part_path"] = str(parts / "B001.a1.json")
+    data["tree_paths"] = {"S-1": str(out / "attack-trees" / "s-1-attack-tree.md")}
+    assert _api("validate_batch_input")(data) is data, "a tree that is not there yet passes: the guard only refuses a link or a non-file"
+    real = tmp_path / "elsewhere"
+    real.mkdir()
+    (out / "attack-trees").symlink_to(real)
+    raises_invalid(_api("validate_batch_input"), data)

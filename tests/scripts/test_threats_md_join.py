@@ -2085,7 +2085,7 @@ def test_c1_an_id_with_no_baseline_row_in_its_table_kind_is_an_invalid_part_that
     run = second_run(tmp_path, without_section_7_row, mutate=as_reference(("S-1",))).earlier()
     before = tree_state(run.out)
     res = run.join(joiner)
-    assert_failure(res, 2, "is invalid", "S-1", "no baseline row", "Section 7", "write the item in the full form")
+    assert_failure(res, 2, "is invalid", "S-1", "no baseline row", "Section 7", "re-run /tachi.threat-model")
     assert tree_state(run.out) == before and (run.out / MD).read_bytes() == EARLIER
     # ... and the same ID in its category table is found: only the table kind that lacks it fails
     run = second_run(tmp_path / "again", raw, mutate=as_reference(("S-1",)))

@@ -41,9 +41,10 @@ Stdout is one JSON object, ``{"record", "counts"}``.
 **Carried rows (C-1; ADR-050 rev. 4, S1P-A147, S1P-PM20).** An ``UNCHANGED`` item of a category table or Section 7 may be in the reference form
 (``tachi_parts.THREATS_MD_REFERENCE_KEYS``). Its other cells are copied here from the baseline ``threats.md`` that the plan pins (``BASELINE_INPUT``, a
 digest-checked input), from the row of the same ID in the same kind of table, read through ``parse_markdown_table`` and ``parse_reference_set`` and so
-under the reader's normalization and no other: no cell is re-scored, re-worded, trimmed or re-derived. An ID with no usable baseline row (or a plan with
-no baseline) makes its part ``invalid`` (exit 2, naming the item and "no baseline row"), so the retry writes the full form. The exit-4 check adds a
-clause: every carried cell of an ``UNCHANGED`` item that has a baseline row, in either form, is read back from the staged file and equals the baseline's.
+under the reader's normalization and no other: no cell is re-scored, re-worded, trimmed or re-derived. The rows are read by ``tachi_parts.baseline_rows``,
+the one reader that ``reconcile`` and ``baseline-index`` use too. ``reconcile`` has already marked a part ``invalid`` for an item with no usable baseline row
+(and retried it in the full form), so an ID with no usable row here (or a plan with no baseline) is a backstop: exit 2, naming the item and "no baseline row".
+The exit-4 check adds a clause: every carried cell of an ``UNCHANGED`` item that has a baseline row, in either form, is read back from the staged file and equals the baseline's.
 
 Nothing here reads the clock except the stage record's ``finished_utc``. The input digest of the stamp covers the manifest's digest, the baseline's digest
 (when the plan pins one), the plan's parameters and the accepted parts' items in plan order, and never the plan ID, so the file is byte-stable across
@@ -76,7 +77,7 @@ MD = "threats.md"
 MANIFEST = "sections.json"
 SCHEMA_VERSION = "1.4"  # D15: threats.md stays 1.4
 TITLE = "# Threat Model Report"
-BASELINE_INPUT = "baseline_threats"  # ASSUMPTION (T166 slice 1): the name of the plan's digest-checked input that holds the baseline threats.md
+BASELINE_INPUT = "baseline_threats"  # the name of the plan's digest-checked input that holds the baseline threats.md (tachi-stage.py plan --stage threats-md)
 
 # The eight tables of Sections 3 and 4, in order: a finding is placed in one by its prefix, and Section 7's Category cell is the table's title.
 FINDING_TABLES = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
@@ -148,64 +149,21 @@ def _baseline_of(plan: Mapping[str, Any], held: Mapping[str, bytes]) -> Optional
     return None if entry is None else (held[BASELINE_INPUT], entry["sha256"])
 
 
-def _carried_keys(section: Any) -> List[str]:
-    """The cells of a category table or Section 7 that an ``UNCHANGED`` item takes from the baseline: those that its reference form doesn't hold."""
-    return [key for key in section.keys if key not in tp.THREATS_MD_REFERENCE_KEYS[section.key]]
-
-
-def _baseline_rows(raw: Optional[bytes]) -> Dict[str, Dict[str, Dict[str, str]]]:
-    """``{table key: {canonical ID: {carried key: the baseline's cell}}}`` for each table that has a reference form, read as the readers give it.
-
-    The category tables are read by ``parse_markdown_table`` under their heading, and Section 7 by ``parse_reference_set``. A baseline that can't be
-    decoded or read, a row that is too wide, a column that the baseline's table lacks, and a row that the reader found lacking in Section 7 give no
-    entry, so an item that names it is ``invalid`` and costs a retry in the full form, never a finding. The first row of an ID wins.
-    """
-    rows: Dict[str, Dict[str, Dict[str, str]]] = {key: {} for key in tp.THREATS_MD_REFERENCE_KEYS}
-    try:
-        text = (raw or b"").decode("utf-8")
-    except UnicodeDecodeError:
-        return rows
-    for section in FINDING_TABLES:
-        names, lines, overlong = dict(zip(section.keys, section.header)), [], []
-        table = tachi_parsers.parse_markdown_table(text, section_header=section.headings[-1], row_lines=lines, overlong=overlong)
-        for row, line in zip(table, lines):
-            try:
-                finding = tp.canonical_finding_id(row.get(names["finding_id"], ""))
-            except ValueError:
-                continue
-            if line not in overlong and all(names[key] in row for key in _carried_keys(section)):
-                rows[section.key].setdefault(finding, {key: row[names[key]] for key in _carried_keys(section)})
-    actions = tp.THREATS_MD_BY_KEY["actions"]
-    try:
-        reference = tachi_parsers.parse_reference_set(text, MD)
-    except tachi_parsers.ReferenceSetError:
-        return rows
-    if reference["form"] == "table":
-        for found in reference["open"]:
-            finding = tp.canonical_finding_id(found["id"])
-            if finding not in reference["lacking"]:
-                rows["actions"].setdefault(finding, {key: found[key] for key in _carried_keys(actions)})
-    return rows
-
-
 def _carry(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]], batch: str, label: str, kept: str) -> Dict[str, Any]:
-    """An ``UNCHANGED`` item in the reference form, with its carried cells copied from the baseline's row. Any other item comes back as it is.
+    """An ``UNCHANGED`` item in the reference form, with its carried cells copied from the baseline's row (``tachi_parts.baseline_item``). Any other item comes
+    back as it is.
 
-    The copy is validated as a full-form item is (closed values, characters, no empty cell). A row that isn't there, or that doesn't validate, is exit 2
-    with the part's own wording, ``invalid``, naming the item and "no baseline row".
+    ``reconcile`` has already held every part to the pinned baseline, so a reference-form item with no usable row can't reach here after a clean one: this is
+    the backstop, exit 2 with the part's own wording, ``invalid``, naming the item and "no baseline row". The run is over by then, so its remedy says so.
     """
     section = tp.THREATS_MD_BY_KEY[table]
     if table not in tp.THREATS_MD_REFERENCE_KEYS or all(key in item for key in section.keys):
         return item
-    row = rows.get(table, {}).get(item["finding_id"])
-    reason = "has no baseline row in %s" % ("Section 7" if table == "actions" else "the %s table" % table)
-    if row is not None:
-        try:
-            return tp._threats_md_item(dict(item, **row), section, item["finding_id"])
-        except tp.PartError as exc:
-            reason = "has no baseline row that holds a usable value (%s)" % exc.detail
-    raise tp.StageFailure(2, STAGE, "the part of batch %s is invalid (%s %s)" % (batch, item["finding_id"], reason),
-                          "re-run the batch: write the item in the full form", batch=(batch, label), kept=kept)
+    copied, why = tp.baseline_item(item, table, rows)
+    if copied is None:
+        raise tp.StageFailure(2, STAGE, "the part of batch %s is invalid (%s %s)" % (batch, item["finding_id"], why),
+                              "re-run /tachi.threat-model: reconcile should have refused this part, so the plan, the baseline or the part changed since", batch=(batch, label), kept=kept)
+    return copied
 
 
 def _expected_units(manifest: Mapping[str, Any]) -> Dict[str, List[Any]]:
@@ -413,8 +371,12 @@ def _expected_findings(tables: Mapping[str, Sequence[Mapping[str, Any]]], spelli
 
 def _carried(tables: Mapping[str, Sequence[Mapping[str, Any]]], rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Dict[str, Dict[str, Dict[str, str]]]:
     """What the baseline holds for each ``UNCHANGED`` item that it has a row for, whichever form the item came in: the sources of the carried-cell clause."""
-    return {key: {finding: rows[key][finding] for finding in (tp.canonical_finding_id(item["finding_id"]) for item in tables[key] if item["status"] == "UNCHANGED")
-                  if finding in rows[key]} for key in tp.THREATS_MD_REFERENCE_KEYS}
+    wanted: Dict[str, Dict[str, Dict[str, str]]] = {}
+    for key in tp.THREATS_MD_REFERENCE_KEYS:
+        found = {finding: tp.carried_cells(key, rows[key].get(finding))
+                 for finding in (tp.canonical_finding_id(item["finding_id"]) for item in tables[key] if item["status"] == "UNCHANGED")}
+        wanted[key] = {finding: cells for finding, cells in found.items() if cells is not None}
+    return wanted
 
 
 def _check_carried(text: str, carried: Mapping[str, Mapping[str, Mapping[str, str]]], by_id: Mapping[str, Mapping[str, Any]]) -> List[str]:
@@ -515,7 +477,7 @@ def _run(args: argparse.Namespace) -> int:
     manifest, manifest_digest = _read_manifest(out, plan, kept)
     expected = _expected_units(manifest)
     baseline = _baseline_of(plan, held)
-    rows = _baseline_rows(baseline[0] if baseline else None)
+    rows = tp.baseline_rows(tachi_parsers, baseline[0] if baseline else None)
     found, accepted = _collect(out, plan, rows, kept)
     tables = _tables(expected, found, kept)
 

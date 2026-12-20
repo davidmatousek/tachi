@@ -5937,7 +5937,7 @@ def test_the_threats_md_plan_makes_a_part_for_each_section_that_has_a_unit_in_th
     assert [entry["batch_id"] for entry in flat] == ["B%03d" % n for n in range(1, len(expected) + 1)]
     assert [entry["section"] for entry in flat] == [section for section, _ in expected]
     for entry, (section, units) in zip(flat, expected):
-        assert set(entry) == {"batch_id", "input_path", "part_path", "section", "finding_ids", "rows", "problem"}, "what plan prints for this stage (cli.md)"
+        assert set(entry) == {"batch_id", "input_path", "part_path", "section", "finding_ids", "rows", "problem", "full_form"}, "what plan prints for this stage (cli.md)"
         assert entry["finding_ids"] == [unit["finding_id"] for unit in units if "finding_id" in unit] and entry["problem"] is None
         assert entry["rows"] == ([units[0]["row"], units[-1]["row"]] if "row" in units[0] else None)  # reading: rows are 1-based, [first, last]
         assert Path(entry["input_path"]).resolve() == (h.plan_dir / "inputs" / ("%s.json" % entry["batch_id"])).resolve()
@@ -7500,13 +7500,13 @@ def test_a_batch_input_whose_tree_path_is_not_the_plans_is_exit_2(stage, cli, tm
 
 
 def test_each_pr2_plan_records_its_closed_params_and_no_pre_image_for_a_batch_stage(stage, cli, tmp_path):
-    """S1P-A57 (R8): ``threat-model`` and ``threats-md`` hold ``{scoring_date}``, ``trees`` adds the rule and the reference digest, and ``report`` the digest
+    """S1P-A57 (R8): ``threat-model`` holds ``{scoring_date}``, ``threats-md`` adds ``full_form`` (rev. 4), ``trees`` adds the rule and the reference digest, and ``report`` the digest
     and the trees plan's ID. A batch stage owns no canonical file, so its plan copies none."""
     run = RunDir(stage, cli, tmp_path / "run-level")
     needs(run.plan_cli(), 0, "the run-level plan")
     assert run.plan_json()["params"] == {"scoring_date": DATE} and set(run.plan_json()["preimage"]) == set(TM_OUTPUTS)
     md = threats_md_run(stage, cli, tmp_path / "md")
-    assert md.plan_json()["params"] == {"scoring_date": DATE} and md.plan_json()["preimage"] == {}
+    assert md.plan_json()["params"] == {"scoring_date": DATE, "full_form": False} and md.plan_json()["preimage"] == {}
     ht = trees_run(stage, cli, tmp_path / "trees", [finding("S-1", "NEW", "Critical")])
     assert set(ht.plan_json()["params"]) == {"scoring_date", "rule_applied", "reference_digest"} and ht.plan_json()["preimage"] == {}
     hr, trees = planned_report(stage, cli, tmp_path / "report", THREE_FINDINGS)
@@ -8192,15 +8192,15 @@ def test_the_threats_md_plan_pins_the_baseline_and_puts_its_directory_in_refs(st
     plan = h.plan_json()
     assert plan["inputs"]["baseline_threats"] == {"path": str(path), "sha256": sha256_of(path), "bytes": path.stat().st_size}
     assert set(plan["inputs"]) == {"sections", "baseline_threats"} and plan["refs"] == {"baseline_dir": str(path.parent)}
-    assert "baseline_readable" not in plan["params"] and all(entry["problem"] is None for entry in wave_entries(res.json))
+    assert plan["params"] == {"scoring_date": DATE, "full_form": False} and all(entry["full_form"] is False and entry["problem"] is None for entry in wave_entries(res.json))
     assert h.batch_input("B001")["refs"] == {"baseline_dir": str(path.parent)}, "each batch input copies the plan's refs"
 
 
-def test_a_threats_md_plan_with_no_baseline_source_has_no_pointer_and_no_flag(stage, cli, tmp_path, monkeypatch):
+def test_a_threats_md_plan_with_no_baseline_source_has_no_pointer_and_full_form_false(stage, cli, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     h = threats_md_run(stage, cli, tmp_path)
     plan = h.plan_json()
-    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} and "baseline_readable" not in plan["params"]
+    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} and plan["params"]["full_form"] is False
 
 
 @pytest.mark.parametrize("case,kwargs", [
@@ -8210,36 +8210,35 @@ def test_a_threats_md_plan_with_no_baseline_source_has_no_pointer_and_no_flag(st
     ("a baseline with no Section 7", {"text": make_threats_md(["S-1"], section7="missing")}),
     ("a legacy baseline that lists its findings, with no table", {"text": "# Threat Model\n\n## 7. Recommended Actions\n\n1. **S-1**: Sign every token\n"}),
 ])
-def test_a_baseline_that_cannot_be_read_is_flagged_on_every_wave_entry_and_costs_no_finding(stage, cli, tmp_path, monkeypatch, case, kwargs):
-    """S1P-A147: the plan still succeeds, and every first-attempt entry asks for the full form, so a legacy or unreadable baseline costs no retry."""
+def test_a_baseline_that_cannot_be_used_is_not_pinned_and_every_wave_entry_asks_for_the_full_form(stage, cli, tmp_path, monkeypatch, case, kwargs):
+    """Rev. 4: no pin, ``refs`` ``{}``, ``params.full_form`` true, a stderr line and exit 0, so a legacy or unreadable baseline costs no finding."""
     h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md", **(kwargs or {}))
     needs(res, 0, "plan --stage threats-md, over %s" % case)
+    plan = h.plan_json()
+    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} and plan["params"]["full_form"] is True
     entries = wave_entries(res.json)
-    assert len(entries) == len(h.plan_json()["batches"]) > 1 and {entry["problem"] for entry in entries} == {stage.FULL_FORM}
-    assert h.plan_json()["params"]["baseline_readable"] is False
+    assert len(entries) == len(plan["batches"]) > 1 and all(entry["full_form"] is True and entry["problem"] is None for entry in entries)
+    assert "WARNING: the baseline %s/threats.md is not used" % BASELINE_REL in res.err
 
 
-def test_a_baseline_that_cannot_be_read_keeps_the_flag_on_a_retry(stage, cli, tmp_path, monkeypatch):
+def test_every_wave_entry_carries_full_form_on_every_attempt(stage, cli, tmp_path, monkeypatch):
     h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md")
     needs(res, 0, "plan --stage threats-md, with no baseline file")
     write_valid_parts(h, skip=["B001"])
     entries = wave_entries(needs(h.reconcile(), 3, "reconcile --stage threats-md, a missing part").json)
-    assert entries and {entry["problem"] for entry in entries} == {"missing; " + stage.FULL_FORM}
-
-
-def test_a_baseline_that_cannot_be_read_but_resolves_still_gets_its_directory_in_refs(stage, cli, tmp_path, monkeypatch):
-    path = put_baseline(tmp_path, raw=b"\xff\xfe not text")
-    h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md")
-    needs(res, 0, "plan --stage threats-md, over an undecodable baseline")
-    plan = h.plan_json()
-    assert plan["refs"] == {"baseline_dir": str(path.parent)} and "baseline_threats" not in plan["inputs"]
+    assert entries and all(entry["full_form"] is True and entry["problem"] == "missing" for entry in entries)
+    ok = threats_md_run(stage, cli, tmp_path / "ok")
+    write_valid_parts(ok, skip=["B001"])
+    assert all(entry["full_form"] is False for entry in wave_entries(needs(ok.reconcile(), 3, "reconcile --stage threats-md, a missing part").json))
 
 
 @pytest.mark.parametrize("source", ["../outside/threats.md", "/elsewhere/threats.md", BASELINE_REL + "/old-run.md", "none (first run)"])
-def test_a_baseline_path_that_the_shared_resolver_rejects_is_refused_with_nothing_written(stage, cli, tmp_path, monkeypatch, source):
+def test_a_baseline_path_that_the_shared_resolver_rejects_is_not_used_and_the_plan_goes_on(stage, cli, tmp_path, monkeypatch, source):
     h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=source)
-    refused(res, "THREATS-MD", "plan --stage threats-md, a baseline source of %s" % source)
-    assert not (h.build / "current.json").exists()
+    needs(res, 0, "plan --stage threats-md, a baseline source of %s" % source)
+    plan = h.plan_json()
+    assert plan["refs"] == {} and "baseline_threats" not in plan["inputs"] and plan["params"]["full_form"] is True
+    assert "is not used" in res.err
 
 
 def test_a_baseline_that_changed_after_plan_is_refused_by_reconcile(stage, cli, tmp_path, monkeypatch):
@@ -8250,11 +8249,107 @@ def test_a_baseline_that_changed_after_plan_is_refused_by_reconcile(stage, cli, 
     refused(h.reconcile(), "THREATS-MD", "reconcile --stage threats-md after the baseline changed")
 
 
-def test_the_baseline_pointer_is_a_plan_the_validator_takes_and_no_other_pointer_is(stage, cli, tmp_path, monkeypatch):
+def test_the_planner_takes_no_baseline_flag(stage, cli, tmp_path, monkeypatch):
     put_baseline(tmp_path)
     h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md")
     needs(res, 0, "plan --stage threats-md")
-    assert h.cli("plan", "--stage", "threats-md", "--out", h.out, "--date", DATE, "--baseline-dir", tmp_path).code == 2, "the planner takes no pointer flag"
+    assert h.cli("plan", "--stage", "threats-md", "--out", h.out, "--date", DATE, "--baseline-dir", tmp_path).code == 2
+
+
+# ---- reconcile holds a threats-md part to the baseline (part-files.md, "Carried rows by reference")
+
+def carried_plan(stage, cli, tmp_path, monkeypatch, open_ids=("S-1", "T-1")):
+    """A plan over the baseline ``baseline_with_tables`` writes, for the findings S-1 (Spoofing), T-1 (Tampering) and AG-1 (Agentic), all UNCHANGED."""
+    put_baseline(tmp_path, baseline_with_tables())
+    monkeypatch.chdir(tmp_path)
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    manifest = sections_manifest(open_ids=["S-1", "T-1", "AG-1"], resolved=["S-9"])
+    manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
+    write_sections(h, manifest)
+    needs(h.plan_cli(), 0, "plan --stage threats-md, over a baseline with tables")
+    return h
+
+
+def reference_item(item, table):
+    keys = {"spoofing": ("finding_id", "status", "maestro_layer"), "tampering": ("finding_id", "status", "maestro_layer"),
+            "agentic": ("finding_id", "status", "maestro_layer", "owasp_reference")}[table]
+    return {key: item[key] for key in keys}
+
+
+def unchanged(table, mutate=None):
+    def edit(part, bi):
+        for number, item in enumerate(part["items"]):
+            item["status"] = "UNCHANGED"
+            if mutate is not None:
+                part["items"][number] = mutate(item, table)
+    return edit
+
+
+def batch_of(h, section):
+    return next(entry["batch_id"] for entry in h.plan_json()["batches"] if h.batch_input(entry["batch_id"])["units"][0]["section"] == section)
+
+
+def test_reconcile_accepts_a_reference_form_item_whose_baseline_row_exists(stage, cli, tmp_path, monkeypatch):
+    h = carried_plan(stage, cli, tmp_path, monkeypatch)
+    write_valid_parts(h, skip=[batch_of(h, "spoofing")])
+    write_part(h, batch_of(h, "spoofing"), mutate=unchanged("spoofing", reference_item))
+    res = needs(h.reconcile(), 0, "reconcile --stage threats-md, a reference-form item with a baseline row")
+    assert res.json["status"] == "complete"
+
+
+def test_reconcile_accepts_the_agentic_reference_form_with_its_owasp_reference(stage, cli, tmp_path, monkeypatch):
+    h = carried_plan(stage, cli, tmp_path, monkeypatch)
+    write_valid_parts(h, skip=[batch_of(h, "agentic")])
+    write_part(h, batch_of(h, "agentic"), mutate=unchanged("agentic", reference_item))  # AG-1 has a row under its own spelling, AG-01, in the baseline
+    assert needs(h.reconcile(), 0, "reconcile --stage threats-md, an agentic reference-form item").json["status"] == "complete"
+
+
+def test_reconcile_holds_the_part_for_no_baseline_row_and_the_retry_has_the_same_units(stage, cli, tmp_path, monkeypatch):
+    put_baseline(tmp_path, baseline_with_tables())
+    monkeypatch.chdir(tmp_path)
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    manifest = sections_manifest(open_ids=["S-1", "S-3"], resolved=["S-9"])  # S-3 is in no baseline table
+    manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
+    write_sections(h, manifest)
+    needs(h.plan_cli(), 0, "plan --stage threats-md")
+    batch = batch_of(h, "spoofing")
+    write_valid_parts(h, skip=[batch])
+    write_part(h, batch, mutate=unchanged("spoofing", reference_item))
+    res = needs(h.reconcile(), 3, "reconcile --stage threats-md, a reference-form item with no baseline row")
+    assert pending_ids(res.json) == [batch] and "S-3" in wave_entries(res.json)[0]["problem"] and "no baseline row" in wave_entries(res.json)[0]["problem"]
+    assert h.batch_input(batch)["finding_ids"] == ["S-1", "S-3"] and h.batch_input(batch)["attempt"] == 2 and wave_entries(res.json)[0]["full_form"] is False
+
+
+def test_reconcile_holds_a_full_form_unchanged_item_to_the_baseline_cells(stage, cli, tmp_path, monkeypatch):
+    h = carried_plan(stage, cli, tmp_path, monkeypatch)
+    batch = batch_of(h, "tampering")
+    write_valid_parts(h, skip=[batch])
+
+    def full(item, table):
+        return dict(item, finding_id="T-1", component="Gateway", threat="Request bodies are altered in transit", likelihood="LOW", impact="HIGH",
+                    risk_level="Low", mitigation="Pin the transport")
+
+    write_part(h, batch, mutate=unchanged("tampering", full))
+    needs(h.reconcile(), 0, "reconcile --stage threats-md, a full-form item that equals the baseline's row")
+
+
+@pytest.mark.parametrize("key,value", [("mitigation", "Pin the transport and add a second control"), ("risk_level", "High"), ("component", "Broker")])
+def test_reconcile_marks_a_full_form_unchanged_item_that_differs_from_the_baseline_invalid_without_quoting_a_value(stage, cli, tmp_path, monkeypatch, key, value):
+    h = carried_plan(stage, cli, tmp_path, monkeypatch)
+    batch = batch_of(h, "tampering")
+    write_valid_parts(h, skip=[batch])
+    base = {"finding_id": "T-1", "component": "Gateway", "threat": "Request bodies are altered in transit", "likelihood": "LOW", "impact": "HIGH",
+            "risk_level": "Low", "mitigation": "Pin the transport"}
+    write_part(h, batch, mutate=unchanged("tampering", lambda item, table: dict(item, **dict(base, **{key: value}))))
+    res = needs(h.reconcile(), 3, "reconcile --stage threats-md, a full-form item that differs")
+    problem = wave_entries(res.json)[0]["problem"]
+    assert problem == "T-1's %s differs from the baseline row" % key and value not in problem
+
+
+def test_reconcile_accepts_a_full_form_unchanged_item_with_no_baseline_row_and_a_new_item_always(stage, cli, tmp_path, monkeypatch):
+    h = carried_plan(stage, cli, tmp_path, monkeypatch)
+    write_valid_parts(h)  # the harness's items are NEW, whatever the baseline holds
+    assert needs(h.reconcile(), 0, "reconcile --stage threats-md, NEW items").json["status"] == "complete"
 
 
 # ---- baseline-index
@@ -8263,47 +8358,73 @@ def index_lines(res):
     return [json.loads(line) for line in res.out.splitlines()]
 
 
-def test_baseline_index_prints_one_compact_line_per_finding_and_no_prose(stage, cli, tmp_path):
+INDEX_KEYS = ["finding_id", "table", "component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference", "pattern", "location_key"]
+
+
+def test_baseline_index_prints_one_ascii_compact_line_per_finding_and_no_prose(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     path = put_baseline(tmp_path, baseline_with_tables())
     before = path.read_bytes()
     res = needs(cli("baseline-index", "--baseline", path), 0, "baseline-index")
     lines = index_lines(res)
-    assert [line["id"] for line in lines] == ["S-1", "S-2", "T-1", "AG-1"], "S-2 order, and AG-01 in its canonical spelling"
-    assert all(list(line) == ["id", "table", "component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference", "pattern", "location_key"]
-               for line in lines)
-    assert not any(raw != raw.strip() or ": " in raw for raw in res.out.splitlines()), "compact: no space after a colon or a comma"
+    assert [line["finding_id"] for line in lines] == ["S-1", "S-2", "T-1", "AG-01"], "template order, then row order, and the baseline's own spelling"
+    assert all(list(line) == INDEX_KEYS for line in lines)
+    assert res.out.isascii() and all(raw == raw.strip() and ": " not in raw and ", " not in raw for raw in res.out.splitlines()), "ASCII and compact"
     for prose in ("Forged tokens", "Sign every token", "loops on its own output", "Cap the loop", "threat", "mitigation"):
         assert prose not in res.out, prose
-    by_id = {line["id"]: line for line in lines}
-    assert by_id["S-1"] == {"id": "S-1", "table": "spoofing", "component": "Gateway", "likelihood": "HIGH", "impact": "HIGH", "risk_level": "High",
+    by_id = {line["finding_id"]: line for line in lines}
+    assert by_id["S-1"] == {"finding_id": "S-1", "table": "spoofing", "component": "Gateway", "likelihood": "HIGH", "impact": "HIGH", "risk_level": "High",
                             "maestro_layer": "L4 %s Deployment" % _DASH, "owasp_reference": None, "pattern": "none",
                             "location_key": hashlib.sha256(b"S-1|Gateway").hexdigest()[:16]}
-    assert (by_id["AG-1"]["table"], by_id["AG-1"]["owasp_reference"], by_id["AG-1"]["pattern"], by_id["AG-1"]["risk_level"]) == (
-        "agentic", "ASI01:2026", "emergent_behavior", "Critical")
-    assert by_id["T-1"]["table"] == "tampering" and by_id["T-1"]["location_key"] == hashlib.sha256(b"T-1|Gateway").hexdigest()[:16]
+    ag = by_id["AG-01"]
+    assert (ag["table"], ag["owasp_reference"], ag["pattern"], ag["risk_level"]) == ("agentic", "ASI01:2026", "emergent_behavior", "Critical")
+    assert ag["location_key"] == hashlib.sha256(b"AG-01|Planner").hexdigest()[:16], "the ID as the baseline spells it"
     assert path.read_bytes() == before, "read-only"
 
 
-def test_baseline_index_gives_a_legacy_baseline_its_section_7_cells_and_null_for_the_rest(stage, cli, tmp_path):
-    path = put_baseline(tmp_path, make_threats_md(["S-1", "LLM-2"]))
-    lines = index_lines(needs(cli("baseline-index", "--baseline", path), 0, "baseline-index over a baseline with no category tables"))
-    assert [line["id"] for line in lines] == ["S-1", "LLM-2"]
-    assert (lines[0]["table"], lines[1]["table"]) == ("spoofing", "llm") and lines[0]["component"].startswith("Gateway")
-    assert lines[0]["likelihood"] is None and lines[0]["impact"] is None and lines[0]["owasp_reference"] is None and lines[0]["risk_level"] == "High"
+def test_baseline_index_gives_a_null_pattern_when_section_7_has_no_row_or_is_not_a_table(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    text = baseline_with_tables()
+    cut = text.index("## 7. Recommended Actions")
+    path = put_baseline(tmp_path, text[:cut] + "## 7. Recommended Actions\n\n1. **S-1**: Sign every token\n")
+    lines = index_lines(needs(cli("baseline-index", "--baseline", path), 0, "baseline-index over a list-form Section 7"))
+    assert [line["pattern"] for line in lines] == [None] * 4 and [line["finding_id"] for line in lines] == ["S-1", "S-2", "T-1", "AG-01"]
 
 
-@pytest.mark.parametrize("case,text", [("no finding in either place", make_threats_md([], section7="empty")), ("no Section 7 and no table", "# Threat Model\n")])
-def test_baseline_index_over_a_baseline_with_no_finding_is_exit_2(stage, cli, tmp_path, case, text):
-    refused(cli("baseline-index", "--baseline", put_baseline(tmp_path, text)), "THREAT-MODEL", "baseline-index over %s" % case)
+def test_baseline_index_gives_null_for_a_cell_the_baselines_table_lacks_and_no_line_for_an_empty_table(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    text = "# Threat Model\n\n### 3.1 Spoofing (S)\n\n| ID | Status | Component | Threat |\n|---|---|---|---|\n| S-1 | NEW | Gateway | Forged tokens |\n"
+    line = index_lines(needs(cli("baseline-index", "--baseline", put_baseline(tmp_path, text)), 0, "baseline-index over a table with few columns"))[0]
+    assert (line["component"], line["likelihood"], line["risk_level"], line["maestro_layer"]) == ("Gateway", None, None, None)
+    empty = "# Threat Model\n\n### 3.1 Spoofing (S)\n\n| ID | Status | Component |\n|---|---|---|\n"
+    res = needs(cli("baseline-index", "--baseline", put_baseline(tmp_path, empty)), 0, "baseline-index over tables with no row")
+    assert res.out == ""
 
 
-def test_baseline_index_exits_1_for_a_missing_file_and_2_for_a_link(stage, cli, tmp_path):
-    refused(cli("baseline-index", "--baseline", tmp_path / "nothing.md"), "THREAT-MODEL", "baseline-index over a missing file", code=1)
+def test_baseline_index_over_a_baseline_with_none_of_the_headings_is_exit_2_with_empty_stdout(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    res = refused(cli("baseline-index", "--baseline", put_baseline(tmp_path, make_threats_md(["S-1"]))), "THREAT-MODEL", "baseline-index over a Section 7 alone")
+    assert res.out == ""
+
+
+def test_baseline_index_exits_1_for_a_missing_file_and_2_for_a_link_a_bad_path_or_a_usage_error(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    missing = refused(cli("baseline-index", "--baseline", tmp_path / BASELINE_REL / "threats.md"), "THREAT-MODEL", "baseline-index over a missing file", code=1)
+    assert missing.out == ""
     real = put_baseline(tmp_path, baseline_with_tables())
-    link = tmp_path / "link.md"
-    link.symlink_to(real)
-    refused(cli("baseline-index", "--baseline", link), "THREAT-MODEL", "baseline-index over a link")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "threats.md").symlink_to(real)
+    for given in (tmp_path / "other" / "threats.md", tmp_path / BASELINE_REL / "old-run.md", "../outside/threats.md"):
+        res = refused(cli("baseline-index", "--baseline", given), "THREAT-MODEL", "baseline-index over %s" % given)
+        assert res.out == ""
+    (tmp_path / "plain.md").write_bytes(b"\xff\xfe")
     assert cli("baseline-index").code == 2, "--baseline is required"
+
+
+def test_baseline_index_exits_2_for_a_file_that_is_not_utf8(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    res = refused(cli("baseline-index", "--baseline", put_baseline(tmp_path, raw=b"### 3.1 Spoofing (S)\n\xff\xfe")), "THREAT-MODEL", "baseline-index over a file that is not UTF-8")
+    assert res.out == ""
 
 
 # ---- the run-level fail closes the open batch stages
@@ -8373,7 +8494,7 @@ def test_the_run_level_fail_refuses_a_stale_or_tampered_plan_as_a_warning_and_st
         path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     res = needs(h.fail("check-failed"), 0, "fail --stage threat-model, over a %s that changed" % tamper)
     assert not (hm.plan_dir / "stage-record.json").exists(), "a plan that can't be trusted is not closed"
-    assert [warning["code"] for warning in h.record()["warnings"]] == ["stage-not-closed:threats-md"] and "threats-md plan" in h.record()["warnings"][0]["detail"]
+    assert [warning["code"] for warning in h.record()["warnings"]] == ["open-stage-not-closed:threats-md"] and h.record()["warnings"][0]["detail"]
     assert h.record()["status"] == "failed" and res.json["record"].endswith("stage-record.json")
     assert stages["trees"].record()["status"] == stages["report"].record()["status"] == "failed", "the sweep goes on"
 
