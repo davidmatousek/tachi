@@ -898,7 +898,11 @@ class World(object):
             number += 1
             items = [{"finding_id": i, "narrative": "Marker narrative for {{finding:%s}}." % i,
                       "tree_summary": ("Marker summary for {{finding:%s}}." % i) if i in self.ch_ids else None} for i in chunk]
-            rows = [self.finding_row("threat_analysis", i, tree=(i in self.ch_ids)) for i in chunk]
+            # S1P-A163: the planner puts the finished tree's source in each unit that bears a tree. A planned tree that no file holds (``drop_units``) is a
+            # plan the shipped planner refuses, so its unit holds a stand-in source here, and the assembler's own checks meet what they are about.
+            rows = [self.finding_row("threat_analysis", i, tree=(i in self.ch_ids),
+                                     **({"tree_source": "flowchart TD\n    A[stand-in] --> B[stand-in]"} if i in self.ch_ids and not self.tree_path(i).is_file() else {}))
+                    for i in chunk]
             batches.append(self.write_batch("report", "B%03d" % number, chunk, rows, items))
             units_total += len(rows)
         roadmap = self.roadmap_ids()
@@ -2866,6 +2870,7 @@ def test_report_a_critical_or_high_finding_with_no_tree_summary_exits_2_naming_i
     batch = world.batch_ids("report")[-2]
     def no_tree(doc):
         next(unit for unit in doc["units"] if unit["finding_id"] == "S-1").update(tree=False)
+        next(unit for unit in doc["units"] if unit["finding_id"] == "S-1").pop("tree_source")  # only a unit that bears a tree holds its source (S1P-A163)
         doc["tree_paths"].pop("S-1")  # the planner's map names exactly the units that bear a tree
 
     world.edit_input("report", batch, no_tree)

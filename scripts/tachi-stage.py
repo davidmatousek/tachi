@@ -565,14 +565,52 @@ def _finished_tree(out: str, finding_id: str) -> str:
     return os.path.join(out, "attack-trees", "%s-attack-tree.md" % tp.canonical_finding_id(finding_id).lower())
 
 
-def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], units: List[Dict[str, Any]]) -> None:
+def _tree_source(out: str, finding_id: str) -> str:
+    """The Mermaid source of a finding's finished tree, ``<out>/attack-trees/<id>-attack-tree.md`` (``_finished_tree``), for a report unit that bears one (S1P-A163).
+
+    The path passes D3's guard under ``--out``, the bytes are read through ``read_capped`` at most ``MAX_PART_BYTES``, and
+    ``tachi_parsers.attack_tree_source`` makes the content checks that ``_tree_result`` makes. A tree that isn't there is exit 1, and any other problem is
+    exit 2; a message names the finding and the check, and never quotes the file. ``assemble-report.py trees`` exit 0 already guarantees every file, so
+    this fails loudly on a run that skipped it.
+    """
+    path = _finished_tree(out, finding_id)
+    problem = tp.path_guard_problem(path, out)
+    data = None
+    if problem is None:
+        data, problem = tp.read_capped(path, tp.MAX_PART_BYTES)
+        if data is not None:
+            source, problem = tpar.attack_tree_source(data)
+            if problem is None:
+                return source
+    if problem == "missing":
+        raise StageError(1, REPORT, "the tree of %s is missing from %s" % (finding_id, os.path.join(out, "attack-trees")),
+                         "run assemble-report.py trees, then plan the report again")
+    raise StageError(2, REPORT, "the tree of %s fails a check (%s)" % (finding_id, problem), "regenerate the trees, then plan the report again")
+
+
+def _tree_sources(out: str, batches: List[tuple]) -> Dict[str, str]:
+    """``{finding ID: Mermaid source}`` for every report unit that bears a tree and doesn't hold its source yet (S1P-A163); the first problem ends the plan,
+    before anything is written."""
+    return {unit["finding_id"]: _tree_source(out, unit["finding_id"]) for _, units in batches for unit in units
+            if unit.get("section") == "threat_analysis" and unit.get("tree") is True and "tree_source" not in unit}
+
+
+def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], units: List[Dict[str, Any]],
+                       sources: Optional[Dict[str, str]] = None) -> None:
     """Write a batch's input for its current attempt, and record its digest in the plan's entry.
+
+    A ``report`` batch's ``threat_analysis`` unit that bears a tree carries its source, ``tree_source`` (S1P-A163): the agent reads only its batch input.
+    ``sources`` is what ``_write_plan`` read before it wrote anything, and a unit that already holds its source (a retry's, copied from its parent's input)
+    keeps it.
 
     The input's ``refs`` and ``params`` are verbatim copies of the plan's: the plan is the authority, and the agent
     reads only its batch input (the dispatch prompt is fixed). A retry's input is written the same way, so it
     copies the plan's ``refs`` and not its parent's (ruled at W2). A ``trees`` batch also names the path of each of its trees (``_tree_path``), and a
     ``threat_analysis`` batch of ``report`` the finished tree of each of its units that bears one (``_finished_tree``, S1P-A153); every other batch has ``{}``.
     """
+    if stage == REPORT:
+        units = [dict(unit, tree_source=(sources or {}).get(unit["finding_id"]) or _tree_source(out, unit["finding_id"]))
+                 if unit.get("section") == "threat_analysis" and unit.get("tree") is True and "tree_source" not in unit else unit for unit in units]
     body = {
         "schema": tp.BATCH_INPUT_SCHEMA, "plan_id": plan["plan_id"], "batch_id": entry["batch_id"], "stage": stage,
         "agent_type": plan["agent_type"], "finding_ids": list(entry["finding_ids"]), "attempt": entry["attempt"],
@@ -916,6 +954,7 @@ def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: D
     ends earlier leaves no pointer, and the pointer comes last, so a failed write never makes a half plan the current one.    """
     if len(batches) > MAX_BATCHES:
         raise StageError(2, stage, "the plan needs %d batches, and a batch ID allows %d" % (len(batches), MAX_BATCHES), "reduce the input, or report this as a bug")
+    sources = _tree_sources(out, batches) if stage == REPORT else None  # a missing or failing tree ends the plan here, with nothing written (S1P-A163)
     plan_id = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + os.urandom(6).hex()
     _prepare_directories(stage, out, plan_id)
     taken = _snapshot(out) if snapshot else None  # before this plan writes a file of its own, so its files are new
@@ -930,7 +969,7 @@ def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: D
     }
     for number, (finding_ids, units) in enumerate(batches, 1):
         entry = {"batch_id": "B%03d" % number, "parent": None, "attempt": 1, "finding_ids": list(finding_ids), "input_sha256": "0" * 64, "state": "pending"}
-        _write_batch_input(stage, out, plan, entry, units)
+        _write_batch_input(stage, out, plan, entry, units, sources)
         plan["batches"].append(entry)
     text = _write_document(stage, tp.plan_path(out, stage, plan_id), plan, tp.PLAN_SCHEMA, tp.validate_plan)
     _write_document(stage, tp.pointer_path(out, stage), {"schema": tp.POINTER_SCHEMA, "plan_id": plan_id}, tp.POINTER_SCHEMA, tp.validate_pointer)

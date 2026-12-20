@@ -88,6 +88,7 @@ from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 import tachi_parts  # noqa: E402  -- the shipped fixed prompt (S1P-A141), so the records can't drift from it
+import tachi_parsers  # noqa: E402  -- the shipped tree reader (S1P-A163), so a report unit's tree_source is what the planner reads
 
 SEED = 374  # Fixed. Changing it changes every committed byte.
 
@@ -6012,7 +6013,10 @@ def pr2r_report_specs(world: dict, root: str) -> list:
                 [("category." + c, "Open findings in this category number {{count:%s}}, and {{count:%s.critical}} of them are critical." % (c, c)) for c in categories] +
                 [("summary." + c, "The remaining findings in this category are of medium or lower severity and are summarized here.") for c in summary_categories],
                 category_units)]
-    rows = [dict(pr2r_row(f), section="threat_analysis", tree=f["risk"] in ("Critical", "High")) for f in narrated]
+    tree_items = pr2r_trees_material(world)["items"]  # S1P-A163: a unit that bears a tree holds its source, as the shipped planner reads it from the finished file
+    tree_source = lambda f: tachi_parsers.attack_tree_source(pr2r_final_tree(world, f, tree_items[f["id"]]).encode("utf-8"))[0]  # noqa: E731
+    rows = [dict(pr2r_row(f), section="threat_analysis", tree=f["risk"] in ("Critical", "High"), **({"tree_source": tree_source(f)} if f["risk"] in ("Critical", "High") else {}))
+            for f in narrated]
     items = [{"finding_id": f["id"], "narrative": PR2R_NARRATIVES[label_below("pr2r:narrative:" + f["id"], len(PR2R_NARRATIVES))] % {"id": f["id"]},
               "tree_summary": ("The tree for {{finding:%s}} starts at a connected component and ends at the weakness named above." % f["id"])
               if f["risk"] in ("Critical", "High") else None} for f in narrated]

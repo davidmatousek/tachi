@@ -2276,6 +2276,12 @@ def validate_batch_input(obj: Any) -> Dict[str, Any]:
                 _fail("a tree path is not <out>/attack-trees/<id in lower case>-attack-tree.md")
             if os.path.isdir(out) and path_guard_problem(path, out) not in (None, "missing"):
                 _fail("a tree path fails the path guard under <out>")
+    for unit in obj["units"]:  # a report unit that bears a tree holds its Mermaid source, and no other unit holds the key (S1P-A163, ADR-050 amendment)
+        bears = obj["stage"] == "report" and unit.get("tree") is True
+        if ("tree_source" in unit) != bears:
+            _fail("tree_source is missing from a unit that bears a tree, or held by one that does not")
+        if bears and (not isinstance(unit["tree_source"], str) or not unit["tree_source"].strip()):
+            _fail("tree_source is not a non-empty string")
     _refs(obj["refs"])
     _params(obj["params"])
     return obj

@@ -6694,6 +6694,42 @@ def test_the_report_plan_records_its_inputs_and_has_no_refs_no_snapshot_and_a_nu
     assert plan["retry_budget"]["limit"] == 2 * len(plan["batches"]) and plan["unit_count"] >= len(plan["batches"])
 
 
+def test_each_report_unit_that_bears_a_tree_holds_the_source_of_its_finished_tree_and_no_other_unit_holds_the_key(stage, cli, tmp_path):
+    """S1P-A163: the one read an agent makes, its batch input, carries each tree. ``tree_source`` equals ``attack_tree_source`` of the finished file, N of N."""
+    import tachi_parsers
+    hr, ht = planned_report(stage, cli, tmp_path, PATTERNED)
+    _, inputs = report_batches(hr)
+    units = [unit for bi in inputs for unit in bi["units"]]
+    bearing = [unit for unit in units if unit.get("tree") is True]
+    assert [unit["finding_id"] for unit in bearing] == ["S-1", "T-2"], "the Critical and the High finding"
+    for unit in bearing:
+        data = (hr.out / "attack-trees" / ("%s-attack-tree.md" % unit["finding_id"].lower())).read_bytes()
+        assert unit["tree_source"] == tachi_parsers.attack_tree_source(data)[0], unit["finding_id"]
+    assert [unit["finding_id"] for unit in units if "tree_source" in unit] == ["S-1", "T-2"]
+    assert all(bi["tree_paths"] == {u["finding_id"]: str(hr.out / "attack-trees" / ("%s-attack-tree.md" % u["finding_id"].lower()))
+                                    for u in bi["units"] if u.get("tree") is True} for bi in inputs), "tree_paths stays beside the sources"
+
+
+def test_a_report_plan_over_a_missing_tree_exits_1_naming_the_finding_and_writes_nothing(stage, cli, tmp_path):
+    hr, ht = report_ready(stage, cli, tmp_path, THREE_FINDINGS)
+    (hr.out / "attack-trees" / "t-2-attack-tree.md").unlink()
+    res = refused(hr.plan_cli(*hr.args), "REPORT", "a finished tree that is not there", code=1)
+    assert "T-2" in res.err and "missing" in res.err, res.describe()
+    assert not (hr.out / ".tachi-build" / "report").exists(), "nothing is written on exit 1"
+
+
+@pytest.mark.parametrize("flaw, check", [("a forbidden character", "forbidden-character"), ("no mermaid block", "no-block")])
+def test_a_report_plan_over_a_tree_that_fails_a_check_exits_2_naming_the_finding_and_the_check_and_writes_nothing(stage, cli, tmp_path, flaw, check):
+    hr, ht = report_ready(stage, cli, tmp_path, THREE_FINDINGS)
+    path = hr.out / "attack-trees" / "s-1-attack-tree.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_bytes((text.replace("A step", "A \x1b[31mstep") if check == "forbidden-character" else "# Attack Tree: S-1\n\nProse and no diagram.\n").encode("utf-8"))
+    res = refused(hr.plan_cli(*hr.args), "REPORT", "a finished tree that fails a check", code=2)
+    assert "S-1" in res.err and check in res.err, res.describe()
+    assert "A step" not in res.err and "\x1b" not in res.err and "Prose and no diagram" not in res.err, "the file is never quoted"
+    assert not (hr.out / ".tachi-build" / "report").exists(), "nothing is written on exit 2"
+
+
 def test_the_report_plan_records_attack_chains_md_for_chains_written_and_plans_a_unit_for_each_surfaced_chain(stage, cli, tmp_path):
     """R9 (S1P-A58): the outcome record is read through ``tachi_parsers.parse_chain_outcome`` (T116's slice), and the surfaced chains are the Chain Details
     sections of ``attack-chains.md`` that ``parse_attack_chains`` returns with ``surfaced`` true, in file order, which is rank order. The Chain Summary

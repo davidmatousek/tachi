@@ -8660,7 +8660,8 @@ def test_a_threats_md_plan_may_hold_the_baseline_pointer_and_pin_the_baseline():
 def valid_report_batch_input(ids=("S-1", "T-2", "D-4"), trees=("S-1", "T-2")):
     """A findings batch of the report stage: each unit that bears a tree, and the finished tree that its path names (S1P-A153)."""
     data = valid_pr2_batch_input("report", ids=ids)
-    data["units"] = [{"section": "threat_analysis", "finding_id": i, "tree": i in trees} for i in ids]
+    data["units"] = [dict({"section": "threat_analysis", "finding_id": i, "tree": i in trees}, **({"tree_source": "flowchart TD\n    A --> B"} if i in trees else {}))
+                     for i in ids]
     data["tree_paths"] = {i: "%s/attack-trees/%s-attack-tree.md" % (RUN_OUT, i.lower()) for i in trees}
     return data
 
@@ -8694,6 +8695,45 @@ def test_a_report_batch_input_names_the_finished_tree_of_each_unit_that_bears_on
 def test_a_report_batch_input_names_one_tree_path_for_each_tree_bearing_unit_and_no_other(label):
     data = valid_report_batch_input()
     REPORT_TREE_VIOLATIONS[label](data)
+    raises_invalid(_api("validate_batch_input"), data)
+
+
+def _drop_source(data):
+    data["units"][0].pop("tree_source")
+
+
+def _stray_source(data):
+    data["units"][2]["tree_source"] = "flowchart TD\n    A --> B"  # D-4 bears no tree
+
+
+def _blank_source(data):
+    data["units"][0]["tree_source"] = " \n "
+
+
+def _number_source(data):
+    data["units"][0]["tree_source"] = 7
+
+
+REPORT_SOURCE_VIOLATIONS = {
+    "no source for a unit that bears a tree": _drop_source,
+    "a source for a unit that bears none": _stray_source,
+    "a source that is blank": _blank_source,
+    "a source that is not text": _number_source,
+}
+
+
+@pytest.mark.parametrize("label", sorted(REPORT_SOURCE_VIOLATIONS))
+def test_a_report_batch_input_holds_a_tree_source_for_each_unit_that_bears_a_tree_and_for_no_other(label):
+    """S1P-A163 (ADR-050 amendment): the missing key and the stray key are both refused, beside the unchanged ``tree_paths`` rules."""
+    data = valid_report_batch_input()
+    REPORT_SOURCE_VIOLATIONS[label](data)
+    raises_invalid(_api("validate_batch_input"), data)
+
+
+def test_a_unit_of_another_stage_holds_no_tree_source():
+    data = valid_pr2_batch_input("threats-md")
+    assert _api("validate_batch_input")(data) is data
+    data["units"][0]["tree_source"] = "flowchart TD\n    A --> B"
     raises_invalid(_api("validate_batch_input"), data)
 
 

@@ -60,7 +60,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "A shared or long-lived tool API key on tool-server-1 lets anyone who obtains one copy authenticate as every...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    S4_root[\"A shared or long-lived tool API key on tool-server-1 lets anyone who...\"]\n    S4_or1{{\"OR\"}}\n    S4_sub1[\"Reach tool-server-1 in the Agent Runtime Zone\"]\n    S4_sub2[\"Rely on the weakness described in S-4\"]\n    S4_leaf1[\"A path exists from worker-2 over HTTPS (TLS 1.3)\"]\n    S4_leaf2[\"Tool call arguments and results are accepted without an independent check\"]\n    S4_leaf3[\"The weakness is present: A shared or long-lived tool API key on tool-server-1 lets anyone...\"]\n    S4_leaf4[\"No effective control observed: Replace the shared tool API key with per-workload identities that...\"]\n\n    S4_root --> S4_or1\n    S4_or1 --> S4_sub1\n    S4_or1 --> S4_sub2\n    S4_sub1 --> S4_leaf1\n    S4_sub1 --> S4_leaf2\n    S4_sub2 --> S4_leaf3\n    S4_sub2 --> S4_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class S4_root goal\n    class S4_or1 orGate\n    class S4_sub1,S4_sub2 subGoal\n    class S4_leaf1,S4_leaf2,S4_leaf3,S4_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -71,7 +72,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Backups and exports of credential assertions and session grants on auth-broker are writable by operators...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    T1_root[\"Backups and exports of credential assertions and session grants on...\"]\n    T1_or1{{\"OR\"}}\n    T1_sub1[\"Reach auth-broker in the Edge DMZ\"]\n    T1_sub2[\"Rely on the weakness described in T-1\"]\n    T1_leaf1[\"A path exists from edge-gateway over gRPC over mTLS\"]\n    T1_leaf2[\"Credential assertions and session grants are accepted without an independent check\"]\n    T1_leaf3[\"The weakness is present: Backups and exports of credential assertions and session grants on...\"]\n    T1_leaf4[\"No effective control observed: Protect exports and backups of credential assertions and session...\"]\n\n    T1_root --> T1_or1\n    T1_or1 --> T1_sub1\n    T1_or1 --> T1_sub2\n    T1_sub1 --> T1_leaf1\n    T1_sub1 --> T1_leaf2\n    T1_sub2 --> T1_leaf3\n    T1_sub2 --> T1_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class T1_root goal\n    class T1_or1 orGate\n    class T1_sub1,T1_sub2 subGoal\n    class T1_leaf1,T1_leaf2,T1_leaf3,T1_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -82,7 +84,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Secrets such as the bearer token for edge-gateway appear in process arguments and environment dumps that...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    I1_root[\"Secrets such as the bearer token for edge-gateway appear in process...\"]\n    I1_or1{{\"OR\"}}\n    I1_sub1[\"Reach edge-gateway in the Edge DMZ\"]\n    I1_sub2[\"Rely on the weakness described in I-1\"]\n    I1_leaf1[\"A path exists from client-portal over HTTPS (TLS 1.3)\"]\n    I1_leaf2[\"Inbound api requests are accepted without an independent check\"]\n    I1_leaf3[\"The weakness is present: Secrets such as the bearer token for edge-gateway appear in...\"]\n    I1_leaf4[\"No effective control observed: Pass the bearer token to edge-gateway through a secret manager...\"]\n\n    I1_root --> I1_or1\n    I1_or1 --> I1_sub1\n    I1_or1 --> I1_sub2\n    I1_sub1 --> I1_leaf1\n    I1_sub1 --> I1_leaf2\n    I1_sub2 --> I1_leaf3\n    I1_sub2 --> I1_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class I1_root goal\n    class I1_or1 orGate\n    class I1_sub1,I1_sub2 subGoal\n    class I1_leaf1,I1_leaf2,I1_leaf3,I1_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -93,7 +96,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Cross-tenant filters on model-gateway are applied in application code only, so one missing predicate exposes...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    I4_root[\"Cross-tenant filters on model-gateway are applied in application code...\"]\n    I4_or1{{\"OR\"}}\n    I4_sub1[\"Reach model-gateway in the Agent Runtime Zone\"]\n    I4_sub2[\"Rely on the weakness described in I-4\"]\n    I4_leaf1[\"A path exists from planner-agent over HTTPS (TLS 1.3)\"]\n    I4_leaf2[\"Prompts and completions are accepted without an independent check\"]\n    I4_leaf3[\"The weakness is present: Cross-tenant filters on model-gateway are applied in application...\"]\n    I4_leaf4[\"No effective control observed: Enforce tenant isolation in the data layer with row-level policies...\"]\n\n    I4_root --> I4_or1\n    I4_or1 --> I4_sub1\n    I4_or1 --> I4_sub2\n    I4_sub1 --> I4_leaf1\n    I4_sub1 --> I4_leaf2\n    I4_sub2 --> I4_leaf3\n    I4_sub2 --> I4_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class I4_root goal\n    class I4_or1 orGate\n    class I4_sub1,I4_sub2 subGoal\n    class I4_leaf1,I4_leaf2,I4_leaf3,I4_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -104,7 +108,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "embedded documents and metadata held by vector-store-a are readable by any service in the Data Zone that...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    I5_root[\"embedded documents and metadata held by vector-store-a are readable by...\"]\n    I5_or1{{\"OR\"}}\n    I5_sub1[\"Reach vector-store-a in the Data Zone\"]\n    I5_sub2[\"Rely on the weakness described in I-5\"]\n    I5_leaf1[\"A path exists from worker-2 over PostgreSQL over TLS\"]\n    I5_leaf2[\"Embedded documents and metadata are accepted without an independent check\"]\n    I5_leaf3[\"The weakness is present: embedded documents and metadata held by vector-store-a are...\"]\n    I5_leaf4[\"No effective control observed: Grant access to embedded documents and metadata per workload...\"]\n\n    I5_root --> I5_or1\n    I5_or1 --> I5_sub1\n    I5_or1 --> I5_sub2\n    I5_sub1 --> I5_leaf1\n    I5_sub1 --> I5_leaf2\n    I5_sub2 --> I5_leaf3\n    I5_sub2 --> I5_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class I5_root goal\n    class I5_or1 orGate\n    class I5_sub1,I5_sub2 subGoal\n    class I5_leaf1,I5_leaf2,I5_leaf3,I5_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -115,7 +120,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "A single oversized or deeply nested payload makes intake-agent spend disproportionate memory and CPU parsing...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    D2_root[\"A single oversized or deeply nested payload makes intake-agent spend...\"]\n    D2_or1{{\"OR\"}}\n    D2_sub1[\"Reach intake-agent in the Agent Runtime Zone\"]\n    D2_sub2[\"Rely on the weakness described in D-2\"]\n    D2_leaf1[\"A path exists from edge-gateway over HTTP/2 over mTLS\"]\n    D2_leaf2[\"Free-text shipment requests are accepted without an independent check\"]\n    D2_leaf3[\"The weakness is present: A single oversized or deeply nested payload makes intake-agent...\"]\n    D2_leaf4[\"No effective control observed: Cap payload size, nesting depth and parse time in intake-agent...\"]\n\n    D2_root --> D2_or1\n    D2_or1 --> D2_sub1\n    D2_or1 --> D2_sub2\n    D2_sub1 --> D2_leaf1\n    D2_sub1 --> D2_leaf2\n    D2_sub2 --> D2_leaf3\n    D2_sub2 --> D2_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class D2_root goal\n    class D2_or1 orGate\n    class D2_sub1,D2_sub2 subGoal\n    class D2_leaf1,D2_leaf2,D2_leaf3,D2_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -126,7 +132,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Object identifiers in requests to edge-gateway are trusted without an ownership check, so a caller can read...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    E1_root[\"Object identifiers in requests to edge-gateway are trusted without an...\"]\n    E1_or1{{\"OR\"}}\n    E1_sub1[\"Reach edge-gateway in the Edge DMZ\"]\n    E1_sub2[\"Rely on the weakness described in E-1\"]\n    E1_leaf1[\"A path exists from client-portal over HTTPS (TLS 1.3)\"]\n    E1_leaf2[\"Inbound api requests are accepted without an independent check\"]\n    E1_leaf3[\"The weakness is present: Object identifiers in requests to edge-gateway are trusted without...\"]\n    E1_leaf4[\"No effective control observed: Check ownership or entitlement for every object reference at...\"]\n\n    E1_root --> E1_or1\n    E1_or1 --> E1_sub1\n    E1_or1 --> E1_sub2\n    E1_sub1 --> E1_leaf1\n    E1_sub1 --> E1_leaf2\n    E1_sub2 --> E1_leaf3\n    E1_sub2 --> E1_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class E1_root goal\n    class E1_or1 orGate\n    class E1_sub1,E1_sub2 subGoal\n    class E1_leaf1,E1_leaf2,E1_leaf3,E1_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -137,7 +144,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "planner-agent runs with broader permissions than its function needs, so a flaw in handling task plans and...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    E3_root[\"planner-agent runs with broader permissions than its function needs...\"]\n    E3_or1{{\"OR\"}}\n    E3_sub1[\"Reach planner-agent in the Agent Runtime Zone\"]\n    E3_sub2[\"Rely on the weakness described in E-3\"]\n    E3_leaf1[\"A path exists from model-gateway over HTTPS (TLS 1.3)\"]\n    E3_leaf2[\"Task plans and tool selections are accepted without an independent check\"]\n    E3_leaf3[\"The weakness is present: planner-agent runs with broader permissions than its function...\"]\n    E3_leaf4[\"No effective control observed: Reduce the permissions of planner-agent to the minimum for task...\"]\n\n    E3_root --> E3_or1\n    E3_or1 --> E3_sub1\n    E3_or1 --> E3_sub2\n    E3_sub1 --> E3_leaf1\n    E3_sub1 --> E3_leaf2\n    E3_sub2 --> E3_leaf3\n    E3_sub2 --> E3_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class E3_root goal\n    class E3_or1 orGate\n    class E3_sub1,E3_sub2 subGoal\n    class E3_leaf1,E3_leaf2,E3_leaf3,E3_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -148,7 +156,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "Memory written by intake-agent is trusted on later runs, so one poisoned entry changes the behaviour of...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    AG1_root[\"Memory written by intake-agent is trusted on later runs, so one...\"]\n    AG1_or1{{\"OR\"}}\n    AG1_sub1[\"Reach intake-agent in the Agent Runtime Zone\"]\n    AG1_sub2[\"Rely on the weakness described in AG-1\"]\n    AG1_leaf1[\"A path exists from edge-gateway over HTTP/2 over mTLS\"]\n    AG1_leaf2[\"Free-text shipment requests are accepted without an independent check\"]\n    AG1_leaf3[\"The weakness is present: Memory written by intake-agent is trusted on later runs, so one...\"]\n    AG1_leaf4[\"No effective control observed: Tag memory entries with provenance and trust level, sanitise them...\"]\n\n    AG1_root --> AG1_or1\n    AG1_or1 --> AG1_sub1\n    AG1_or1 --> AG1_sub2\n    AG1_sub1 --> AG1_leaf1\n    AG1_sub1 --> AG1_leaf2\n    AG1_sub2 --> AG1_leaf3\n    AG1_sub2 --> AG1_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class AG1_root goal\n    class AG1_or1 orGate\n    class AG1_sub1,AG1_sub2 subGoal\n    class AG1_leaf1,AG1_leaf2,AG1_leaf3,AG1_leaf4 leaf"
     },
     {
       "agentic_pattern": "emergent_behavior",
@@ -159,7 +168,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "planner-agent runs without a budget on steps or spend, so a loop or an adversarial task keeps it acting long...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    AG2_root[\"planner-agent runs without a budget on steps or spend, so a loop or an...\"]\n    AG2_or1{{\"OR\"}}\n    AG2_sub1[\"Reach planner-agent in the Agent Runtime Zone\"]\n    AG2_sub2[\"Rely on the weakness described in AG-2\"]\n    AG2_leaf1[\"A path exists from model-gateway over HTTPS (TLS 1.3)\"]\n    AG2_leaf2[\"Task plans and tool selections are accepted without an independent check\"]\n    AG2_leaf3[\"The weakness is present: planner-agent runs without a budget on steps or spend, so a loop...\"]\n    AG2_leaf4[\"No effective control observed: Set hard limits on steps, tool calls, runtime and spend for...\"]\n\n    AG2_root --> AG2_or1\n    AG2_or1 --> AG2_sub1\n    AG2_or1 --> AG2_sub2\n    AG2_sub1 --> AG2_leaf1\n    AG2_sub1 --> AG2_leaf2\n    AG2_sub2 --> AG2_leaf3\n    AG2_sub2 --> AG2_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class AG2_root goal\n    class AG2_or1 orGate\n    class AG2_sub1,AG2_sub2 subGoal\n    class AG2_leaf1,AG2_leaf2,AG2_leaf3,AG2_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -170,7 +180,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "Memory written by tool-server-1 is trusted on later runs, so one poisoned entry changes the behaviour of...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    AG3_root[\"Memory written by tool-server-1 is trusted on later runs, so one...\"]\n    AG3_or1{{\"OR\"}}\n    AG3_sub1[\"Reach tool-server-1 in the Agent Runtime Zone\"]\n    AG3_sub2[\"Rely on the weakness described in AG-3\"]\n    AG3_leaf1[\"A path exists from worker-2 over HTTPS (TLS 1.3)\"]\n    AG3_leaf2[\"Tool call arguments and results are accepted without an independent check\"]\n    AG3_leaf3[\"The weakness is present: Memory written by tool-server-1 is trusted on later runs, so one...\"]\n    AG3_leaf4[\"No effective control observed: Tag memory entries with provenance and trust level, sanitise them...\"]\n\n    AG3_root --> AG3_or1\n    AG3_or1 --> AG3_sub1\n    AG3_or1 --> AG3_sub2\n    AG3_sub1 --> AG3_leaf1\n    AG3_sub1 --> AG3_leaf2\n    AG3_sub2 --> AG3_leaf3\n    AG3_sub2 --> AG3_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class AG3_root goal\n    class AG3_or1 orGate\n    class AG3_sub1,AG3_sub2 subGoal\n    class AG3_leaf1,AG3_leaf2,AG3_leaf3,AG3_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -181,7 +192,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "edge-gateway passes conversation history from earlier turns into the model unchanged, so an injection...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    LLM1_root[\"edge-gateway passes conversation history from earlier turns into the...\"]\n    LLM1_or1{{\"OR\"}}\n    LLM1_sub1[\"Reach edge-gateway in the Edge DMZ\"]\n    LLM1_sub2[\"Rely on the weakness described in LLM-1\"]\n    LLM1_leaf1[\"A path exists from client-portal over HTTPS (TLS 1.3)\"]\n    LLM1_leaf2[\"Inbound api requests are accepted without an independent check\"]\n    LLM1_leaf3[\"The weakness is present: edge-gateway passes conversation history from earlier turns into...\"]\n    LLM1_leaf4[\"No effective control observed: Re-screen conversation history on each turn in edge-gateway...\"]\n\n    LLM1_root --> LLM1_or1\n    LLM1_or1 --> LLM1_sub1\n    LLM1_or1 --> LLM1_sub2\n    LLM1_sub1 --> LLM1_leaf1\n    LLM1_sub1 --> LLM1_leaf2\n    LLM1_sub2 --> LLM1_leaf3\n    LLM1_sub2 --> LLM1_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class LLM1_root goal\n    class LLM1_or1 orGate\n    class LLM1_sub1,LLM1_sub2 subGoal\n    class LLM1_leaf1,LLM1_leaf2,LLM1_leaf3,LLM1_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -192,7 +204,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Prompt content logged by auth-broker is later replayed to edge-gateway for evaluation, carrying planted...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    LLM2_root[\"Prompt content logged by auth-broker is later replayed to edge-gateway...\"]\n    LLM2_or1{{\"OR\"}}\n    LLM2_sub1[\"Reach edge-gateway in the Edge DMZ\"]\n    LLM2_sub2[\"Rely on the weakness described in LLM-2\"]\n    LLM2_leaf1[\"A path exists from client-portal over HTTPS (TLS 1.3)\"]\n    LLM2_leaf2[\"Inbound api requests are accepted without an independent check\"]\n    LLM2_leaf3[\"The weakness is present: Prompt content logged by auth-broker is later replayed to...\"]\n    LLM2_leaf4[\"No effective control observed: Mark replayed prompts as untrusted when edge-gateway processes...\"]\n\n    LLM2_root --> LLM2_or1\n    LLM2_or1 --> LLM2_sub1\n    LLM2_or1 --> LLM2_sub2\n    LLM2_sub1 --> LLM2_leaf1\n    LLM2_sub1 --> LLM2_leaf2\n    LLM2_sub2 --> LLM2_leaf3\n    LLM2_sub2 --> LLM2_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class LLM2_root goal\n    class LLM2_or1 orGate\n    class LLM2_sub1,LLM2_sub2 subGoal\n    class LLM2_leaf1,LLM2_leaf2,LLM2_leaf3,LLM2_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -203,7 +216,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Encoded or multilingual payloads bypass the keyword filter in front of intake-agent, which only checks plain...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    LLM3_root[\"Encoded or multilingual payloads bypass the keyword filter in front of...\"]\n    LLM3_or1{{\"OR\"}}\n    LLM3_sub1[\"Reach intake-agent in the Agent Runtime Zone\"]\n    LLM3_sub2[\"Rely on the weakness described in LLM-3\"]\n    LLM3_leaf1[\"A path exists from edge-gateway over HTTP/2 over mTLS\"]\n    LLM3_leaf2[\"Free-text shipment requests are accepted without an independent check\"]\n    LLM3_leaf3[\"The weakness is present: Encoded or multilingual payloads bypass the keyword filter in...\"]\n    LLM3_leaf4[\"No effective control observed: Normalise and decode inputs before filtering in intake-agent...\"]\n\n    LLM3_root --> LLM3_or1\n    LLM3_or1 --> LLM3_sub1\n    LLM3_or1 --> LLM3_sub2\n    LLM3_sub1 --> LLM3_leaf1\n    LLM3_sub1 --> LLM3_leaf2\n    LLM3_sub2 --> LLM3_leaf3\n    LLM3_sub2 --> LLM3_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class LLM3_root goal\n    class LLM3_or1 orGate\n    class LLM3_sub1,LLM3_sub2 subGoal\n    class LLM3_leaf1,LLM3_leaf2,LLM3_leaf3,LLM3_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -214,7 +228,8 @@
       "risk_level": "High",
       "section": "threat_analysis",
       "threat": "Indirect injection through documents retrieved for model-gateway lets the author of a retrieved page steer...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    LLM5_root[\"Indirect injection through documents retrieved for model-gateway lets...\"]\n    LLM5_or1{{\"OR\"}}\n    LLM5_sub1[\"Reach model-gateway in the Agent Runtime Zone\"]\n    LLM5_sub2[\"Rely on the weakness described in LLM-5\"]\n    LLM5_leaf1[\"A path exists from planner-agent over HTTPS (TLS 1.3)\"]\n    LLM5_leaf2[\"Prompts and completions are accepted without an independent check\"]\n    LLM5_leaf3[\"The weakness is present: Indirect injection through documents retrieved for model-gateway...\"]\n    LLM5_leaf4[\"No effective control observed: Score retrieved passages for instruction-like content before...\"]\n\n    LLM5_root --> LLM5_or1\n    LLM5_or1 --> LLM5_sub1\n    LLM5_or1 --> LLM5_sub2\n    LLM5_sub1 --> LLM5_leaf1\n    LLM5_sub1 --> LLM5_leaf2\n    LLM5_sub2 --> LLM5_leaf3\n    LLM5_sub2 --> LLM5_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class LLM5_root goal\n    class LLM5_or1 orGate\n    class LLM5_sub1,LLM5_sub2 subGoal\n    class LLM5_leaf1,LLM5_leaf2,LLM5_leaf3,LLM5_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -225,7 +240,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "Anyone who can write to the ingestion path of vector-store-a can slip in documents that contradict...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    LLM6_root[\"Anyone who can write to the ingestion path of vector-store-a can slip...\"]\n    LLM6_or1{{\"OR\"}}\n    LLM6_sub1[\"Reach vector-store-a in the Data Zone\"]\n    LLM6_sub2[\"Rely on the weakness described in LLM-6\"]\n    LLM6_leaf1[\"A path exists from worker-2 over PostgreSQL over TLS\"]\n    LLM6_leaf2[\"Embedded documents and metadata are accepted without an independent check\"]\n    LLM6_leaf3[\"The weakness is present: Anyone who can write to the ingestion path of vector-store-a can...\"]\n    LLM6_leaf4[\"No effective control observed: Restrict write access to the ingestion path of vector-store-a...\"]\n\n    LLM6_root --> LLM6_or1\n    LLM6_or1 --> LLM6_sub1\n    LLM6_or1 --> LLM6_sub2\n    LLM6_sub1 --> LLM6_leaf1\n    LLM6_sub1 --> LLM6_leaf2\n    LLM6_sub2 --> LLM6_leaf3\n    LLM6_sub2 --> LLM6_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class LLM6_root goal\n    class LLM6_or1 orGate\n    class LLM6_sub1,LLM6_sub2 subGoal\n    class LLM6_leaf1,LLM6_leaf2,LLM6_leaf3,LLM6_leaf4 leaf"
     },
     {
       "agentic_pattern": "none",
@@ -236,7 +252,8 @@
       "risk_level": "Critical",
       "section": "threat_analysis",
       "threat": "worker-2 follows links and files named in work orders and route candidates, which turns a harmless-looking...",
-      "tree": true
+      "tree": true,
+      "tree_source": "flowchart TD\n    LLM7_root[\"worker-2 follows links and files named in work orders and route...\"]\n    LLM7_or1{{\"OR\"}}\n    LLM7_sub1[\"Reach worker-2 in the Agent Runtime Zone\"]\n    LLM7_sub2[\"Rely on the weakness described in LLM-7\"]\n    LLM7_leaf1[\"A path exists from tool-server-1 over HTTPS (TLS 1.3)\"]\n    LLM7_leaf2[\"Work orders and route candidates are accepted without an independent check\"]\n    LLM7_leaf3[\"The weakness is present: worker-2 follows links and files named in work orders and route...\"]\n    LLM7_leaf4[\"No effective control observed: Restrict what worker-2 may fetch to an allowlist of domains and...\"]\n\n    LLM7_root --> LLM7_or1\n    LLM7_or1 --> LLM7_sub1\n    LLM7_or1 --> LLM7_sub2\n    LLM7_sub1 --> LLM7_leaf1\n    LLM7_sub1 --> LLM7_leaf2\n    LLM7_sub2 --> LLM7_leaf3\n    LLM7_sub2 --> LLM7_leaf4\n\n    classDef goal fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff\n    classDef orGate fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff\n    classDef subGoal fill:#d5dbdb,stroke:#333,stroke-width:2px,color:#333\n    classDef leaf fill:#95e1d3,stroke:#333,stroke-width:2px,color:#333\n\n    class LLM7_root goal\n    class LLM7_or1 orGate\n    class LLM7_sub1,LLM7_sub2 subGoal\n    class LLM7_leaf1,LLM7_leaf2,LLM7_leaf3,LLM7_leaf4 leaf"
     }
   ]
 }

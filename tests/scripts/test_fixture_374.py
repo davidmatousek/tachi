@@ -1804,6 +1804,24 @@ def test_pr2r_the_report_fixtures_tree_paths_name_a_committed_tree_for_each_crit
         assert path == "%s/run/attack-trees/%s-attack-tree.md" % (gen.PR2R_ROOT, finding_id.lower()) and path.rpartition("/")[2] in trees
 
 
+def test_pr2r_each_report_unit_that_bears_a_tree_holds_the_source_of_its_committed_tree_n_of_n(committed):
+    """S1P-A163: ``tree_source`` is ``attack_tree_source`` of the finished file that ``tree_paths`` names, for every tree-bearing unit and no other."""
+    import tachi_parsers
+    rep = pr2r_stage_dir(committed, "report", "report")
+    seen = 0
+    for entry in rep.plan["batches"]:
+        batch = rep.inputs[entry["batch_id"] + ".json"]
+        for unit in batch["units"]:
+            if unit.get("tree") is True:
+                data = committed["pr2-runs/report/run/attack-trees/%s-attack-tree.md" % unit["finding_id"].lower()]
+                data = data if isinstance(data, bytes) else data.encode("utf-8")
+                assert unit["tree_source"] == tachi_parsers.attack_tree_source(data)[0], unit["finding_id"]
+                seen += 1
+            else:
+                assert "tree_source" not in unit
+    assert seen >= 10 and seen == sum(len(rep.inputs[entry["batch_id"] + ".json"]["tree_paths"]) for entry in rep.plan["batches"])
+
+
 @pytest.mark.parametrize("name", ["forms", "report"])
 def test_pr2r_a_file_that_names_no_root_is_the_same_for_every_root(tmp_path, name):
     first, second = tmp_path / "one", tmp_path / "second-and-longer"
