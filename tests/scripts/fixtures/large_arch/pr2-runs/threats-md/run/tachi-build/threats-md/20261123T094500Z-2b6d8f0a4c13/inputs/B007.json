@@ -10,7 +10,7 @@
     "AG-5",
     "AG-6",
     "AG-7",
-    "AGP-01",
+    "AGP-1",
     "TE-1"
   ],
   "params": {
@@ -54,7 +54,7 @@
       "section": "agentic"
     },
     {
-      "finding_id": "AGP-01",
+      "finding_id": "AGP-1",
       "section": "agentic"
     },
     {

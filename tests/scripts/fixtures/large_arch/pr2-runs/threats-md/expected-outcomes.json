@@ -1,7 +1,7 @@
 {
   "notes": [
     "The stage's own files for the forms run: the sections manifest the orchestrator writes after Phase 4, the plan, one batch input and part for each planned part, and the baseline that the manifest's baseline.source names. The manifest counts 0 rows for every table that no finding keys, so the plan holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
-    "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest (S1P-A147), beside the sections manifest. The names of the two are an assumption that the planner's code confirms (generate_large_arch_fixture.py, PR2R_THREATS_MD_POINTER and PR2R_THREATS_MD_BASELINE_INPUT).",
+    "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
     "The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern in Section 7. NEW and UPDATED items, and Section 4c's rows, are the full form."
   ],
   "run": {
@@ -16,7 +16,7 @@
   "stage": "threats-md-join",
   "summary": "S-4's PR 2 threats-md parts with carried rows by reference (S1P-A147).",
   "threats_md": {
-    "baseline_input": "baseline",
+    "baseline_input": "baseline_threats",
     "baseline_pointer": "baseline_dir",
     "batches": [
       {
@@ -86,7 +86,7 @@
           "AG-5",
           "AG-6",
           "AG-7",
-          "AGP-01",
+          "AGP-1",
           "TE-1"
         ],
         "section": "agentic"
@@ -155,7 +155,7 @@
           "AG-5",
           "AG-6",
           "AG-7",
-          "AGP-01",
+          "AGP-1",
           "LLM-1",
           "LLM-2",
           "LLM-3",
@@ -174,7 +174,7 @@
       }
     ],
     "legacy_baseline": false,
-    "plan_digest": "22432c736f7da3026cc68dcf7a171a725b80e8cd4eddcaaf59a10fa73deac875",
+    "plan_digest": "2afae7e8287882b9a59e6a94f0e462de86b899aee38456e965089b896d3fcfcb",
     "plan_id": "20261123T094500Z-2b6d8f0a4c13",
     "reference_form_items": 62,
     "unchanged_full_form_items": 0

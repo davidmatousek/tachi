@@ -9,7 +9,7 @@
     "AG-5",
     "AG-6",
     "AG-7",
-    "AGP-01",
+    "AGP-1",
     "LLM-1",
     "LLM-2",
     "LLM-3",
@@ -27,16 +27,24 @@
   "fragments": [],
   "items": [
     {
+      "component": "intake-agent",
       "finding_id": "AG-1",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Tag memory entries with provenance and trust level, sanitise them on read and let operators review and expire entries written by intake-agent.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Critical",
+      "status": "UNCHANGED",
+      "threat": "Memory written by intake-agent is trusted on later runs, so one poisoned entry changes the behaviour of..."
     },
     {
+      "component": "planner-agent",
       "finding_id": "AG-2",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Set hard limits on steps, tool calls, runtime and spend for planner-agent, stop on breach and report the stop reason to the operator.",
       "pattern": "emergent_behavior",
-      "status": "UNCHANGED"
+      "risk_level": "Critical",
+      "status": "UNCHANGED",
+      "threat": "planner-agent runs without a budget on steps or spend, so a loop or an adversarial task keeps it acting long..."
     },
     {
       "component": "tool-server-1",
@@ -49,16 +57,24 @@
       "threat": "Memory written by tool-server-1 is trusted on later runs, so one poisoned entry changes the behaviour of..."
     },
     {
+      "component": "tool-server-1",
       "finding_id": "AG-4",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Make the actions of tool-server-1 idempotent with request keys, cap retries and require confirmation before repeating any action with external...",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "tool-server-1 retries failed actions on its own, repeating side effects such as bookings or messages when..."
     },
     {
+      "component": "tool-server-1",
       "finding_id": "AG-5",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Validate every argument against the tool schema in tool-server-1 before the call, enforce allowlists of values and reject free-form commands.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "tool-server-1 invokes tools with arguments assembled from model output, so an attacker who shapes the output..."
     },
     {
       "component": "planner-agent",
@@ -91,34 +107,54 @@
       "threat": "Worker agents coordinate through the shared message bus and memory so that each stays under its individual..."
     },
     {
+      "component": "edge-gateway",
       "finding_id": "LLM-1",
       "maestro_layer": "L4 \u2014 Deployment Infrastructure",
+      "mitigation": "Re-screen conversation history on each turn in edge-gateway, expire old turns and mark which turns came from untrusted sources.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Critical",
+      "status": "UNCHANGED",
+      "threat": "edge-gateway passes conversation history from earlier turns into the model unchanged, so an injection..."
     },
     {
+      "component": "edge-gateway",
       "finding_id": "LLM-2",
       "maestro_layer": "L4 \u2014 Deployment Infrastructure",
+      "mitigation": "Mark replayed prompts as untrusted when edge-gateway processes them, and exclude logged content from any privileged instruction slot.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Prompt content logged by auth-broker is later replayed to edge-gateway for evaluation, carrying planted..."
     },
     {
+      "component": "intake-agent",
       "finding_id": "LLM-3",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Normalise and decode inputs before filtering in intake-agent, apply semantic checks instead of keyword lists and review filter misses weekly.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Encoded or multilingual payloads bypass the keyword filter in front of intake-agent, which only checks plain..."
     },
     {
+      "component": "tool-server-1",
       "finding_id": "LLM-4",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Normalise and decode inputs before filtering in tool-server-1, apply semantic checks instead of keyword lists and review filter misses weekly.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Low",
+      "status": "UNCHANGED",
+      "threat": "Encoded or multilingual payloads bypass the keyword filter in front of tool-server-1, which only checks..."
     },
     {
+      "component": "model-gateway",
       "finding_id": "LLM-5",
       "maestro_layer": "L1 \u2014 Foundation Model",
+      "mitigation": "Score retrieved passages for instruction-like content before model-gateway uses them, attribute every passage to its source and cap how much any...",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Indirect injection through documents retrieved for model-gateway lets the author of a retrieved page steer..."
     },
     {
       "component": "vector-store-a",
@@ -161,28 +197,44 @@
       "threat": "Stale data in the knowledge base lets intake-agent present superseded tariffs as current, causing wrong quotes."
     },
     {
+      "component": "intake-agent",
       "finding_id": "OI-1",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Validate URLs from intake-agent against an allowlist, resolve and block private ranges before fetching, and fetch from a restricted network.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Low",
+      "status": "UNCHANGED",
+      "threat": "intake-agent emits URLs that downstream services fetch, so an attacker can make internal addresses part of..."
     },
     {
+      "component": "intake-agent",
       "finding_id": "OI-2",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Validate the output of intake-agent against a strict schema in edge-gateway, treat it as untrusted input and reject anything that fails.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "Structured output from intake-agent is trusted by edge-gateway as already validated, so a malformed field..."
     },
     {
+      "component": "intake-agent",
       "finding_id": "MI-1",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Verify identifiers and citations produced by intake-agent against authoritative systems before display, and mark unverifiable ones clearly.",
       "pattern": "\u2014",
-      "status": "UNCHANGED"
+      "risk_level": "Low",
+      "status": "UNCHANGED",
+      "threat": "intake-agent fabricates reference numbers and clause citations that look real, which operators then paste..."
     },
     {
+      "component": "intake-agent",
       "finding_id": "TE-1",
       "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Disclose that intake-agent is an automated agent at the start of each session and avoid human-like names or personal claims.",
       "pattern": "trust_exploitation",
-      "status": "UNCHANGED"
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "intake-agent adopts a persona that presents itself as a named colleague, so operators trust its suggestions..."
     }
   ],
   "plan_id": "20261123T094500Z-2b6d8f0a4c13",

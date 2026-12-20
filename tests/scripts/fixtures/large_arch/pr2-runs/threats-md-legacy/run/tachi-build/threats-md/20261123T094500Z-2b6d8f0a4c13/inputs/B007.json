@@ -10,10 +10,11 @@
     "AG-5",
     "AG-6",
     "AG-7",
-    "AGP-01",
+    "AGP-1",
     "TE-1"
   ],
   "params": {
+    "baseline_readable": false,
     "scoring_date": "2026-11-23"
   },
   "part_path": "/synthetic-case/run/.tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13/parts/B007.a1.json",
@@ -54,7 +55,7 @@
       "section": "agentic"
     },
     {
-      "finding_id": "AGP-01",
+      "finding_id": "AGP-1",
       "section": "agentic"
     },
     {

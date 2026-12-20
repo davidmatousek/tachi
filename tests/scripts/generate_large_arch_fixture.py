@@ -6145,15 +6145,14 @@ def pr2r_report_files(root: str) -> dict:
 # --- the threats-md stage (ADR-050 D6 item O-beta, rev. 4's reference form; S1P-A147) ----------------------------------------------------------
 # Two scenarios on the forms run's findings. `threats-md`: a baseline whose category tables and Section 7 hold the carried rows, and parts that write each
 # UNCHANGED item of a category table or Section 7 in the reference form (the keys of tachi_parts.THREATS_MD_REFERENCE_KEYS). `threats-md-legacy`: a legacy
-# baseline that has Section 4c and Section 7 only, so its category tables have no row for any ID: the parts write each UNCHANGED category item in the full
-# form (which is what the joiner's "no baseline row" problem makes the orchestrator write on its retry), and a Section 7 item, whose row the baseline holds,
-# stays in the reference form. Only the stage's own files are built: the sections manifest, the plan, batch inputs and parts, and the baseline.
+# baseline whose Section 7 is a list, not a table: the planner finds nothing to resolve a reference from, so it flags the plan (params.baseline_readable false) and
+# every UNCHANGED item is written in the full form from the start. Only the stage's own files are built: the sections manifest, the plan, batch inputs and parts, and the baseline.
 #
-# ASSUMPTION (S1P-A147, T169; for T166 to confirm): the plan's `refs` holds the baseline pointer as {PR2R_THREATS_MD_POINTER: <baseline run directory>}, as the
-# trees plan's does, and the plan's `inputs` gains `PR2R_THREATS_MD_BASELINE_INPUT`, the baseline's threats.md as {path, sha256, bytes}. These two names are
-# the one place to change if T166 spells them otherwise.
+# T166's planner (confirmed): the plan's `refs` holds the baseline pointer as {PR2R_THREATS_MD_POINTER: <baseline run directory>}, as the trees plan's does, and the
+# plan's `inputs` gains `PR2R_THREATS_MD_BASELINE_INPUT`, the baseline's threats.md as {path, sha256, bytes}. A baseline the planner can't read from (a legacy file
+# with no Section 7 table) pins no input and sets params.baseline_readable false; a test runs the shipped planner on a materialized copy and compares.
 PR2R_THREATS_MD_POINTER = "baseline_dir"
-PR2R_THREATS_MD_BASELINE_INPUT = "baseline"
+PR2R_THREATS_MD_BASELINE_INPUT = "baseline_threats"
 PR2R_THREATS_MD_NAMES = ("threats-md", "threats-md-legacy")
 PR2R_STRIDE_HEADINGS = {"S": "3.1 Spoofing (S)", "T": "3.2 Tampering (T)", "R": "3.3 Repudiation (R)", "I": "3.4 Information Disclosure (I)",
                         "D": "3.5 Denial of Service (D)", "E": "3.6 Elevation of Privilege (E)"}
@@ -6177,6 +6176,21 @@ def pr2r_threats_md_baseline(world: dict) -> str:
     return "\n".join(out)
 
 
+def pr2r_threats_md_flag(legacy: bool) -> dict:
+    """The plan param that tells the orchestrator to write the full form. T166's planner: `baseline_readable` false for a baseline it can't read from. The
+    architect's rev. 4 renames it `full_form` (true: the full form is required), which is a change to this one line."""
+    return {"baseline_readable": False} if legacy else {}
+
+
+def pr2r_threats_md_legacy_baseline(world: dict) -> str:
+    """A legacy baseline: the front matter, Section 4c, and a Section 7 that is a bulleted list, which the reference-set reader cannot take rows from."""
+    rows = ir2_baseline_rows(world)
+    return "\n".join(pr2_frontmatter(PR2_BASELINE_DATE, PR2_BASELINE_RUN_ID) + [
+        "# Threat Model Report", "", "This file is an old baseline run's threats.md: Section 7 is a list of bullets, with no table.", "",
+        "## 4c. Resolved Findings", "", table(("ID", "Component", "Threat", "Last Risk Level", "Resolution Reason"), PR2R_EARLIER), "", "---", "",
+        "## 7. Recommended Actions", ""] + ["- %s: %s" % (row[0], row[6]) for row in rows])
+
+
 def pr2r_threats_md_manifest(world: dict) -> str:
     """The section manifest the orchestrator writes after Phase 4: the run's frontmatter values, the open and resolved IDs, and 0 for every row table (the
     scenario plans the finding-keyed tables only)."""
@@ -6192,8 +6206,7 @@ def pr2r_threats_md_manifest(world: dict) -> str:
 
 
 def pr2r_threats_md_item(section: str, finding: dict, legacy: bool) -> dict:
-    """One finding's item in its table's part. An UNCHANGED item is the reference form, except in a legacy baseline's category tables, where the baseline has
-    no row to copy from."""
+    """One finding's item in its table's part. An UNCHANGED item is the reference form, except against a legacy baseline, which has nothing to copy from."""
     layer = layer_label(finding["layer"])
     if section == "actions":
         full = {"finding_id": finding["id"], "status": finding["status"], "pattern": EM if finding["pattern"] == "none" else finding["pattern"],
@@ -6203,7 +6216,7 @@ def pr2r_threats_md_item(section: str, finding: dict, legacy: bool) -> dict:
                 "likelihood": finding["like"], "impact": finding["imp"], "risk_level": finding["risk"], "mitigation": finding["mit"]}
         if section in ("agentic", "llm"):
             full["owasp_reference"] = finding["ref"]
-    if finding["status"] == STATUS_UNCHANGED and not (legacy and section != "actions"):
+    if finding["status"] == STATUS_UNCHANGED and not legacy:
         return {key: full[key] for key in tachi_parts.THREATS_MD_REFERENCE_KEYS[section]}
     return full
 
@@ -6235,7 +6248,8 @@ def pr2r_threats_md_specs(world: dict, legacy: bool) -> list:
                           "resolution_reason": resolved[i]["reason"]} for i in chunk]
             else:
                 items = [pr2r_threats_md_item(section.key, by_id[i], legacy) for i in chunk]
-            specs.append({"section": section.key, "finding_ids": chunk, "units": [{"section": section.key, "finding_id": i} for i in chunk], "items": items})
+            planned_ids = [tachi_parts.canonical_finding_id(i) for i in chunk]  # the planner writes canonical IDs; an item keeps the manifest's spelling
+            specs.append({"section": section.key, "finding_ids": planned_ids, "units": [{"section": section.key, "finding_id": i} for i in planned_ids], "items": items})
     for number, spec in enumerate(specs, start=1):
         spec["batch_id"] = "B%03d" % number
     return specs
@@ -6244,15 +6258,17 @@ def pr2r_threats_md_specs(world: dict, legacy: bool) -> list:
 def pr2r_threats_md_stage(name: str, root: str) -> dict:
     legacy = name == "threats-md-legacy"
     world = pr2r_case("forms")["world"]
-    baseline = pr2r_baseline_text(world) if legacy else pr2r_threats_md_baseline(world)
+    baseline = pr2r_threats_md_legacy_baseline(world) if legacy else pr2r_threats_md_baseline(world)
     manifest = pr2r_threats_md_manifest(world)
     out, plan_id = root + "/run", PR2R_IDS["threats-md"]
     base, rel = "%s/.tachi-build/threats-md/%s" % (out, plan_id), "run/tachi-build/threats-md/%s/" % plan_id
     specs = pr2r_threats_md_specs(world, legacy)
     refs, params = {PR2R_THREATS_MD_POINTER: root + "/baseline"}, {"scoring_date": PR2_RUN_DATE}
+    params.update(pr2r_threats_md_flag(legacy))
     stage_files, entries = pr2r_stage_batches("threats-md", plan_id, base, specs, refs, params)
-    inputs = {"sections": pr2r_plan_input(out + "/.tachi-build/sections.json", manifest),
-              PR2R_THREATS_MD_BASELINE_INPUT: pr2r_plan_input(root + "/baseline/threats.md", baseline)}
+    inputs = {"sections": pr2r_plan_input(out + "/.tachi-build/sections.json", manifest)}
+    if not legacy:  # an unreadable baseline is not pinned
+        inputs[PR2R_THREATS_MD_BASELINE_INPUT] = pr2r_plan_input(root + "/baseline/threats.md", baseline)
     plan = pr2r_plan_text("threats-md", inputs, refs, params, None, sum(len(spec["units"]) for spec in specs), entries)
     files = {rel + path: text for path, text in stage_files.items()}
     files[rel + "plan.json"] = plan
@@ -6271,14 +6287,12 @@ def pr2r_threats_md_expected(name: str, root: str) -> str:
         "The stage's own files for the forms run: the sections manifest the orchestrator writes after Phase 4, the plan, one batch input and part for each "
         "planned part, and the baseline that the manifest's baseline.source names. The manifest counts 0 rows for every table that no finding keys, so the plan "
         "holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
-        "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest (S1P-A147), beside the sections manifest. The "
-        "names of the two are an assumption that the planner's code confirms (generate_large_arch_fixture.py, PR2R_THREATS_MD_POINTER and "
-        "PR2R_THREATS_MD_BASELINE_INPUT).",
+        "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the "
+        "sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
     ]
     if legacy:
-        notes.append("The baseline is a legacy one: Section 4c and Section 7 only, as the forms baseline is. Its category tables have no row for any ID, so every "
-                     "UNCHANGED item of a category table is written in the full form (the joiner's 'no baseline row' problem makes the orchestrator do so on "
-                     "its retry), and a Section 7 item, whose row the baseline holds, stays in the reference form.")
+        notes.append("The baseline is a legacy one: its Section 7 is a bulleted list, so the planner can't read it, pins no baseline input and sets "
+                     "params.baseline_readable false, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form.")
     else:
         notes.append("The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item "
                      "would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern "

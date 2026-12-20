@@ -9,6 +9,7 @@
     "S-5"
   ],
   "params": {
+    "baseline_readable": false,
     "scoring_date": "2026-11-23"
   },
   "part_path": "/synthetic-case/run/.tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13/parts/B001.a1.json",

@@ -12,7 +12,7 @@
         "S-4",
         "S-5"
       ],
-      "input_sha256": "cab9158f1d8b8dc18fddb5b901a4405f520229179283f1bf7dfad8a69e78df4a",
+      "input_sha256": "c1e7c44c522b4c8d16bd9aeb3d96adc54a0041b17b77ea07b085b1c7628f5fce",
       "parent": null,
       "state": "done"
     },
@@ -25,7 +25,7 @@
         "T-3",
         "T-4"
       ],
-      "input_sha256": "a32b1cf167219d0e0ac6abd300c22fe3c3bff74c7e11d84cb11a328cad3b8aaa",
+      "input_sha256": "91a4cf0d6e856aee7d9cedbcc2c074ae25ceb25fa8872808b8ecd7ef345f9085",
       "parent": null,
       "state": "done"
     },
@@ -37,7 +37,7 @@
         "R-3",
         "R-4"
       ],
-      "input_sha256": "9b366826b8e6276e726a6aefadf8b60d4d3d40942b6b95e53bda3437ad78b4e6",
+      "input_sha256": "e0a850ad25e148e214454322ccc201966651ac495774b68200473f7d140633ae",
       "parent": null,
       "state": "done"
     },
@@ -50,7 +50,7 @@
         "I-4",
         "I-5"
       ],
-      "input_sha256": "d819a0a615db24cc9e1584bf6790b5c7f7d302764318c707f6ace55155c8d204",
+      "input_sha256": "7525f32d5d9b588b2f8bc8f35f5e3b79c99532e52a5ce5b038f63ba0aac5c630",
       "parent": null,
       "state": "done"
     },
@@ -62,7 +62,7 @@
         "D-2",
         "D-3"
       ],
-      "input_sha256": "902017c6e22a73d9e6c4ac2a022863d3bb204df8da345c1c65a33c37a387f381",
+      "input_sha256": "19cde53f740072077ce1bb8abe9fdbb2b0851e93edc6d1a40bb32d245e092c33",
       "parent": null,
       "state": "done"
     },
@@ -74,7 +74,7 @@
         "E-2",
         "E-3"
       ],
-      "input_sha256": "df6cf4eb8f04ab4a524f89d9c4f61f0c96d37738099d38f1048dac523b3b2098",
+      "input_sha256": "90bee7a54250aa610b617aaaa8b8748b075152e2112b3db9abd51d591acc4731",
       "parent": null,
       "state": "done"
     },
@@ -89,10 +89,10 @@
         "AG-5",
         "AG-6",
         "AG-7",
-        "AGP-01",
+        "AGP-1",
         "TE-1"
       ],
-      "input_sha256": "be3b3cb4d739ea69d7212bad0752c0b081d26f03271a9a9fceb55343460b220c",
+      "input_sha256": "d8425b032d773e5356df5163e2e48f1872bedbca3e3115fd9c079f6b74ba6f56",
       "parent": null,
       "state": "done"
     },
@@ -113,7 +113,7 @@
         "OI-2",
         "MI-1"
       ],
-      "input_sha256": "e3fa6008ac3bc74dd889373227873a43e0afa24d0116e0f1e6f9d9efdf126ae5",
+      "input_sha256": "793badb969c5c0d9cf4386a20caad22d1683e94d35a869d20361b9bbad6212c5",
       "parent": null,
       "state": "done"
     },
@@ -125,7 +125,7 @@
         "R-2",
         "I-2"
       ],
-      "input_sha256": "3b8a55b32c3bdfd6296cba0194e4005c0a37a0e5c8b6ccf31f231e4e850d0acf",
+      "input_sha256": "509b7c3d0e92bf78a0a3546cd0c8a83f8df31fc2ef242dc11a6f80f77ad7dde4",
       "parent": null,
       "state": "done"
     },
@@ -155,7 +155,7 @@
         "E-2",
         "E-3"
       ],
-      "input_sha256": "cb0523e32ab187a046bdf7f69b94e2702973eac7dfdefb820f2b46338c683c1f",
+      "input_sha256": "abca9e3a73e68017ce2f531ab16279117adab8e9b93e74e261b7af23e16a0df4",
       "parent": null,
       "state": "done"
     },
@@ -170,7 +170,7 @@
         "AG-5",
         "AG-6",
         "AG-7",
-        "AGP-01",
+        "AGP-1",
         "LLM-1",
         "LLM-2",
         "LLM-3",
@@ -185,18 +185,13 @@
         "MI-1",
         "TE-1"
       ],
-      "input_sha256": "ba673d2955c510ffc713fd959a59a83332aaab78910c5d8b5fc0445118e06925",
+      "input_sha256": "e8676c61386478906e6f71923e8685b41f170cfba033ccefd94a142383f821fb",
       "parent": null,
       "state": "done"
     }
   ],
   "created_utc": "2026-11-23T09:45:00Z",
   "inputs": {
-    "baseline": {
-      "bytes": 13554,
-      "path": "/synthetic-case/baseline/threats.md",
-      "sha256": "4be3129f29c51db627c50a01a7ebad8b8a72ee219c609a89b6d64ecf3aea8873"
-    },
     "sections": {
       "bytes": 1317,
       "path": "/synthetic-case/run/.tachi-build/sections.json",
@@ -205,6 +200,7 @@
   },
   "out_snapshot": null,
   "params": {
+    "baseline_readable": false,
     "scoring_date": "2026-11-23"
   },
   "plan_id": "20261123T094500Z-2b6d8f0a4c13",

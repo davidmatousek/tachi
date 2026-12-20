@@ -89,10 +89,10 @@
         "AG-5",
         "AG-6",
         "AG-7",
-        "AGP-01",
+        "AGP-1",
         "TE-1"
       ],
-      "input_sha256": "be3b3cb4d739ea69d7212bad0752c0b081d26f03271a9a9fceb55343460b220c",
+      "input_sha256": "e6b5ac888932bd6b9a2f27693b933038ee7b7834a5bf9767c7fe43b4652f821b",
       "parent": null,
       "state": "done"
     },
@@ -170,7 +170,7 @@
         "AG-5",
         "AG-6",
         "AG-7",
-        "AGP-01",
+        "AGP-1",
         "LLM-1",
         "LLM-2",
         "LLM-3",
@@ -185,14 +185,14 @@
         "MI-1",
         "TE-1"
       ],
-      "input_sha256": "ba673d2955c510ffc713fd959a59a83332aaab78910c5d8b5fc0445118e06925",
+      "input_sha256": "c79207cd3289c9e0db9e5aa910c11e2942b699b37c7f90ae9d2dda737c4f7afa",
       "parent": null,
       "state": "done"
     }
   ],
   "created_utc": "2026-11-23T09:45:00Z",
   "inputs": {
-    "baseline": {
+    "baseline_threats": {
       "bytes": 48385,
       "path": "/synthetic-case/baseline/threats.md",
       "sha256": "ed6529500a1be56a7451bf94b1a3c34ac6f902661b706ba136141d8df8f9f74c"
