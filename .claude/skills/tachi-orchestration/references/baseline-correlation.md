@@ -30,17 +30,25 @@ Warning: Baseline file found but unparseable — falling back to stateless mode.
 
 ## Finding Registry Extraction
 
-Parse all finding tables from the baseline to build the finding registry.
+Build the finding registry from the shipped projection, never from a whole-file Read of the baseline:
+
+```bash
+python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'
+```
+
+It prints one compact JSON line per baseline finding: ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and the location key defined under Fingerprint Correlation. It prints no `threat` or `mitigation` text, so the registry holds none: the joiner copies those cells from the baseline for an UNCHANGED finding, and Phase 3a's similarity step is skipped when the carried text isn't in context.
 
 ### Table Parsing Order
 
+The projection reads the tables in this order:
+
 1. Section 3: STRIDE tables (3.1 Spoofing through 3.6 Elevation of Privilege)
 2. Section 4: AI threat tables (4.1 Agentic, 4.2 LLM)
-3. Section 4a: Correlated Findings (extract correlation group membership)
+3. Section 4a: Correlated Findings (not part of the projection)
 
 ### Per-Finding Fields
 
-For each finding row in a table, extract:
+Each row of the projection carries these fields, except `threat` and `mitigation`, which it leaves out:
 
 | Field | Source Column | Notes |
 |-------|-------------|-------|
@@ -75,7 +83,7 @@ For each finding in the registry, compute:
 
 1. **`findingId/v1`**: The finding ID itself (e.g., "S-3"). This is the primary correlation key.
 
-2. **`primaryLocationLineHash`**: SHA-256 of `{ruleId}|{component_name}`, truncated to 16 hexadecimal characters. Where:
+2. **Location key**: SHA-256 of `{ruleId}|{component_name}`, truncated to 16 hexadecimal characters. This is the secondary match key, and it is local to this correlation step: it is computed from `threats.md`, never written to a SARIF file, and no stage reads a baseline SARIF's hashes (ADR-050 D7, S-7). It is not the `primaryLocationLineHash` that `threats.sarif` carries, whose recipe is in `.claude/skills/tachi-shared/references/sarif-identity-shared.md` and is a function of the tool and the finding ID. A change to that recipe changes no match here. Where:
    - `ruleId` = category prefix + sequential number (matches finding ID)
    - `component_name` = exact component name from the finding
 
@@ -86,7 +94,7 @@ FOR each current_finding IN current_run:
     match = baseline_registry.find_by_id(current_finding.id)
     
     IF match found:
-        IF match.primaryLocationLineHash == current_finding.primaryLocationLineHash:
+        IF match.location_key == current_finding.location_key:
             → High-confidence match (same finding, same location)
         ELSE:
             → Match with location change (component may have been renamed)
@@ -103,7 +111,7 @@ FOR each baseline_finding IN baseline_registry:
 
 When multiple current findings could match a single baseline finding:
 
-1. **Exact `primaryLocationLineHash` match** — highest confidence, always wins.
+1. **Exact location key match** — highest confidence, always wins.
 2. **Same component name** — next highest confidence.
 3. **Highest description similarity** — lowest confidence, use as final tiebreaker only.
 
@@ -139,14 +147,20 @@ After matching, classify each finding:
 
 ### Sequential ID Assignment for NEW Findings
 
-New findings receive IDs that continue after the highest existing ID in their category:
+New findings receive IDs that continue above the baseline's **ID high-water mark** for their prefix, never above the baseline's live IDs alone. A finding's ID is also its SARIF alert's key, so an ID that was resolved and then issued again would give a NEW finding the resolved finding's alert, dismissal included (ADR-050 D7, ruling B; FR-E.19).
+
+The mark is the `**ID high-water mark**` body line of the baseline `threats.md`: one `PREFIX-N` for each prefix in use. It sits between the frontmatter and the first `## ` heading, outside code fences, and zero matches or several read as absent. Shipped code writes it (`tachi-stage.py id-mark`, Step 2.7 of `/tachi.threat-model`), so a model never edits it.
 
 ```
-highest_existing = max(baseline_ids_for_category)
+highest_existing = the baseline's mark for the prefix,
+                   or, where the baseline has no mark line,
+                   the highest of its live IDs and its Section 4c IDs for the prefix
 new_id = category_prefix + "-" + (highest_existing_number + 1)
 ```
 
-Example: If baseline has S-1 through S-5, a new spoofing finding gets S-6.
+Example: If the baseline's mark reads `S-5`, a new spoofing finding gets S-6, whether or not S-5 is still live. If S-5 was resolved in the baseline run, S-6 is still the next ID.
+
+Numbering can therefore skip: a run whose baseline resolved the top ID leaves a gap. `check-threat-model.py` reports any NEW finding whose ID the baseline used, or that sits at or below the mark, as a warning (exit 5) and counts it (FR-E.19). One limit remains: an ID that was resolved before the baseline run, and that the baseline no longer lists, can still be reissued once, in the first run that has no mark to read.
 
 ## Baseline Metadata
 

@@ -3,7 +3,7 @@
 <!--
   Canonical output template for tachi threat model reports.
 
-  Schema version : 1.2
+  Schema version : 1.4
   Schema file    : schemas/output.yaml
   Contract       : specs/001-project-skeleton-interface/contracts/output-schema.md
 
@@ -114,6 +114,20 @@ coverage_gate:
   gaps: []
 ---
 ```
+
+**Body lines after the frontmatter** (no schema bump; ADR-050 D15):
+
+Two single lines may follow the frontmatter, between it and the first `## ` heading and outside code fences. Each is written by shipped code at Step 2.7 of `/tachi.threat-model`, never by a model, and a line that appears zero times or more than once reads as absent.
+
+```markdown
+**Architecture source**: `docs/security/architecture.md`
+**ID high-water mark**: `S-14, T-22, AG-3, LLM-9`
+```
+
+| Line | Written by | Meaning |
+|------|------------|---------|
+| `**Architecture source**: `<canonical path>`` | `tachi-stage.py architecture-source` | The architecture file, repo-relative, that the SARIF files take their alert URI from (FR-E.18). When the command's own path fails its checks, the upsert removes the line instead |
+| `**ID high-water mark**: `MARKS`` | `tachi-stage.py id-mark` | One `PREFIX-N` for each prefix in use, in S-2 order: the larger of this run's highest ID and the baseline's mark. The next run numbers each prefix above it, so no ID is issued twice (FR-E.19) |
 
 ---
 
@@ -505,6 +519,29 @@ Findings from the baseline that are no longer applicable in the current architec
 | Threat | Baseline threat description | The full threat description from the last assessment |
 | Last Risk Level | Baseline risk level | The risk level at the time of the last active assessment (Critical/High/Medium/Low/Note) |
 | Resolution Reason | Carry-forward classification | Brief explanation of why the finding is resolved (component removed, category inapplicable, etc.) |
+
+---
+
+## Attack Chain Outcome
+
+<!--
+  The Phase 3.5 outcome record (ADR-050 D13; FR-K4.1). An unnumbered section directly before
+  "## 5. Coverage Matrix". Exactly one `**Attack chain outcome**: ` line, outside code fences.
+  `scripts/attack-chains.py render` upserts it after the join, and `attack-chains.py check`
+  verifies it at Step 2.8, so the joiner never writes it. No schema bump: it is a body line.
+-->
+
+Phase 3.5's one record, written by `scripts/attack-chains.py`, in one of three forms. N is the consolidated chain count, C the candidate count and S the surfaced count (at most five):
+
+```markdown
+**Attack chain outcome**: chains written (3); candidates 7; surfaced 2
+**Attack chain outcome**: 0 chains passed filter (no candidate links); candidates 0
+**Attack chain outcome**: skipped (Section 7 unreadable)
+```
+
+- **`chains written`** means `attack-chains.md` exists, with S full chains, min(100, N - S) compact rows and a last line that counts the rest, and its frontmatter carries N, S and C.
+- **`0 chains passed filter`** and **`skipped`** mean no `attack-chains.md` exists, and the reason is stated. The reports then print this line in place of the chain section.
+- A missing, malformed or duplicated record is rewritten by the check as `skipped (<what disagreed>)`, and a file that the record disagrees with is renamed `attack-chains.inconsistent.md`.
 
 ---
 

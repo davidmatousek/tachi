@@ -1,0 +1,183 @@
+{
+  "notes": [
+    "The stage's own files for the forms run: the sections manifest the orchestrator writes after Phase 4, the plan, one batch input and part for each planned part, and the baseline that the manifest's baseline.source names. The manifest counts 0 rows for every table that no finding keys, so the plan holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
+    "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
+    "The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern in Section 7. NEW and UPDATED items, and Section 4c's rows, are the full form."
+  ],
+  "run": {
+    "baseline": "baseline/threats.md",
+    "date": "2026-11-23",
+    "how": "gen.materialize(scenario, directory) writes the scenario for that directory (the plan, batch inputs and their digests hold only for the root they were built for). Then join-threats-md.py --out <directory>/run PLAN",
+    "plan_dir": "run/tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13",
+    "sections": "run/tachi-build/sections.json"
+  },
+  "scenario": "threats-md",
+  "schema": "tachi.fixture-expected/1",
+  "stage": "threats-md-join",
+  "summary": "S-4's PR 2 threats-md parts with carried rows by reference (S1P-A147).",
+  "threats_md": {
+    "baseline_input": "baseline_threats",
+    "baseline_pointer": "baseline_dir",
+    "batches": [
+      {
+        "batch_id": "B001",
+        "finding_ids": [
+          "S-1",
+          "S-3",
+          "S-4",
+          "S-5"
+        ],
+        "section": "spoofing"
+      },
+      {
+        "batch_id": "B002",
+        "finding_ids": [
+          "T-1",
+          "T-2",
+          "T-3",
+          "T-4"
+        ],
+        "section": "tampering"
+      },
+      {
+        "batch_id": "B003",
+        "finding_ids": [
+          "R-1",
+          "R-3",
+          "R-4"
+        ],
+        "section": "repudiation"
+      },
+      {
+        "batch_id": "B004",
+        "finding_ids": [
+          "I-1",
+          "I-3",
+          "I-4",
+          "I-5"
+        ],
+        "section": "information_disclosure"
+      },
+      {
+        "batch_id": "B005",
+        "finding_ids": [
+          "D-1",
+          "D-2",
+          "D-3"
+        ],
+        "section": "denial_of_service"
+      },
+      {
+        "batch_id": "B006",
+        "finding_ids": [
+          "E-1",
+          "E-2",
+          "E-3"
+        ],
+        "section": "elevation_of_privilege"
+      },
+      {
+        "batch_id": "B007",
+        "finding_ids": [
+          "AG-1",
+          "AG-2",
+          "AG-3",
+          "AG-4",
+          "AG-5",
+          "AG-6",
+          "AG-7",
+          "AGP-1",
+          "TE-1"
+        ],
+        "section": "agentic"
+      },
+      {
+        "batch_id": "B008",
+        "finding_ids": [
+          "LLM-1",
+          "LLM-2",
+          "LLM-3",
+          "LLM-4",
+          "LLM-5",
+          "LLM-6",
+          "LLM-7",
+          "LLM-8",
+          "LLM-9",
+          "OI-1",
+          "OI-2",
+          "MI-1"
+        ],
+        "section": "llm"
+      },
+      {
+        "batch_id": "B009",
+        "finding_ids": [
+          "S-2",
+          "R-2",
+          "I-2"
+        ],
+        "section": "resolved"
+      },
+      {
+        "batch_id": "B010",
+        "finding_ids": [
+          "S-1",
+          "S-3",
+          "S-4",
+          "S-5",
+          "T-1",
+          "T-2",
+          "T-3",
+          "T-4",
+          "R-1",
+          "R-3",
+          "R-4",
+          "I-1",
+          "I-3",
+          "I-4",
+          "I-5",
+          "D-1",
+          "D-2",
+          "D-3",
+          "E-1",
+          "E-2",
+          "E-3"
+        ],
+        "section": "actions"
+      },
+      {
+        "batch_id": "B011",
+        "finding_ids": [
+          "AG-1",
+          "AG-2",
+          "AG-3",
+          "AG-4",
+          "AG-5",
+          "AG-6",
+          "AG-7",
+          "AGP-1",
+          "LLM-1",
+          "LLM-2",
+          "LLM-3",
+          "LLM-4",
+          "LLM-5",
+          "LLM-6",
+          "LLM-7",
+          "LLM-8",
+          "LLM-9",
+          "OI-1",
+          "OI-2",
+          "MI-1",
+          "TE-1"
+        ],
+        "section": "actions"
+      }
+    ],
+    "legacy_baseline": false,
+    "plan_digest": "a3ad4f60de1981a5740b31e1549c085eb25b67cceeca5314aec44db226296358",
+    "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+    "reference_form_items": 62,
+    "unchanged_full_form_items": 0
+  },
+  "variant": "pr2-runs"
+}

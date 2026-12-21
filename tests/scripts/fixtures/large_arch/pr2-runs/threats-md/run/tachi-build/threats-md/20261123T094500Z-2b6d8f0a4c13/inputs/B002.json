@@ -1,0 +1,41 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "attempt": 1,
+  "batch_id": "B002",
+  "finding_ids": [
+    "T-1",
+    "T-2",
+    "T-3",
+    "T-4"
+  ],
+  "params": {
+    "full_form": false,
+    "scoring_date": "2026-11-23"
+  },
+  "part_path": "/synthetic-case/run/.tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13/parts/B002.a1.json",
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "refs": {
+    "baseline_dir": "/synthetic-case/baseline"
+  },
+  "schema": "tachi.batch-input/1",
+  "stage": "threats-md",
+  "tree_paths": {},
+  "units": [
+    {
+      "finding_id": "T-1",
+      "section": "tampering"
+    },
+    {
+      "finding_id": "T-2",
+      "section": "tampering"
+    },
+    {
+      "finding_id": "T-3",
+      "section": "tampering"
+    },
+    {
+      "finding_id": "T-4",
+      "section": "tampering"
+    }
+  ]
+}

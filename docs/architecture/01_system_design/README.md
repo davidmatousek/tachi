@@ -3917,9 +3917,9 @@ No ADR was minted. FR-014 is a PR-level correctness fix applying accepted invari
 | `schemas/taxonomy/owasp.yaml` (LLM block, `:439–518`) | catalog data | **10 records re-keyed** | `full_id` → `OWASP-LLM-2026-NN`, verbatim 2026 names (LLM08 = **Hidden Context Exposure**, renamed + re-scoped from System Prompt Leakage), `url` → the D9 interim release-resource anchor, and each `# citation:` comment re-attested to the category **now occupying that slot** (content follows category, not slot number). `id` / `order` / `out_of_scope` untouched; `cwe_refs` held `[]` behind the D6 fence (no `cwe.yaml` growth in-loop). |
 | `schemas/taxonomy/crosswalk.yaml` | catalog data | **57 σ re-keys in one pass** | 74 LLM-keyed edges of 645 (66 primary + 8 related). The permutation is applied **simultaneously**, never sequentially — see the pattern entry in [03_patterns](../03_patterns/README.md#pattern-single-pass-taxonomy-edition-permutation). Then a manual 74-edge disposition against 2026 definitions: 74 valid / 0 revised / 0 dropped, 3 confidence downgrades, 61 citations re-anchored. Post-σ oracles: 645 edges · 0 duplicate dedupe keys · primary floor 608 ≥ 500 · per-2026-id vector 8/9/7/8/6/11/4/6/7/8. |
 | `scripts/generate-risk-scores-sarif.py` | emitter (regeneration tier) | **hardcoding removed** | FR-012a: the OWASP-LLM `taxa` are now **derived from the catalog** via `_llm_catalog_records()`, which calls `extract_report_data._load_framework_yaml_records("owasp")` through an `importlib` file-path load — the same loader-reuse idiom `check-catalog-drift.py::_load_extract_module` already uses in production. A future edition bump now requires only a catalog edit; this module **cannot** drift from it. `_OWASP_REFERENCE_BY_PREFIX` re-keyed (`OI` → `OWASP LLM10:2026`, `MI` → `OWASP LLM07:2026`). |
-| `scripts/generate-threats-sarif.py` — `normalize_owasp_id` | parser (regeneration tier) | **unchanged, now covered** | The `^OWASP\s+LLM(\d+):\d+$` regex is already year-agnostic, so it parsed 2026 tokens on day one. Its risk was never the regex — it was **zero test coverage** plus silent passthrough on mismatch. ADR-048 D2 pins the behavior instead of changing it. |
+| `scripts/generate-threats-sarif.py` — `normalize_owasp_id` | parser (regeneration tier) | **unchanged, now covered** | The `^OWASP\s+LLM(\d+):\d+$` regex is already year-agnostic, so it parsed 2026 tokens on day one. Its risk was never the regex — it was **zero test coverage** plus silent passthrough on mismatch. ADR-048 D2 pins the behavior instead of changing it. **Retired at Feature 374, PR 2 (2026-11-25):** the function went with the old generator, because its one caller wrote the `owasp_id` property, which no `threats.sarif` contract names ([ADR-048](../02_ADRs/ADR-048-llm-top10-2026-alias-cutover.md)'s 2026-11-25 note). |
 | `scripts/extract-report-data.py` — `classify_framework_items` | parser | **+ unmatched-ref warning** | FR-012b: emits a stderr warning on a reference that matches no catalog entry, so token-form drift is loud at extraction time rather than silently under-classifying a Coverage-Attestation page. Verified byte-neutral against CA extraction. |
-| `tests/scripts/test_owasp_2026_contract.py` | tests | **new (287 lines)** | The ADR-048 D2 covering matrix for `normalize_owasp_id` (2025 token, 2026 token, breadcrumb-suffixed passthrough, ASI/MCP/CWE branches, unknown-string passthrough) plus the FR-012a derived-taxa contract. |
+| `tests/scripts/test_owasp_2026_contract.py` | tests | **new (287 lines)** | The ADR-048 D2 covering matrix for `normalize_owasp_id` (2025 token, 2026 token, breadcrumb-suffixed passthrough, ASI/MCP/CWE branches, unknown-string passthrough) plus the FR-012a derived-taxa contract. **Since Feature 374, PR 2 (2026-11-25):** the matrix retired with the function. The module keeps the FR-012a taxa contract, on the scorer renderer since PR 1, and two cases on the rewritten `generate-threats-sarif.py`: its driver text holds only 2026 LLM tokens, and each STRIDE rule's `relationships` carry the STRIDE-to-OWASP mapping. |
 | `tests/scripts/test_catalog_drift_guard.py` | tests | **+79 lines** | D5 consistency test: the `OWASP_COVERAGE.md` LLM row's edition must match the catalog `full_id` edition prefix. Placed here **because this module is CI-gated** by `tachi-catalog-drift.yml` (`&drift_paths` already covers `schemas/taxonomy/*.yaml`) — the originally proposed host, `test_coverage_attestation.py`, is in no workflow and would have left the check as in-loop-only assurance. |
 | `.github/workflows/tachi-pytest.yml` | CI | **gated subset 15 → 16 modules** | Adds `test_owasp_2026_contract.py` plus its guarded source surfaces `scripts/generate-risk-scores-sarif.py` and `schemas/taxonomy/owasp.yaml`; `paths:` filter and pytest invocation moved in lock-step per the F-250 rule. |
 | 45 authored contract surfaces | prose | **re-keyed** | 9 agent personas (84 refs) · 15 skill reference files (113 refs + 33 URL re-anchors) · 17 adapter files (118 refs + 28 URL re-anchors + 4 regenerated `VERSION` manifests) · 4 legacy mirrors (31 refs) · `schemas/finding.yaml` both example blocks · `templates/tachi/output-schemas/threats.md:365` golden row. |
@@ -4052,7 +4052,7 @@ Bash 3.2 (`install.sh`, workflow steps, probe commands); Python ≥ 3.9 stdlib f
 
 ### Feature 374: large-architecture-pipeline-resilience
 
-**Added**: 2026-11-22 (W1, T024) · **Plan**: `specs/374-large-architecture-pipeline-resilience/plan.md` · **ADR**: [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md) · **Nature**: `fix:` patch bundle in two PRs (R-34). Shipped, stdlib-only Python takes over what an agent can't reliably produce at scale: whole files, arithmetic, completeness and alert identity. Agents keep the judgment, and each writes one bounded JSON part per batch. This section covers PR 1, Tracks S and R (draft #423).
+**Added**: 2026-11-22 (W1, T024) · **Plan**: `specs/374-large-architecture-pipeline-resilience/plan.md` · **ADR**: [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md) · **Nature**: `fix:` patch bundle in two PRs (R-34). Shipped, stdlib-only Python takes over what an agent can't reliably produce at scale: whole files, arithmetic, completeness and alert identity. Agents keep the judgment, and each writes one bounded JSON part per batch. This section covers PR 1, Tracks S and R (#423, merged), and PR 2, Track O (draft #425, added at its close-out, T136).
 
 #### Components (PR 1)
 
@@ -4069,7 +4069,27 @@ Bash 3.2 (`install.sh`, workflow steps, probe commands); Python ≥ 3.9 stdlib f
 | Agent and command contracts | modified | S (text), R | Typed dispatch, no hand-back and the overflow contract (the text, S); the batch-and-resume loops in `/tachi.risk-score` and `/tachi.compensating-controls`, and judgment-only authoring by the scorer and the controls analyzer (R) |
 | Shared references | new and modified | S | The N/N and identity rule; the part-file contract; the overflow error and batch plan; the canonical roster. The dispatch-record and brief templates ship inert until PR 2 |
 
-**PR 2's components (Track O):** `scripts/join-threats-md.py`, the rewritten `scripts/generate-threats-sarif.py`, `scripts/attack-chains.py`, `scripts/check-threat-model.py` and `scripts/assemble-report.py`, plus `tachi-stage.py`'s `close` and `id-mark` and `tachi_parsers`' `parse_chain_outcome`. T136 adds their rows at PR 2's close-out.
+#### Components (PR 2, Track O)
+
+PR 2 moves `/tachi.threat-model`'s whole files to shipped code. The orchestrator keeps the threat model's judgment and writes `threats.md`'s rows as parts; the scripts below lay out every file, form the chains, check the run and write the SARIF.
+
+| Component | Kind | Track | Role (ADR-050) |
+|---|---|---|---|
+| `scripts/join-threats-md.py` | entry, new | O | Joins the `threats-md` parts into `threats.md` around the section manifest (`.tachi-build/sections.json`): it writes every heading, fixed table and note, re-validates each part against its batch input, stages, reads back and moves the file into place, and writes the stage record (D3, D4, D6 item O-β, D15) |
+| Carried rows by reference (C-1) | contract and code, new | O | An UNCHANGED row of the eight category tables or Section 7 may name its baseline row instead of restating it. `plan --stage threats-md` pins the baseline `threats.md` and its digest, `reconcile` rejects a reference with no usable row or a full-form row that differs from it, and the joiner copies the carried cells exactly and stamps the baseline's digest. Section 4c keeps the full form (D1, D6 item O-β; rev. 4, S1P-A147) |
+| `tachi-stage.py baseline-index` | entry mode, new | O | Read-only: one JSON line per baseline finding (ID, table, component, likelihood, impact, risk level, layer, OWASP reference, pattern, location key) and no threat or mitigation text. Phases 0, 1a and 3 read the registry from it; a non-zero exit means a stateless run (D6 item O-β; rev. 4) |
+| `tachi-stage.py`'s PR 2 modes | entry, extended | O | The run-level `threat-model` plan (Step 1.5); the `threats-md`, `trees` and `report` batch stages in `plan` and `reconcile`; `close`, which folds in the checks' hand-off files, runs the declared-paths check and writes the run's record; `id-mark`, the ID high-water mark, so an ID is never reissued; and `fail`'s PR 2 fold (D4, D6, D11, RR3) |
+| The run-level `fail` sweep | entry behavior, new | O | `fail --stage threat-model` first closes each of `threats-md`, `trees` and `report` that has a plan and no record, with the run's reason and the plan's own counts, so a lost orchestrator context leaves no stage open; no output is written and the baseline is untouched (D6, RR3; rev. 4, S1P-A150) |
+| `tachi-stage.py watch` | entry mode, new | O | Waits until every dispatch of a Phase 2 wave has its record, or `WATCH_SECONDS` (5,400) passes, then exits 3 so the orchestrator writes a `timed_out` record for each missing one. It writes nothing. Phase 2 is the one bounded stage (D4 row 3, D6 item O-α; T156, T160) |
+| Dispatch records, briefs, the ID map and the Phase 1 tables | contract and schema, new | O | Each Phase 2 dispatch gets a brief and a record (`tachi.brief/1`, `tachi.dispatch-record/1`), with `tachi_parts.FIXED_PROMPT` as the one dispatch line and the end marker's predicate; the ID map (`tachi.idmap/1`) and the persisted inventory and dispatch table feed the checks (D11, D6 item O-α) |
+| `scripts/attack-chains.py` | entry, new | O | Phase 3.5's chains: `plan` forms them from Section 7 and the persisted inventory, `render` writes `attack-chains.md` with the orchestrator's titles and narratives for the surfaced chains, and `check` (Step 2.8) holds the outcome record to them (D13, R-19) |
+| `scripts/check-threat-model.py` | entry, new | O | Step 2.8's provenance, completeness, Section 6 and ID-reuse checks over the dispatch records, briefs, ID map and baseline; it writes only its hand-off file (`tachi.check-handoff/1`) (D12; FR-N4.5, FR-N4.6) |
+| `scripts/assemble-report.py` | entry, new | O | `trees` checks every attack tree and copies it byte for byte into `attack-trees/`, with the merged manifest; `report` (Step 2.9) assembles `threat-report.md` from the report parts, with FR-K5.3, FR-K5.5 and FR-K5.7 (D14, RR3) |
+| The report's tree grounding | contract and code, new | O | Each `threat_analysis` unit with a tree carries `tree_paths` (where its tree is) and `tree_source`, its Mermaid source, read by the planner through the path guard, the capped read and `attack_tree_source`, so a report agent summarizes the tree from its batch input alone (D6 item O-γ; S1P-A153, S1P-A163) |
+| `scripts/generate-threats-sarif.py` | entry, rewritten | O | Writes `threats.sarif` from the compiled `threats.md` through `sarif_common.py` at Step 2.10: Section 7's open findings are the member set, and identity, membership and correlation are functions of the findings alone. No agent writes it (D1, D7, D8) |
+| `scripts/tachi_parts.py`, `scripts/tachi_parsers.py` | helpers, extended | S, O | `tachi_parts`: the hoisted entry plumbing (#443) and the PR 2 payloads, schemas and enums, including `baseline_item`; `tachi_parsers`: `parse_chain_outcome`, `read_chain_outcome` and `attack_tree_source` (D3, D13, D14) |
+| `scripts/extract-report-data.py`, the security-report templates | entry and templates, modified | O | The chain path follows `threats.md`'s chain outcome record (FR-K4.1), and the PDF's Assessment Scope page prints any outcome other than `chains written` (D13) |
+| Orchestrator, report, tree and command contracts | modified | O | `orchestrator.md` writes judgment and parts only, under rule 3; `threat-report.md` and `attack-tree-delta.md` write one part per batch; `/tachi.threat-model` runs Steps 1.4 to 2.10 and Step F around them |
 
 #### Data Flow (PR 1)
 
@@ -4090,6 +4110,29 @@ flowchart TB
 - **PR 1's flow stands alone.** The scorer and controls stages read a `threats.md` and its baseline run. PR 1 changes the threat model only by its presence check and Step 2.7's body-line write (D7).
 - **Batch sizes** are constants in `tachi-stage.py`, measured at W0 and confirmed at W1 (ADR-050 D6). At or below its size, a stage invokes its agent once (NFR-4).
 
+#### Data Flow (PR 2)
+
+```mermaid
+flowchart TB
+  subgraph PR2["/tachi.threat-model (main session, depth 1)"]
+    P0["tachi-stage.py plan --stage threat-model"] --> ORC["tachi-orchestrator (depth 1)"]
+    BI["tachi-stage.py baseline-index"] -->|registry, no prose| ORC
+    ORC -->|briefs, ≤16 per wave| TA["14 threat agents (depth 2)"]
+    TA -->|hand-backs and records| W["tachi-stage.py watch"]
+    W --> ORC
+    ORC -->|threats-md parts| J["join-threats-md.py (C-1: UNCHANGED by reference)"]
+    J --> AC["attack-chains.py plan / render"]
+    AC --> TR["trees and report stages: plan → agents → reconcile → assemble-report.py"]
+    TR --> CHK["attack-chains.py check, check-threat-model.py (Step 2.8)"]
+    CHK --> SAR["generate-threats-sarif.py (Step 2.10)"]
+    SAR --> CL["tachi-stage.py close"]
+    ORC -.->|any failure| F["tachi-stage.py fail --stage threat-model (sweeps open threats-md, trees, report)"]
+  end
+```
+
+- **What the model still writes** is the judgment: every NEW and UPDATED cell, each row's status, layer, OWASP reference and pattern, the chain narratives and the report's prose slots. Every heading, fixed table, count, carried cell, tree copy and SARIF field is the scripts' (ADR-050 D1).
+- **Bounds.** Phase 2 is bounded by `watch`. The scorer, controls, tree and report stages aren't, and the threat model at `effort=max` on the fixture's scale exceeds the orchestrator's context (ADR-050 Known limitations).
+
 #### Tech Stack
 
 | Layer | Technology | Notes |
@@ -4097,7 +4140,7 @@ flowchart TB
 | Shipped scripts | Python 3.9+, standard library only | `sys.dont_write_bytecode` is set before local imports (ADR-049 D8); installed through `INSTALL_MANIFEST.md`; listed under F-373's S-13 import gate |
 | Agent and command contracts | Markdown, with YAML frontmatter | Agents keep their `tools:`, and commands keep `{description}` |
 | Intermediates | JSON (closed, versioned key sets) | Under `{out}/.tachi-build/` (ADR-050 D3) |
-| Outputs | Markdown and SARIF 2.1.0 | Renderer-owned for the scorer and controls in PR 1. The `threats.sarif` generator is PR 2's |
-| Tests and CI | pytest; GitHub Actions | Three gates, with lock-step `paths:` and invocation (FR-E.5). PR 1 adds the `f374-offline`, `f374-py39-floor` and `f374-macos` jobs |
+| Outputs | Markdown and SARIF 2.1.0 | Renderer-owned for the scorer and controls in PR 1. In PR 2, `threats.md` is joined, `attack-chains.md`, `attack-trees/` and `threat-report.md` are assembled, and `threats.sarif` is generated, all by shipped scripts |
+| Tests and CI | pytest; GitHub Actions | Three gates, with lock-step `paths:` and invocation (FR-E.5). PR 1 adds the `f374-offline`, `f374-py39-floor` and `f374-macos` jobs, and PR 2 adds its modules to them (the coverage gate covers twelve scripts) |
 
 No new dependency. PyYAML stays optional and test-only, and `pytest-cov`, already in `requirements-dev.txt`, runs only in `f374-offline`, for ADR-050 D16's coverage gate.

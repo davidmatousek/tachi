@@ -1,0 +1,60 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B002",
+  "finding_ids": [
+    "T-1",
+    "T-2",
+    "T-3",
+    "T-4"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "component": "auth-broker",
+      "finding_id": "T-1",
+      "impact": "HIGH",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "mitigation": "Protect exports and backups of credential assertions and session grants with write-once storage and dual approval for restore, and verify checksums against a separately held manifest. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Backups and exports of credential assertions and session grants on auth-broker are writable by operators without a second approver, so a malicious change survives restores. The weakness sits at layer Security and Compliance of the stack, so every workflow that depends on credential assertions and session grants inherits the exposure. Altered data is then treated as authoritative by every consumer, so the damage spreads before anyone compares it with the source. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "T-2",
+      "impact": "MEDIUM",
+      "likelihood": "LOW",
+      "maestro_layer": "L2 \u2014 Data Operations",
+      "mitigation": "Replace permissive deserialisation in vector-store-a with a closed schema of allowed types, and reject payloads that name types outside it. Add a regression test for this abuse path to the CI suite and alert through audit-ledger when the control fires.",
+      "risk_level": "Low",
+      "status": "UNCHANGED",
+      "threat": "Serialised objects arriving from worker-2 are deserialised by vector-store-a with permissive type handling, allowing crafted payloads to instantiate unintended behaviour. vector-store-a runs in the Data Zone and exchanges embedded documents and metadata with worker-2 over PostgreSQL over TLS, so anything able to reach worker-2 can also reach this weakness. Altered data is then treated as authoritative by every consumer, so the damage spreads before anyone compares it with the source. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    },
+    {
+      "component": "audit-ledger",
+      "finding_id": "T-3",
+      "impact": "LOW",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "mitigation": "Sign messages between tool-server-1 and audit-ledger with a per-service key and verify the signature and a monotonic counter before accepting any change. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "Low",
+      "status": "UNCHANGED",
+      "threat": "An attacker who can write to the channel between tool-server-1 and audit-ledger modifies approval and tool call records in transit because messages carry no integrity protection of their own. audit-ledger runs in the Operations Zone and exchanges approval and tool call records with tool-server-1 over gRPC over mTLS, so anything able to reach tool-server-1 can also reach this weakness. Altered data is then treated as authoritative by every consumer, so the damage spreads before anyone compares it with the source. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and LOW impact because the effect is contained and easy to reverse once it is noticed."
+    },
+    {
+      "component": "auth-broker",
+      "finding_id": "T-4",
+      "impact": "MEDIUM",
+      "likelihood": "LOW",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "mitigation": "Validate credential assertions and session grants against a strict schema at the boundary of auth-broker, reject unknown fields and normalise encodings before any downstream use. Confirm the fix with a targeted test against auth-broker, and keep the evidence with the change record for later audits.",
+      "risk_level": "Low",
+      "status": "NEW",
+      "threat": "Unsanitised credential assertions and session grants reach auth-broker and are processed as trusted structure, so crafted input changes how later steps interpret the record. The weakness sits at layer Security and Compliance of the stack, so every workflow that depends on credential assertions and session grants inherits the exposure. Altered data is then treated as authoritative by every consumer, so the damage spreads before anyone compares it with the source. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

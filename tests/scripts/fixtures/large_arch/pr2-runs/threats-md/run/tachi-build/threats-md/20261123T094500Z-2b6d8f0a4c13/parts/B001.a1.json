@@ -1,0 +1,42 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B001",
+  "finding_ids": [
+    "S-1",
+    "S-3",
+    "S-4",
+    "S-5"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "finding_id": "S-1",
+      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "S-3",
+      "maestro_layer": "L6 \u2014 Security and Compliance",
+      "status": "UNCHANGED"
+    },
+    {
+      "finding_id": "S-4",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "status": "UNCHANGED"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "S-5",
+      "impact": "HIGH",
+      "likelihood": "LOW",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Remove implicit trust in route names: authenticate every route of tool-server-1, including callbacks and health checks, and drop requests that carry no verified caller identity. Confirm the fix with a targeted test against tool-server-1, and keep the evidence with the change record for later audits.",
+      "risk_level": "Medium",
+      "status": "NEW",
+      "threat": "An unauthenticated callback or health route on tool-server-1 accepts requests that downstream code treats as if they had come from audit-ledger. audit-ledger trusts tool-server-1 to pass tool call arguments and results along unchanged, which removes the second chance to catch the problem downstream. A successful impersonation exposes every function the genuine caller may use and is hard to tell apart from normal traffic. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

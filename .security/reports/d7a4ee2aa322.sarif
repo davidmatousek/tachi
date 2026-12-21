@@ -1,0 +1,175 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "aod-security",
+          "version": "1.0.0",
+          "informationUri": "https://github.com/anthropics/agentic-oriented-development",
+          "rules": [
+            {
+              "id": "A01",
+              "name": "Broken Access Control",
+              "shortDescription": {
+                "text": "Link-following and mode handling on paths the program reads or creates (CWE-367, CWE-59)"
+              },
+              "helpUri": "https://owasp.org/Top10/"
+            },
+            {
+              "id": "A03",
+              "name": "Injection",
+              "shortDescription": {
+                "text": "Untrusted diagram text carried unfiltered into a rendered report (CWE-79, CWE-116)"
+              },
+              "helpUri": "https://owasp.org/Top10/"
+            },
+            {
+              "id": "A04",
+              "name": "Insecure Design",
+              "shortDescription": {
+                "text": "Unbounded resource cost on untrusted input, and a security guard that an interpreter flag removes (CWE-770, CWE-617)"
+              },
+              "helpUri": "https://owasp.org/Top10/"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "A01",
+          "message": {
+            "text": "tachi_parts.walk_out lists only the file names that os.walk returns. A symbolic link to a directory is in dirnames, is not descended into and is never lstat-ed, so undeclared_paths and the close check cannot name it."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/tachi_parts.py"
+                },
+                "region": {
+                  "startLine": 3526
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "edf71a25d37398529f3ec077017fc438"
+          },
+          "level": "note"
+        },
+        {
+          "ruleId": "A01",
+          "message": {
+            "text": "_put_back checks the pre-image copy with digest_or_none and then opens it again by path with open(). A link swapped in between would put another readable file into the canonical output name, past the digest that guards the restore."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/tachi-stage.py"
+                },
+                "region": {
+                  "startLine": 1582
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "d1080395ee4f14bbaf62eedcf8282556"
+          },
+          "level": "note"
+        },
+        {
+          "ruleId": "A03",
+          "message": {
+            "text": "A tree file that holds exactly one mermaid block is accepted whatever the block says. Mermaid click, href and %%{init}%% directives, and javascript: URIs, are copied byte for byte into the tree files and into Section 5 of threat-report.md."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/tachi_parsers.py"
+                },
+                "region": {
+                  "startLine": 3288
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "0db1e4e1d4eda977b334203e4d08fabd"
+          },
+          "level": "note"
+        },
+        {
+          "ruleId": "A04",
+          "message": {
+            "text": "_candidates builds, for each finding, the list of every finding in each linked group. With 6,000 findings in each of two linked groups it took 6.9 s and 544 MB in a scratch run (1,500 per group: 0.3 s, 78 MB). The line 324 marker records the ceiling."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/attack-chains.py"
+                },
+                "region": {
+                  "startLine": 325
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "7a09a8583c0895d14ad3960d2aafad3b"
+          },
+          "level": "note"
+        },
+        {
+          "ruleId": "A04",
+          "message": {
+            "text": "_first_error asserts that planned and provenance are set. The data.problems test above it already makes that so, so the assert is redundant, and under python -O a violation would be a TypeError that run_entry maps to exit 4."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/check-threat-model.py"
+                },
+                "region": {
+                  "startLine": 713
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "b042183cc2a5373bc0fe037a3e7db76c"
+          },
+          "level": "note"
+        },
+        {
+          "ruleId": "A01",
+          "message": {
+            "text": "read_chain_outcome opens target_dir/threats.md with Path.read_text. The extractors already read the same file the same way (the open carried finding d229b69fb5e4), so this adds a second read of that kind and no new path."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scripts/tachi_parsers.py"
+                },
+                "region": {
+                  "startLine": 3259
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "primaryLocationLineHash": "51a4874df95aea0904405ba4a35cd815"
+          },
+          "level": "note"
+        }
+      ]
+    }
+  ]
+}

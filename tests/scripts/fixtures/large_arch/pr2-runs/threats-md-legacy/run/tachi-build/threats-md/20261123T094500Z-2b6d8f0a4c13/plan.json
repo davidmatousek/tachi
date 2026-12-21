@@ -1,0 +1,217 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "architecture_warning": null,
+  "batch_size": null,
+  "batches": [
+    {
+      "attempt": 1,
+      "batch_id": "B001",
+      "finding_ids": [
+        "S-1",
+        "S-3",
+        "S-4",
+        "S-5"
+      ],
+      "input_sha256": "b7de59b9e1bb9ea56d2e5b36f1618f3cf4828106f405d523e15ea5201cae660c",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B002",
+      "finding_ids": [
+        "T-1",
+        "T-2",
+        "T-3",
+        "T-4"
+      ],
+      "input_sha256": "84199160fde815f8ab04c265f69ecd334d7dc3e7ce35c7904c26327b28fc7a29",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B003",
+      "finding_ids": [
+        "R-1",
+        "R-3",
+        "R-4"
+      ],
+      "input_sha256": "fddacc5b1e241f84133b513a8eec2a92cf143c197c5b27dc81fb2a6e0a79cb01",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B004",
+      "finding_ids": [
+        "I-1",
+        "I-3",
+        "I-4",
+        "I-5"
+      ],
+      "input_sha256": "7a8a0cf8c1edc5f45adfe1d1fe1007aa3afd143867b625b3ab1729d905775110",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B005",
+      "finding_ids": [
+        "D-1",
+        "D-2",
+        "D-3"
+      ],
+      "input_sha256": "dff38cd1ca455e68387fd51fb99cd81dd88ef30124201d92944f99d8b882a7c6",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B006",
+      "finding_ids": [
+        "E-1",
+        "E-2",
+        "E-3"
+      ],
+      "input_sha256": "7c6d7ae94b3bf385e5babcc082834e2a03e7daa1f5732225aad463d0e72465e8",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B007",
+      "finding_ids": [
+        "AG-1",
+        "AG-2",
+        "AG-3",
+        "AG-4",
+        "AG-5",
+        "AG-6",
+        "AG-7",
+        "AGP-1",
+        "TE-1"
+      ],
+      "input_sha256": "ed09d99e6f911b3d5dc645275b9687ada1fefb9c6eade28d91f9a9947ace1bd1",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B008",
+      "finding_ids": [
+        "LLM-1",
+        "LLM-2",
+        "LLM-3",
+        "LLM-4",
+        "LLM-5",
+        "LLM-6",
+        "LLM-7",
+        "LLM-8",
+        "LLM-9",
+        "OI-1",
+        "OI-2",
+        "MI-1"
+      ],
+      "input_sha256": "5abc795fcf2b18f6ef52ea05c9e44524f6cf8af7b07af50eb4ae85783e46f079",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B009",
+      "finding_ids": [
+        "S-2",
+        "R-2",
+        "I-2"
+      ],
+      "input_sha256": "be9bf1df4f2190bc44b8112e416e10c566a1110e85b811663017d719666abae3",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B010",
+      "finding_ids": [
+        "S-1",
+        "S-3",
+        "S-4",
+        "S-5",
+        "T-1",
+        "T-2",
+        "T-3",
+        "T-4",
+        "R-1",
+        "R-3",
+        "R-4",
+        "I-1",
+        "I-3",
+        "I-4",
+        "I-5",
+        "D-1",
+        "D-2",
+        "D-3",
+        "E-1",
+        "E-2",
+        "E-3"
+      ],
+      "input_sha256": "8d48d62043c4e8bdba68c45bc4b3fd8eb3e9893c0805f52bad8f43c02a2f4e2f",
+      "parent": null,
+      "state": "done"
+    },
+    {
+      "attempt": 1,
+      "batch_id": "B011",
+      "finding_ids": [
+        "AG-1",
+        "AG-2",
+        "AG-3",
+        "AG-4",
+        "AG-5",
+        "AG-6",
+        "AG-7",
+        "AGP-1",
+        "LLM-1",
+        "LLM-2",
+        "LLM-3",
+        "LLM-4",
+        "LLM-5",
+        "LLM-6",
+        "LLM-7",
+        "LLM-8",
+        "LLM-9",
+        "OI-1",
+        "OI-2",
+        "MI-1",
+        "TE-1"
+      ],
+      "input_sha256": "f8ca92e5fc79800f66665c2069212880a1a160fe2dda327295edd319e43ffb82",
+      "parent": null,
+      "state": "done"
+    }
+  ],
+  "created_utc": "2026-11-23T09:45:00Z",
+  "inputs": {
+    "sections": {
+      "bytes": 1317,
+      "path": "/synthetic-case/run/.tachi-build/sections.json",
+      "sha256": "ad2bc9f76e9e79d0d5040ecd9601fb2bfdfbd86cefc0a7354587bb3d9761bb86"
+    }
+  },
+  "out_snapshot": null,
+  "params": {
+    "full_form": true,
+    "scoring_date": "2026-11-23"
+  },
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "preimage": {},
+  "refs": {},
+  "retry_budget": {
+    "limit": 22,
+    "used": 0
+  },
+  "schema": "tachi.plan/1",
+  "stage": "threats-md",
+  "tachi_version": "4.48.5",
+  "unit_count": 87
+}

@@ -1,0 +1,48 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B003",
+  "finding_ids": [
+    "R-1",
+    "R-3",
+    "R-4"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "component": "intake-agent",
+      "finding_id": "R-1",
+      "impact": "LOW",
+      "likelihood": "HIGH",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Synchronise intake-agent and edge-gateway to a trusted time source, record monotonic sequence numbers with every event and alert when drift exceeds one second. Verify the control in a pre-production exercise and review it again after any change to intake-agent.",
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "Clock drift between intake-agent and edge-gateway leaves events in inconsistent order, so the sequence of actions on free-text shipment requests cannot be reconstructed reliably. Because intake-agent serves the Agent Runtime Zone, a single failure here reaches each consumer of free-text shipment requests at once. Without reliable records an investigation cannot establish who acted, so disputes about responsibility stay unresolved. Rated HIGH likelihood because the path needs no special position and uses interfaces that are exposed by design, and LOW impact because the effect is contained and easy to reverse once it is noticed."
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "R-3",
+      "impact": "MEDIUM",
+      "likelihood": "LOW",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Bind each approval to the exact change hash it covers, record approver and time in the audit ledger and refuse to execute unbound changes. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "Low",
+      "status": "UNCHANGED",
+      "threat": "Operators approve changes to tool call arguments and results through a chat message or ticket comment that is not bound to the executed change, so approvals can be disputed. The weakness sits at layer Agent Framework of the stack, so every workflow that depends on tool call arguments and results inherits the exposure. Incident responders lose the sequence of events, which delays containment and weakens any later accountability claim. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "R-4",
+      "impact": "HIGH",
+      "likelihood": "LOW",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Log the verified principal, request identifier, source address and outcome for every state change in tool-server-1, and ship the records to the audit ledger. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "Actions taken through tool-server-1 are logged without the authenticated principal or a request identifier, so a caller can deny having submitted a change to tool call arguments and results. The weakness sits at layer Agent Framework of the stack, so every workflow that depends on tool call arguments and results inherits the exposure. Incident responders lose the sequence of events, which delays containment and weakens any later accountability claim. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

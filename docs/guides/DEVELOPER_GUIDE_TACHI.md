@@ -1115,7 +1115,7 @@ You do not need to update it for code-level changes that do not affect the archi
 
 ### SARIF Integration with GitHub Code Scanning
 
-Upload Tachi's SARIF files to GitHub Code Scanning to see threat model findings alongside your code. `/tachi.threat-model` writes each run to its own timestamped output directory, such as `docs/security/2026-03-25T14-30-22/`, and `/tachi.risk-score` and `/tachi.compensating-controls` write `risk-scores.sarif` and `compensating-controls.sarif` into that same directory by default. Upload each of those two files under its own `category`:
+Upload Tachi's SARIF files to GitHub Code Scanning to see threat model findings alongside your code. `/tachi.threat-model` writes each run to its own timestamped output directory, such as `docs/security/2026-03-25T14-30-22/`, and writes `threats.sarif` into it. `/tachi.risk-score` and `/tachi.compensating-controls` write `risk-scores.sarif` and `compensating-controls.sarif` into that same directory by default. Upload each of those three files under its own `category`:
 
 ```yaml
 # .github/workflows/threat-model.yml
@@ -1123,7 +1123,7 @@ name: Upload Threat Model
 on:
   push:
     paths:
-      - 'docs/security/threats.sarif'
+      - 'docs/security/**/threats.sarif'
       - 'docs/security/**/risk-scores.sarif'
       - 'docs/security/**/compensating-controls.sarif'
 
@@ -1138,7 +1138,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: docs/security/threats.sarif
+          sarif_file: ${{ env.RUN_DIR }}/threats.sarif
+          category: threat-model
       # Only if you ran /tachi.risk-score
       - uses: github/codeql-action/upload-sarif@v3
         with:
@@ -1151,7 +1152,7 @@ jobs:
           category: compensating-controls
 ```
 
-**One category per system**: Code Scanning uses the tool and `category` to tell uploads apart, so two systems that share a category are treated as one analysis. If your repository holds more than one architecture file, give each system its own categories, for example by adding the system's name to each (`risk-score-billing`, `compensating-controls-billing`).
+**One category per system**: Code Scanning uses the tool and `category` to tell uploads apart, so two systems that share a category are treated as one analysis. If your repository holds more than one architecture file, give each system its own categories, for example by adding the system's name to each (`threat-model-billing`, `risk-score-billing`, `compensating-controls-billing`).
 
 **Ignore `.tachi-build/`**: The `.tachi-build/` folder inside a run's output directory holds working files that contain absolute local paths. Add `**/.tachi-build/` to your `.gitignore` before you commit a run's output directory, as Tachi's own repository does.
 
@@ -1706,7 +1707,7 @@ diff docs/security/v1.0.0/threats.md docs/security/v1.1.0/threats.md
 
 ### Using SARIF in CI/CD Pipelines
 
-GitHub Actions example that runs threat analysis and uploads results. `/tachi.threat-model` writes each run to its own timestamped output directory, such as `docs/security/2026-03-25T14-30-22/`, and `/tachi.risk-score` and `/tachi.compensating-controls` write `risk-scores.sarif` and `compensating-controls.sarif` into that same directory by default. Upload each of those two files under its own `category`:
+GitHub Actions example that runs threat analysis and uploads results. `/tachi.threat-model` writes each run to its own timestamped output directory, such as `docs/security/2026-03-25T14-30-22/`, and writes `threats.sarif` into it. `/tachi.risk-score` and `/tachi.compensating-controls` write `risk-scores.sarif` and `compensating-controls.sarif` into that same directory by default. Upload each of those three files under its own `category`:
 
 ```yaml
 # .github/workflows/threat-model.yml
@@ -1731,7 +1732,7 @@ jobs:
       - name: Upload threat model results
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: docs/security/threats.sarif
+          sarif_file: ${{ env.RUN_DIR }}/threats.sarif
           category: threat-model
 
       # Only if you ran /tachi.risk-score
@@ -1749,7 +1750,7 @@ jobs:
           category: compensating-controls
 ```
 
-**One category per system**: Code Scanning uses the tool and `category` to tell uploads apart, so two systems that share a category are treated as one analysis. If your repository holds more than one architecture file, give each system its own categories, for example by adding the system's name to each (`risk-score-billing`, `compensating-controls-billing`).
+**One category per system**: Code Scanning uses the tool and `category` to tell uploads apart, so two systems that share a category are treated as one analysis. If your repository holds more than one architecture file, give each system its own categories, for example by adding the system's name to each (`threat-model-billing`, `risk-score-billing`, `compensating-controls-billing`).
 
 **Ignore `.tachi-build/`**: The `.tachi-build/` folder inside a run's output directory holds working files that contain absolute local paths. Add `**/.tachi-build/` to your `.gitignore` before you commit a run's output directory, as Tachi's own repository does.
 

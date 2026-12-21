@@ -1,0 +1,48 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B006",
+  "finding_ids": [
+    "E-1",
+    "E-2",
+    "E-3"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "component": "edge-gateway",
+      "finding_id": "E-1",
+      "impact": "HIGH",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
+      "mitigation": "Check ownership or entitlement for every object reference at edge-gateway on the server, and deny by default when the check cannot be made. Add a regression test for this abuse path to the CI suite and alert through audit-ledger when the control fires.",
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Object identifiers in requests to edge-gateway are trusted without an ownership check, so a caller can read or change inbound API requests that belong to others. The weakness sits at layer Deployment Infrastructure of the stack, so every workflow that depends on inbound API requests inherits the exposure. Once the boundary is crossed the attacker can reach administrative functions and persist there. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    },
+    {
+      "component": "intake-agent",
+      "finding_id": "E-2",
+      "impact": "HIGH",
+      "likelihood": "LOW",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Resolve roles for intake-agent from the authoritative directory on each request or from a short cache, and ignore role claims supplied by the caller. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "Role claims carried in the service token presented to intake-agent are honoured without confirmation against the authoritative directory. edge-gateway trusts intake-agent to pass free-text shipment requests along unchanged, which removes the second chance to catch the problem downstream. The caller gains rights that were never granted, which allows reading and changing data across tenants and approvals. Rated LOW likelihood because the path needs several preconditions to line up, such as insider access or a rare timing window, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    },
+    {
+      "component": "planner-agent",
+      "finding_id": "E-3",
+      "impact": "HIGH",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Reduce the permissions of planner-agent to the minimum for task plans and tool selections, drop capabilities it does not use and review the grants on a schedule. Verify the control in a pre-production exercise and review it again after any change to planner-agent.",
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "planner-agent runs with broader permissions than its function needs, so a flaw in handling task plans and tool selections yields access to unrelated resources. Because planner-agent serves the Agent Runtime Zone, a single failure here reaches each consumer of task plans and tool selections at once. Once the boundary is crossed the attacker can reach administrative functions and persist there. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

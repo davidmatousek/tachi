@@ -114,7 +114,7 @@ The component receives its STRIDE categories (based on DFD type) plus all 8 AI a
 
 ### Ambiguity Note
 
-The keyword `"model"` is ambiguous — it could refer to a data model, a domain model, or an LLM. When `"model"` is matched, dispatch the LLM agents and include a note in the dispatch table: `"Keyword 'model' matched — may refer to data model rather than LLM. AI agents dispatched for coverage; review findings for relevance."` This ensures no AI-relevant component is missed while flagging potential false positives.
+The keyword `"model"` is ambiguous — it could refer to a data model, a domain model, or an LLM. When `"model"` is matched, dispatch the LLM agents and include a note in your working table: `"Keyword 'model' matched — may refer to data model rather than LLM. AI agents dispatched for coverage; review findings for relevance."` The persisted dispatch table has no field for the note, so keep it in your working notes. This ensures no AI-relevant component is missed while flagging potential false positives.
 
 ### `human-trust-exploitation` Trigger-Keyword Activation Rules (FR-005 / T004a)
 
@@ -158,15 +158,9 @@ AI findings produced by the dispatched agents are grouped into 2 output tables:
 
 ---
 
-## Dispatch Table Format (Intermediate Output)
+## Dispatch Table Format (Working Table and Persisted File)
 
-Before invoking any agents, produce a visible dispatch table as an intermediate artifact. This table shows every component, its STRIDE categories, its AI categories (if any), and the total number of agents that will be dispatched. The dispatch table enables validation that the normalization and keyword matching rules were applied correctly before agent execution begins.
-
-Label this section clearly:
-
-```
-### Dispatch Table (Intermediate)
-```
+Before you plan any dispatch, build a dispatch table in your working notes. It shows every component, its STRIDE categories, its AI categories (if any), and the number of agents that will analyze it. Building it lets you check that the normalization and keyword matching rules were applied correctly before any agent is dispatched. Then persist it as `{out}/.tachi-build/phase1/dispatch.json`, the file that the planned dispatches are made from. Print no copy of the table or the file. The file's template, keys and limits are in `.claude/skills/tachi-shared/references/dispatch-record-brief-shared.md`.
 
 ### Table Format
 
@@ -177,14 +171,14 @@ Label this section clearly:
 - **DFD Type**: The DFD element type (External Entity, Process, Data Store, or Data Flow).
 - **MAESTRO Layer**: The CSA MAESTRO architectural layer classification assigned during Phase 1 (e.g., "L3 — Agent Framework"). Set to "Unclassified" if no layer keywords matched. See `.claude/skills/tachi-shared/references/maestro-layers-shared.md` for the layer taxonomy and classification algorithm.
 - **STRIDE Categories**: Comma-separated list of applicable STRIDE categories based on DFD type (e.g., "S, R" for External Entity).
-- **AI Categories**: Comma-separated list of applicable AI categories based on keyword matching (e.g., "LLM, AG" for dual-dispatch). Use "—" if no AI keywords matched.
-- **Total Agents**: The total count of individual agents to be dispatched for this component. Count each STRIDE category as 1 agent and each AI agent individually (AG = 3 agents: agent-autonomy + tool-abuse + human-trust-exploitation; LLM = 5 agents: prompt-injection + data-poisoning + model-theft + output-integrity + misinformation). Note that `output-integrity`, `misinformation`, and `human-trust-exploitation` self-gate emission per their respective two-part rules — they are dispatched but may emit zero findings if the structural gate fails.
+- **AI Categories**: Comma-separated list of applicable AI categories based on keyword matching, in the order AG, LLM (e.g., "AG, LLM" for dual-dispatch). Use "—" if no AI keywords matched.
+- **Total Agents**: The number of individual agents that analyze this component. Count each STRIDE category as 1 agent and each AI agent individually (AG = 3 agents: agent-autonomy + tool-abuse + human-trust-exploitation; LLM = 5 agents: prompt-injection + data-poisoning + model-theft + output-integrity + misinformation). Each agent is dispatched once, for every component in its scope, so this count is a component-agent pair count and not a dispatch count. Note that `output-integrity`, `misinformation`, and `human-trust-exploitation` self-gate emission per their respective two-part rules — they are dispatched but may emit zero findings if the structural gate fails.
 
 ### Example Rows
 
 | Component | DFD Type | MAESTRO Layer | STRIDE Categories | AI Categories | Total Agents |
 |-----------|----------|---------------|-------------------|---------------|--------------|
-| LLM Agent Orchestrator | Process | L3 — Agent Framework | S, T, R, I, D, E | LLM, AG | 14 |
+| LLM Agent Orchestrator | Process | L3 — Agent Framework | S, T, R, I, D, E | AG, LLM | 14 |
 | MCP Tool Server | Process | L3 — Agent Framework | S, T, R, I, D, E | AG | 9 |
 | User | External Entity | L7 — Agent Ecosystem | S, R | — | 2 |
 | Knowledge Base | Data Store | L2 — Data Operations | T, I, D | — | 3 |
@@ -199,25 +193,36 @@ In this example:
 
 ### Summary
 
-After the dispatch table, include a summary with:
+After the dispatch table, keep a summary in your working notes:
 
-1. **Total unique agent invocations**: The sum of all Total Agents values across all components. Note that the same agent type may be invoked for multiple components — each component-agent pair counts as one invocation.
+1. **Component-agent pairs**: The sum of all Total Agents values across all components. An agent that applies to several components is one dispatch with all of them in its scope, and each component-agent pair counts once. This is the count of planned pairs, and not the number of dispatches, which is at most 14.
 2. **Components with AI dispatch**: The count of components that have at least one AI category (LLM and/or AG).
 3. **Components with dual-dispatch**: The count of components dispatched to both LLM and AG categories.
 
 ### Self-Check
 
-After producing the dispatch table, verify:
+After building the dispatch table, verify:
 
-- Every component from the Phase 1 inventory appears in the dispatch table.
+- Every component from the Phase 1 inventory appears in the dispatch table exactly once, in the inventory's order, under the inventory's name for it.
 - Every component has a MAESTRO Layer value (one of L1-L7 or "Unclassified"). No empty cells in the MAESTRO Layer column.
 - Every component has at least 2 STRIDE categories (the minimum for any DFD element type — External Entity and Data Flow/Data Store each have at least 2-3 applicable categories).
 - AI categories are present only for components whose names or descriptions matched the keyword rules.
 - Total Agents count is arithmetically correct for each row.
+- Each STRIDE list is in the order S, T, R, I, D, E and each AI list in the order AG, LLM, with no category twice in a list.
 
-If any self-check fails, correct the dispatch table before invoking agents. Do not proceed to agent invocation with an invalid dispatch table.
+If any self-check fails, correct the dispatch table before you persist it. Do not plan a dispatch, write a brief or invoke an agent from an invalid table.
 
-After the dispatch table is validated, invoke agents according to the selected dispatch mode (parallel or sequential) and proceed to Phase 3: Determine Countermeasures.
+### Persisted File
+
+Once the self-check passes, write the table as `{out}/.tachi-build/phase1/dispatch.json`. Each row becomes one object with exactly three keys:
+
+- `component`: the component's name, character for character as the inventory file writes it.
+- `stride`: the STRIDE letters that the Quick Reference marks for the component's DFD type, in the order S, T, R, I, D, E.
+- `ai`: the AI categories that the keyword rules matched, in the order AG, LLM, or `[]` when none matched.
+
+The file holds no DFD type, MAESTRO layer, agent count, note or other key. The inventory file holds the DFD type and the layer, which it writes as `L1` to `L7` or `Unclassified`, without the layer's name. The planned dispatches are made from this file: an agent's scope is every row that carries its dispatch key, as the Phase 2 Roster in `.claude/skills/tachi-shared/references/agent-roster-shared.md` defines it.
+
+After the file is written, plan the dispatches, write the briefs and invoke the agents under the orchestrator's Dispatch Protocol, and proceed to Phase 3: Determine Countermeasures once no dispatch is pending.
 
 ---
 
@@ -291,7 +296,7 @@ After Section 4a is assembled, proceed to Phase 3.5: Cross-Layer Correlation.
 
 ## Phase 3.5: Cross-Layer Attack Chain Correlation
 
-Phase 3.5 runs after Phase 3 correlation detection (Section 4a) and before Phase 4 Assess. It analyzes findings across MAESTRO layers to identify cross-layer attack chains — sequences of related findings that cascade vertically through the MAESTRO layer stack.
+Phase 3.5 runs after the `threats.md` join, not after Phase 3's correlation detection, and before the Phase 3.7 populator (ADR-050 D4 and D13). It analyzes findings across MAESTRO layers to identify cross-layer attack chains — sequences of related findings that cascade vertically through the MAESTRO layer stack. Shipped code computes them: `scripts/attack-chains.py` (`plan`, then `render`) reads the compiled file, so the orchestrator makes no pair scan and writes no chain file. Its result is the same as before, because chains use only STRIDE findings and Phase 3.6 reads no chains.
 
 ### Placement
 
@@ -299,37 +304,34 @@ Phase 3.5 runs after Phase 3 correlation detection (Section 4a) and before Phase
 Phase 3: Determine Countermeasures
   ├── Collect findings from agents
   ├── Merge/deduplicate
-  ├── Table assembly (Sections 3, 4)
   └── Correlation detection (Section 4a)
-Phase 3.5: Cross-Layer Attack Chain Correlation    <-- NEW
-  ├── Group findings by component + MAESTRO layer
-  ├── Apply correlation signals
-  ├── Assemble chains using transition lookup table
-  ├── Generate attack-chains.md (conditional)
-  └── Set has-attack-chains boolean
-Phase 4: Assess
-  ├── Coverage matrix
-  ├── Risk summary
-  └── SARIF output
+Phase 3.6: Pattern Synthesis Engine (before any part is written)
+Phase 4: Assess (Sections 5-7 composed, no SARIF)
+The threats-md parts, then the shipped joiner
+Phase 3.5: Cross-Layer Attack Chain Correlation    <-- runs on the joined file
+  ├── attack-chains.py plan: compute the chains (chains.json), print the surfaced ones
+  ├── Write narratives.json: a title and narrative for each surfaced chain
+  └── attack-chains.py render: write attack-chains.md (when N >= 1) and upsert the outcome record
+Phase 3.7: Populator
+Phase 5: trees and report
 ```
 
 ### Input Contract
 
 Phase 3.5 consumes:
-1. **Phase 1 component inventory**: Component names, types, MAESTRO layer assignments
-2. **Phase 1 data flow graph**: Source -> target component relationships
-3. **Deduplicated findings IR**: From Phase 3, each finding has `component`, `maestro_layer`, `stride_category`, `severity`
-4. **Correlation pattern lookup table**: Loaded from `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md`
+1. **The compiled `threats.md`**: Section 7, through the reference-set wrapper, gives each finding's ID, component, Risk Level, MAESTRO Layer and Mitigation. A missing layer falls back to the inventory's
+2. **The persisted data-flow table**: `inventory.json`'s `data_flows`
+3. **Correlation pattern lookup table**: embedded in the script, and a drift test compares it with `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md`
 
 Phase 3.5 does NOT consume:
 - Section 4a output (independence invariant — cross-layer chains and intra-component correlation groups are independent grouping mechanisms)
-- Raw agent output (operates on deduplicated findings IR only, bounding input size)
+- Raw agent output
 
 ### Output Contract
 
 Phase 3.5 produces:
-1. **`attack-chains.md`**: Structured artifact with YAML frontmatter, chain summary table, and chain details sections (conditional — only produced when chains are detected)
-2. **`has-attack-chains` boolean**: Consumed by Phase 5 (threat-report agent Section 6) and PDF pipeline (`extract-report-data.py`, `main.typ`)
+1. **The outcome record**: one `**Attack chain outcome**: ` line in `threats.md`, under `## Attack Chain Outcome`, in the form `chains written (N); candidates C; surfaced S`, `0 chains passed filter (<reason>); candidates C` or `skipped (<reason>)`. It never stops the run (R-24), and `attack-chains.py check` verifies it at Step 2.8
+2. **`attack-chains.md`**: written only when N >= 1, with the surfaced chains in full (at most five), up to 100 compact rows for the other consolidated chains, and a last line that counts the rest. Consumed by Phase 5 (threat-report agent Section 6) and the PDF pipeline (`extract-report-data.py`, `main.typ`), which read the record first and fall back to file presence only when no record exists
 
 ### Independence Invariant
 
@@ -353,23 +355,22 @@ Signal 3 (layer adjacency) refines the transition type using the lookup table in
 
 ### Reference
 
-- Schema: `schemas/attack-chain.yaml` (v1.0)
+- Schema: `schemas/attack-chain.yaml` (v1.1)
 - Patterns: `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md`
 - Layers: `.claude/skills/tachi-shared/references/maestro-layers-shared.md`
 
-After Phase 3.5 completes (or is skipped when no cross-layer chains exist), proceed to Phase 3.6: Pattern Synthesis Engine.
+After Phase 3.5 completes, whatever its record says, proceed to Phase 3.7.
 
 ---
 
 ## Phase 3.6: Pattern Synthesis Engine (Feature 142)
 
-Phase 3.6 runs after Phase 3.5 cross-layer chain correlation and before Phase 4 Assess. It synthesizes the `agentic_pattern` field on every deduplicated finding using a deterministic rule-based classification engine, and optionally emits net-new findings for previously-uncovered CSA MAESTRO patterns (Agent Collusion, Emergent Behavior, Temporal Attack). See [`ADR-026`](../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the authoritative mechanism decision and governance rule for future post-hoc synthesis phases.
+Phase 3.6 runs after Phase 3 and before Phase 4 Assess, and before any `threats.md` part is written. It no longer follows Phase 3.5, which now runs on the joined file (ADR-050 D13). It synthesizes the `agentic_pattern` field on every deduplicated finding using a deterministic rule-based classification engine, and optionally emits net-new findings for previously-uncovered CSA MAESTRO patterns (Agent Collusion, Emergent Behavior, Temporal Attack). See [`ADR-026`](../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the authoritative mechanism decision and governance rule for future post-hoc synthesis phases.
 
 ### Placement
 
 ```
-Phase 3.5: Cross-Layer Attack Chain Correlation (Feature 141)
-  └── Emits attack-chains.md (conditional aggregate artifact)
+Phase 3: Determine Countermeasures (deduplicated finding IR)
 Phase 3.6: Pattern Synthesis Engine                 <-- NEW (Feature 142)
   ├── Evaluate multi-agent gate predicate (FR-006)
   ├── Apply classification rule table to each finding
@@ -384,7 +385,7 @@ Phase 4: Assess
 ### Input Contract
 
 Phase 3.6 consumes:
-1. **Deduplicated finding IR** (post-Phase 3.5): each finding has `component`, `maestro_layer`, `category`, `severity`, `description`
+1. **Deduplicated finding IR** (post-Phase 3): each finding has `component`, `maestro_layer`, `category`, `severity`, `description`
 2. **Phase 1 component inventory**: component names, DFD types, MAESTRO layer assignments, and agentic/llm category classification from existing dispatch keywords
 3. **Data flow graph**: source → target component relationships (for inter-agent channel detection)
 4. **Architecture description** (free-text source): consumed by the multi-agent gate predicate substring search

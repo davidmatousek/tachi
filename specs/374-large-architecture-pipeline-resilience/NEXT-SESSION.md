@@ -1,88 +1,56 @@
-# Session Continuation: F-374 Large-Architecture Pipeline Resilience
+# Session Continuation: F-374 PR 2 (Track O), from session three to delivery
 
-**Generated:** 2026-11-24, at session S3's close
-**PR 1:** delivered. #423 was squash-merged as `d03ee9a`, and v4.48.5 is published (`cb06251`, #462) with PR 1's binding notes. Its branch is deleted on origin.
-**PR 2:** branch `374-pipeline-resilience-track-o`, draft PR #425, base `main`, pushed at `b302d2d`. W1′ is done: 7 of 59 tasks.
+**Generated:** 2026-12-20, at the close of W5′'s session three and W6′'s pre-merge work.
+**PR 1:** delivered as `d03ee9a` (v4.48.5).
+**PR 2:** branch `374-pipeline-resilience-track-o`, draft #425 (base `main`), title `fix(374): large-architecture pipeline resilience, part 2 (Track O)`.
+- **Tasks:** 179, all `[X]` except **T138** (delivery), **T139's post-merge half** (the tail issue), and T071 (conditional; never fired: CI was green on every PR 2 push).
+- **The build is frozen** at `81d1b475` for every shipped path (`scripts`, `.claude`, `adapters`, `templates`, `schemas`; S1P-PM42). Everything after it is records and docs.
 
-## Completed in session S3 (PR 1's W6)
+## What session three did (2026-12-20)
 
-- **P1's batch** (`843ea01`, text follow-up `20ed9eb`):
-  - P1-2: file modes survive the render and `fail`;
-  - P1-3: GFM's escaped pipe in a Section 7 cell reads as a literal pipe. The PM's W6 ruling Q1 moved it into PR 1;
-  - P1-4: the effort check reads its source;
-  - P1-5: `score-source` is defined by its inputs;
-  - P1-8: a test docstring;
-  - EC-2, from the Step 8 economy gate: one snapshot key for the undeclared-paths check.
-  - Also: ADR-050's text (D2, D3, D4 step 5, D7, Known limitations, history) and the PM's P1-6 erratum.
-- **Verification on the merge candidate `ad64a72`:**
-  - the oracle is CLEAN (Verification 7);
-  - P1-1's second run passed on Python 3.11, 3.9 and 3.14;
-  - the census shows 0 regressions (7656 passed);
-  - P2 is APPROVED_WITH_CONCERNS, with 6 items: 3 fixed, 2 filed (#460, #461) and 1 informational.
-- **Gates:** Step 6 was skipped (no UI files). Step 8 is advisory, with 13 findings (`economy-check.md`).
-- **T080 and T081:** KB Entry 27, the CI guide's f374 jobs, and 35 follow-ups, #427–#461 (`test-results/followups-pr1.md`). The init baseline was regenerated for three targets.
-- **T079:** the release notes; the PM's G-1 ruling (`w5-gate-pr1.md` §5b); and PRD §8's bookkeeping: #357 closed, #408 and #409 updated, N14 to N16 ticked on #397.
-- **T082:** W6's one push, `8111c5e`, with CI 14 of 14 green; the merge `d03ee9a`; push CI on `main` green; #462 merged; v4.48.5 published with the notes.
-- **T083:** `test-results/completion-pr1.md` with the team-lead's sign-off, the `[POST-MERGE]` tail #463, and the example audit leads on #364.
+- **Final-build templates** at `0e8f2617`, then **T176 attempt 1**: clean run (peak 595,340, 407/407 carried rows exact), but check 8 failed (0 of 217 trees read) and SC-3 failed (9 computation calls).
+- **Rulings:** the architect found check 8 a shipped-design defect (S1P-A163). The PM accepted the architect's path (S1P-PM34 to PM39).
+- **FX‴ (T177 to T179):** `tree_source` in report tree units, plus S1P-A164's rule-3 text, at `81d1b475`. Gates G-1 to G-6 all passed; CI 7 of 7.
+- **T176 attempt 2** on `81d1b475`: **US-1b #1 claimed** (S1P-PM40). Peak 647,632; 408/408 carried rows exact; check 8 met for tree-bearing dispatches (221/221, 12/12).
+- **T131 part 1 at max:** both attempts were genuine max on every role, and both overflowed in Phase 4 (949,908 and 965,864; limit about 0.97M). The architect ruled it a design limit, not a defect. **R-28 is not met and is a known limitation** (S1P-PM45 to PM49, S1P-A176 to A181). The cure is follow-up #469 (F-19).
+- **T132b:** R-27 PASS under the profile (0 prompts, 0 denials, writes in section 5). Check 8 met on this third fix-build run.
+- **T133:** M5b PASSES, and nothing routes to T134. The bound is about T0 + 7.0 measured, against the T0 + 10.2 re-trip point.
+- **W6′:**
+  - T136 and T137 (`2aa20317`): the system-design rows, the CI guide and the runbook; follow-ups #468 to #480 filed.
+  - T135: release notes, with the issue bookkeeping drafted, not applied.
+  - T139's report, signed off by the team-lead (APPROVED_WITH_CONCERNS).
+- **Not claimed in PR 2:** SC-3 and US-4 #6 (#471), R-28 (#469), and non-tree report grounding (#474).
+
+## Next Actions
+
+1. **The maintainer's go-ahead to merge PR 2.** Session three stopped before `gh pr ready` and the squash-merge, because they are irreversible and the PR ships with known limitations. The claims ledger is in `test-results/w5-gate-pr2.md`, and the release notes are in `release-notes.md`.
+2. **T138, on the go-ahead,** from a linked worktree. Never switch branches in the main checkout (H9).
+   1. Confirm the branch head's CI is green on every workflow.
+   2. Repeat the freeze diff on the merge head (`git diff --stat 81d1b475 HEAD -- scripts .claude adapters templates schemas`, expected empty), and that `main` equals `origin/main` by a full-tree diff (KB 18).
+   3. Edit the PR body to add FR-E.17's last row (`test-results/fr-e17-ledger.md`) and "Refs #443". No closing keyword for #443 may appear in the title, the body or the squash message.
+   4. `gh pr ready 425`, then squash-merge, which closes #374 (add `Closes #374` to the body, or close it after the merge).
+   5. Check that release-please opens the patch PR, or push the `fix(374)` marker commit (see the memory note on single-commit squash subjects).
+   6. Apply the release notes, and check them with `gh release view`.
+3. **After the merge:**
+   - Apply the bookkeeping drafted at the end of `release-notes.md`: close #412, tick N12 on #397 (N4 stays open and annotated), and post one comment on #374.
+   - Open T139's `[POST-MERGE]` tail issue from the draft in `completion-pr2.md`, with the merge SHA.
+   - Add #468 to #480 to the project board with plain `gh project item-add`. Never use an AOD board script from a cache-less worktree (#464).
+4. Then `/aod.deliver 374` and `/aod.document`.
 
 ## State
 
-- **Phase:** PR 1 done, 90 of 91 tasks; T071 is conditional and stays armed for PR 2. PR 2 is at 7 of 59, on its own branch.
-- **TW-N3: ARMED**, unchanged. Any edit to an agent file the stages load needs the private no-touch notes (see the private track).
-- **The board hazard (new in S3).** When a checkout has no `.aod/memory/github-project.json`, AOD's `create-issue.sh` and its stage updates run the board setup. That setup rewrites the Status field's options and clears every board item's Status.
-  - It happened twice in S3, and the board was restored from each item's event history.
-  - The main checkout, the integration worktree and PR 2's worktree now hold a cache that matches the live board.
-  - Before any AOD board command in a NEW worktree, copy that cache into it first. The defect is filed as #464.
-- **Usage:** the week resets on Nov 26 at 9pm ET.
+- **Worktree:** `~/.tachi/runs/f374/wt-374-o`, in the F-374 run root.
+- **Private run material** in the run root:
+  - the templates `w5p3-*` and `w5p4-*`;
+  - the clones, which are evidence and never to be reused: `w5p3-t176-medium-a1`, `w5p4-t176-medium-a2`, `w5p4-t131-max-a1`, `w5p4-t131-max-a2` and `w5p4-t132b-a1`;
+  - the censuses `w5p3-t176-a1-census.md`, `w5p4-t176-a2-census.md`, `w5p4-t131-a1-census.md` and `w5p4-t131-a2-census.md`;
+  - the notes `w5p4-t132b-notes.md` and `w5p3-g5-probe.md`.
+- **Rulings** (gitignored, main checkout's `.aod/results/`): `architect-374-w5-rulings-3.md` (S1P-A163 to A181), `product-manager-374-w5-pr2-s3.md` (S1P-PM29 to PM49), `team-lead-374-s3-paths.md` and `team-lead-374-completion-pr2.md`.
+- **TW-N3:** still armed. `main` is `38398ae`, unchanged.
 
-## Next Actions: PR 2's session S1′ (W2′ and W3′)
+## Cleanup (needs David; `rm -rf` and `git worktree remove` are permission-blocked)
 
-1. **Resume** `/aod.build 374` on PR 2's branch, in its linked worktree. Check `git worktree list`, and never switch branches in the main checkout (H9). Confirm that the worktree's board cache exists before Step 1's stage update.
-2. **Decide first, with the architect and the team-lead:**
-   - The economy gate's EC-1 (#443) advises hoisting the shared entry plumbing into `tachi_parts` at PR 2's start, before W2′'s new entry scripts copy it.
-   - PR 2's branch predates PR 1's renderers. So either T127's merge of `main` moves earlier, or #443 waits until W4′.
-3. **W2′:** T085 opens it. T094 lands T093's held commit (the local branch `374-hold-t093-orchestrator`).
-4. **When PR 2 merges `main` (T127),** expect conflicts:
-   - in this feature's records (`tasks.md`, this file);
-   - in ADR-050: W6's edits and the merge status against revision 3.
-
-   Keep both sides: `main`'s PR 1 records and PR 2's marks.
-
-## Notes for PR 2
-
-- T078's reading binds T133.
-- **W5′'s max runs** launch with `CLAUDE_CODE_EFFORT_LEVEL=max` plus `--effort max`. Check the agents' effort in the transcripts (KB Entry 27).
-- **PR 2's follow-ups and halves:**
-  - #460 (P2-2);
-  - P1-3's writer half, the threat-model writer's line on Section 7 pipes;
-  - #430's triggers.
-- **S2's notes for PR 2 stand:**
-  - T114, R3b, O2's Phase 3.6, O3 and FR-K5.6;
-  - 45 of the 120 chains need undirected reachability;
-  - the reissue check for an unused ID under a seeded mark is unruled;
-  - the AGP mark's spelling goes to T092.
-- **#463's open items:** the optional Code Scanning check (quickstart §5) can join T139's, with `threats.sarif`.
-- **Delivery (T138):**
-  - a `fix(374):` title;
-  - `--match-head-commit`;
-  - an explicit squash subject and body;
-  - only PR 2 closes #374.
-
-  Release PRs' workflows wait at `action_required`, so follow the #422 and #462 precedent, after `push:[main]` is green.
-
-## How S3 ran
-
-- **One push per wave (H6).** The P1 batch, the records, T080, T081 and T079 went in one push, so W6 cost one CI cycle.
-- **The init-baseline tests clone the committed HEAD** (`init_sh_helpers`). An uncommitted overlay needs a commit inside the scratch clone before they can see it.
-- **In zsh, `set -- $var` doesn't word-split.** A CI watcher built on it never exited, and the pipeline sat idle for about 20 minutes. Parse in Python.
-- **Use literal `gh` commands for issues in fresh worktrees,** or seed the board cache first (see "State").
-
-## Context files
-
-`tasks.md` (Part 2), `agent-assignments.md`, `test-results/completion-pr1.md`, `test-results/followups-pr1.md`, `economy-check.md`, ADR-050, `contracts/`, `plan.md` and `quickstart.md`.
-
-## Resume command
-
-```bash
-claude "Resume F-374 PR 2 (branch 374-pipeline-resilience-track-o, draft #425). PR 1 is delivered (d03ee9a, v4.48.5). Run /aod.build 374 for PR 2's session S1′ (W2′–W3′). First decide, with the architect and the team-lead, whether #443's hoist and T127's merge of main move to W2′'s start."
-```
+- Session two's lane worktrees under `/private/tmp/claude-501/s/793243085128/scratchpad/wt/` and their `374-fx2-*` branches (see the previous handoff's commands).
+- The scratch clones under this session's scratchpad: `g-clone` and `t137-clone`.
+- Two stale shell loops from session one: `pgrep -fl 'e2e.py main'`, then `kill`.
+- **Dependabot:** 29 alerts on `main` (5 critical) predate this work.

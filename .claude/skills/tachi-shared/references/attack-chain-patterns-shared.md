@@ -1,7 +1,7 @@
 ---
 type: shared-reference
 name: attack-chain-patterns-shared
-version: 1.0.0
+version: 1.1.0
 source_schema: schemas/attack-chain.yaml
 consumers:
   - orchestrator
@@ -126,21 +126,32 @@ Organized by source layer. Each entry defines a valid (source STRIDE category, s
 
 ### Assembly Algorithm
 
-1. **Group findings by component**: Collect findings targeting components connected by data flows in the architecture.
-2. **Identify layer pairs**: For each pair of findings at different MAESTRO layers, check the transition lookup table for a valid (source category, source layer) -> (target category, target layer) entry.
-3. **Verify structural evidence**: Confirm component lineage (data flow between components) or data flow dependency (shared data flow path) exists between the findings' target components.
-4. **Build chains**: Link validated pairs into ordered sequences. A chain grows by appending findings where the last finding's (category, layer) has a valid transition to the new finding's (category, layer).
-5. **Assign roles**: First finding = `initial_exploit`, last finding = `terminal_impact`, all others = `intermediate_cascade`.
-6. **Filter**: Retain only chains with 2+ layers and at least one Critical/High finding.
-7. **Rank**: Sort by max_severity descending (Critical > High > Medium > Low), then chain length descending, then chain_id alphabetical ascending.
-8. **Cap**: Surface the top 5 chains. Include all chains in the artifact but mark only the top 5 as `surfaced: true`.
+The shipped script `scripts/attack-chains.py` runs this algorithm, and this reference describes it (ADR-050 D13; spec S-3). It uses the transition table above, and a drift test pins the script's copy of the table against this file.
+
+**The finding set.** Findings with a STRIDE prefix (S, T, R, I, D, E) on a layer from L1 to L7. The layer is the finding's MAESTRO Layer in Section 7, or else its component's layer in the inventory. A finding whose layer is `Unclassified`, or that is not a STRIDE finding, doesn't take part.
+
+**The order of IDs (S-2).** Wherever a rule below says "in ID order", IDs are ordered first by prefix rank, `S`, `T`, `R`, `I`, `D`, `E`, `AG`, `AGP`, `LLM`, `OI`, `MI`, `TE`, then by their numeric suffix as an integer, so `T-9` comes before `T-10`.
+
+1. **Index.** Normalize each finding's layer to its short form, and index the findings by component and by layer. Build the directed data-flow graph and its transitive closure. Component names are compared after casefolding and collapsing whitespace.
+2. **Links (S-3(b)).** F_a → F_b is a link when the two findings are on different layers, one component is reachable from the other through the closure, in either direction (a direct flow counts as one hop), and (category, layer) of F_a → (category, layer) of F_b is a row of the transition table. Narrowing the closure or the table changes which findings can link, so it goes to the PM first (R-21).
+3. **Assembly (S-3(c)).** Take the findings by risk level, highest first, then in ID order. Each one that has an outgoing link and doesn't already start a chain starts one chain. The chain extends from its last finding to the first candidate link, in the same order, on a layer the chain doesn't have yet, until nothing extends it. The first finding is the `initial_exploit`, the last the `terminal_impact`, and the rest `intermediate_cascade`. C is the number of chains assembled.
+4. **Consolidation (S-3(d)).**
+   - Chains with identical finding sets keep the higher-ranked one.
+   - Filter: a chain needs two or more layers and at least one Critical or High finding.
+   - A chain whose ordered findings form a contiguous run of a longer surviving chain, at its start, middle or end, is folded into it and isn't listed.
+   - Chains that converge on a shared tail from different initial exploits, where neither is a contiguous run of the other, are distinct attack paths, and both stay.
+   - N is the *consolidated* count that remains.
+5. **Ranking and IDs (S-3(e)).** Rank by max severity, descending (Critical > High > Medium > Low), then by layer count, descending, then by the chains' ordered finding IDs, compared element by element in ID order. Identical sets are gone, so no two chains tie. Then assign `CHAIN-` and the rank, padded to at least three digits: `CHAIN-001`, `CHAIN-002`, and so on.
+6. **Surfacing (S-3(f)).** Walk the consolidated chains in rank order, and surface each one unless an already-surfaced chain ends at the same terminal-impact finding. Stop at five. When fewer than five distinct terminal impacts exist, fewer chains surface. Each surfaced chain records `converging`, the number of other consolidated chains that end at its terminal-impact finding. S is the *surfaced* count.
+7. **The bound (S-3(g)).** `attack-chains.md` holds every surfaced chain in full, then one compact row for each other consolidated chain, in rank order and at most 100 rows, then one line that states how many consolidated chains aren't listed. A chain that is deduplicated, filtered out or folded counts only in C.
 
 ### Determinism
 
-Chain assembly must produce identical output for identical input. This is achieved by:
-- Deterministic transition lookup (table-based, no probabilistic scoring)
-- Deterministic ranking (three-key sort with no ties possible due to alpha tiebreaker)
-- Sequential chain ID assignment (CHAIN-001, CHAIN-002, ...) in ranked order
+Chain assembly produces identical output for identical input. That holds because:
+- the transition lookup is table-based, with no probabilistic scoring;
+- every iteration that an ID decides, the start findings, the extensions and the choice among equal candidates, runs in ID order;
+- the ranking is a total order. Its last key is the chain's ordered finding IDs, and identical finding sets are removed first, so no two chains tie. The chain ID can't break a tie, because it is assigned after the ranking;
+- chain IDs are sequential in rank order.
 
 ---
 
@@ -154,9 +165,9 @@ For each assembled chain, identify the structurally central finding whose remedi
 
 2. **3+ link chains** (4+ findings): Compute betweenness centrality for each intermediate finding:
    - For each intermediate finding at position `i` (0-indexed, excluding first and last):
-   - Count the number of shortest paths between all other finding pairs that pass through position `i`
+   - Count the number of shortest paths between all other finding pairs that pass through position `i`, which for a chain of `n` findings is `i × (n − 1 − i)`
    - The finding with the highest count is the chain-breaking point
-   - Tie-breaking: highest severity first, then earliest position in chain
+   - Tie-breaking: highest severity first, then earliest position in chain, so no tie remains
 
 3. **1-link chains** (2 findings): Identify the finding with the higher severity as the chain-breaking point. If equal severity, use the initial exploit.
 
@@ -187,7 +198,7 @@ AG and LLM findings CAN appear in chains indirectly when their target component 
 
 ## MAESTRO Layer Normalization
 
-The transition lookup table and chain schema use short-form layer codes (`L1` through `L7`). The finding IR from Phase 3 uses long-form values from `finding.yaml` (e.g., `"L3 — Agent Framework"`). During Phase 3.5, the orchestrator MUST normalize long-form to short-form by extracting the `L{N}` prefix before lookup table queries.
+The transition lookup table and chain schema use short-form layer codes (`L1` through `L7`). The finding IR from Phase 3 uses long-form values from `finding.yaml` (e.g., `"L3 — Agent Framework"`). During Phase 3.5, `scripts/attack-chains.py` normalizes long-form to short-form by extracting the `L{N}` prefix before lookup table queries.
 
 ## Excluded Transitions
 

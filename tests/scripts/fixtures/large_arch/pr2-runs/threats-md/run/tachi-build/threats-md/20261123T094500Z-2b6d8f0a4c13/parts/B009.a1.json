@@ -1,0 +1,36 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B009",
+  "finding_ids": [
+    "S-2",
+    "R-2",
+    "I-2"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "component": "legacy-batch-1",
+      "finding_id": "S-2",
+      "last_risk_level": "High",
+      "resolution_reason": "Component 'legacy-batch-1' removed from architecture",
+      "threat": "An unauthenticated callback or health route on legacy-batch-1 accepts requests that downstream code treats..."
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "R-2",
+      "last_risk_level": "Low",
+      "resolution_reason": "Threat category no longer applicable to 'edge-gateway' (request logging moved to trace-collector)",
+      "threat": "Log entries from edge-gateway can be edited or deleted by the same operators who administer it, so evidence..."
+    },
+    {
+      "component": "report-export-2",
+      "finding_id": "I-2",
+      "last_risk_level": "Medium",
+      "resolution_reason": "Component 'report-export-2' removed from architecture",
+      "threat": "Secrets such as the export credential for report-export-2 appear in process arguments and environment dumps..."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

@@ -1,0 +1,124 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "attempt": 1,
+  "batch_id": "B010",
+  "finding_ids": [
+    "S-1",
+    "S-3",
+    "S-4",
+    "S-5",
+    "T-1",
+    "T-2",
+    "T-3",
+    "T-4",
+    "R-1",
+    "R-3",
+    "R-4",
+    "I-1",
+    "I-3",
+    "I-4",
+    "I-5",
+    "D-1",
+    "D-2",
+    "D-3",
+    "E-1",
+    "E-2",
+    "E-3"
+  ],
+  "params": {
+    "full_form": true,
+    "scoring_date": "2026-11-23"
+  },
+  "part_path": "/synthetic-case/run/.tachi-build/threats-md/20261123T094500Z-2b6d8f0a4c13/parts/B010.a1.json",
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "refs": {},
+  "schema": "tachi.batch-input/1",
+  "stage": "threats-md",
+  "tree_paths": {},
+  "units": [
+    {
+      "finding_id": "S-1",
+      "section": "actions"
+    },
+    {
+      "finding_id": "S-3",
+      "section": "actions"
+    },
+    {
+      "finding_id": "S-4",
+      "section": "actions"
+    },
+    {
+      "finding_id": "S-5",
+      "section": "actions"
+    },
+    {
+      "finding_id": "T-1",
+      "section": "actions"
+    },
+    {
+      "finding_id": "T-2",
+      "section": "actions"
+    },
+    {
+      "finding_id": "T-3",
+      "section": "actions"
+    },
+    {
+      "finding_id": "T-4",
+      "section": "actions"
+    },
+    {
+      "finding_id": "R-1",
+      "section": "actions"
+    },
+    {
+      "finding_id": "R-3",
+      "section": "actions"
+    },
+    {
+      "finding_id": "R-4",
+      "section": "actions"
+    },
+    {
+      "finding_id": "I-1",
+      "section": "actions"
+    },
+    {
+      "finding_id": "I-3",
+      "section": "actions"
+    },
+    {
+      "finding_id": "I-4",
+      "section": "actions"
+    },
+    {
+      "finding_id": "I-5",
+      "section": "actions"
+    },
+    {
+      "finding_id": "D-1",
+      "section": "actions"
+    },
+    {
+      "finding_id": "D-2",
+      "section": "actions"
+    },
+    {
+      "finding_id": "D-3",
+      "section": "actions"
+    },
+    {
+      "finding_id": "E-1",
+      "section": "actions"
+    },
+    {
+      "finding_id": "E-2",
+      "section": "actions"
+    },
+    {
+      "finding_id": "E-3",
+      "section": "actions"
+    }
+  ]
+}

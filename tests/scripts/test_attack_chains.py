@@ -429,3 +429,62 @@ class TestDetectArtifacts:
         (tmp_path / "attack-chains.md").write_text("")
         artifacts = detect_artifacts(tmp_path)
         assert artifacts["has_attack_chains"] is False
+
+
+# =============================================================================
+# Test: the outcome record governs detect_artifacts (F-374, ADR-050 D13, T120)
+# =============================================================================
+
+_WRITTEN = "**Attack chain outcome**: chains written (2); candidates 2; surfaced 2"
+_ZERO = "**Attack chain outcome**: 0 chains passed filter (no candidate links); candidates 0"
+_SKIPPED = "**Attack chain outcome**: skipped (inventory missing)"
+
+
+class TestDetectArtifactsRecordFirst:
+    """The record is read first, and the file's presence decides only when there is no record."""
+
+    def _run(self, tmp_path, record):
+        (tmp_path / "threats.md").write_text("# Threat Model\n\n" + (record + "\n" if record else ""))
+        (tmp_path / "attack-chains.md").write_text(MOCK_CHAIN_ARTIFACT)
+        return detect_artifacts(tmp_path)["has_attack_chains"]
+
+    def test_no_record_is_the_file_presence_of_a_pre_fix_input(self, tmp_path):
+        assert self._run(tmp_path, None) is True
+
+    def test_chains_written_with_the_file(self, tmp_path):
+        assert self._run(tmp_path, _WRITTEN) is True
+
+    @pytest.mark.parametrize("record", [_ZERO, _SKIPPED, "**Attack chain outcome**: maybe"], ids=["zero", "skipped", "malformed"])
+    def test_any_other_record_leaves_a_file_beside_it_unread(self, tmp_path, record):
+        assert self._run(tmp_path, record) is False
+
+    def test_a_record_after_an_unclosed_fence_is_no_record(self, tmp_path):
+        (tmp_path / "threats.md").write_text("# T\n\n```\n" + _SKIPPED + "\n")
+        (tmp_path / "attack-chains.md").write_text(MOCK_CHAIN_ARTIFACT)
+        assert detect_artifacts(tmp_path)["has_attack_chains"] is True
+
+
+# =============================================================================
+# Test: the chain ID pattern is CHAIN-[0-9]{3,6} (F-374, ADR-050 D13, T120)
+# =============================================================================
+
+def _numbered_chain(number, severity="High"):
+    return ("### CHAIN-%s: Chain %d\n\n**Layers**: L2 → L3\n**Max Severity**: %s\n**Surfaced**: No\n\n"
+            "#### Member Findings\n\n| Finding ID | MAESTRO Layer | Role | Component | Category | Severity |\n"
+            "|---|---|---|---|---|---|\n| T-%d | L2 | initial_exploit | A | Tampering | High |\n\n" % (
+                "%03d" % number, number, severity, number))
+
+
+class TestWideChainIds:
+    def test_a_run_past_999_chains_reads_in_file_order(self):
+        text = "# Chains\n\n## 2. Chain Details\n\n" + "".join(_numbered_chain(n) for n in (998, 999, 1000, 1001, 123456))
+        chains = parse_attack_chains(text)
+        assert [c["chain_id"] for c in chains] == ["CHAIN-998", "CHAIN-999", "CHAIN-1000", "CHAIN-1001", "CHAIN-123456"]
+        assert [c["findings"][0]["finding_id"] for c in chains] == ["T-998", "T-999", "T-1000", "T-1001", "T-123456"]
+
+    def test_a_seven_digit_id_is_no_chain(self):
+        assert parse_attack_chains("## 2. Chain Details\n\n" + _numbered_chain(1234567)) == []
+
+    def test_the_pre_fix_ids_still_read_the_same(self):
+        chains = parse_attack_chains(MOCK_CHAIN_ARTIFACT)
+        assert [c["chain_id"] for c in chains] == ["CHAIN-001", "CHAIN-002"]

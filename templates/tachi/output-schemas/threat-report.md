@@ -7,11 +7,16 @@
   Schema file    : schemas/report.yaml
   Contract       : specs/015-threat-report-agent/spec.md
 
-  Producers      : Report agent (agents/threat-report.md) transforming threats.md into narrative report
+  Producers      : scripts/assemble-report.py report assembles the file from the report agent's part files
+                   (agents/threat-report.md: prose fragments and rows only) and the tree agents' trees
+                   (agents/attack-tree-delta.md). Code writes every heading, table, lead line, fixed sentence,
+                   the frontmatter, Section 5 and the appendix.
   Consumers      : CISOs, security engineers, project managers, compliance teams
 
   Every generated threat report MUST conform to this structure.
-  All 7 sections are required. Sections must appear in the order listed.
+  Sections are numbered by position, in the order listed. Sections 1 to 6 are on every run. Agentic Pattern
+  Analysis, when present, is Section 7, and the roadmap, the appendix and the Delta Summary (only with a baseline)
+  follow it, renumbered.
 -->
 
 ---
@@ -60,15 +65,25 @@ delta_counts:
 
 ## 1. Executive Summary
 
+### Risk Posture
+
 _Overall risk posture in one sentence summarizing the security state of the analyzed system._
+
+### Top 5 Threats by Business Impact
 
 _Top 3-5 threats ranked by business impact (not just technical severity). For each threat, state the affected component, the business consequence, and the risk level. Note what is working well alongside the problems identified._
 
+### Key Recommendations
+
 _Key recommendations stating what to do (not how). Focus on outcomes that a non-technical executive can authorize or prioritize._
 
-_Compliance relevance mapping findings to applicable frameworks (SOC2 trust services criteria, ISO 27001 control domains, CWE/OWASP references). Include only where findings have direct compliance implications._
+### Compliance Relevance
 
-_Remediation timeline organized by priority tier:_
+_Compliance relevance mapping findings to applicable frameworks (SOC2 trust services criteria, ISO 27001 control domains, CWE/OWASP references). Include only where findings have direct compliance implications. Present only when the agent wrote a compliance fragment._
+
+### Remediation Timeline
+
+_Remediation timeline organized by priority tier, written by code from the counts, one line for each risk level that has open findings, as `- **<tier>** (<count> <level> findings)`:_
 - _Immediate: Critical findings requiring action before deployment_
 - _Short-term: High findings to address within current cycle_
 - _Medium-term: Medium findings for upcoming planning_
@@ -134,7 +149,7 @@ _Narrative analysis of all LLM Threat findings (LLM-prefixed IDs) from threats.m
 
 _Identify and describe patterns that emerge across multiple findings from different agents. Each theme represents a systemic issue affecting the overall security posture rather than an isolated vulnerability._
 
-_Each theme MUST cite contributing finding IDs and explain how the findings relate to form the pattern._
+_Each theme MUST cite contributing finding IDs and explain how the findings relate to form the pattern. Each is written as `### Theme <n>: <title>` followed by its body._
 
 **Detection criteria** (apply all four):
 
@@ -153,9 +168,13 @@ _When no cross-cutting themes are detected:_
 
 _Mermaid `flowchart TD` attack trees for every Critical and High finding. Each tree visualizes the attacker's goal, decomposition into sub-goals with AND/OR gate logic, and leaf nodes representing concrete atomic attack actions._
 
-_Each tree is presented under a heading with the finding ID, embedded as a fenced Mermaid code block. Trees are also saved as standalone files in `attack-trees/{finding-id}-attack-tree.md`._
+_Each tree is presented under a heading with the finding ID and threat description, a metadata line (risk level, component and, with a baseline, status), the report agent's one-sentence summary of the attack path, and the tree embedded as a fenced Mermaid code block, followed by the delta annotation and the correlation note where they apply. Code writes all of it from the merged manifest and the standalone files, and embeds each tree's Mermaid source byte for byte. Trees are also saved as standalone files in `attack-trees/{finding-id}-attack-tree.md`._
 
 ### _{Finding-ID}_: _{Finding threat description}_
+
+**Risk Level**: _{level}_ | **Component**: _{component}_ | **Status**: _{status, with a baseline only}_
+
+_{One-sentence summary of the attack path}_
 
 ```mermaid
 flowchart TD
@@ -190,19 +209,23 @@ flowchart TD
     class {FindingID}_leaf1,{FindingID}_leaf2,{FindingID}_leaf3 leaf
 ```
 
+> _Unchanged from baseline ({baseline_date})._ / _Context changed since baseline — attack tree regenerated._ (with a baseline only)
+
+> Correlated with {peer finding IDs} ({group ID}). (for a finding in a correlation group only)
+
 > **Conventions**: Node IDs use `{FindingID}_{type}{N}` format (e.g., `AG1_root`, `AG1_or1`, `AG1_leaf1`). All labels are quoted. Gate nodes use diamond `{{"AND"}}` or hexagon `{{"OR"}}` shapes. Styling via `classDef`: goal=red, andGate=orange, orGate=teal, leaf=green. Maximum ~20 nodes per tree. Never use reserved words (`end`, `default`) as bare node IDs.
 >
 > **Depth requirements**: Critical findings require minimum 3 levels (root, intermediate, leaf). High findings require minimum 2 levels (root, leaf).
 >
 > **Correlated findings**: Each correlated finding receives its own individual tree with a cross-reference note to related finding IDs — not a single unified tree for the correlation group.
 >
-> **Baseline handling** (three-rule approach):
+> **Baseline handling** (three-rule approach; the planner applies the rule, the tree agents write the trees, and `assemble-report.py trees` copies them):
 >
-> **Rule 1 — All UNCHANGED (no architecture change):** When `delta_counts` shows zero NEW, zero UPDATED, and zero RESOLVED findings, the architecture has not changed. For each UNCHANGED Critical/High finding, copy the full Mermaid attack tree content from the baseline's `attack-trees/{finding-id}-attack-tree.md` file. Derive the baseline directory from the `baseline.source` frontmatter field by dropping the `threats.md` filename. Include the complete Mermaid code block — do NOT output placeholder text without the actual diagram. If the baseline file is missing, generate a fresh tree as fallback.
+> **Rule 1 — All UNCHANGED (no architecture change):** When `delta_counts` shows zero NEW, zero UPDATED, and zero RESOLVED findings, the architecture has not changed. For each UNCHANGED Critical/High finding with a baseline tree, `assemble-report.py trees` copies the baseline's `attack-trees/{finding-id}-attack-tree.md` file byte for byte, and no agent writes that tree. The baseline directory comes from the `baseline.source` frontmatter field by dropping the `threats.md` filename. If the baseline file is missing, the planner plans a fresh tree for that finding as fallback.
 >
-> **Rule 2 — Any NEW/UPDATED/RESOLVED (architecture changed):** When `delta_counts` shows any non-zero value for `new`, `updated`, or `resolved`, the architecture has shifted and attack paths to all threats may have changed. Generate fresh attack trees for ALL Critical/High findings — including UNCHANGED ones — following all standard conventions above. For NEW findings, generate normally. For UPDATED findings, add a note below the tree: _"Context changed since baseline ({baseline_date}) — attack tree regenerated."_
+> **Rule 2 — Any NEW/UPDATED/RESOLVED (architecture changed):** When `delta_counts` shows any non-zero value for `new`, `updated`, or `resolved`, the architecture has shifted and attack paths to all threats may have changed. The tree agents generate fresh attack trees for ALL Critical/High findings — including UNCHANGED ones — following all standard conventions above. A tree that Section 5 shows as regenerated carries the note: _"Context changed since baseline — attack tree regenerated."_
 >
-> **Rule 3 — Post-generation reconciliation (applies only when Rule 2 fires):** After generating all fresh trees, compare each UNCHANGED finding's fresh tree against its baseline counterpart from `attack-trees/{finding-id}-attack-tree.md`. If they are structurally similar (same nodes, same paths, minor wording differences only), use the baseline version for consistency — this avoids noisy churn on trees that didn't actually change. If they are materially different (new attack paths, removed nodes, structural changes), use the fresh version. This ensures diffs between runs only show meaningful changes.
+> **Rule 3 — Post-generation reconciliation (applies only when Rule 2 fires):** After the tree agent writes its fresh tree for an UNCHANGED finding that has a baseline tree, it compares that tree against the baseline counterpart from `attack-trees/{finding-id}-attack-tree.md` and records its decision in its manifest part. If they are structurally similar (same nodes, same paths, minor wording differences only), the baseline version stands (`carried_forward`, and the assembler copies the baseline's file) — this avoids noisy churn on trees that didn't actually change. If they are materially different (new attack paths, removed nodes, structural changes), the fresh version stands (`regenerated`). This ensures diffs between runs only show meaningful changes.
 >
 > **RESOLVED**: Not applicable — RESOLVED findings do not appear in Section 5. They appear only in Section 4c of the input threats.md.
 >
@@ -216,13 +239,13 @@ _When no Critical or High findings exist:_
 
 ## 6. Cross-Layer Attack Chains
 
-_Present only when the orchestrator produced an `attack-chains.md` artifact (i.e., `has-attack-chains` is true). When no attack chains exist, omit this entire section — the report proceeds directly from Section 5 to Section 7._
+_The section is on every run. When the orchestrator produced an `attack-chains.md` artifact (the outcome record says `chains written`), it holds each surfaced chain. For any other outcome, it holds one line stating the outcome record, and no chain._
 
-_For each surfaced chain (Critical/High maximum severity, top 5 by ranking):_
+_For each surfaced chain (Critical/High maximum severity, at most 5, one per terminal-impact finding, in rank order):_
 
 ### _{CHAIN-ID}_: _{Chain title}_
 
-**Layers**: _{L2 → L3 → L7}_ | **Max Severity**: _{Critical/High}_ | **Findings**: _{count}_
+**Layers**: _{L2 → L3 → L7}_ | **Max Severity**: _{Critical/High}_ | **Findings**: _{count}_ | **Converging chains**: _{count of the other consolidated chains that end at this chain's terminal-impact finding}_
 
 _150-300 word narrative walkthrough covering:_
 - _Initial exploit at the source MAESTRO layer_
@@ -276,7 +299,7 @@ _Complete mapping table from report sections back to original finding IDs in thr
 |------------|----------------|-------------------|
 | _{finding-id}_ | _{section number where finding is discussed}_ | _{heading text of the subsection containing the finding}_ |
 
-> **Completeness rule**: Cross-check this table against threats.md Sections 3 (STRIDE Tables), 4 (AI Threat Tables), and 4a (Correlated Findings). Every finding ID in the input must have a row in this table. Missing findings indicate a generation error that must be corrected before the report is considered complete.
+> **Completeness rule**: Code writes this table, with one row for each place the report puts a finding, so every open finding has at least its Section 3 and roadmap rows by construction. Every finding ID in threats.md Sections 3 (STRIDE Tables), 4 (AI Threat Tables), and 4a (Correlated Findings) must have a row in this table. A missing finding indicates a defect in the assembler or the plan, and the report is not complete until it is corrected.
 
 ---
 

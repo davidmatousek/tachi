@@ -2,6 +2,8 @@
 
 Rules for building Mermaid attack trees in the tachi threat report. Covers tree structure, minimum depth requirements, decomposition stopping rules, Mermaid syntax conventions, color styling, and validation checklist.
 
+The `tachi-attack-tree-delta` agent applies these rules in batches that the orchestrator dispatches. The agent writes each tree to the path its batch input names and reports its decisions in a manifest part. It never copies a file. `scripts/assemble-report.py trees` validates every tree, copies the generated and carried-forward trees into `attack-trees/` and merges the manifest, and `scripts/assemble-report.py report` embeds each tree's Mermaid source in Section 5.
+
 ---
 
 ## Tree Structure
@@ -139,7 +141,7 @@ Target a maximum of approximately **20 nodes** per tree for readability. If a tr
 
 ## Standalone File Naming
 
-Each attack tree is saved as a standalone file in the `attack-trees/` directory. The filename MUST follow this convention exactly:
+Each attack tree is written as a standalone file at the path its batch input names (`tree_paths`), which is `<plan_id>/trees/{finding-id}-attack-tree.md` under the run's `.tachi-build/trees/` directory. `scripts/assemble-report.py trees` then copies it, byte for byte, into the `attack-trees/` directory under the same filename. The filename MUST follow this convention exactly:
 
 - **Pattern**: `{finding-id}-attack-tree.md`
 - **Case**: The finding ID MUST be **lowercased** in the filename
@@ -147,7 +149,17 @@ Each attack tree is saved as a standalone file in the `attack-trees/` directory.
 - **Examples**: Finding `AG-1` → filename `ag-1-attack-tree.md`, Finding `LLM-2` → filename `llm-2-attack-tree.md`, Finding `S-1` → filename `s-1-attack-tree.md`
 - **Wrong examples**: `AG-1-attack-tree.md` (uppercase), `ag-1-no-hitl-stdio.md` (description slug), `AG-1-no-hitl-stdio.md` (both wrong)
 
-To produce the filename: take the finding ID (e.g., `AG-1`), convert to lowercase (e.g., `ag-1`), append `-attack-tree.md`.
+To produce the filename: take the finding ID (e.g., `AG-1`), convert to lowercase (e.g., `ag-1`), append `-attack-tree.md`. The batch input already names the full path, so write to that path and no other.
+
+### File Content
+
+A standalone file holds the tree's heading, a metadata line (**Component** | **Risk Level** | **Finding**), a one-sentence summary and the tree itself. `assemble-report.py` checks every tree file before it uses it, and the checks are structural:
+
+- The file holds **exactly one** fenced code block. Its opening fence's info string is `mermaid` (spaces and tabs around it are ignored, and nothing else is allowed on that line), and a closing fence ends it. A fence that nothing closes is no block, and a second fenced block of any kind rejects the file.
+- The block holds at least one line that isn't blank.
+- The file is strict UTF-8, holds no carriage return and no other control character except newline and tab, and is at most 512 KiB.
+
+Only the lines between the two fences are embedded in the report's Section 5, byte for byte, and it re-fences them longer than any backtick run inside. The heading, the metadata line and the summary are read by no one but a person opening the standalone file, and Section 5 builds its own from the run's rows and the report agent's `tree_summary`. A file that fails a check makes the batch `invalid`, and the batch is retried with the same findings.
 
 ---
 
@@ -192,9 +204,12 @@ Before including any Mermaid attack tree in the report or standalone file, run e
 - [ ] Leaf nodes assigned `leaf` class
 - [ ] Color values match the standard palette: goal=`#ff6b6b`, andGate=`#ffa500`, orGate=`#4ecdc4`, leaf=`#95e1d3`
 
-### Standalone File Naming
+### Standalone File Naming and Content
 
+- [ ] The file is written to the exact `tree_paths` path of the batch input
 - [ ] Filename is the finding ID lowercased plus `-attack-tree.md` (e.g., AG-1 → `ag-1-attack-tree.md`)
+- [ ] The file holds exactly one fenced code block, with the info string `mermaid`, closed by its own fence
+- [ ] The file is UTF-8 with no carriage return or other control character, and under 512 KiB
 - [ ] No uppercase letters in filename
 - [ ] No description slugs — suffix is always `-attack-tree.md`
 
@@ -209,7 +224,7 @@ Before including any Mermaid attack tree in the report or standalone file, run e
 
 ## Baseline Reconciliation
 
-When a baseline exists and the architecture has changed (Rule 2 applies), fresh attack trees are generated for ALL Critical/High findings, then this structural similarity algorithm is applied to each UNCHANGED finding to decide whether to carry forward the baseline version or keep the fresh version.
+When a baseline exists and the architecture has changed (Rule 2 applies), the planner plans a fresh attack tree for ALL Critical/High findings. For each UNCHANGED finding whose baseline holds a tree, a **Rule 3 unit** (planned `regenerated`), the agent writes its fresh tree at the path its batch input names, finds the baseline's tree at `<refs.baseline_dir>/attack-trees/{finding-id}-attack-tree.md`, and applies this structural similarity algorithm to decide whether the baseline version or the fresh version stands. The agent never copies a file. Its decision goes in the batch's manifest part: `carried_forward` when the baseline's tree stands (`assemble-report.py trees` then copies the baseline's file into `attack-trees/`), or `regenerated` when the fresh tree stands, with the algorithm's `tree_similarity` (Step 5) as the item's `similarity_score`. A Rule 3 unit's item is the one item that carries a `similarity_score`.
 
 **Purpose**: Rule 3 reconciliation preserves consistency. If an UNCHANGED finding's attack tree is substantively the same as the baseline despite minor LLM wording variation, the baseline version is preserved. This prevents cosmetic churn while still detecting meaningful structural changes.
 
@@ -265,7 +280,7 @@ If `node_variance > NODE_COUNT_VARIANCE` (0.20), treat the trees as **materially
 - Gate types identical (Step 6)
 - `node_variance <= 0.20` (Step 7)
 
-Otherwise, keep the fresh version and record the action as `regenerated` in the manifest.
+Otherwise, keep the fresh version and record the action as `regenerated` in the manifest part. When the baseline's tree is missing, unreadable or has invalid Mermaid syntax, treat it as materially different: `regenerated`, with a `similarity_score` of `0`.
 
 ### Worked Example
 

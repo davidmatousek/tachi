@@ -1,0 +1,60 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "batch_id": "B004",
+  "finding_ids": [
+    "I-1",
+    "I-3",
+    "I-4",
+    "I-5"
+  ],
+  "fragments": [],
+  "items": [
+    {
+      "component": "edge-gateway",
+      "finding_id": "I-1",
+      "impact": "HIGH",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
+      "mitigation": "Pass the bearer token to edge-gateway through a secret manager mount, exclude it from process listings and diagnostics, and rotate it after any exposure. Add a regression test for this abuse path to the CI suite and alert through audit-ledger when the control fires.",
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Secrets such as the bearer token for edge-gateway appear in process arguments and environment dumps that diagnostic tooling captures. Because edge-gateway serves the Edge DMZ, a single failure here reaches each consumer of inbound API requests at once. The exposed material can be reused for follow-on attacks and may trigger notification duties if it covers customer data. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    },
+    {
+      "component": "worker-2",
+      "finding_id": "I-3",
+      "impact": "MEDIUM",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L3 \u2014 Agent Framework",
+      "mitigation": "Redact or tokenise sensitive fields before worker-2 emits logs and traces, and restrict the logging pipeline to the roles that need it. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
+      "risk_level": "Medium",
+      "status": "UNCHANGED",
+      "threat": "Logs and traces emitted by worker-2 include raw work orders and route candidates, so anyone with access to the logging pipeline can read content meant for one tenant. Because worker-2 serves the Agent Runtime Zone, a single failure here reaches each consumer of work orders and route candidates at once. Disclosure is silent, so the affected parties learn about it only when the information is misused. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    },
+    {
+      "component": "model-gateway",
+      "finding_id": "I-4",
+      "impact": "HIGH",
+      "likelihood": "MEDIUM",
+      "maestro_layer": "L1 \u2014 Foundation Model",
+      "mitigation": "Enforce tenant isolation in the data layer with row-level policies or separate keys, and add a regression test that queries across tenants. Track coverage of this control as a release criterion for model-gateway and record any exception with an expiry date.",
+      "risk_level": "High",
+      "status": "UNCHANGED",
+      "threat": "Cross-tenant filters on model-gateway are applied in application code only, so one missing predicate exposes another tenant's prompts and completions. model-gateway runs in the Agent Runtime Zone and exchanges prompts and completions with planner-agent over HTTPS (TLS 1.3), so anything able to reach planner-agent can also reach this weakness. Disclosure is silent, so the affected parties learn about it only when the information is misused. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "I-5",
+      "impact": "HIGH",
+      "likelihood": "HIGH",
+      "maestro_layer": "L2 \u2014 Data Operations",
+      "mitigation": "Grant access to embedded documents and metadata per workload identity with least privilege, enforce it at vector-store-a and remove network-position trust within the Data Zone. Add a regression test for this abuse path to the CI suite and alert through audit-ledger when the control fires.",
+      "risk_level": "Critical",
+      "status": "NEW",
+      "threat": "embedded documents and metadata held by vector-store-a are readable by any service in the Data Zone that shares the same network role, because access is granted by network position. The exposure follows from how vector-store-a receives embedded documents and metadata from worker-2 and hands them to the next stage without an independent check. The exposed material can be reused for follow-on attacks and may trigger notification duties if it covers customer data. Rated HIGH likelihood because the path needs no special position and uses interfaces that are exposed by design, and HIGH impact because the affected data or action is central to shipment handling and hard to reverse."
+    }
+  ],
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "schema": "tachi.part/1",
+  "stage": "threats-md"
+}

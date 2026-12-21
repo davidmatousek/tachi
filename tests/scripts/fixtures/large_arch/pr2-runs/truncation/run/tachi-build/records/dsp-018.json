@@ -1,0 +1,23 @@
+{
+  "agent_type": "tachi-agent-autonomy",
+  "brief": "/synthetic-case/run/.tachi-build/briefs/dsp-018.json",
+  "count": 2,
+  "dispatch_id": "dsp-018",
+  "end_marker": true,
+  "local_ids": [
+    "AG-1",
+    "AG-2"
+  ],
+  "origin": "redispatch",
+  "prompt": "Read and follow the brief at /synthetic-case/run/.tachi-build/briefs/dsp-018.json. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.",
+  "reason": null,
+  "schema": "tachi.dispatch-record/1",
+  "scope": {
+    "components": [
+      "tool-server-1"
+    ]
+  },
+  "status": "complete",
+  "superseded_by": [],
+  "supersedes": "dsp-007"
+}
