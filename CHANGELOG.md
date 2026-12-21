@@ -9,6 +9,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Feature 374 — Large-Architecture Pipeline Resilience (#374) — fix(374)
+
+Makes the threat-model, risk-scoring and compensating-controls stages finish on large
+architectures by writing their outputs in bounded pieces that shipped code joins and checks,
+so no single model response has to hold a whole artifact. Shipped in two releases: PR 1 (#423,
+v4.48.5) for `/tachi.risk-score` and `/tachi.compensating-controls`, and PR 2 (#425, v4.48.6) for
+`/tachi.threat-model`.
+
+**Added**
+- Batched scoring and controls: each batch dispatches one typed agent that writes judgment only,
+  runs resume from the part files on disk, and shipped renderers compute every score and write
+  all four output files, reading them back before replacing anything (`scripts/tachi-stage.py`
+  and two renderers).
+- `/tachi.threat-model` writes `threats.md` in bounded parts joined by `join-threats-md.py`, which
+  copies each finding carried from the baseline instead of having the model retype it; the
+  report is assembled from bounded parts (`assemble-report.py`), and `threats.sarif` comes from
+  the shipped `generate-threats-sarif.py`.
+- `## Attack Chain Outcome` is recorded in `threats.md` on every run (chains written, none passed
+  the filter, or skipped, with counts); `attack-chains.py` forms the chains, and the report and
+  PDF state the outcome when no chain was written.
+- Each threat agent's dispatch leaves a record that `check-threat-model.py` checks against
+  `threats.md` before the run finishes.
+
+**Fixed**
+- Large runs no longer overflow single responses: the scorer, controls, threat-model, report and
+  SARIF outputs no longer depend on one response holding the whole file.
+- SARIF alert identity is stable across runs: the scorer, controls and threat-model files carry
+  tachi's own `primaryLocationLineHash` with one alert per open finding, and finding IDs are no
+  longer reissued.
+- A run that can't finish now stops with `TACHI <STAGE> FAILED` (or `NOT INSTALLED`), a named
+  remedy and the kept plan directory, and leaves earlier outputs in place, instead of
+  dispatching stand-in agents, handing back code or running unshipped scripts.
+
+**Known limitations**: at maximum effort, a system of about 25 components and 500 findings
+reaches the orchestrator's context limit, so run `/tachi.threat-model` at the default effort
+(#469). SC-3 and US-4 #6 (#471) and report grounding beyond the attack-tree summaries (#474) are
+not claimed.
+
+**Upgrading**: update your tachi clone, re-run `install.sh` from your project root and restart
+Claude Code. Python 3.9+ as `python3` is now required by all three commands. Add
+`**/.tachi-build/` to `.gitignore`. Code Scanning re-keys the scorer, controls and threat-model
+alerts once on the first upload, so re-apply dismissals once; the developer guide's snippets
+upload each SARIF file under its own category. Full notes are in the v4.48.5 and v4.48.6
+releases.
+
+Closes #374.
+
 ### Fix 397 — Agentic CVSS default and OWASP edition re-keying (Patch A, #397) — fix(397)
 
 **Fixed**
