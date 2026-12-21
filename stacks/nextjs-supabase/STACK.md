@@ -300,16 +300,16 @@ test_paths:
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| `next` | `>=15.0.0` | React framework with App Router |
+| `next` | `>=16.4.5` | React framework with App Router |
 | `react` / `react-dom` | `>=19.0.0` | UI library (Server Components, `useActionState`) |
 | `typescript` | `>=5.5.0` | Type safety |
 | `@supabase/supabase-js` | `>=2.45.0` | Supabase client |
 | `@supabase/ssr` | `>=0.5.0` | Supabase cookie-based auth for Next.js |
 | `@prisma/client` | `>=7.0.0` | Type-safe database client |
 | `prisma` | `>=7.0.0` | Schema management and migrations (devDependency) |
-| `zod` | `>=3.23.0` | Runtime validation |
+| `zod` | `>=4.6.6` | Runtime validation |
 | `tailwindcss` | `>=4.0.0` | Utility-first CSS |
 | `@biomejs/biome` | `>=2.0.0` | Linting and formatting (devDependency) |
-| `vitest` | `>=4.0.0` | Unit and integration testing (devDependency) |
+| `vitest` | `>=4.1.11` | Unit and integration testing (devDependency) |
 | `@testing-library/react` | `>=16.0.0` | Component testing (devDependency) |
 | `playwright` | `>=1.50.0` | E2E testing (devDependency) |
