@@ -1071,6 +1071,13 @@ Reference: PRD #296, BLP-04 Adoption Push Wave 1 (Distribution Launch).
 
 ---
 
+## [4.48.6](https://github.com/davidmatousek/tachi/compare/v4.48.5...v4.48.6) (2026-12-21)
+
+
+### Bug Fixes
+
+* **374:** large-architecture pipeline resilience, part 2 (Track O) ([#425](https://github.com/davidmatousek/tachi/issues/425)) ([491b291](https://github.com/davidmatousek/tachi/commit/491b291b21a01035026c8ae1f1147db12b508b5e))
+
 ## [4.48.5](https://github.com/davidmatousek/tachi/compare/v4.48.4...v4.48.5) (2026-11-24)
 
 
