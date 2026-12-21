@@ -18,20 +18,20 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "next": ">=16.2.6",
+    "next": ">=16.4.5",
     "react": ">=19.0.0",
     "react-dom": ">=19.0.0",
     "@supabase/supabase-js": ">=2.45.0",
     "@supabase/ssr": ">=0.5.0",
     "@prisma/client": ">=7.0.0",
-    "zod": ">=3.23.0"
+    "zod": ">=4.6.6"
   },
   "devDependencies": {
     "typescript": ">=5.5.0",
     "tailwindcss": ">=4.0.0",
     "@biomejs/biome": ">=2.0.0",
     "prisma": ">=7.0.0",
-    "vitest": ">=4.1.0",
+    "vitest": ">=4.1.11",
     "@testing-library/react": ">=16.0.0",
     "playwright": ">=1.55.1",
     "@types/node": ">=20.0.0",
