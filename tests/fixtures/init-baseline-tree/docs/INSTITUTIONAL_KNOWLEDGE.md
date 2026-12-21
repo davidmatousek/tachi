@@ -862,3 +862,36 @@ F-292 reused F-260's community-merge precedent (4 mechanical artifacts: CHANGELO
 - Entry 22 (gate on the compiled artifact, never on intermediate agent output; here the disk record and the transcript disagree).
 - Entry 25 (spike the environment's refusal signals, not only its success path; here the client's own recovery hid the signal).
 - Entry 1 (a substitution-target edit regenerates the init-baseline fixture in the same commit; applied to this entry).
+
+---
+
+### Entry 28: F-374 Large-Architecture Pipeline Resilience — Delivery Retrospective (the last live run is a test, not the close-out)
+
+## [Process improvement] - Plan a priced fix wave and a re-run after the final live run on the final build
+
+**Date**: 2026-12-21 | **Category**: Process | **Feature**: F-374 (both PRs) | **Issues**: #374, PR #423 (PR 1, v4.48.5), PR #425 (PR 2, v4.48.6), #469 (R-28), #471 (SC-3, US-4 #6), #474 (report grounding), #482 (post-merge tail)
+
+**Context**: Delivery retrospective for F-374. Estimated: 1-2 days (the maintainer's original estimate; the tasks-stage bound was T0 + 15.0 days). Actual: 30 days (2026-11-21 to 2026-12-21), with about 7.0 measured engineering days on PR 2 and an 8.8-day idle gap before W3′.
+
+**Problem**:
+Offline tests and CI, green on every push, could not show the defects that only a full live run on the final build exposes. PR 2's first post-cure default run (T176 attempt 1) failed check 8: 0 of 217 attack trees were read from their source. The architect ruled that a shipped-design defect (S1P-A163). The max-effort runs (T131) then overflowed the orchestrator's context twice, at 949,908 and 965,864 tokens. Neither fix wave was in the plan: FX″ (T164 to T175) came out of session one's C-1 review, and FX‴ (T177 to T179) out of T176's check 8. Each needed new rulings, a fix build and a fresh live attempt.
+
+**Solution**:
+- Treat the last live run on the final build as a test that can fail. Plan one priced fix wave and a re-run attempt after it, with its own trip-wire, instead of making that run the close-out gate.
+- Freeze the shipped paths at the fix build (S1P-PM42, `81d1b475`) so that the claim attaches to an exact build, and claim only what that build's run measured.
+- Record a limit that is out of reach as a known limitation, with a follow-up, rather than retrying (R-28 → #469; no third attempt, S1P-PM38). Ship SC-3 and US-4 #6 (#471) and non-tree grounding (#474) as not claimed, in the release notes' "Known limitations".
+
+**Why This Matters**:
+Captured during the structured delivery retrospective. The final live runs found defects that offline tests missed: check 8 read 0 of 217 trees, and the orchestrator overflowed twice at max effort. That cost two late fix waves (FX″ and FX‴) and doubled the timeline. A plan with no slot for that fix wave either slips silently or ships the defect.
+
+**Tags**: #retrospective #delivery #process #workflow
+
+### Related Files:
+- `specs/374-large-architecture-pipeline-resilience/spec.md` — Feature specification
+- `specs/374-large-architecture-pipeline-resilience/tasks.md` — Task breakdown (v1.9; FX″ and FX‴ added in v1.7 and v1.8)
+- `specs/374-large-architecture-pipeline-resilience/test-results/completion-pr2.md` — §3 claims, §7 departures from the plan
+- `specs/374-large-architecture-pipeline-resilience/delivery.md` — Delivery document
+
+**Related**: Entry 27 (PR 1: the batch size bounds the write, not the thinking), Entry 22 (gate on the compiled artifact).
+
+---

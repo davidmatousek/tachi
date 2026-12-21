@@ -4052,7 +4052,7 @@ Bash 3.2 (`install.sh`, workflow steps, probe commands); Python ≥ 3.9 stdlib f
 
 ### Feature 374: large-architecture-pipeline-resilience
 
-**Added**: 2026-11-22 (W1, T024) · **Plan**: `specs/374-large-architecture-pipeline-resilience/plan.md` · **ADR**: [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md) · **Nature**: `fix:` patch bundle in two PRs (R-34). Shipped, stdlib-only Python takes over what an agent can't reliably produce at scale: whole files, arithmetic, completeness and alert identity. Agents keep the judgment, and each writes one bounded JSON part per batch. This section covers PR 1, Tracks S and R (#423, merged), and PR 2, Track O (draft #425, added at its close-out, T136).
+**Added**: 2026-11-22 (W1, T024) · **Plan**: `specs/374-large-architecture-pipeline-resilience/plan.md` · **ADR**: [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md) · **Nature**: `fix:` patch bundle in two PRs (R-34). Shipped, stdlib-only Python takes over what an agent can't reliably produce at scale: whole files, arithmetic, completeness and alert identity. Agents keep the judgment, and each writes one bounded JSON part per batch. This section covers PR 1, Tracks S and R (#423, merged), and PR 2, Track O (#425, added at its close-out, T136; merged as `491b291b` on 2026-12-21, v4.48.6).
 
 #### Components (PR 1)
 

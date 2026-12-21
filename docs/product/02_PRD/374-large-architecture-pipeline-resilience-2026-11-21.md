@@ -3,8 +3,12 @@ prd:
   number: 374
   topic: large-architecture-pipeline-resilience
   created: 2026-11-21
-  status: Approved
+  status: Delivered
   approved: 2026-11-21   # v1.3; all three Triad roles APPROVED_WITH_CONCERNS
+  delivered: 2026-12-21
+  pr: [423, 425]          # PR 1 Track R, PR 2 Track O
+  merge_commit: [d03ee9a, 491b291b]
+  release: [4.48.5, 4.48.6]   # patch; release PRs #462 and #481
   type: feature
 triad:
   pm_signoff:
@@ -39,7 +43,9 @@ bundle:
 
 # PRD-374 — Large-Architecture Pipeline Resilience
 
-**Status**: Approved (v1.3, 2026-11-21). The PM, the Architect and the Team-Lead each approved it with concerns. Lead issue [#374](https://github.com/davidmatousek/tachi/issues/374) carries K4–K8, and five defects from [#397](https://github.com/davidmatousek/tachi/issues/397) fold in: N4, N12, N14, N15 and N16. The bundle ships as **patch releases** (`fix(374):`), because #364 blocks the next minor release. Under R-34 it ships in two PRs: Track R first, then Track O.
+**Status**: Delivered 2026-12-21 in two `fix(374):` patch PRs. PR 1 [#423](https://github.com/davidmatousek/tachi/pull/423) (Track R) squash-merged as `d03ee9a` and released as v4.48.5; PR 2 [#425](https://github.com/davidmatousek/tachi/pull/425) (Track O) squash-merged as `491b291b` and released as v4.48.6. #374 is closed; 179/179 tasks. Claims are those of the release notes and the W5 gate records (`specs/374-large-architecture-pipeline-resilience/release-notes.md`, `test-results/w5-gate-pr1.md`, `test-results/w5-gate-pr2.md`). Shipped as known limitations, not claimed: the report at maximum effort on a large system (R-28, #469), SC-3 and US-4 #6 (#471), and the report's summary sections on large runs (#474). Follow-ups #427–#461 (PR 1) and #468–#480 (PR 2); tail #482. Retrospective: `specs/374-large-architecture-pipeline-resilience/delivery.md`.
+
+Approved (v1.3, 2026-11-21). The PM, the Architect and the Team-Lead each approved it with concerns. Lead issue [#374](https://github.com/davidmatousek/tachi/issues/374) carries K4–K8, and five defects from [#397](https://github.com/davidmatousek/tachi/issues/397) fold in: N4, N12, N14, N15 and N16. The bundle ships as **patch releases** (`fix(374):`), because #364 blocks the next minor release. Under R-34 it ships in two PRs: Track R first, then Track O.
 
 > **Bundle PRD.** K-numbers and N-numbers are stable defect IDs. K1–K3 and K9–K15 shipped in #373 (v4.48.1). #397 tracks N1–N17 from a second real-world run; N5 and N13 shipped in Patch A (#421, v4.48.4). This PRD owns the items whose fix is one mechanism. Output doesn't fit one response. Agents leave their contracts when it doesn't. Nobody checks the values.
 >

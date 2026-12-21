@@ -754,3 +754,14 @@ Each PRD should include relevant user stories:
 - **US3** (P2, PRD US-A3, delivered): A reviewer trusts one enforced matrix of agent privileges. §8 of `docs/standards/CLAUDE_PERMISSIONS.md` is checked in CI by `scripts/check-agent-privileges.py` on pull requests and on pushes to `main`. On every documented install path, the installed agents declare the §8 tools. SC-003 and SC-004 are met.
 - **US4** (P2, PRD US-B1, not delivered): An operator archives a run and proves which model served each agent. B1 honest-stopped when trip-wire TW-B1 fired on its denial clause: planted denials went undetected in Claude Code 2.1.330 transcripts. SC-006 and SC-007 are not met. Follow-up: #399.
 - **US5** (P3, PRD US-B2, Part B pending): A consumer of `threats.md` knows which tachi release wrote it. B2 is built and ships separately through #396 after #364 merges, with SC-008. Tracker: #400.
+
+### Feature 374: Large-Architecture Pipeline Resilience
+
+**PRD**: [374-large-architecture-pipeline-resilience](../02_PRD/374-large-architecture-pipeline-resilience-2026-11-21.md)
+**Delivered**: 2026-12-21, in two PRs | **PR**: #423 Track R (merge commit `d03ee9a`), #425 Track O (merge commit `491b291b`) | **Release**: v4.48.5 (release PR [#462](https://github.com/davidmatousek/tachi/pull/462)), v4.48.6 (release PR [#481](https://github.com/davidmatousek/tachi/pull/481)) | **Tasks**: 179/179
+**Spec**: [specs/374-large-architecture-pipeline-resilience/spec.md](../../../specs/374-large-architecture-pipeline-resilience/spec.md)
+**Retrospective**: [specs/374-large-architecture-pipeline-resilience/delivery.md](../../../specs/374-large-architecture-pipeline-resilience/delivery.md)
+
+- **US-1a, US-3, US-5, US-6a** (Track R, v4.48.5): The scorer and controls stages plan batches, dispatch typed agents, resume from disk and stop with a named remedy; shipped code computes every score and writes all four files; carried scores are recomputed and changes flagged; their SARIF alerts keep a stable key. Claims per `test-results/w5-gate-pr1.md`.
+- **US-1b, US-2, US-4, US-6b** (Track O, v4.48.6): `threats.md`, the report and `threats.sarif` are written in bounded parts that shipped code joins and checks; the attack-chain outcome is always recorded; finding IDs are no longer reissued; a missing typed agent stops the run. Claimed live at the default effort on about 25 components and nearly 500 findings (`test-results/w5-gate-pr2.md`).
+- **Not claimed** (shipped as known limitations): the report at maximum effort on a large system (R-28, #469); SC-3 and US-4 #6, the orchestrator's own commands (#471); the report's summary sections drafted from their whole input on large runs (#474).

@@ -639,7 +639,7 @@ The guard needs no network and writes nothing outside its self-test's temp direc
 
 **Extended in Feature 374** (Large-Architecture Pipeline Resilience, PR 1; PR #423, a `fix(374)` patch release). Three more jobs, `f374-offline`, `f374-py39-floor` and `f374-macos`, run PR 1's offline modules on synthetic fixtures, with no model, no network and no Typst: the planner (`scripts/tachi-stage.py`), the two renderers (`scripts/render-risk-scores.py`, `scripts/render-compensating-controls.py`) and their helper modules. They redden CI when that code or its contract text regresses, when the new scripts' line coverage falls below 80%, when `scripts/tachi_parsers.py`'s coverage falls below its recorded floor, when a shipped script or its tests stops working on Python 3.9, or when SARIF identity breaks on a case-insensitive volume. See "The three F-374 jobs" below.
 
-**Extended again in Feature 374, PR 2** (Track O; draft PR #425). The same three jobs also run PR 2's offline modules: the `threats.md` joiner (`scripts/join-threats-md.py`), the rewritten `threats.sarif` generator (`scripts/generate-threats-sarif.py`), the chain script (`scripts/attack-chains.py`), the report assembler (`scripts/assemble-report.py`) and the threat model's checks (`scripts/check-threat-model.py`), with the planner's PR 2 modes. `extraction-fidelity` gains the two chain-outcome modules, and `report-posture`'s write-confinement module also runs each F-374 entry in a project of its own. No job is added.
+**Extended again in Feature 374, PR 2** (Track O; PR #425, merged 2026-12-21, `fix(374)`, v4.48.6). The same three jobs also run PR 2's offline modules: the `threats.md` joiner (`scripts/join-threats-md.py`), the rewritten `threats.sarif` generator (`scripts/generate-threats-sarif.py`), the chain script (`scripts/attack-chains.py`), the report assembler (`scripts/assemble-report.py`) and the threat model's checks (`scripts/check-threat-model.py`), with the planner's PR 2 modes. `extraction-fidelity` gains the two chain-outcome modules, and `report-posture`'s write-confinement module also runs each F-374 entry in a project of its own. No job is added.
 
 | Property | Value |
 |----------|-------|
@@ -660,7 +660,7 @@ The guard needs no network and writes nothing outside its self-test's temp direc
 
 ### The three F-374 jobs
 
-**Added in Feature 374** (PR 1, PR #423; ADR-050 D16). Wired in W1 (T022), with `test_tachi_scoring_rules.py` and `test_render_risk_scores.py` added in W2 (T047) and `test_render_compensating_controls.py` in W3 (T039). PR 2 (draft PR #425) added `test_threats_md_join.py`, `test_threats_sarif.py`, `test_chain_script.py` and `test_report_assembly.py` in W2′ (T114) and `test_threat_model_checks.py` in W3′ (T098).
+**Added in Feature 374** (PR 1, PR #423; ADR-050 D16). Wired in W1 (T022), with `test_tachi_scoring_rules.py` and `test_render_risk_scores.py` added in W2 (T047) and `test_render_compensating_controls.py` in W3 (T039). PR 2 (PR #425, merged) added `test_threats_md_join.py`, `test_threats_sarif.py`, `test_chain_script.py` and `test_report_assembly.py` in W2′ (T114) and `test_threat_model_checks.py` in W3′ (T098).
 
 | Job | Runner | Python | What it runs |
 |-----|--------|--------|--------------|
