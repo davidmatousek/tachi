@@ -219,15 +219,15 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 ## Phase 1.1: Setup (W0)
 
 - [ ] T001 (W0 · X · devops) Record the pre-state in a scratch clone of the branch tip. Run the `f374-offline` module list and `tachi-pytest.yml`'s gated list, and record the literal pass, fail and skip totals and the known failures, which are the baseline for "unchanged" (0.15 d) — specs/488-scoring-delta-rules/test-results/prestate.md
-- [ ] T002 [P] (W0 · L · tester) [MANUAL-ONLY] L0 control (P-15, RK-9). With v4.48.7 installed in a scratch adopter, run `/tachi.threat-model` twice on copies of `examples/mermaid-agentic-app`. Record the likelihood distribution (NEW and all), layers, patterns, model, effort and stop reasons. This must land before any rubric text exists on any branch (0.30 d) — specs/488-scoring-delta-rules/test-results/live-L0-control.md
-- [ ] T003 [P] (W0 · ADR · architect) Amend for PR 1:
+- [X] T002 [P] (W0 · L · tester) [MANUAL-ONLY] L0 control (P-15, RK-9). With v4.48.7 installed in a scratch adopter, run `/tachi.threat-model` twice on copies of `examples/mermaid-agentic-app`. Record the likelihood distribution (NEW and all), layers, patterns, model, effort and stop reasons. This must land before any rubric text exists on any branch (0.30 d) — specs/488-scoring-delta-rules/test-results/live-L0-control.md
+- [X] T003 [P] (W0 · ADR · architect) Amend for PR 1:
   - ADR-018: the bound becomes a flag;
   - ADR-050: D2's bound row; D3's pinned `risk-score` inputs; D9's one-time corrections and rules marker; D10's carried CVSS decision table; the closed vocabulary note widened to the new causes; same-category peers; the retired flags with their successors.
 
   Mark each amendment Accepted (0.30 d) — docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md, docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md
-- [ ] T004 [P] (W0 · ADR · architect) Amend F-374's contract in place, with a dated note: the flag vocabulary (pr1 §1, with "On later runs"); the persisted-inputs format (`reachability.raised_by`; `score_bounds` as legacy and read-only); `route_scorer_units(..., rescore=...)`; `BaselineRow.persisted_flags`; the `risk-score` count keys (0.15 d) — specs/374-large-architecture-pipeline-resilience/contracts/module-signatures.md
-- [ ] T003a [P] (W0 · ADR · architect) The V2 cut set, for T005a's question. State which of T043, T044 and T055 to T060 leave with FR-17 to FR-20 if V2 is taken. State also what US5 keeps for T063 and T065: at least `route`'s closed data (`ROUTE_NAMES`, `TOKEN_ROUTES`) and the `layers.json` and `agp.json` reads (plan M-6). Do this after T004, in the second architect session. State V2's saving on this schedule: the duration it takes off PR 2's critical path (W0′ to W2′) and the effort-days it removes (0.05 d) — specs/488-scoring-delta-rules/test-results/v2-cut-set.md
-- [ ] T005 (W0 · G · orchestrator) TW-ADR for PR 1: T003 and T004 accepted; M-1 confirmed (2026-12-21) (0.05 d) — specs/488-scoring-delta-rules/test-results/gates.md
+- [X] T004 [P] (W0 · ADR · architect) Amend F-374's contract in place, with a dated note: the flag vocabulary (pr1 §1, with "On later runs"); the persisted-inputs format (`reachability.raised_by`; `score_bounds` as legacy and read-only); `route_scorer_units(..., rescore=...)`; `BaselineRow.persisted_flags`; the `risk-score` count keys (0.15 d) — specs/374-large-architecture-pipeline-resilience/contracts/module-signatures.md
+- [X] T003a [P] (W0 · ADR · architect) The V2 cut set, for T005a's question. State which of T043, T044 and T055 to T060 leave with FR-17 to FR-20 if V2 is taken. State also what US5 keeps for T063 and T065: at least `route`'s closed data (`ROUTE_NAMES`, `TOKEN_ROUTES`) and the `layers.json` and `agp.json` reads (plan M-6). Do this after T004, in the second architect session. State V2's saving on this schedule: the duration it takes off PR 2's critical path (W0′ to W2′) and the effort-days it removes (0.05 d) — specs/488-scoring-delta-rules/test-results/v2-cut-set.md
+- [X] T005 (W0 · G · orchestrator) TW-ADR for PR 1: T003 and T004 accepted; M-1 confirmed (2026-12-21) (0.05 d) — specs/488-scoring-delta-rules/test-results/gates.md
 - [x] T005a [P] (W0 · PM · product-manager) **ANSWERED 2026-12-22 by the maintainer, at the plan stage: keep full scope (FR-1 to FR-25); neither V1 nor V2 is taken. V3 stays the build-time valve. T043 and the PR 2 waves are not held by TW-0, and T003a's cut set is no longer needed for this question.** TW-0 fired at the tasks review (8.6 d against 7.5). Ask the maintainer about two valves, giving each valve's saving on this schedule, from T003a:
   - V1, which drops FR-11: T047's thresholds, T052's advisory cases, T053's advisory and T054's advisory cases. It saves no duration: D3 isn't on W1′'s path;
   - V2, which moves FR-17 to FR-20 to their own issue, with T003a's cut set. It saves effort (T003a's figure) and L5's layer record, but little or no duration: D4 and D1 pace PR 2 on US5's work, which V2 keeps.
@@ -235,6 +235,12 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
   Say plainly that neither valve brings the projection under 7.5 days, and that V3, ruled at T071a, is the only valve that shortens PR 2. Ask for the answer by T030, so D2 can finish off the path. The answer gates T043 and every PR 2 wave. It doesn't hold PR 1's W1. Public text only (H8) (0.05 d) — specs/488-scoring-delta-rules/test-results/tw0-valves.md
 
 ## Phase 1.2: Foundational (W1, tests first)
+
+**W0 rulings (architect, 2026-12-22).** `contracts/pr1-scoring.md` opens with them, and it governs where a task words an interface differently. Four tasks move as a result:
+- T010 puts `category_default_gap` in `scripts/tachi_scoring.py`, and `_LEGACY_BOUNDS` is a literal table.
+- T011 also lands `effective_trust_level`, `reachability_score`, `name_key`, `flow_neighbours`, `BaselineRow.raised_by`, and `"architecture.md"` in `BASELINE_FILE_NAMES` (from T021, because T022 needs it).
+- T013 also lands `derived_cause`, and `cvss_chain` loses `score_bounds`.
+- T025 asserts the non-canonical label in Section 3 only. The contract's pin table names the lane that moves each existing test pin.
 
 - [ ] T006 [P] (W1 · T · senior-backend-engineer) Test-first: the resolver's table of at least 20 labels. It covers canonical labels, stems, negations, qualifiers, two-level labels, no match, every US-3 example and W-6's Untrusted case (pr1 §3) (0.20 d) — tests/scripts/test_trust_resolver.py
 - [ ] T007 [P] (W1 · T · senior-backend-engineer) Test-first: pr1 §12's cases:
