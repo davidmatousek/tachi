@@ -27,7 +27,7 @@ triad:
 >
 > **Research sharpened five premises** (research.md):
 > - **The architecture copy exists.** Every run folder holds `architecture.md` (`/tachi.threat-model` Step 1.4), and the risk-score stage already resolves the baseline's run folder. So PR 1 can tell whether the file changed without waiting for FR-13 (S-1).
-> - **No code reads a baseline's version stamp today**, though the renderer writes one. "Written before this rule" can use it (S-2).
+> - **No code reads a baseline's version stamp today**, and its version doesn't change until release, so "written before this rule" uses a rules marker instead (S-2, plan PL-1).
 > - **Today's trust resolver gives up on a label that names two levels**, and so contradicts its own reference, which says the most restrictive wins (FR-6, S-5).
 > - **Any warning from `check-threat-model.py` makes a run finish with warnings.** FR-11's message needs its own channel (S-11).
 > - **No primary standard states FR-7's entry-point rule**, so it is documented as tachi's rule. No published re-run variance exists for LLM-assigned CVSS, so FR-9's measurement is new and cites none.
@@ -178,17 +178,17 @@ When I filter by pattern or layer, I want the label to follow from the finding a
 
 ### Edge Cases
 
-- **A baseline with no stamp, or a malformed one,** counts as written before this rule (S-2).
+- **A baseline with no rules marker, or a malformed one,** counts as written before this rule (S-2).
 - **A baseline with no architecture copy, or an unreadable one,** gives `unknown`, which counts as unchanged for scoring: stored levels are carried after the one correction, and one note says that text changes weren't checked (S-1).
 - **A carried finding with both a real vector error and a removed bound** takes the error cause. One flag per kind and field (S-3).
 - **A band change caused by asset tags and a rule change in the same run:** the rule-change treatment applies (S-4).
 - **A component whose NEW and carried findings use different trust levels** (for example, the first post-upgrade run missed an outside flow, so the lower level was stored): one line per component says so and points to the re-scoring steps (S-6, S-16).
 - **A carried peer whose primary is now RESOLVED:** it is scored like any carried finding. The borrowed flag, if any, keeps naming the old primary.
 - **A legacy row that is out of range only because the rule wasn't applied** gets `rule-not-applied`, not also `input:reachability:out-of-range` (S-3).
-- **A rename with an unchanged type and unchanged flow neighbours** is matched as the same component (P-10).
+- **A rename with an unchanged type and an unchanged, non-empty set of flow neighbours, matched one-to-one,** is treated as the same component. Two components with no flows are never matched (P-10).
 - **A carried `AGP-` finding whose pattern's conditions no longer hold** becomes RESOLVED, with a reason that says whether tachi's rule or the architecture changed, and is listed (S-15).
 - **The re-assessment pass is cut off by its time limit** with some verdicts written: the written verdicts are used, the rest are named in the warning (FR-15).
-- **A verdict file that fails validation:** no verdict from it is used, its candidates are named in the warning, and the run doesn't fail (FR-15).
+- **A verdict that fails validation:** only that verdict is dropped, and its candidate is named in the warning. A return that can't be parsed, or that was cut off, drops its route's candidates the same way. The run doesn't fail (FR-15, PL-4).
 
 ## Requirements *(mandatory)*
 
@@ -225,7 +225,7 @@ Each FR keeps its PRD wording. Where the spec refines one, the refinement follow
 
   Later runs carry the stored trust level. It is recomputed only when the architecture file changed and so did that component's trust level or flows, and then the flag's cause says so. A different reading of an unchanged file never moves a carried score. A peer that was scored on its own is never flagged as borrowed.
 
-  - **FR-5.1** "Written before this rule" is decided from the baseline's stamp (S-2).
+  - **FR-5.1** "Written before this rule" is decided from the baseline's rules marker (S-2).
   - **FR-5.2** "The architecture file changed" is decided by the architecture-change facts (S-1). `unknown` counts as unchanged.
   - **FR-5.3** After a real change, only a component that the changed lines name, or whose flow neighbour they name, is recomputed, and only when its trust level or flows differ from the baseline's. Every other component keeps its stored level, and those kept are counted on one line (S-1; the architect's v1.3 concern).
   - **FR-5.4** Flag causes, their precedence and the retired `unchecked` flags follow S-3. Review dates follow S-4.
@@ -273,10 +273,10 @@ Each FR keeps its PRD wording. Where the spec refines one, the refinement follow
   - *Acceptance:* US-5 scenarios 1, 2 and 7; SC-4(a) and (c).
 - **FR-14** *(PR2)*. A separate pass, after Phase 2 and before the merge, gives each candidate to a typed agent by a fixed routing table. One STRIDE category has one agent; the AG and LLM categories have several, so the table names one for each case. Generated `AGP-` findings are never candidates. The agent returns "unchanged", "no longer applies", or the changed fields with a reason. "No longer applies" makes the finding RESOLVED, with the reason and the change that caused it (M-4). It adds no findings.
   - *Acceptance:* US-5 scenarios 3 and 4.
-- **FR-15** *(PR2)*. The pass has its own input and verdict files and never writes among Phase 2's briefs and records. It has a fixed cap on agents and candidates, highest risk first. A candidate left out by the cap or a failure is named and counted in a warning, and never fails the run. Every rating that the pass lowers and every finding that it resolves is listed by ID, with the old and new values. The orchestrator writes the verdicts to one file, and a shipped script validates it. The joiner builds each UPDATED row from the baseline and the verdict. The pass has a time limit, and an agent that passes it counts as a failure.
+- **FR-15** *(PR2)*. The pass has its own input and verdict files and never writes among Phase 2's briefs and records. It has a fixed cap on agents and candidates, highest risk first. A candidate left out by the cap or a failure is named and counted in a warning, and never fails the run. Every rating that the pass lowers and every finding that it resolves is listed by ID, with the old and new values. The orchestrator writes each agent's verdicts to the pass's return files, and a shipped script validates them into one checked file (plan PL-4). The joiner builds each UPDATED row from the baseline and the verdict. The pass has a time limit, and an agent that passes it counts as a failure.
   - **FR-15.1** A candidate that wasn't assessed keeps the UNCHANGED status cell, because the status set is closed. The warning and §8's "carried, not re-assessed" line carry the rest (S-14).
   - **FR-15.2** Carried text given to an agent is marked as data (FR-22).
-  - *Acceptance:* US-5 scenarios 4 and 5; the edge cases on the time limit and an invalid verdict file.
+  - *Acceptance:* US-5 scenarios 4 and 5; the edge cases on the time limit and a verdict that fails validation.
 - **FR-16** *(PR2)*. On the large fixture at default effort, a live run stays under the 800k-token criterion that ADR-050 uses. The maximum-effort limit (#469) is unchanged, and the pass isn't claimed there. The risk scorer then scores UPDATED findings, as today.
   - *Acceptance:* SC-4(d) and the L6 live row's peak-context record.
 
@@ -367,7 +367,7 @@ Each release's notes cover the items it ships. Together they cover all eleven of
 | FR-25 item | PR 1's notes | PR 2's notes |
 |---|---|---|
 | 1. Which numbers move, which way, by rule and category | Yes: D-2 (both ways for S, T, R, I, D; only down for AG, LLM, E), D-1 (only up), D-5 (usually up, can lower), D-6 (either way) | Yes: re-rated findings are scored again |
-| 2. Carried findings: recomputed, kept, flagged | Yes, with the flag table (S-3) | Yes, for statuses, including carried `AGP-` findings that become RESOLVED when their pattern's conditions no longer hold, with the cause stated (S-15) |
+| 2. Carried findings: recomputed, kept, flagged | Yes, with the flag table (S-3), using the plan's final strings (P-1) | Yes, for statuses, including carried `AGP-` findings that become RESOLVED when their pattern's conditions no longer hold, with the cause stated (S-15) |
 | 3. SARIF severities, gates, SLAs and review dates can move; a finding whose band rises can be overdue at once; alert identity doesn't change | Yes | Yes: RESOLVED findings close their alerts, by an agent's verdict (M-4) or because an `AGP-` finding's conditions no longer hold (S-15). A renamed component's findings keep their alerts (the fingerprint is the finding ID) |
 | 4. Patterns, layers, chains and the layer table can change; `AGP-` findings can appear | Says these don't change yet | Yes, including `AGP-` findings that can appear (M-2) or be resolved (S-15) |
 | 5. What UPDATED means; what a run says about findings it couldn't re-assess | Says this doesn't change yet | Yes |
@@ -409,7 +409,7 @@ Made in this spec. Each names the PRD point or reviewer item it settles. The PM 
   - `unknown` counts as unchanged for scoring: stored levels are carried after the one correction, and one note says that text changes weren't checked. A test covers a baseline with no copy.
   - After a real change, FR-5 recomputes only a component that the changed lines name, or one of whose flow neighbours (in this run's or the baseline's Section 1) they name, and only when its trust level or flows differ from the baseline's. Others keep their stored level and are counted.
   - The flag's cause says that the component's trust level or flows differ from the baseline, not that the architecture was redesigned, because after an unrelated edit the difference may be only the model's reading.
-- **S-2. "Written before this rule" comes from the baseline's stamp.** *(Architect v1.3.)* A baseline `risk-scores.md` whose provenance stamp names a version lower than the first release that ships PR 1, or that has no stamp or a malformed one, was written before this rule. The one-time corrections apply to it, and to no later baseline.
+- **S-2. "Written before this rule" comes from the baseline's rules marker.** *(Architect v1.3; PL-1 at the plan review.)* A baseline `risk-scores.md` with no `<!-- tachi-scoring-rules: N -->` line, or a malformed one, or N below 2, was written before this rule. The one-time corrections apply to it, and to no later baseline. The marker replaces the version stamp, because the stamp's version doesn't change until release (plan PL-1).
 - **S-3. Flag causes, precedence and retirements.** *(PM For-spec 3, 12; architect "Flag strings", "One flag per kind and field", "Legacy rows", FR-1's flag.)* Proposed strings, which the plan amends into the closed vocabulary (P-1):
 
   | Case | Flag | On later runs |
@@ -420,12 +420,12 @@ Made in this spec. Each names the PRD point or reviewer item it settles. The PM 
   | After a real architecture change (S-1) | `corrected:reachability:trust-or-flows-differ` | Only on the run whose architecture change caused it |
   | Values that follow from a rule change (composite, band) | `corrected:<field>:rule-change` | With the cause it follows from |
   | No stored counts (scored before v4.48.5) | `unchecked:reachability:rule-not-applied`, counted on one line, and never together with `input:reachability:out-of-range` on that row | Every run, counted on one line |
-  | Borrowed values kept (FR-5 row 3) | `unchecked:cvss_base:borrowed-from=<primary ID>` (P-1 may align the form with the existing `primary=<ID>` convention) | Every run, read back from the baseline (S-8) |
+  | Borrowed values kept (FR-5 row 3) | `unchecked:cvss_base:borrowed-primary=<ID>` (final form, plan P-1) | Every run, read back from the baseline (S-8) |
   | Retired | `unchecked:reachability:compound-trust-label` (every label now resolves) and `unchecked:cvss_base:bound-n17c` (no bound remains; S-8 replaces it) | n/a |
 
   Precedence, one flag per kind and field: an error cause (the stored value matches neither the old rule nor the new one) beats a rule-change cause, which beats an architecture-difference cause. Where the scorer's level is corrected to the label and the component is also raised, the existing `corrected:trust_level:trust-label` stays on `trust_level`, and `reachability` takes `trust-rule`: different fields, so no collision.
 
-  The template's flag legend states the "On later runs" column, so a flag that disappears on a later run isn't read as a change in the finding. `divergent` now has two meanings, told apart by field: `cvss_base` (far from the category default) and `composite_score` (a same-category peer differs from its primary). The release notes say so. They also map each retired flag to what replaces it. `compound-trust-label` becomes the resolved level shown with its label (FR-6), plus `corrected:trust_level:trust-label` or `corrected:reachability:trust-rule` where a value moved. `bound-n17c` becomes `corrected:cvss_base:bound-removed`, plus `unchecked:cvss_base:borrowed-from=<ID>` where the copy is identified (S-8). *(PM ruling at the spec review: S-3 accepted with this amendment.)*
+  The template's flag legend states the "On later runs" column, so a flag that disappears on a later run isn't read as a change in the finding. `divergent` now has two meanings, told apart by field: `cvss_base` (far from the category default) and `composite_score` (a same-category peer differs from its primary). The release notes say so. They also map each retired flag to what replaces it. `compound-trust-label` becomes the resolved level shown with its label (FR-6), plus `corrected:trust_level:trust-label` or `corrected:reachability:trust-rule` where a value moved. `bound-n17c` becomes `corrected:cvss_base:bound-removed`, plus `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified (S-8). *(PM ruling at the spec review: S-3 accepted with this amendment.)*
 - **S-4. Review dates when several causes apply.** *(PM For-spec 4; architect "Tags and a rule change in one run".)* One original scoring date is kept, one review date is computed from the final band, and every cause is listed in the flags. A band change that a rule change causes counts from the original scoring date, so it can be overdue at once (M-1). A band change from asset tags alone keeps ADR-050's ruling A. When both happen in one run, the band is first computed without the tag change: if the rule alone moved it, the rule-change treatment applies. The three cases are tested.
 - **S-5. The trust resolver.** *(FR-6; architect "Labels that match nothing", "The resolver's home".)*
   - Canonical values: Trusted, Semi-Trusted, Untrusted, case-insensitive, with hyphen and space variants.
@@ -456,7 +456,7 @@ Made in this spec. Each names the PRD point or reviewer item it settles. The PM 
   - **A carried `AGP-` finding** whose pattern's architectural conditions no longer hold (the multi-agent test, or the pattern's own precondition, such as an inter-agent flow or channel) becomes RESOLVED and is listed with FR-15's list. FR-20 makes these findings a function of the architecture under the current rules, so they leave when those conditions fail. The reason names the cause from the architecture-change facts (S-1). When the architecture copy is unchanged or `unknown`, it says that tachi's rule changed (for example, that tool and MCP servers no longer count as agents, M-3), not the system. When the copy changed, it names the condition that no longer holds. This is a PM ruling derived from M-2 and M-3 (spec review, 2026-12-21). It is reported to the maintainer in PR 2's release-notes review, beside M-4, not as a new M-item.
   - **The keyword exception:** one agent with a multi-agent keyword passes the test, but only R-02 can then match. A test records that case.
   - **Each generation template** classifies to its own rule, and a test checks it.
-- **S-16. Having a kept finding scored again.** *(PM For-spec 7.)* The release notes give the exact steps, and the losses (the original scoring date and its SLA clock, owner and overrides). Whatever mechanism P-11 picks must keep the finding ID, because the SARIF fingerprint is the ID, so alert identity doesn't change. The steps are tested once. The plan picks the mechanism (P-11).
+- **S-16. Having a kept finding scored again.** *(PM For-spec 7.)* The release notes give the exact steps and the cost: the new score is a fresh model judgment, and if the band changes the review date counts from the original scoring date (plan P-11, PM plan review W-1). Whatever mechanism P-11 picks must keep the finding ID, because the SARIF fingerprint is the ID, so alert identity doesn't change. The steps are tested once. The plan picks the mechanism (P-11).
 - **S-17. PR 1's baselines in PR 2's tests.** *(PM For-spec 5.)* A baseline written by PR 1's release joins PR 2's test set, beside the v4.48.5 to v4.48.7 forms and the legacy forms.
 
 ### Registered as plan inputs (the architect's domain; not ambiguities)
@@ -496,6 +496,6 @@ Made in this spec. Each names the PRD point or reviewer item it settles. The PM 
 
 - **M-1 to M-4 stand as confirmed on 2026-12-21.** An overrule reopens the affected item only.
 - **The architecture copy is the input's verbatim copy**, as `/tachi.threat-model` Step 1.4 writes it. Runs made outside that command may lack it, which S-1 treats as `unknown`.
-- **The release that ships PR 1 is the next patch after v4.48.7.** S-2 compares against it, whatever its number turns out to be.
+- **The rules marker is written from PR 1's build on** (S-2, PL-1), so no version number needs to be known in advance.
 - **The 11 shipped threat models are the public evidence base** for FR-7's table, FR-4's peer counts and SC-6. The private run behind #397 is cited only by the counts already public there.
 - **N9's cause stays a hypothesis.** Nothing here pushes ratings up, and step 6 of the fix train is the control.

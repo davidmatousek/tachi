@@ -251,3 +251,9 @@ Sources were accessed on 2026-12-21. Quotes came through a summarizing fetch, so
 5. **FR-11's message needs its own channel.** Any warning from `check-threat-model.py` today makes the run `success-with-warnings`.
 6. **The inventory has no trust level per zone.** FR-13's trust-level comparison needs a source before Phase 2 (a plan input).
 7. **FR-9:** use the variance format above, and attribute FR-7's rule to tachi, not to a standard.
+
+## Plan-stage decisions (Phase 0)
+
+The plan resolves the spec's plan inputs P-1 to P-16 as Decision / Rationale / Alternatives in [plan.md](plan.md), "Phase 0: Plan-stage decisions". It also records three corrections to the spec's wording, PL-1 to PL-3. Two plan-stage facts came from reading the code:
+- **The stamp can't serve as the rules marker.** The stamp's version is the package version, which stays at the last release on the feature branch, so PL-1 uses a separate rules marker.
+- **An UPDATED finding keeps its owner and overrides** (`governance_for`), so P-11's cost is the clock restart on a band change only (PL-3).
