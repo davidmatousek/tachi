@@ -21,8 +21,8 @@ Sections
 5. ``read_baseline_scores``: the renderer's Scoring Inputs, and decoding
 6. ``read_baseline_scores``: the SARIF fallback and the unreadable cases
 7. ``recompute_tags`` and ``select_tag_source`` (S-13)
-8. ``asset_outcome`` and ``cvss_chain`` (R-25, D10)
-9. ``check_carried_vector`` (D10, ruling A), and ``VectorCheck.assessed`` (W3, P0-6: the assessed score a peer is scored on)
+8. ``asset_outcome`` and ``cvss_chain`` (R-25, D10; no score bounds since Feature 488, pr1 §1)
+9. ``check_carried_vector``'s forms and ``_LEGACY_BOUNDS`` (pr1 §1); the decision table is in ``test_scoring_rules_488.py``
 10. ``route_scorer_units`` and ``peer_divergence`` (R-31, D8's groups through ``parse_correlation_groups``)
 11. ``original_scoring_date``, ``classify_band_change`` and ``governance_for`` (R-5, R-31, ruling A)
 
@@ -81,7 +81,7 @@ def _symlink(target, link):
 # ``json`` is not on the list on purpose (T146, T067a M3): the module reads a baseline SARIF through
 # ``tachi_parsers``' bounded loader and holds no JSON parser of its own, so a plain ``json.loads`` can't come back.
 ALLOWED_IMPORTS = {
-    "__future__", "os", "re", "stat", "sys", "dataclasses", "datetime", "decimal", "pathlib", "typing",
+    "__future__", "difflib", "os", "re", "stat", "sys", "dataclasses", "datetime", "decimal", "pathlib", "typing",
     "tachi_parsers", "tachi_parts", "tachi_scoring",
 }
 
@@ -149,9 +149,13 @@ def test_the_frozen_dataclasses_keep_their_field_names_and_order():
         "finding_id", "form", "cvss_vector", "vector_source", "score_bounds", "subscores", "zone", "trust_level",
         "auth_barriers", "network_boundaries", "tags_used", "scored_on", "stored", "band", "owner", "sla",
         "disposition", "review_date", "narrative", "legacy_prose", "flags",
-        "component", "threat", "risk_level")   # the last three are W2's additive fields, each with a default (S-12(b))
+        "component", "threat", "risk_level",   # W2's additive fields, each with a default (S-12(b))
+        "persisted_flags", "raised_by")        # Feature 488's, last, each with a default (pr1 §8)
     assert _fields(rules.ScorerRouting) == ("to_agent", "carried", "copy_primary", "carried_peers", "status")   # `status` is W2's
-    assert _fields(rules.VectorCheck) == ("cvss_base", "flag", "step", "assessed")   # `assessed` is W3's additive field, last, with a default (P0-6)
+    # `assessed` is W3's additive field (P0-6) and `also` is Feature 488's (pr1 §1), each with a default
+    assert _fields(rules.VectorCheck) == ("cvss_base", "flag", "step", "assessed", "also")
+    assert _fields(rules.CvssChain) == (
+        "base", "assessed", "forced", "elevated_vector", "elevated_base", "cvss_base", "clamp_cause")
     # BaselineResolution keeps its four frozen fields first. `file_reasons` is T042's additive field (a default, last).
     assert _fields(rules.BaselineResolution)[:4] == ("run_dir", "origin", "files", "reason")
     assert _fields(rules.BaselineResolution)[4:] == ("file_reasons",)
@@ -175,9 +179,14 @@ def test_the_frozen_function_signatures_hold():
     assert _signature(rules.recompute_tags) == [("architecture_text", "POSITIONAL_OR_KEYWORD", True), ("open_rows", "POSITIONAL_OR_KEYWORD", True), ("matcher", "POSITIONAL_OR_KEYWORD", True)]
     assert _signature(rules.select_tag_source) == [("open_ids", keyword, True), ("block", keyword, True), ("recomputed", keyword, True)]
     assert _signature(rules.route_scorer_units) == [("open_rows", "POSITIONAL_OR_KEYWORD", True), ("groups", keyword, True),
-                                                    ("baseline", keyword, True), ("lacking", keyword, False)], "`lacking` is W2's additive keyword"
+                                                    ("baseline", keyword, True), ("lacking", keyword, False), ("rescore", keyword, False)], (
+        "`lacking` is W2's additive keyword, and `rescore` Feature 488's")
+    assert _signature(rules.cvss_chain) == [("vector", "POSITIONAL_OR_KEYWORD", True), ("tags", keyword, True)], "no score bounds (pr1 §1)"
+    assert _signature(rules.check_carried_vector) == [("row", "POSITIONAL_OR_KEYWORD", True), ("tags", keyword, True)]
+    assert _signature(rules.derived_cause) == [(name, keyword, True) for name in (
+        "stored", "rendered", "under_baseline_tags", "under_stored_inputs", "upstream")]
     assert rules.BASELINE_FILE_NAMES == ("threats.md", "risk-scores.md", "risk-scores.sarif",
-                                         "compensating-controls.md", "compensating-controls.sarif")
+                                         "compensating-controls.md", "compensating-controls.sarif", "architecture.md")
 
 
 # =============================================================================
@@ -296,7 +305,8 @@ def test_baseline_source_gives_its_directory_and_the_files_that_pass(project):
     assert os.path.samefile(str(resolution.run_dir), str(run))
     assert set(resolution.files) == {"threats.md", "risk-scores.md", "risk-scores.sarif"}
     assert all(path.name == name for name, path in resolution.files.items())
-    assert resolution.file_reasons == {"compensating-controls.md": "missing", "compensating-controls.sarif": "missing"}
+    assert resolution.file_reasons == {"compensating-controls.md": "missing", "compensating-controls.sarif": "missing",
+                                       "architecture.md": "missing"}
 
 
 def test_the_flag_comes_first_and_a_directory_is_its_own_run_directory(project):
@@ -1938,17 +1948,15 @@ def test_the_vectors_these_cases_use_have_the_scores_they_are_chosen_for():
     assert scoring.elevate(MAXV, ["pii", "safety"]) == MAXV
 
 
-def _chain(vector, tags=(), bounds=None):
-    return rules.cvss_chain(vector, tags=tags, score_bounds=bounds)
+def _chain(vector, tags=()):
+    return rules.cvss_chain(vector, tags=tags)
 
 
-def test_without_tags_the_chain_is_the_base_clamped_to_its_bounds():
-    chain = _chain(TAMPER)
-    assert chain == rules.CvssChain(D("7.1"), None, D("7.1"), False, None, None, D("7.1"), None)
-    clamped = _chain(MAXV, bounds=(D("6.1"), D("8.1")))
-    assert (clamped.base, clamped.assessed, clamped.cvss_base, clamped.clamp_cause) == (D("10.0"), D("8.1"), D("8.1"), "bound")
-    assert _chain(LOW, bounds=(D("6.1"), D("8.1"))).cvss_base == D("6.1")
-    assert _chain(TAMPER, bounds=(D("6.1"), D("8.1"))).clamp_cause is None, "inside its bounds nothing is clamped"
+def test_without_tags_the_chain_is_the_base_with_no_bound():
+    assert _chain(TAMPER) == rules.CvssChain(D("7.1"), D("7.1"), False, None, None, D("7.1"), None)
+    for vector, base in ((MAXV, D("10.0")), (LOW, D("0.0"))):
+        chain = _chain(vector)
+        assert (chain.base, chain.assessed, chain.cvss_base, chain.clamp_cause) == (base, base, base, None)
 
 
 def test_a_tag_raises_the_score_to_the_elevated_vectors_and_records_both():
@@ -1963,33 +1971,24 @@ def test_the_ceiling_cuts_an_elevated_score_and_says_so():
     assert _chain(X1, ["auth"]).cvss_base == D("9.2")
 
 
-def test_a_finding_assessed_above_the_ceiling_keeps_its_score(  ):
+def test_a_finding_assessed_above_the_ceiling_keeps_its_score():
     """R-25: the modifier never lowers a score, so 9.4 stays 9.4 although the elevated 9.8 is capped at 9.2."""
     chain = _chain(ABOVE, ["safety"])
     assert (chain.assessed, chain.elevated_base, chain.cvss_base, chain.clamp_cause) == (D("9.4"), D("9.8"), D("9.4"), None)
 
 
-def test_a_no_op_tag_still_counts_as_forcing_and_a_bound_clamp_gives_way_to_the_modifier():
+def test_a_no_op_tag_still_counts_as_forcing_and_lowers_nothing():
     chain = _chain(MAXV, ["pii"])
     assert (chain.forced, chain.elevated_vector, chain.cvss_base, chain.clamp_cause) == (True, MAXV, D("10.0"), None)
-    lifted = _chain(MAXV, ["pii"], bounds=(D("6.1"), D("8.1")))
-    assert (lifted.assessed, lifted.cvss_base, lifted.clamp_cause) == (D("8.1"), D("9.2"), "ceiling"), (
-        "the modifier follows the clamp and is meant to exceed it (asset-modifiers.md:22)")
-    kept = _chain(TAMPER, ["financial"], bounds=(D("6.1"), D("8.1")))
+    kept = _chain(TAMPER, ["financial"])
     assert kept.elevated_vector == TAMPER and kept.cvss_base == D("7.1")
-
-
-def test_a_bound_that_beats_a_smaller_modifier_result_is_the_cause():
-    chain = _chain(X1, ["pii"], bounds=(D("8.0"), D("9.0")))   # base 5.0 -> 8.0, and pii gives 7.7: the bound wins
-    assert (chain.assessed, chain.elevated_base, chain.cvss_base, chain.clamp_cause) == (D("8.0"), D("7.7"), D("8.0"), "bound")
 
 
 def test_every_chain_score_is_a_one_decimal_decimal():
     for vector in (TAMPER, MAXV, LOW, X3, X1, ABOVE):
         for tags in ((), ("pii",), ("auth", "safety")):
-            for bounds in (None, (D("3.3"), D("5.3"))):
-                score = _chain(vector, tags, bounds).cvss_base
-                assert isinstance(score, Decimal) and score == score.quantize(D("0.1")) and rules.tachi_scoring.band(score)
+            score = _chain(vector, tags).cvss_base
+            assert isinstance(score, Decimal) and score == score.quantize(D("0.1")) and rules.tachi_scoring.band(score)
 
 
 def test_asset_outcome_is_the_larger_of_the_assessed_and_the_capped_elevated_score():
@@ -2016,7 +2015,7 @@ def test_a_score_is_never_a_float_and_a_tag_or_vector_outside_the_contract_raise
 
 
 # =============================================================================
-# 9. check_carried_vector (D10, ruling A)
+# 9. check_carried_vector's forms (D10, ruling A; pr1 §1) and the legacy bound table
 # =============================================================================
 
 def make_row(finding_id="T-1", **overrides):
@@ -2048,24 +2047,22 @@ def _renderer_row(stored, **overrides):
 
 
 def test_a_renderer_row_whose_stored_score_the_chain_gives_passes():
-    # The last field is the assessed score a (W3, P0-6): the chain's own, before the elevation, so 7.1 under pii's 8.3.
-    assert _check_vector(_renderer_row(D("7.1"))) == rules.VectorCheck(D("7.1"), None, "renderer", D("7.1"))
-    assert _check_vector(_renderer_row(D("8.3"), tags_used=("pii",)), ["pii"]) == rules.VectorCheck(D("8.3"), None, "renderer", D("7.1"))
-    bounded = _renderer_row(D("8.1"), cvss_vector=MAXV, score_bounds=(D("6.1"), D("8.1")))
-    assert _check_vector(bounded) == rules.VectorCheck(D("8.1"), None, "renderer", D("8.1")), "the stored bounds are part of the chain, and of a"
+    # The assessed score a (W3, P0-6) is the vector's base, before the elevation, so 7.1 under pii's 8.3.
+    assert _check_vector(_renderer_row(D("7.1"))) == rules.VectorCheck(D("7.1"), None, "2", D("7.1"))
+    assert _check_vector(_renderer_row(D("8.3"), tags_used=("pii",)), ["pii"]) == rules.VectorCheck(D("8.3"), None, "2", D("7.1"))
 
 
 def test_a_renderer_row_whose_stored_score_is_wrong_is_corrected_to_the_chain():
-    assert _check_vector(_renderer_row(D("9.0"))) == rules.VectorCheck(D("7.1"), "corrected:cvss_base:vector", "renderer", D("7.1"))
+    assert _check_vector(_renderer_row(D("9.0"))) == rules.VectorCheck(D("7.1"), "corrected:cvss_base:vector", "6", D("7.1"))
     assert _check_vector(_renderer_row(D("7.15"))).flag == "corrected:cvss_base:vector", "an off-grid stored score is wrong"
     assert _check_vector(_renderer_row(D("9.0"), tags_used=("pii",)), ["pii"]).flag == "corrected:cvss_base:vector"
 
 
 def test_a_renderer_row_that_only_its_tags_moved_is_retagged_never_corrected():
     added = _check_vector(_renderer_row(D("7.1"), tags_used=()), ["pii"])
-    assert added == rules.VectorCheck(D("8.3"), "retagged:cvss_base:asset-tags", "renderer", D("7.1"))
+    assert added == rules.VectorCheck(D("8.3"), "retagged:cvss_base:asset-tags", "3", D("7.1"))
     removed = _check_vector(_renderer_row(D("8.3"), tags_used=("pii",)), [])
-    assert removed == rules.VectorCheck(D("7.1"), "retagged:cvss_base:asset-tags", "renderer", D("7.1"))
+    assert removed == rules.VectorCheck(D("7.1"), "retagged:cvss_base:asset-tags", "3", D("7.1"))
     assert _check_vector(_renderer_row(D("7.1"), tags_used=None), ["pii"]).flag == "retagged:cvss_base:asset-tags", (
         "no recorded tags means none were used")
     assert _check_vector(_renderer_row(D("5.0"), tags_used=()), ["pii"]).flag == "corrected:cvss_base:vector", (
@@ -2073,8 +2070,9 @@ def test_a_renderer_row_that_only_its_tags_moved_is_retagged_never_corrected():
 
 
 def test_a_missing_stored_score_is_rendered_from_the_chain_and_flagged_as_missing():
-    assert _check_vector(_renderer_row(None), ["pii"]) == rules.VectorCheck(D("8.3"), "input:cvss_base:missing", "renderer", D("7.1"))
-    assert _check_vector(make_row(cvss_base=None), ["pii"]) == rules.VectorCheck(D("8.3"), "input:cvss_base:missing", "6", D("7.1"))
+    missing = rules.VectorCheck(D("8.3"), "input:cvss_base:missing", "missing", D("7.1"))
+    assert _check_vector(_renderer_row(None), ["pii"]) == missing
+    assert _check_vector(make_row(cvss_base=None), ["pii"]) == missing
 
 
 def test_a_row_with_no_vector_is_unverifiable_and_keeps_its_score():
@@ -2083,201 +2081,41 @@ def test_a_row_with_no_vector_is_unverifiable_and_keeps_its_score():
         assert check == rules.VectorCheck(D("6.6"), "unverifiable:cvss_base:no-vector", "1")
 
 
-PREFIXES = tachi_parts.FINDING_PREFIXES
-
-
-def _bounds_of(prefix):
-    scoring = rules.tachi_scoring
-    return scoring.bounds(scoring.default_score(scoring.category_for_prefix(prefix)))
-
-
-def _clamp_to(score, bounds):
-    return max(bounds[0], min(score, bounds[1]))
-
-
-@pytest.mark.parametrize("prefix", PREFIXES)
-def test_d10s_legacy_list_for_each_of_the_12_prefixes_without_tags(prefix):
-    """A wrong-vector score is corrected, an own-bound clamp passes, another category's bound value is unchecked."""
-    finding = "%s-1" % prefix
-    base_high, base_low = D("10.0"), D("0.0")
-    for vector, base in ((MAXV, base_high), (LOW, base_low)):
-        own = _clamp_to(base, _bounds_of(prefix))
-        for stored in {base, own}:
-            check = _check_vector(make_row(finding, cvss_vector=vector, cvss_base=stored))
-            assert (check.cvss_base, check.flag, check.step) == (stored, None, "3"), (prefix, vector, stored)
-        others = {_clamp_to(base, _bounds_of(other)) for other in PREFIXES} - {base, own}
-        for stored in others:
-            check = _check_vector(make_row(finding, cvss_vector=vector, cvss_base=stored))
-            assert (check.cvss_base, check.flag, check.step) == (stored, "unchecked:cvss_base:bound-n17c", "5"), (prefix, stored)
-        wrong = _check_vector(make_row(finding, cvss_vector=vector, cvss_base=D("2.2")))
-        assert (wrong.cvss_base, wrong.flag, wrong.step) == (base, "corrected:cvss_base:vector", "6")
-
-
-def test_the_own_category_is_the_prefixs_so_oi_mi_and_te_score_like_llm_and_agentic():
-    assert _bounds_of("OI") == _bounds_of("MI") == _bounds_of("LLM") and _bounds_of("TE") == _bounds_of("AGP") == _bounds_of("AG")
-    s_low = _bounds_of("S")[0]
-    assert _check_vector(make_row("S-1", cvss_vector=LOW, cvss_base=s_low)).flag is None
-    assert _check_vector(make_row("D-1", cvss_vector=LOW, cvss_base=s_low)).flag == "unchecked:cvss_base:bound-n17c", (
-        "7.2 is the spoofing floor, so for a DoS finding it is another category's clamp")
-
-
-def test_legacy_step_2_a_forcing_tag_on_a_vector_that_already_carries_its_bits_is_unchecked():
-    for stored in (D("9.5"), D("10.0")):
-        check = _check_vector(make_row(cvss_vector=MAXV, cvss_base=stored), ["pii"])
-        assert (check.cvss_base, check.flag, check.step) == (stored, "unchecked:cvss_base:assessed-unrecorded", "2")
-    assert _check_vector(make_row(cvss_vector=MAXV, cvss_base=D("9.5")), []).flag == "corrected:cvss_base:vector", (
-        "without the tag the same stored score is just wrong")
-    assert _check_vector(make_row("E-1", cvss_vector=MAXV, cvss_base=D("10.0")), []).step == "3"
-
-
-def test_legacy_step_3_the_documented_outcomes_pass_under_this_runs_tags():
-    assert _check_vector(make_row(cvss_vector=ABOVE, cvss_base=D("9.4")), ["safety"]).step == "3", "assessed above 9.2 keeps it"
-    check = _check_vector(make_row(cvss_vector=ABOVE, cvss_base=D("9.2")), ["safety"])
-    assert (check.cvss_base, check.flag, check.step) == (D("9.2"), None, "3"), "an old capped score passes"
-    assert _check_vector(make_row(cvss_vector=X3, cvss_base=D("9.2")), ["auth"]).flag is None
-    assert _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("8.3")), ["pii"]).step == "3"
-
-
-def test_legacy_step_3a_a_score_that_the_recorded_tags_gave_is_retagged_to_the_outcome_under_this_runs_tags():
-    """P0-2: a legacy finding that a renderer run carried records the tags it was scored with. A stored score that those tags gave
-    moved because of the tags alone, so it is a retag and never a correction, and it becomes t(a) under this run's tags."""
-    removed = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("8.3"), tags_used=("pii",)), [])
-    assert removed == rules.VectorCheck(D("7.1"), "retagged:cvss_base:asset-tags", "3a", D("7.1"))
-    changed = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("8.3"), tags_used=("pii",)), ["safety"])
-    assert changed == rules.VectorCheck(D("8.1"), "retagged:cvss_base:asset-tags", "3a", D("7.1")), "t(a) under this run's tags, not the stored score"
-
-
-def test_legacy_step_3a_the_own_bound_clamp_is_the_second_candidate_and_base_v_is_tried_first():
-    # E-1's bounds are (8.9, 10.0), so X1 (base 5.0) has the candidates 5.0 and 8.9. pii gives X1 7.7, so 8.9 is the clamp's outcome only.
-    clamp = _check_vector(make_row("E-1", cvss_vector=X1, cvss_base=D("8.9"), tags_used=("pii",)), ["auth"])
-    assert clamp == rules.VectorCheck(D("9.2"), "retagged:cvss_base:asset-tags", "3a", D("8.9")), "the clamp a gives t(8.9) under auth, the ceiling 9.2"
-    # T-1's bounds are (6.1, 8.1), so X1 has the candidates 5.0 and 6.1, and pii's 7.7 is both of their outcomes: base(v) wins.
-    both = _check_vector(make_row("T-1", cvss_vector=X1, cvss_base=D("7.7"), tags_used=("pii",)), [])
-    assert both == rules.VectorCheck(D("5.0"), "retagged:cvss_base:asset-tags", "3a", D("5.0")), "t(base(v)) is 5.0 and t(clamp) is 6.1"
-
-
-def test_legacy_step_3a_the_recorded_tags_ceiling_case_takes_base_v():
-    # ABOVE has base 9.4 and safety gives 9.8, so a safety-tagged score was capped at 9.2. The only candidate is 9.4, whose outcome under safety is
-    # 9.4 and not 9.2, so no candidate explains the stored 9.2 and the ceiling case does: a is unrecorded, and base(v) is taken.
-    row = make_row("E-1", cvss_vector=ABOVE, cvss_base=D("9.2"), tags_used=("safety",))
-    assert _check_vector(row, []) == rules.VectorCheck(D("9.4"), "retagged:cvss_base:asset-tags", "3a", D("9.4")), "the ceiling case takes base(v) as a"
-    assert _check_vector(row, ["safety"]) == rules.VectorCheck(D("9.2"), None, "3"), (
-        "the same tags again: step 3's own ceiling clause passes it, and no candidate's outcome is 9.2, so no a is known")
-    unforced = _check_vector(make_row("E-1", cvss_vector=ABOVE, cvss_base=D("9.2"), tags_used=()), [])
-    assert (unforced.flag, unforced.step) == ("unchecked:cvss_base:bound-n17c", "5"), "no recorded tag forces a bit, so there is no ceiling case"
-
-
-def test_legacy_step_3a_runs_for_a_row_that_records_an_empty_tag_set_and_then_gives_step_4s_answer():
-    empty = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("7.1"), tags_used=()), ["pii"])
-    assert empty == rules.VectorCheck(D("8.3"), "retagged:cvss_base:asset-tags", "3a", D("7.1"))
-    unrecorded = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("7.1"), tags_used=None), ["pii"])
-    assert unrecorded == rules.VectorCheck(D("8.3"), "retagged:cvss_base:asset-tags", "4", D("7.1")), "the same value, flag and a, one step later"
-
-
-def test_legacy_step_3a_needs_the_recorded_tags_to_explain_the_score_and_otherwise_the_check_goes_on():
-    # 8.1 is what safety gives TAMPER. Only a row that records safety reads it as a retag.
-    retag = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("8.1"), tags_used=("safety",)), [])
-    assert (retag.cvss_base, retag.flag, retag.step) == (D("7.1"), "retagged:cvss_base:asset-tags", "3a")
-    for recorded in (None, (), ("pii",)):
-        check = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("8.1"), tags_used=recorded), [])
-        assert (check.cvss_base, check.flag, check.step) == (D("7.1"), "corrected:cvss_base:vector", "6"), recorded
-    goes_on = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("7.1"), tags_used=("safety",)), ["pii"])
-    assert (goes_on.cvss_base, goes_on.flag, goes_on.step) == (D("8.3"), "retagged:cvss_base:asset-tags", "4"), "3a found nothing, so step 4 decides"
-
-
-def test_legacy_step_3a_comes_after_steps_2_and_3():
-    same = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("8.3"), tags_used=("pii",)), ["pii"])
-    assert same == rules.VectorCheck(D("8.3"), None, "3", D("7.1")), "no tag changed since the carry, so nothing is flagged"
-    legacy_case = _check_vector(make_row(cvss_vector=MAXV, cvss_base=D("10.0"), tags_used=("auth",)), ["pii"])
-    assert (legacy_case.flag, legacy_case.step) == ("unchecked:cvss_base:assessed-unrecorded", "2"), "R-25's legacy case is tested first"
-
-
-def test_legacy_step_4_a_stored_score_without_the_elevation_becomes_the_elevated_one_retagged():
-    check = _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("7.1")), ["pii"])
-    assert (check.cvss_base, check.flag, check.step) == (D("8.3"), "retagged:cvss_base:asset-tags", "4")
-    clamped = _check_vector(make_row("S-1", cvss_vector=TAMPER, cvss_base=_bounds_of("S")[0]), ["pii"])
-    assert (clamped.cvss_base, clamped.flag, clamped.step) == (D("8.3"), "retagged:cvss_base:asset-tags", "4"), (
-        "the own-bound clamp 7.2 is the other candidate a")
-
-
-def test_legacy_step_5_a_score_between_the_ceiling_and_the_elevated_score_is_unchecked():
-    check = _check_vector(make_row(cvss_vector=X3, cvss_base=D("9.5")), ["auth"])
-    assert (check.cvss_base, check.flag, check.step) == (D("9.5"), "unchecked:cvss_base:assessed-unrecorded", "5")
-    assert _check_vector(make_row(cvss_vector=X3, cvss_base=D("9.5")), []).flag == "corrected:cvss_base:vector"
-
-
-def test_legacy_step_6_corrects_to_the_outcome_under_this_runs_tags():
-    check = _check_vector(make_row(cvss_vector=X3, cvss_base=D("3.0")), ["pii"])
-    assert (check.cvss_base, check.flag, check.step) == (D("9.2"), "corrected:cvss_base:vector", "6")
-    assert _check_vector(make_row(cvss_vector=X3, cvss_base=D("3.0")), []).cvss_base == D("7.2")
-    assert _check_vector(make_row(cvss_vector=TAMPER, cvss_base=D("91"))).flag == "corrected:cvss_base:vector"
-
-
 def test_the_legacy_rule_is_the_same_whether_the_vector_came_from_the_markdown_or_the_sarif():
     assert _check_vector(make_row(vector_source="sarif", cvss_base=D("7.1"))).flag is None
 
 
-# --- VectorCheck.assessed (W3, P0-6; PM W3 ruling 1): the a whose R-25 outcome under this run's tags is the returned score.
-# A NEW or UPDATED peer of a carried finding is scored on it, under the peer's own tags, so each step has to give the a it
-# used, and none where it used none. (Row, this run's tags, the step that decides, the expected a.)
+# The ±1.0 bounds that v4.48.7's tachi_scoring.bounds() gave around each category default, as (floor, ceiling).
+V4487_BOUNDS = {
+    "spoofing": ("7.2", "9.2"), "tampering": ("6.1", "8.1"), "repudiation": ("3.3", "5.3"), "info-disclosure": ("5.5", "7.5"),
+    "denial-of-service": ("6.5", "8.5"), "privilege-escalation": ("8.9", "10.0"), "agentic": ("8.9", "10.0"), "llm": ("8.3", "10.0"),
+}
+# A score that only a bound gave: MAXV (base 10.0) cut to a ceiling below it, and LOW (base 0.0) raised to each floor.
+BOUND_VALUES = [(MAXV, high, "10.0") for _, high in V4487_BOUNDS.values() if high != "10.0"] + [
+    (LOW, low, "0.0") for low, _ in V4487_BOUNDS.values()]
 
-_S1_FLOOR = _bounds_of("S")[0]   # 7.2: S-1's own-bound floor, so TAMPER (base 7.1) has the two candidates 7.1 and 7.2 for an S finding
-
-ASSESSED_CASES = [
-    ("renderer form passes", _renderer_row(D("7.1")), (), "renderer", D("7.1")),
-    ("renderer form passes under a tag: a is before the elevation", _renderer_row(D("8.3"), tags_used=("pii",)), ("pii",), "renderer", D("7.1")),
-    ("renderer form passes inside its bounds: the clamp is part of a",
-     _renderer_row(D("8.1"), cvss_vector=MAXV, score_bounds=(D("6.1"), D("8.1"))), (), "renderer", D("8.1")),
-    ("renderer form retagged", _renderer_row(D("7.1"), tags_used=()), ("pii",), "renderer", D("7.1")),
-    ("renderer form corrected", _renderer_row(D("9.0")), (), "renderer", D("7.1")),
-    ("renderer form with a missing stored score", _renderer_row(None), ("pii",), "renderer", D("7.1")),
-    ("renderer form with no vector", make_row(form="renderer", cvss_vector=None, vector_source=None, cvss_base=D("6.6")), ("pii",), "1", None),
-    ("legacy step 1: no vector", make_row(cvss_vector=None, vector_source=None, cvss_base=D("6.6")), ("pii",), "1", None),
-    ("legacy step 2", make_row(cvss_vector=MAXV, cvss_base=D("9.5")), ("pii",), "2", None),
-    ("legacy step 3 by base(v), no tags", make_row(cvss_vector=TAMPER, cvss_base=D("7.1")), (), "3", D("7.1")),
-    ("legacy step 3 by base(v) under a tag", make_row(cvss_vector=TAMPER, cvss_base=D("8.3")), ("pii",), "3", D("7.1")),
-    ("legacy step 3 by base(v) above the ceiling", make_row(cvss_vector=ABOVE, cvss_base=D("9.4")), ("safety",), "3", D("9.4")),
-    ("legacy step 3 by the own-bound clamp, the second candidate", make_row("S-1", cvss_vector=TAMPER, cvss_base=_S1_FLOOR), (), "3", _S1_FLOOR),
-    ("legacy step 3 by the clamp under a tag", make_row("T-1", cvss_vector=ABOVE, cvss_base=D("9.2")), ("safety",), "3", D("8.1")),
-    ("legacy step 3 passed by the ceiling clause alone", make_row("E-1", cvss_vector=ABOVE, cvss_base=D("9.2")), ("safety",), "3", None),
-    ("legacy step 3a by base(v)", make_row(cvss_vector=TAMPER, cvss_base=D("8.3"), tags_used=("pii",)), (), "3a", D("7.1")),
-    ("legacy step 3a by the clamp", make_row("E-1", cvss_vector=X1, cvss_base=D("8.9"), tags_used=("pii",)), ("auth",), "3a", D("8.9")),
-    ("legacy step 3a, the ceiling case takes base(v)", make_row("E-1", cvss_vector=ABOVE, cvss_base=D("9.2"), tags_used=("safety",)), (), "3a", D("9.4")),
-    ("legacy step 4 from base(v)", make_row(cvss_vector=TAMPER, cvss_base=D("7.1")), ("pii",), "4", D("7.1")),
-    ("legacy step 4 from the clamp", make_row("S-1", cvss_vector=TAMPER, cvss_base=_S1_FLOOR), ("pii",), "4", _S1_FLOOR),
-    ("legacy step 5, a possible cross-category peer", make_row("D-1", cvss_vector=LOW, cvss_base=_S1_FLOOR), (), "5", None),
-    ("legacy step 5, between the ceiling and the elevated score", make_row(cvss_vector=X3, cvss_base=D("9.5")), ("auth",), "5", None),
-    ("legacy step 6", make_row(cvss_vector=X3, cvss_base=D("3.0")), ("pii",), "6", D("7.2")),
-    ("legacy step 6 with no tag", make_row(cvss_vector=TAMPER, cvss_base=D("2.0")), (), "6", D("7.1")),
-    ("legacy form with a missing stored score", make_row(cvss_base=None), ("pii",), "6", D("7.1")),
-]
+PREFIXES = tachi_parts.FINDING_PREFIXES
 
 
-@pytest.mark.parametrize("label,row,tags,step,expected", ASSESSED_CASES, ids=[case[0] for case in ASSESSED_CASES])
-def test_assessed_is_the_candidate_that_decided_and_none_where_no_a_is_known(label, row, tags, step, expected):
-    check = _check_vector(row, tags)
-    assert (check.step, check.assessed) == (step, expected), label
+def test_the_legacy_bound_table_holds_the_literals_that_v4487_computed():
+    assert rules._LEGACY_BOUNDS == {category: (D(low), D(high)) for category, (low, high) in V4487_BOUNDS.items()}
+    assert set(rules._LEGACY_BOUNDS) == set(rules.tachi_scoring.CATEGORY_DEFAULT_VECTORS)
 
 
-@pytest.mark.parametrize("label,row,tags,step,expected", [case for case in ASSESSED_CASES if case[4] is not None],
-                         ids=[case[0] for case in ASSESSED_CASES if case[4] is not None])
-def test_a_known_assessed_score_gives_the_returned_score_under_this_runs_tags(label, row, tags, step, expected):
-    """R-25's outcome on a, under the tags of this run, is the value the check returns, so a peer scored on a with its own tags
-    gets exactly what this finding would get under those tags."""
-    check = _check_vector(row, tags)
-    assert rules.asset_outcome(check.assessed, row.cvss_vector, tags) == check.cvss_base, label
+def test_no_function_computes_a_bound_any_more():
+    assert not hasattr(rules.tachi_scoring, "bounds")
+    assert not hasattr(rules, "_BOUNDS_BY_CATEGORY")
 
 
-def test_a_renderer_form_rows_assessed_is_the_chains_own_with_the_stored_bounds_for_every_outcome():
-    for stored, tags_used, tags in ((D("7.1"), (), ()), (D("8.3"), ("pii",), ("pii",)), (D("7.1"), (), ("pii",)), (D("9.0"), (), ()), (None, (), ("pii",))):
-        for bounds in (None, (D("7.5"), D("9.0"))):
-            row = _renderer_row(stored, tags_used=tags_used, score_bounds=bounds)
-            assert _check_vector(row, tags).assessed == rules.cvss_chain(TAMPER, tags=tags, score_bounds=bounds).assessed, (stored, tags_used, tags, bounds)
-
-
-def test_assessed_defaults_to_none_so_a_three_field_check_still_builds():
-    assert rules.VectorCheck(D("7.1"), None, "3").assessed is None
-    assert rules.VectorCheck(D("7.1"), None, "3") != rules.VectorCheck(D("7.1"), None, "3", D("7.1")), "and it is part of the comparison"
+@pytest.mark.parametrize("prefix", PREFIXES)
+def test_a_legacy_score_that_any_categorys_bound_gave_is_corrected_whatever_the_prefix(prefix):
+    """pr1 §1's step 4 replaces D10's bound-n17c step: a borrowed category's bound is removed like the row's own."""
+    finding = "%s-1" % prefix
+    for vector, stored, base in BOUND_VALUES:
+        check = _check_vector(make_row(finding, cvss_vector=vector, cvss_base=D(stored)))
+        assert (check.cvss_base, check.flag, check.step) == (D(base), "corrected:cvss_base:bound-removed", "4"), (prefix, stored)
+    wrong = _check_vector(make_row(finding, cvss_vector=MAXV, cvss_base=D("2.2")))
+    assert (wrong.cvss_base, wrong.flag, wrong.step) == (D("10.0"), "corrected:cvss_base:vector", "6")
 
 
 # =============================================================================
@@ -2288,7 +2126,7 @@ SECTION_4A = """## 4a. Correlated Findings
 
 | Group | Findings | Component |
 |---|---|---|
-| CG-1 | S-1, T-2, I-3 | api |
+| CG-1 | S-1, T-2, S-3 | api |
 | CG-2 | D-1, D-2 | db |
 | CG-3 | T-2, E-5 | api |
 
@@ -2306,27 +2144,29 @@ def _routing(statuses, baseline_ids=(), groups_text=SECTION_4A, ids_in_any_row=(
 
 
 def test_only_non_peers_that_need_judgment_go_to_the_agent():
-    routing = _routing({"S-1": "NEW", "T-2": "UPDATED", "I-3": "NEW", "D-1": "UPDATED", "D-2": "UNCHANGED", "E-5": "NEW", "R-1": "UPDATED"},
+    routing = _routing({"S-1": "NEW", "T-2": "UPDATED", "S-3": "NEW", "D-1": "UPDATED", "D-2": "UNCHANGED", "E-5": "NEW", "R-1": "UPDATED"},
                        baseline_ids=("D-1", "D-2", "R-1"))
-    # CG-1: primary S-1 with peers T-2 and I-3. CG-2: primary D-1 with peer D-2. CG-3 never forms: T-2 is claimed by CG-1.
-    assert routing.to_agent == ("S-1", "D-1", "E-5", "R-1")
-    assert routing.copy_primary == {"T-2": "S-1", "I-3": "S-1"}
+    # CG-1: primary S-1, with T-2 (another category, so it is scored itself) and S-3 (S-1's category, so it copies).
+    # CG-2: primary D-1 with peer D-2. CG-3 never forms: T-2 is claimed by CG-1.
+    assert routing.to_agent == ("S-1", "T-2", "D-1", "E-5", "R-1")
+    assert routing.copy_primary == {"S-3": "S-1"}
     assert routing.carried == ("D-2",) and routing.carried_peers == {"D-2": "D-1"}
 
 
 def test_an_unchanged_finding_is_carried_when_its_row_is_usable_and_goes_to_the_agent_when_it_is_not():
-    routing = _routing({"S-1": "UNCHANGED", "T-2": "UNCHANGED", "I-3": "UNCHANGED", "R-1": "UNCHANGED", "R-2": "UNCHANGED"},
-                       baseline_ids=("S-1", "T-2", "R-1"))
-    assert routing.carried == ("S-1", "T-2", "R-1")
-    assert routing.carried_peers == {"T-2": "S-1"}, "a carried peer keeps its own score; the divergence check compares it with S-1's"
-    assert routing.copy_primary == {"I-3": "S-1"}, "an unchanged peer with no usable row copies its primary"
-    assert routing.to_agent == ("R-2",)
+    routing = _routing({"S-1": "UNCHANGED", "T-2": "UNCHANGED", "S-3": "UNCHANGED", "D-1": "UNCHANGED", "D-2": "UNCHANGED",
+                        "R-1": "UNCHANGED", "R-2": "UNCHANGED"}, baseline_ids=("S-1", "T-2", "D-1", "D-2", "R-1"))
+    assert routing.carried == ("S-1", "T-2", "D-1", "D-2", "R-1")
+    assert routing.carried_peers == {"D-2": "D-1"}, (
+        "a carried peer keeps its own score; the divergence check compares it with its primary's, in one category only")
+    assert routing.copy_primary == {}, "S-3's primary is carried, not scored in this run, so S-3 has nothing fresh to copy"
+    assert routing.to_agent == ("S-3", "R-2")
 
 
 def test_a_new_finding_is_never_carried_even_when_the_baseline_used_its_id():
-    """Ruling B: a reissued ID goes to the agent (a non-peer) or copies its primary (a peer), never `carried`."""
-    routing = _routing({"S-1": "NEW", "R-1": "NEW", "T-2": "NEW"}, baseline_ids=("S-1", "R-1", "T-2"))
-    assert routing.carried == () and routing.to_agent == ("S-1", "R-1") and routing.copy_primary == {"T-2": "S-1"}
+    """Ruling B: a reissued ID goes to the agent or copies its primary (a same-category peer), never `carried`."""
+    routing = _routing({"S-1": "NEW", "R-1": "NEW", "S-3": "NEW"}, baseline_ids=("S-1", "R-1", "S-3"))
+    assert routing.carried == () and routing.to_agent == ("S-1", "R-1") and routing.copy_primary == {"S-3": "S-1"}
 
 
 def test_a_row_without_a_usable_status_counts_as_new():
@@ -2339,18 +2179,18 @@ def test_a_row_without_a_usable_status_counts_as_new():
 
 def test_without_a_baseline_every_non_peer_goes_to_the_agent_and_every_peer_copies():
     for baseline in (None, rules.BaselineScores(False, "missing", None, {}, {}, frozenset(), None, ())):
-        rows = [{"id": "S-1", "component": "c", "delta_status": "UNCHANGED"}, {"id": "T-2", "component": "c", "delta_status": "UNCHANGED"}]
-        groups = tachi_parsers.parse_correlation_groups(SECTION_4A, member_ids=["S-1", "T-2"])["groups"]
+        rows = [{"id": finding_id, "component": "c", "delta_status": "UNCHANGED"} for finding_id in ("S-1", "T-2", "S-3")]
+        groups = tachi_parsers.parse_correlation_groups(SECTION_4A, member_ids=["S-1", "T-2", "S-3"])["groups"]
         routing = rules.route_scorer_units(rows, groups=groups, baseline=baseline)
-        assert (routing.to_agent, routing.carried, routing.copy_primary) == (("S-1",), (), {"T-2": "S-1"})
+        assert (routing.to_agent, routing.carried, routing.copy_primary) == (("S-1", "T-2"), (), {"S-3": "S-1"})
 
 
 def test_the_groups_are_used_as_the_parser_gives_them_and_a_spelling_with_a_zero_is_one_id():
-    text = "## 4a. Correlated Findings\n\n| Group | Findings |\n|---|---|\n| CG-1 | AGP-01, LLM-2 |\n"
-    rows = [{"id": "AGP-01", "component": "c", "delta_status": "NEW"}, {"id": "LLM-2", "component": "c", "delta_status": "NEW"}]
-    groups = tachi_parsers.parse_correlation_groups(text, member_ids=["AGP-01", "LLM-2"])["groups"]
+    text = "## 4a. Correlated Findings\n\n| Group | Findings |\n|---|---|\n| CG-1 | AGP-01, TE-2 |\n"
+    rows = [{"id": "AGP-01", "component": "c", "delta_status": "NEW"}, {"id": "TE-2", "component": "c", "delta_status": "NEW"}]
+    groups = tachi_parsers.parse_correlation_groups(text, member_ids=["AGP-01", "TE-2"])["groups"]
     routing = rules.route_scorer_units(rows, groups=groups, baseline=None)
-    assert routing.to_agent == ("AGP-1",) and routing.copy_primary == {"LLM-2": "AGP-1"}
+    assert routing.to_agent == ("AGP-1",) and routing.copy_primary == {"TE-2": "AGP-1"}, "AGP and TE are one category"
 
 
 def test_a_peer_whose_primary_is_not_an_open_finding_is_scored_like_any_other():
@@ -2360,7 +2200,7 @@ def test_a_peer_whose_primary_is_not_an_open_finding_is_scored_like_any_other():
 
 
 def test_the_partition_covers_every_open_finding_exactly_once():
-    statuses = {"S-1": "UPDATED", "T-2": "UNCHANGED", "I-3": "NEW", "D-1": "UNCHANGED", "D-2": "UPDATED", "R-1": "NEW", "E-5": "UNCHANGED"}
+    statuses = {"S-1": "UPDATED", "T-2": "UNCHANGED", "S-3": "NEW", "D-1": "UNCHANGED", "D-2": "UPDATED", "R-1": "NEW", "E-5": "UNCHANGED"}
     routing = _routing(statuses, baseline_ids=("T-2", "D-1", "E-5"))
     parts = list(routing.to_agent) + list(routing.carried) + list(routing.copy_primary)
     assert sorted(parts) == sorted(statuses) and len(parts) == len(set(parts))
@@ -2384,10 +2224,11 @@ def _derive(ids, baseline_ids=(), resolved_ids=(), lacking="all", baseline="defa
 
 
 def test_a_status_the_form_lacks_is_unchanged_when_the_baseline_has_an_open_row_and_new_otherwise():
-    routing = _derive(["S-1", "T-2", "I-3", "D-1", "D-2", "R-1"], baseline_ids=("T-2", "D-1", "R-1"))
-    assert dict(routing.status) == {"S-1": "NEW", "T-2": "UNCHANGED", "I-3": "NEW", "D-1": "UNCHANGED", "D-2": "NEW", "R-1": "UNCHANGED"}
-    assert routing.carried == ("T-2", "D-1", "R-1") and routing.carried_peers == {"T-2": "S-1"}
-    assert routing.copy_primary == {"I-3": "S-1", "D-2": "D-1"} and routing.to_agent == ("S-1",)
+    routing = _derive(["S-1", "T-2", "S-3", "D-1", "D-2", "R-1"], baseline_ids=("T-2", "D-1", "R-1"))
+    assert dict(routing.status) == {"S-1": "NEW", "T-2": "UNCHANGED", "S-3": "NEW", "D-1": "UNCHANGED", "D-2": "NEW", "R-1": "UNCHANGED"}
+    assert routing.carried == ("T-2", "D-1", "R-1") and routing.carried_peers == {}
+    assert routing.copy_primary == {"S-3": "S-1"}
+    assert routing.to_agent == ("S-1", "D-2"), "D-2's primary is carried, so D-2 is scored itself"
 
 
 def test_the_derived_status_never_comes_from_a_resolved_row_or_an_unreadable_one_or_another_finding():
@@ -2400,9 +2241,9 @@ def test_the_derived_status_never_comes_from_a_resolved_row_or_an_unreadable_one
 
 @pytest.mark.parametrize("baseline", [None, rules.BaselineScores(False, "missing", None, {}, {}, frozenset(), None, ())], ids=["none", "unreadable"])
 def test_with_no_usable_baseline_every_status_the_form_lacks_is_new(baseline):
-    routing = _derive(["S-1", "T-2", "R-1"], baseline=baseline)
-    assert dict(routing.status) == {"S-1": "NEW", "T-2": "NEW", "R-1": "NEW"}
-    assert (routing.to_agent, routing.carried, routing.copy_primary) == (("S-1", "R-1"), (), {"T-2": "S-1"})
+    routing = _derive(["S-1", "T-2", "S-3", "R-1"], baseline=baseline)
+    assert dict(routing.status) == {"S-1": "NEW", "T-2": "NEW", "S-3": "NEW", "R-1": "NEW"}
+    assert (routing.to_agent, routing.carried, routing.copy_primary) == (("S-1", "T-2", "R-1"), (), {"S-3": "S-1"})
 
 
 def test_only_a_lacking_delta_status_derives_a_status_and_the_form_s_own_values_stand_for_every_other_row():
@@ -2417,7 +2258,7 @@ def test_only_a_lacking_delta_status_derives_a_status_and_the_form_s_own_values_
 
 
 def test_a_lacking_map_that_does_not_apply_changes_nothing():
-    statuses = {"S-1": "NEW", "T-2": "UPDATED", "I-3": "NEW", "D-1": "UPDATED", "D-2": "UNCHANGED", "E-5": "NEW", "R-1": "UPDATED"}
+    statuses = {"S-1": "NEW", "T-2": "UPDATED", "S-3": "NEW", "D-1": "UPDATED", "D-2": "UNCHANGED", "E-5": "NEW", "R-1": "UPDATED"}
     rows = [{"id": finding_id, "component": "c", "delta_status": status} for finding_id, status in statuses.items()]
     groups = tachi_parsers.parse_correlation_groups(SECTION_4A, member_ids=list(statuses))["groups"]
     baseline = rules.BaselineScores(True, None, "legacy", {i: make_row(i) for i in ("D-1", "D-2", "R-1")}, {}, frozenset(), None, ())

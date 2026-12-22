@@ -1624,7 +1624,7 @@ threats.md + optional artifacts (risk-scores.md, compensating-controls.md)
 | Schema | New Fields | Purpose |
 |--------|-----------|---------|
 | `finding.yaml` | `delta_status` (NEW/UNCHANGED/UPDATED/RESOLVED), `baseline_run_id` (nullable string) | Finding lifecycle tracking relative to baseline |
-| `risk-scoring.yaml` | `score_source` (inherited/fresh), `score_bounds` (min/max object, nullable) | Score inheritance for stable findings, bounded scoring for new findings |
+| `risk-scoring.yaml` | `score_source` (inherited/fresh), `score_bounds` (min/max object, nullable; legacy and read-only since Feature 488) | Score inheritance for stable findings |
 | `compensating-controls.yaml` | `control_carry_forward` (boolean), `rescan_scope` (full/incremental) | Control status inheritance and incremental re-scan scoping |
 
 ### Component 2: Coverage Checklists Schema
@@ -1656,12 +1656,12 @@ New/modified phases:
 
 **File modified**: `.claude/agents/tachi/risk-scorer.md`
 **Type**: Extended existing agent with delta-aware scoring
-**Purpose**: Support score inheritance for stable findings and bounded scoring for new findings.
+**Purpose**: Support score inheritance for stable findings and fresh scoring for new findings.
 
 Delta-aware scoring rules:
 - **UNCHANGED**: Inherit all scores (composite, CVSS vector, governance fields) verbatim from baseline. `score_source: inherited`, because the finding's scoring inputs come from the baseline.
 - **UPDATED**: Re-score fresh using full 4-dimensional model. `score_source: fresh`, because the finding's scoring inputs are assessed this run.
-- **NEW**: Score fresh with CVSS base bounded within +/-1.0 of category defaults from `schemas/risk-scoring.yaml`. `score_source: fresh`, for the same reason. `score_source` says where a finding's scoring inputs came from, not its delta status, so a correlated peer that copies its primary takes the primary's source: a NEW or UPDATED peer of a carried primary is `inherited`, and one of a primary assessed this run is `fresh` (Feature 374).
+- **NEW**: Score fresh. `score_source: fresh`, for the same reason. The CVSS base score isn't bounded: a freshly assessed one more than 1.0 from its category default in `schemas/risk-scoring.yaml` is flagged (Feature 488). `score_source` says where a finding's scoring inputs came from, not its delta status, so a correlated peer that copies its primary takes the primary's source. A peer is copied only within one scoring category and only from a primary assessed this run, so a copied peer is `fresh` (Features 374 and 488).
 - **RESOLVED**: Retain last-known scores for historical reference.
 
 ### Component 5: Control Analyzer Agent Enhancement
@@ -1685,7 +1685,7 @@ Carry-forward rules:
 | Skill | Updates | New Reference |
 |-------|---------|---------------|
 | `tachi-orchestration` | Baseline detection rules, finding registry format, coverage gate specification in SKILL.md | `references/baseline-correlation.md` -- file detection priority, finding registry extraction, fingerprint computation, matching algorithm with tie-breaking, delta classification rules, sequential ID assignment, baseline metadata extraction |
-| `tachi-risk-scoring` | Score inheritance rules, bounded scoring specification, score_source field derivation | None (rules added to SKILL.md) |
+| `tachi-risk-scoring` | Score inheritance rules, category-default flag (no bound, Feature 488), score_source field derivation | None (rules added to SKILL.md) |
 | `tachi-control-analysis` | Carry-forward rules, incremental re-scan specification, rescan_scope derivation | None (rules added to SKILL.md) |
 
 ### Component 7: Output Template Updates

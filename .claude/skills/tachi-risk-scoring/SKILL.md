@@ -38,6 +38,8 @@ When a finding has `delta_status: UNCHANGED`, all scoring fields are inherited v
 | `composite_score` | Copy verbatim | Derived from unchanged inputs |
 | `severity_band` | Copy verbatim | Derived from unchanged composite |
 
+The renderer recomputes the derived values from these inherited inputs and flags each change (ADR-050 D9). When a tachi rule changes, it corrects a carried finding once. It recomputes a carried reachability after that only when the architecture file, and that component's trust level or flows, changed. `--rescore` sends named findings back to the agent.
+
 **When to inherit**: Only when `delta_status` is `UNCHANGED`. The finding's component, threat, likelihood, and impact must all match the baseline exactly.
 
 **When NOT to inherit**: `UPDATED` findings are re-scored fresh using the full 4-dimensional model. `NEW` findings are scored fresh. `RESOLVED` findings retain last-known scores but are not actively scored.
@@ -46,32 +48,14 @@ When a finding has `delta_status: UNCHANGED`, all scoring fields are inherited v
 
 Every scored finding includes `score_source` (per `schemas/risk-scoring.yaml` v1.1):
 
-- `"inherited"` — The finding's scoring inputs come from the baseline: scores carried from it (UNCHANGED, RESOLVED), and a NEW or UPDATED correlated peer that copies a carried primary
-- `"fresh"` — The finding's scoring inputs were assessed this run (NEW, UPDATED), and a NEW or UPDATED correlated peer that copies a primary assessed this run
+- `"inherited"` — The finding's scoring inputs come from the baseline: scores carried from it (UNCHANGED, RESOLVED)
+- `"fresh"` — The finding's scoring inputs were assessed this run (NEW, UPDATED, or listed in `--rescore`), and a NEW or UPDATED correlated peer that copies a primary assessed this run. A peer is copied only within one scoring category, and only from such a primary
 
 `score_source` says where a finding's scoring inputs came from, so a copied peer takes its primary's source.
 
-### Bounded Scoring for NEW Findings
+### No Bound, and the Category-Default Flag
 
-When scoring `NEW` findings from Phase 2 isolated discovery, the CVSS base score is constrained within ±1.0 of the category default. This prevents score drift from LLM non-determinism while still allowing meaningful differentiation between findings in the same category.
-
-**Formula**: `clamped_score = clamp(assessed_score, category_default - 1.0, category_default + 1.0)`, where `clamp(v, min, max)` returns `min` if `v < min`, `max` if `v > max`, and `v` otherwise. The outer bounds are always [0.0, 10.0].
-
-**Applicability**:
-
-| Delta Status | Bounding Applied? | Rationale |
-|-------------|-------------------|-----------|
-| `NEW` | Yes | No established context — bound to category default to prevent outlier scores |
-| `UPDATED` | No | Re-scored fresh with full context — established finding with history |
-| `UNCHANGED` | No | Scores inherited verbatim — no scoring occurs |
-| `RESOLVED` | No | Scores retained from baseline — no scoring occurs |
-
-**Edge cases at CVSS extremes**:
-- Category default 9.5 → bounded range 8.5–10.0 (CVSS ceiling caps upper bound)
-- Category default 1.0 → bounded range 0.0–2.0 (CVSS floor caps lower bound)
-- Category default 0.5 → bounded range 0.0–1.5 (floor applies)
-
-**When no baseline is present**: Bounding does not apply. All findings are scored without constraints using the standard 4-dimensional model.
+No CVSS base score is bounded to the category default: every finding scores what its assessed vector gives, before the asset modifier. The renderer flags a freshly assessed finding (NEW, UPDATED, without a usable baseline row, or in `--rescore`) whose base score is more than 1.0 from its category's default, as `divergent:cvss_base:category-default`. The flag is for a person to look at, and it changes no score. A peer that copies its primary's assessment doesn't carry it (`references/cvss-vectors.md`).
 
 ### First Run Behavior
 

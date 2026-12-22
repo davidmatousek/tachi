@@ -118,7 +118,7 @@ Parse the correlation table to identify finding groups:
 | Threat Summary | Per-agent perspective summaries |
 | Risk Level | Highest risk among group members |
 
-Store correlation groups for use in the Composite Calculation phase: primary findings receive full scoring; correlated peers inherit the primary's scores.
+Store correlation groups for use in the Composite Calculation phase: primary findings receive full scoring; a correlated peer takes its primary's assessment only when both are in the same scoring category.
 
 **Component-to-DFD Mapping**:
 
@@ -235,26 +235,7 @@ For each data row (after the header and separator rows), extract:
 
 ### 2c. Trust Level Normalization
 
-The Trust Level column value MUST be normalized to one of exactly three canonical values: `Untrusted`, `Semi-Trusted`, or `Trusted`. Real-world `threats.md` files exhibit capitalization and phrasing variations. Apply the following normalization rules in order:
-
-**Step 1 -- Case-insensitive match against canonical values**:
-- `untrusted` (any case) → `Untrusted`
-- `semi-trusted` or `semi trusted` (any case, with or without hyphen) → `Semi-Trusted`
-- `trusted` (any case, but NOT matching "untrusted" or "semi-trusted") → `Trusted`
-
-**Step 2 -- Keyword-based classification for non-standard phrasing**:
-
-If Step 1 does not produce a match, classify by scanning for keywords (case-insensitive):
-
-| Keywords Present | Normalized Trust Level |
-|------------------|----------------------|
-| "untrust", "external", "public", "internet", "unauth" | `Untrusted` |
-| "semi", "dmz", "perimeter", "gateway", "partial" | `Semi-Trusted` |
-| "trust", "internal", "private", "backend", "core" | `Trusted` |
-
-**Keyword precedence**: If multiple keywords match across categories, apply the most restrictive (lowest trust) level. "Semi" keywords take precedence over "Trusted" keywords; "Untrusted" keywords take precedence over all others.
-
-**Step 3 -- Unresolvable trust level**: If neither Step 1 nor Step 2 produces a classification, default to `Semi-Trusted` and emit a warning: `"Trust level '{original_value}' for zone '{zone_name}' could not be classified; defaulting to Semi-Trusted"`.
+Resolve each Trust Level label to `Untrusted`, `Semi-Trusted` or `Trusted` as Section 2c of `.claude/skills/tachi-risk-scoring/references/trust-zones.md` states. That section is the one statement of the rule, and `.claude/skills/tachi-risk-scoring/references/reachability-analysis.md` states the entry-point raise that applies after it.
 
 ### 2d. Zone Name Normalization
 
@@ -726,9 +707,9 @@ When Section 4a correlation groups exist in the parsed input:
 
 1. **Identify primary finding**: The first finding ID listed in the correlation group is the primary
 2. **Score the primary**: Apply full four-dimensional scoring (CVSS, exploitability, scalability, reachability) to the primary finding
-3. **Peers inherit scores**: All correlated peer findings receive the same dimensional scores, composite score, severity band, and governance fields as the primary finding
-4. **Rationale**: Correlated findings represent the same underlying issue from different perspectives. Independent scoring would create inconsistencies; inheritance ensures the group is treated as a coherent risk unit
-5. **SC-001 exemption**: Correlated peer groups are excluded from the score differentiation metric (SC-001). Peers intentionally receive identical scores; this is correct behavior, not a differentiation failure
+3. **Same-category peers inherit**: A peer in its primary's scoring category receives the same dimensional scores, composite score, severity band, and governance fields as the primary finding. A peer in another category is scored on its own
+4. **Rationale**: A group collects related threats to one component. Its members are separate findings, not one issue. Two limits apply: peers of one category still share a score although their threats may differ, and the report's remediation roadmap still lists a group's peers under its primary
+5. **SC-001 exemption**: Peers that inherit their primary's scores are excluded from the score differentiation metric (SC-001). They intentionally receive identical scores; this is correct behavior, not a differentiation failure
 
 ### Computation Sequence
 
@@ -742,7 +723,7 @@ For each finding (after parsing, in order):
 6. Calculate composite: `(0.35 × cvss_base) + (0.30 × exploitability) + (0.15 × scalability) + (0.20 × reachability)`
 7. Map composite to severity band
 8. If the finding is a correlation group primary: store scores for peer inheritance
-9. If the finding is a correlation group peer: copy all scores from the primary instead of computing
+9. If the finding is a correlation group peer in its primary's scoring category: copy all scores from the primary instead of computing
 
 ### Output per Finding
 
@@ -835,13 +816,13 @@ Overridden values MUST be preserved in both output formats (risk-scores.md and r
 
 ### Correlation Group Governance
 
-Governance fields for correlation groups follow the same inheritance rule as scoring fields (Section 7):
+Governance fields for correlation groups follow the same inheritance rule as scoring fields (Section 7), so only a peer in its primary's scoring category inherits them:
 
 1. The **primary finding** receives governance fields derived from its severity band
-2. All **correlated peer findings** inherit the primary's governance fields identically
+2. Each **correlated peer finding in the primary's scoring category** inherits the primary's governance fields identically
 3. If a human overrides governance fields on the primary, peers should reflect the same override
 
-This ensures a correlation group — which represents a single underlying risk from multiple perspectives — receives consistent remediation tracking.
+A peer in another scoring category takes the governance of its own severity band.
 
 ### Output per Finding
 
@@ -1057,7 +1038,7 @@ Reproduce the methodology content defined in `templates/tachi/output-schemas/ris
 3. **Composite Score Formula**: The weighted sum formula with the actual weights used
 4. **Severity Band Mapping**: Table mapping composite score ranges to severity bands with default SLAs and dispositions
 5. **Data Sources**: Description of inputs consumed (threat findings, trust zone data, architecture documentation, category default vectors)
-6. **Reproducibility**: Temperature 0 setting and +/- 0.5 tolerance per dimension
+6. **Reproducibility**: Temperature 0 setting, and the observed range between runs on public inputs (scoring only, not a guarantee): https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md
 
 **Generation rules**:
 - The methodology section content is static for a given schema version -- it does not vary between scoring runs

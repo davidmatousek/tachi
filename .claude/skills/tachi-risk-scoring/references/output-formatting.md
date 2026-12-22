@@ -47,7 +47,7 @@ All dimension scores and composite scores are formatted with exactly one decimal
 
 ### Correlation Group Display
 
-Correlated peer findings appear in the table with their own IDs. A NEW or UPDATED peer takes its primary's assessment and is scored with its own asset tags, so it shows its primary's scores when the tags are equal, and `divergent` in the Flags column when its own tags moved its composite. An UNCHANGED peer keeps its own scores and shows `divergent` when they differ from its primary's. No other notation is needed in the table -- a peer looks like any independently scored finding.
+Correlated peer findings appear in the table with their own IDs. A NEW or UPDATED peer in its primary's scoring category, whose primary the agent assessed this run, takes that assessment and is scored with its own asset tags, so it shows its primary's scores when the tags are equal, and `divergent` in the Flags column when its own tags moved its composite. Every other peer has its own assessment. An UNCHANGED peer keeps its own scores and shows `divergent` when it is in its primary's category and they differ from its primary's. No other notation is needed in the table -- a peer looks like any independently scored finding.
 
 ### Resolved Findings (Section 2a)
 
@@ -94,7 +94,7 @@ Section 3 of risk-scores.md provides per-finding breakdowns. One subsection per 
 
 #### Reachability
 
-{the Score and Trust Zone line and the rationale}
+{the Score and Trust Zone line, the Trust lines where they apply (`trust-zones.md` 2c, `reachability-analysis.md`) and the rationale}
 ```
 
 ### Field Rules
@@ -118,7 +118,7 @@ Section 3 of risk-scores.md provides per-finding breakdowns. One subsection per 
 
 ### Correlation Group Display in Breakdown
 
-A finding in a correlation group has a `**Correlation Group**:` line after the Category line, and every member has its own subsection. A primary's line names its group and its peers (up to ten, then a count). A NEW or UPDATED peer takes its primary's assessment, so its rationale is its primary's text with the slots filled against the peer's own values, and its table is scored with the peer's own asset tags. With equal tags the table equals its primary's. Its line reads `Scores inherited from primary finding {primary_id} ({group})` while its table equals its primary's, and `Assessment inherited from primary finding {primary_id} ({group}); scored with its own asset tags` when its own tags moved its CVSS score. A peer whose own tags moved its composite also carries the `divergent` flag in its Integrity line. An UNCHANGED peer's line says that it keeps its own score, its table shows its own scores, and its Integrity line carries `divergent` when they differ from its primary's.
+A finding in a correlation group has a `**Correlation Group**:` line after the Category line, and every member has its own subsection. A primary's line names its group and its peers (up to ten, then a count). A NEW or UPDATED peer that takes its primary's assessment (the same scoring category only) has a rationale that is its primary's text with the slots filled against the peer's own values, and its table is scored with the peer's own asset tags. With equal tags the table equals its primary's. Its line reads `Scores inherited from primary finding {primary_id} ({group})` while its table equals its primary's, and `Assessment inherited from primary finding {primary_id} ({group}); scored with its own asset tags` when its own tags moved its CVSS score. A peer whose own tags moved its composite also carries the `divergent` flag in its Integrity line. An UNCHANGED peer's line says that it keeps its own score, its table shows its own scores, and its Integrity line carries `divergent` when they differ from its primary's.
 
 ---
 
@@ -159,7 +159,7 @@ Section 4 of risk-scores.md provides a consolidated governance tracking table.
 - Every scored finding must appear (no omissions)
 - Owner column reads `Unassigned` for a fresh finding, and shows the baseline's owner for a carried one
 - Review Date calculated per governance rules: scoring date + SLA duration, with the carried-forward rules in `severity-bands.md`
-- NEW and UPDATED correlation group peers take the governance of their own band, as any NEW or UPDATED finding does (fresh when NEW, the UPDATED rule otherwise), and an UPDATED peer keeps its own owner
+- NEW and UPDATED correlation group peers, copied or not, take the governance of their own band, as any NEW or UPDATED finding does (fresh when NEW, the UPDATED rule otherwise), and an UPDATED peer keeps its own owner
 
 ---
 
@@ -174,7 +174,7 @@ Section 5 of risk-scores.md documents how scores were calculated. This section i
 3. **Composite Score Formula**: Weighted sum formula with actual weights
 4. **Severity Band Mapping**: Score ranges to bands with SLAs and dispositions
 5. **Data Sources**: Inputs consumed (findings, trust zones, architecture, category defaults)
-6. **Reproducibility**: Temperature 0 and ±0.5 tolerance for the agent's assessments, and exact, deterministic arithmetic for everything the renderer computes
+6. **Reproducibility**: Temperature 0 for the agent's assessments, which can still differ between runs (the observed range on public inputs, covering scoring only and not a guarantee, is in https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md), and exact, deterministic arithmetic for everything the renderer computes
 
 **Rules**:
 - Content is static -- does not vary between scoring runs

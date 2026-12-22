@@ -12,16 +12,28 @@
   "block_tags": null,
   "counts": {
     "findings": 6,
-    "findings_with_flags": 0,
-    "flags_by_kind": {},
+    "findings_with_flags": 6,
+    "flags_by_kind": {
+      "unchecked": 6
+    },
     "normalized": 0
   },
   "findings": {
     "D-1": {
       "case": "dos-on-untagged",
       "component": "tool-server-1",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "D",
@@ -60,8 +72,18 @@
     "E-1": {
       "case": "secrets-is-no-op",
       "component": "model-gateway",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "E",
@@ -100,8 +122,18 @@
     "I-1": {
       "case": "pii-is-no-op",
       "component": "vector-store-a",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "I",
@@ -140,8 +172,18 @@
     "S-1": {
       "case": "spoofing-on-untagged",
       "component": "tool-server-1",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "S",
@@ -180,8 +222,18 @@
     "T-1": {
       "case": "elevated-by-secrets",
       "component": "model-gateway",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "T",
@@ -220,8 +272,18 @@
     "T-2": {
       "case": "elevated-by-pii",
       "component": "vector-store-a",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "T",
@@ -260,7 +322,7 @@
   },
   "flag_reading": [
     "A flag is kind:field:cause, and the field is the value whose status the flag describes, by its schemas/risk-scoring.yaml name: cvss_base, composite_score, severity_band, remediation_sla, risk_disposition, review_date, reachability.",
-    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
+    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A score that a release up to v4.48.7 held to a bound takes 'bound-removed', a reachability that the new trust rules move takes 'trust-rule', and a composite or band that only those causes moved takes 'rule-change'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
     "A rounding-only composite difference is normalized and counted and never flagged: only a band that it moves is flagged, as severity_band:rounding.",
     "basis 'pinned': the string is in the closed vocabulary of contracts/module-signatures.md, and a test requires it. 'optional': the renderer may add the flag or not, and a test accepts both. Only the flags on a value that the input's form lacks are optional, because the cause for those is open (S-12(b), named by T032).",
     "A flag that the renderer adds and that is not listed is a defect of one side: the list is complete for the cases here."
@@ -306,13 +368,6 @@
     "tags": {},
     "warning": true
   },
-  "unflagged": [
-    "S-1",
-    "T-1",
-    "T-2",
-    "I-1",
-    "D-1",
-    "E-1"
-  ],
+  "unflagged": [],
   "variant": "tagged"
 }

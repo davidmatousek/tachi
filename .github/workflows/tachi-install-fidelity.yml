@@ -194,6 +194,19 @@ on:
       - docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md   # F-374 (T114) — test_contract_text_374.py reads the completion rule and the end marker's words (input)
       - specs/374-large-architecture-pipeline-resilience/contracts/threat-model-records.md   # F-374 (T114) — test_contract_text_374.py reads the recorded frame and the class table (input)
       - specs/374-large-architecture-pipeline-resilience/contracts/part-files.md   # F-374 (T114, W2′ close) — test_contract_text_374.py reads PR 2's key sets, stages and slots (input)
+      # --- Feature 488, PR 1 (T029): three new modules for f374-offline and
+      #     f374-py39-floor, and the three files that test_contract_text_488.py
+      #     reads and no entry above covers. Its other inputs match entries
+      #     above: skills, agents, commands, adapters, schemas, templates,
+      #     scripts/*.py and the fixture generator. The examples that
+      #     test_scoring_rules_488.py reads match examples/** ---
+      - tests/scripts/test_trust_resolver.py          # F-488 (T006) — the trust-label resolver's table
+      - tests/scripts/test_scoring_rules_488.py       # F-488 (T007) — PR 1's scoring rules; imports test_tachi_scoring_rules.py's helpers
+      - tests/tools/score_variance.py                 # F-488 (T009) — the variance tool, which test_scoring_rules_488.py imports
+      - tests/scripts/test_contract_text_488.py       # F-488 (T028) — PR 1's drift checks; imports test_contract_text_374.py's helpers
+      - docs/architecture/01_system_design/README.md  # F-488 (T028) — swept for the old bound (input)
+      - docs/architecture/00_Tech_Stack/README.md     # F-488 (T028) — swept for the old bound (input)
+      - specs/488-scoring-delta-rules/contracts/pr1-scoring.md   # F-488 (T028) — the flag legend's source (input)
       - tests/scripts/generate_large_arch_fixture.py  # F-374 (T020) — the fixture generator test_fixture_374.py drives
       - tests/scripts/fixtures/large_arch/**          # F-374 (T019) — the synthetic large-architecture fixture (S-4)
       - tests/scripts/coverage-f374.ini               # F-374 (D16) — the coverage gate's config
@@ -357,6 +370,8 @@ jobs:
             tests/scripts/test_tachi_parts.py \
             tests/scripts/test_tachi_stage.py \
             tests/scripts/test_tachi_scoring_rules.py \
+            tests/scripts/test_trust_resolver.py \
+            tests/scripts/test_scoring_rules_488.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \
@@ -369,6 +384,7 @@ jobs:
             tests/scripts/test_sarif_identity.py \
             tests/scripts/test_fixture_374.py \
             tests/scripts/test_contract_text_374.py \
+            tests/scripts/test_contract_text_488.py \
             tests/scripts/test_reference_paths.py \
             tests/scripts/test_cvss_category_defaults.py \
             tests/scripts/test_sarif_common_affected_assets.py \
@@ -410,6 +426,8 @@ jobs:
             tests/scripts/test_tachi_parts.py \
             tests/scripts/test_tachi_stage.py \
             tests/scripts/test_tachi_scoring_rules.py \
+            tests/scripts/test_trust_resolver.py \
+            tests/scripts/test_scoring_rules_488.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \
@@ -422,6 +440,7 @@ jobs:
             tests/scripts/test_sarif_identity.py \
             tests/scripts/test_fixture_374.py \
             tests/scripts/test_contract_text_374.py \
+            tests/scripts/test_contract_text_488.py \
             tests/scripts/test_reference_paths.py \
             tests/scripts/test_cvss_category_defaults.py \
             -v

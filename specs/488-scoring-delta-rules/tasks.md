@@ -218,7 +218,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
 ## Phase 1.1: Setup (W0)
 
-- [ ] T001 (W0 · X · devops) Record the pre-state in a scratch clone of the branch tip. Run the `f374-offline` module list and `tachi-pytest.yml`'s gated list, and record the literal pass, fail and skip totals and the known failures, which are the baseline for "unchanged" (0.15 d) — specs/488-scoring-delta-rules/test-results/prestate.md
+- [X] T001 (W0 · X · devops) Record the pre-state in a scratch clone of the branch tip. Run the `f374-offline` module list and `tachi-pytest.yml`'s gated list, and record the literal pass, fail and skip totals and the known failures, which are the baseline for "unchanged" (0.15 d) — specs/488-scoring-delta-rules/test-results/prestate.md
 - [X] T002 [P] (W0 · L · tester) [MANUAL-ONLY] L0 control (P-15, RK-9). With v4.48.7 installed in a scratch adopter, run `/tachi.threat-model` twice on copies of `examples/mermaid-agentic-app`. Record the likelihood distribution (NEW and all), layers, patterns, model, effort and stop reasons. This must land before any rubric text exists on any branch (0.30 d) — specs/488-scoring-delta-rules/test-results/live-L0-control.md
 - [X] T003 [P] (W0 · ADR · architect) Amend for PR 1:
   - ADR-018: the bound becomes a flag;
@@ -242,8 +242,8 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 - T013 also lands `derived_cause`, and `cvss_chain` loses `score_bounds`.
 - T025 asserts the non-canonical label in Section 3 only. The contract's pin table names the lane that moves each existing test pin.
 
-- [ ] T006 [P] (W1 · T · senior-backend-engineer) Test-first: the resolver's table of at least 20 labels. It covers canonical labels, stems, negations, qualifiers, two-level labels, no match, every US-3 example and W-6's Untrusted case (pr1 §3) (0.20 d) — tests/scripts/test_trust_resolver.py
-- [ ] T007 [P] (W1 · T · senior-backend-engineer) Test-first: pr1 §12's cases:
+- [X] T006 [P] (W1 · T · senior-backend-engineer) Test-first: the resolver's table of at least 20 labels. It covers canonical labels, stems, negations, qualifiers, two-level labels, no match, every US-3 example and W-6's Untrusted case (pr1 §3) (0.20 d) — tests/scripts/test_trust_resolver.py
+- [X] T007 [P] (W1 · T · senior-backend-engineer) Test-first: pr1 §12's cases:
   - the carried CVSS decision table, step by step;
   - §1's precedence (one flag per kind and field; `rule-not-applied` suppresses `input:reachability:out-of-range`), and the two retired flags read without error and dropped;
   - §2, including a higher marker;
@@ -259,15 +259,15 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
   - FR-2's acceptance: 3 category-default flags and 2 corrections print on separate lines, and the exit code equals the run's without the 3 (US-1 #2, #3).
 
   The decision-table cases are committed first, on T's branch, by about 0.5 d, so S1's T013 can start (H4) (0.55 d) — tests/scripts/test_scoring_rules_488.py
-- [ ] T008 [P] (W1 · F · tester) Update the fixture oracle and add a variant:
+- [X] T008 [P] (W1 · F · tester) Update the fixture oracle and add a variant:
   - remove the generator's clamp (`chain_tenths`, `legacy_check`);
   - add the `rules-upgrade` variant beside the pinned set: legacy form, v4.48.5 to v4.48.7 renderer form, a borrowed cross-category peer, a baseline without `architecture.md`, and P-4's 4.0-beside-5.5 row;
   - after T011's checkpoint, the oracle applies S-5's resolver, FR-7's raise and FR-3's same-category routing. The generator's own trust and reachability copy (`REACH_*`, `reach_value` and its compound-label flag) is replaced by calls to `tachi_scoring_rules.resolve_trust_label` and `entry_points`, and the generator writes no retired flag (FR-6.1, S-3; architect M-10, PM W-7);
   - the oracle's methodology text matches the renderer's new 5.6 wording (FR-9.1, PM W-6);
   - attribute every moved pinned byte to a decision (FR-24) (0.60 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/rules-upgrade/, tests/scripts/test_fixture_374.py
-- [ ] T009 [P] (W1 · T · senior-backend-engineer) Write the variance tool, which isn't shipped. For each finding it prints the minimum and maximum CVSS and composite, and its band changes. For the run set it prints the band-change count, N, model, effort, date, version and input SHA-256 (S-9) (0.10 d) — tests/tools/score_variance.py
-- [ ] T010 (W1 · S1 · senior-backend-engineer) Move `bounds()` to `tachi_scoring_rules._LEGACY_BOUNDS`, for legacy reading only. Add `category_default_gap()` (pr1 §1) (0.10 d) — scripts/tachi_scoring.py, scripts/tachi_scoring_rules.py
-- [ ] T011 (W1 · S1 · senior-backend-engineer) The interfaces slice:
+- [X] T009 [P] (W1 · T · senior-backend-engineer) Write the variance tool, which isn't shipped. For each finding it prints the minimum and maximum CVSS and composite, and its band changes. For the run set it prints the band-change count, N, model, effort, date, version and input SHA-256 (S-9) (0.10 d) — tests/tools/score_variance.py
+- [X] T010 (W1 · S1 · senior-backend-engineer) Move `bounds()` to `tachi_scoring_rules._LEGACY_BOUNDS`, for legacy reading only. Add `category_default_gap()` (pr1 §1) (0.10 d) — scripts/tachi_scoring.py, scripts/tachi_scoring_rules.py
+- [X] T011 (W1 · S1 · senior-backend-engineer) The interfaces slice:
   - `TrustResolution` and `resolve_trust_label` (§3);
   - `ArchitectureChange` and `architecture_change` (§5);
   - `SCORING_RULES = 2` and `read_rules_marker` (§2);
@@ -275,7 +275,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
   - `reachability.raised_by` in `_INPUT_FIELDS`, with validation.
 
   Also stub every other public signature of pr1 §1 to §10 that S2 and S4 call: `category_default_gap`, `route_scorer_units`' `rescore` keyword, `rule_change_corrections`, `borrowed_from` and `BaselineRow.persisted_flags`. Each raises `NotImplementedError` until its task lands. Commit on S1's branch as soon as T006 passes, and again after T013, T016 and T021 (H4 hand-offs) (0.45 d) — scripts/tachi_scoring_rules.py
-- [ ] T012 [P] (W1 · S4 · senior-backend-engineer) Split the `risk-score` stage's count keys out of the shared set: `category_default`, `rule_changes`, `recomputed_after_change`, `rule_not_applied`, `borrowed`, `rescored`, `kept_after_change`, `flows_unmatched`, `level_differences`. `divergent` stops counting the category-default flag (pr1 §1). `_params` accepts `params.rescore` as a sorted, unique list of finding IDs, each matching the finding-ID form, at most `MAX_IDS` long. It is the only list-valued params key, and its tests go in `test_tachi_parts.py` (architect M-2 ruling). Lands in one commit with S3's T085 (H6, through T030) (0.15 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
+- [X] T012 [P] (W1 · S4 · senior-backend-engineer) Split the `risk-score` stage's count keys out of the shared set: `category_default`, `rule_changes`, `recomputed_after_change`, `rule_not_applied`, `borrowed`, `rescored`, `kept_after_change`, `flows_unmatched`, `level_differences`. `divergent` stops counting the category-default flag (pr1 §1). `_params` accepts `params.rescore` as a sorted, unique list of finding IDs, each matching the finding-ID form, at most `MAX_IDS` long. It is the only list-valued params key, and its tests go in `test_tachi_parts.py` (architect M-2 ruling). Lands in one commit with S3's T085 (H6, through T030) (0.15 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
 
 **Checkpoints:**
 - T011 committed on S1's branch: S2 and S4 may start.
@@ -289,30 +289,30 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
 **Independent test:** T007's SC-1 and decision-table cases, and T030's offline SC-1 run.
 
-- [ ] T013 [US1] (W1 · S1 · senior-backend-engineer) Remove the bounds from `cvss_chain` (`assessed = base`; `clamp_cause` keeps `ceiling`). Rewrite `check_carried_vector` to pr1 §1's decision table, and detect a derived field's `rule-change` cause (0.35 d) — scripts/tachi_scoring_rules.py
-- [ ] T014 [P] [US1] (W1 · T · senior-backend-engineer) Replace the `bound-n17c` cases with the decision table's, and cover `_LEGACY_BOUNDS` reading only (0.15 d) — tests/scripts/test_tachi_scoring_rules.py
-- [ ] T015 [US1] (W1 · S2 · senior-backend-engineer) `_score_fresh`: no clamp. The category-default flag goes on freshly assessed rows only, measured on `chain.base`. It gets its own summary line and never calls `run.warn` (FR-2) (0.20 d) — scripts/render-risk-scores.py
+- [X] T013 [US1] (W1 · S1 · senior-backend-engineer) Remove the bounds from `cvss_chain` (`assessed = base`; `clamp_cause` keeps `ceiling`). Rewrite `check_carried_vector` to pr1 §1's decision table, and detect a derived field's `rule-change` cause (0.35 d) — scripts/tachi_scoring_rules.py
+- [X] T014 [P] [US1] (W1 · T · senior-backend-engineer) Replace the `bound-n17c` cases with the decision table's, and cover `_LEGACY_BOUNDS` reading only (0.15 d) — tests/scripts/test_tachi_scoring_rules.py
+- [X] T015 [US1] (W1 · S2 · senior-backend-engineer) `_score_fresh`: no clamp. The category-default flag goes on freshly assessed rows only, measured on `chain.base`. It gets its own summary line and never calls `run.warn` (FR-2) (0.20 d) — scripts/render-risk-scores.py
 
 ## Phase 1.4: User Story 2 — Each finding gets its own kind of score (Priority: P1 · PR 1) · FR-3, FR-4
 
 **Independent test:** T007's §7 cases; T030's router run on `mermaid-agentic-app`'s finding set (SC-2); L3.
 
-- [ ] T016 [US2] (W1 · S1 · senior-backend-engineer) In `route_scorer_units`, a peer is copied only within its scoring category (`PREFIX_CATEGORY`) and only from a primary that went to the scorer in this run. Add the last keyword `rescore`. `peer_divergence` runs over same-category peers only (pr1 §7) (0.20 d) — scripts/tachi_scoring_rules.py
-- [ ] T017 [US2] (W1 · S2 · senior-backend-engineer) `_route` passes `params.rescore`. `_copy_peer` serves same-category peers only. `_correlation_line` gets new wording ("keeps its own category"), and the divergence check is limited to the same category (0.15 d) — scripts/render-risk-scores.py
-- [ ] T018 [P] [US2] (W1 · S3 · senior-backend-engineer) Correct "the same underlying issue" text and document the two limits (FR-4). Change `baseline-correlation.md`'s "Score fresh with bounds" cell. `risk-scorer.md`'s check line is updated once, after S3's last edit to it (T020), in the same commit (H7; R2-L1) (0.20 d) — templates/tachi/output-schemas/threats.md, .claude/skills/tachi-risk-scoring/references/severity-bands.md, .claude/agents/tachi/risk-scorer.md, adapters/claude-code/agents/risk-scorer.md, .claude/skills/tachi-orchestration/references/dispatch-rules.md, .claude/skills/tachi-orchestration/references/baseline-correlation.md
+- [X] T016 [US2] (W1 · S1 · senior-backend-engineer) In `route_scorer_units`, a peer is copied only within its scoring category (`PREFIX_CATEGORY`) and only from a primary that went to the scorer in this run. Add the last keyword `rescore`. `peer_divergence` runs over same-category peers only (pr1 §7) (0.20 d) — scripts/tachi_scoring_rules.py
+- [X] T017 [US2] (W1 · S2 · senior-backend-engineer) `_route` passes `params.rescore`. `_copy_peer` serves same-category peers only. `_correlation_line` gets new wording ("keeps its own category"), and the divergence check is limited to the same category (0.15 d) — scripts/render-risk-scores.py
+- [X] T018 [P] [US2] (W1 · S3 · senior-backend-engineer) Correct "the same underlying issue" text and document the two limits (FR-4). Change `baseline-correlation.md`'s "Score fresh with bounds" cell. `risk-scorer.md`'s check line is updated once, after S3's last edit to it (T020), in the same commit (H7; R2-L1) (0.20 d) — templates/tachi/output-schemas/threats.md, .claude/skills/tachi-risk-scoring/references/severity-bands.md, .claude/agents/tachi/risk-scorer.md, adapters/claude-code/agents/risk-scorer.md, .claude/skills/tachi-orchestration/references/dispatch-rules.md, .claude/skills/tachi-orchestration/references/baseline-correlation.md
 
 ## Phase 1.5: User Story 3 — Exposure that follows the data (Priority: P1 · PR 1) · FR-6 to FR-9
 
 **Independent test:** T006; T007's FR-7.2 case; SC-3 offline (T030) and live (L1).
 
-- [ ] T019 [US3] (W1 · S2 · senior-backend-engineer) The renderer's trust and exposure handling:
+- [X] T019 [US3] (W1 · S2 · senior-backend-engineer) The renderer's trust and exposure handling:
   - the resolver replaces `_label_level`, `_TRUST_WORDS` and the compound-label flag, and `_effective_zone` follows W-6;
   - entry points come from `parse_scope_data`'s `data_flows` and Section 2's zones;
   - a raised fresh row starts at 5.5, with the reason line;
   - the `flows-missing` and `flows-unmatched (<n>)` warnings;
   - `reachability.raised_by` is written;
   - the non-canonical label display (pr1 §3, §4) (0.45 d) — scripts/render-risk-scores.py
-- [ ] T020 [P] [US3] (W1 · S3 · senior-backend-engineer) Reference text, with the check lines updated (H7):
+- [X] T020 [P] [US3] (W1 · S3 · senior-backend-engineer) Reference text, with the check lines updated (H7):
   - `trust-zones.md` 2c states the resolver's rule word for word;
   - `reachability-analysis.md` gains the entry-point rule, attributed to tachi;
   - `risk-scorer.md` explains barrier counts and the rationale under the raise;
@@ -322,51 +322,51 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
 **Independent test:** the `rules-upgrade` variant (T008), rendered twice: the first run flags each change with its cause, and the second moves nothing (SC-9).
 
-- [ ] T021 [US4] (W1 · S1 · senior-backend-engineer) `rule_change_corrections` (pr1 §6's table, with `named`, `flows_differ` and `run_level` resolved from the stored zone). `borrowed_from` (§8). `BaselineRow.persisted_flags`, read from the Score Flags table. `"architecture.md"` joins `BASELINE_FILE_NAMES` (0.40 d) — scripts/tachi_scoring_rules.py
-- [ ] T022 [US4] (W1 · S4 · senior-backend-engineer) In `plan --stage risk-score`:
+- [X] T021 [US4] (W1 · S1 · senior-backend-engineer) `rule_change_corrections` (pr1 §6's table, with `named`, `flows_differ` and `run_level` resolved from the stored zone). `borrowed_from` (§8). `BaselineRow.persisted_flags`, read from the Score Flags table. `"architecture.md"` joins `BASELINE_FILE_NAMES` (0.40 d) — scripts/tachi_scoring_rules.py
+- [X] T022 [US4] (W1 · S4 · senior-backend-engineer) In `plan --stage risk-score`:
   - pin `architecture_copy`, `baseline_architecture_copy` and `baseline_threats` (the two architecture copies up to 1 MiB each, `baseline_threats` up to 16 MiB; `check_run_file`);
   - `--rescore`: parse, validate (exit 2 naming the ID; an already-fresh ID gets a note), and record the sorted IDs in `params.rescore` under the digest (pr1 §5, §10) (0.30 d) — scripts/tachi-stage.py
-- [ ] T023 [P] [US4] (W1 · S4 · senior-backend-engineer) Test-first for T022, run before it: the pins, refusals and notes, and `params.rescore` in the digest as a list (0.15 d) — tests/scripts/test_tachi_stage.py
-- [ ] T024a [US4] (W1 · S2 · senior-backend-engineer) In the renderer, the part that doesn't need T021:
+- [X] T023 [P] [US4] (W1 · S4 · senior-backend-engineer) Test-first for T022, run before it: the pins, refusals and notes, and `params.rescore` in the digest as a list (0.15 d) — tests/scripts/test_tachi_stage.py
+- [X] T024a [US4] (W1 · S2 · senior-backend-engineer) In the renderer, the part that doesn't need T021:
   - the rules marker is written and read;
   - §4a's summary lines and the per-component level-difference line;
   - a rescored row is scored fresh, kept UNCHANGED, governed with `band_change="corrected"` when the band moved, and flagged `override:cvss_base:rescored`;
   - methodology 5.6's text replaces the "+/- 0.5 tolerance" claim. It points to `docs/guides/RISK_SCORE_VARIANCE.md` by its repository URL, as the observed range on public inputs, covering scoring only (FR-9.1, PM W-6, architect L-11) (0.30 d) — scripts/render-risk-scores.py
-- [ ] T024b [US4] (W1 · S2 · senior-backend-engineer) After T021 lands on S1's branch (H4):
+- [X] T024b [US4] (W1 · S2 · senior-backend-engineer) After T021 lands on S1's branch (H4):
   - `_carry` applies `rule_change_corrections` and computes `band_with_baseline_tags` with the new rules (S-4);
   - S-8 on a pre-marker baseline: the peers of the pinned `baseline_threats`' Section 4a groups are checked with `borrowed_from` and flagged `unchecked:cvss_base:borrowed-primary=<ID>`, on their own summary line (count key `borrowed`);
   - from the marker on, that flag and `unchecked:reachability:rule-not-applied` are re-emitted from `BaselineRow.persisted_flags`;
   - a carried raised row's reason line reads "Raised to Semi-Trusted: receives data from <source> (Untrusted)" (L-8; architect M-3) (0.30 d) — scripts/render-risk-scores.py
-- [ ] T025 [P] [US4] (W1 · T · senior-backend-engineer) Test-first, extending the renderer's tests ahead of T024a and T024b:
+- [X] T025 [P] [US4] (W1 · T · senior-backend-engineer) Test-first, extending the renderer's tests ahead of T024a and T024b:
   - re-attributed goldens (FR-24 ledger in the test docstring);
   - §10's five `--rescore` tests;
   - the marker round trip;
   - an `unknown` architecture copy (US-4 #10);
   - S-8's borrowed flag and its re-emission from the persisted flags;
   - the non-canonical label display, `Semi-Trusted (label "Trusted (sandboxed)": qualifier, sandboxed)`, escaped, in the Scoring Inputs' trust row and in the reason line (pr1 §3, US-3 #5; PM W-8) (0.35 d) — tests/scripts/test_render_risk_scores.py
-- [ ] T026 [P] [US4] (W1 · S3 · senior-backend-engineer) Text:
+- [X] T026 [P] [US4] (W1 · S3 · senior-backend-engineer) Text:
   - the `--rescore` option in the command (usage, validation, the clock);
   - in the template: the CVSS column, Scoring Inputs (`raised_by`; `score_bounds` legacy), the Flags legend with "On later runs" and the two meanings of `divergent`, and methodology 5.6 pointing to the variance record by its repository URL, with the "+/- 0.5 tolerance" claim gone (FR-9.1, L-11) (0.25 d) — .claude/commands/tachi.risk-score.md, templates/tachi/output-schemas/risk-scores.md
 
 ## Phase 1.7: PR 1 sweep, wiring and validation (W1 exit to W2)
 
-- [ ] T027 [P] (W1 · S3 · senior-backend-engineer) FR-23's bound sweep:
+- [X] T027 [P] (W1 · S3 · senior-backend-engineer) FR-23's bound sweep:
   - `SKILL.md`; `cvss-vectors.md`, with the bounded-range table removed and its check line updated; `asset-modifiers.md`; `severity-bands.md`;
   - FR-9.1's sweep: in `output-formatting.md`'s and the adapter `risk-scorer.md`'s "Reproducibility" item, the ±0.5 tolerance claim becomes a pointer to the observed range, with a check line updated where the file carries one (H7; PM W-6);
   - `schemas/risk-scoring.yaml`, with `score_bounds` marked legacy and read-only;
   - the system-design README's three bound passages, with the init baseline regenerated in the same commit (H3) (0.40 d) — .claude/skills/tachi-risk-scoring/SKILL.md, .claude/skills/tachi-risk-scoring/references/cvss-vectors.md, .claude/skills/tachi-risk-scoring/references/asset-modifiers.md, .claude/skills/tachi-risk-scoring/references/severity-bands.md, .claude/skills/tachi-risk-scoring/references/output-formatting.md, adapters/claude-code/agents/risk-scorer.md, schemas/risk-scoring.yaml, docs/architecture/01_system_design/README.md, tests/fixtures/init-baseline-tree/docs/architecture/01_system_design/README.md
-- [ ] T028 (W1 · S3 · senior-backend-engineer) The drift tests:
+- [X] T028 (W1 · S3 · senior-backend-engineer) The drift tests:
   - PR 1's checks: no bound text in the sweep list; no "same underlying issue"; 2c equals the resolver's lists; the legend equals pr1 §1;
   - no "0.5 tolerance" or "±0.5" reproducibility claim in the renderer, the template, `output-formatting.md`, the adapter or the generator (FR-9.1, PM W-6);
   - `docs/guides/CONSUMER_GUIDE_TACHI.md` is outside the sweep (immutable by maintainer rule) and is never edited (PM I-2);
   - the bounded-range pin test is replaced by an absence test;
   - its `ts.bounds` unit cases move to `tachi_scoring_rules._LEGACY_BOUNDS` (legacy read only), or are deleted (L-4) (0.25 d) — tests/scripts/test_contract_text_488.py, tests/scripts/test_cvss_category_defaults.py
-- [ ] T085 (W1 · S3 · senior-backend-engineer) Keep F-374's text pins true for PR 1 (architect H-1):
+- [X] T085 (W1 · S3 · senior-backend-engineer) Keep F-374's text pins true for PR 1 (architect H-1):
   - `part-file-contract-shared.md`'s stage-record "counts" row states the `risk-score` set and the `compensating-controls` set separately, with pr1 §1's keys on the `risk-score` set only, and its check line is updated (H7);
   - in `test_contract_text_374.py`, the PR 1 count-key assertion compares each stage's set with its own row, and the `cvss-vectors` test reads the prefix-to-category table under its new heading.
 
   Same commit as T012's split (H6, through T030) (0.20 d) — .claude/skills/tachi-shared/references/part-file-contract-shared.md, tests/scripts/test_contract_text_374.py
-- [ ] T029 (W1 · X · devops) Wire `test_trust_resolver.py`, `test_scoring_rules_488.py` and `test_contract_text_488.py` into `f374-offline` and `f374-py39-floor` in one commit (H6). Add `paths:` entries for each module, and for each input that no existing glob covers: `docs/architecture/01_system_design/README.md`, `docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md`, and `specs/488-scoring-delta-rules/contracts/pr1-scoring.md` if the test reads it (architect M-7). The gated scripts are already in `coverage-f374.ini` (0.10 d) — .github/workflows/tachi-install-fidelity.yml
+- [X] T029 (W1 · X · devops) Wire `test_trust_resolver.py`, `test_scoring_rules_488.py` and `test_contract_text_488.py` into `f374-offline` and `f374-py39-floor` in one commit (H6). Add `paths:` entries for each module, and for each input that no existing glob covers: `docs/architecture/01_system_design/README.md`, `docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md`, and `specs/488-scoring-delta-rules/contracts/pr1-scoring.md` if the test reads it (architect M-7). The gated scripts are already in `coverage-f374.ini` (0.10 d) — .github/workflows/tachi-install-fidelity.yml
 - [ ] T030 (W1 · G · orchestrator) Integrate W1's lanes S1, S2, S3, S4, T and F as one commit: `git cherry-pick --no-commit` of each lane, then one commit. pr1 §1's vocabulary copies and H6's lock-step then land together (L-6). Push once (H5). G-0: CI green. T043 and T044 (D2) stay off-branch (0.25 d) — specs/488-scoring-delta-rules/test-results/gates.md
 - [ ] T031 (W2 · E2E · tester) Offline end-to-end in a scratch clone:
   - the full F-374 list and the new modules, with coverage of at least 80% (`coverage-f374.ini`);

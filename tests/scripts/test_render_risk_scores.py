@@ -36,6 +36,21 @@ The renderer's rows are checked in two ways: ``GOLDEN`` holds literal numbers th
 ``test_harness_the_literal_goldens_equal_the_shipped_arithmetic`` re-derives from the shipped arithmetic (``tachi_scoring``), and every other test reads the literals, so a
 wrong number in a test fails there first. Fixtures are synthetic (H8).
 
+**FR-24 ledger (Feature 488 PR 1): why each moved golden moved.** The rules are ``contracts/pr1-scoring.md``'s.
+
+* §1, no score bounds: no ``score_bounds`` is stored or passed to ``cvss_chain``; a NEW or peer score is its vector's.
+* §1, the category-default flag: ``S-10`` and ``R-1`` of the nine carry it on every run that assesses them (``FAR_IDS``), so
+  Section 6, the Flags column, the SARIF's ``score-flags`` and the clean-run goldens show it; the record counts it under
+  ``category_default`` and not ``divergent``.
+* §1, the closed vocabulary and the decision table: ``CLOSED_FLAGS``; a legacy row that scored its vector's base above 9.2
+  on an already elevated vector passes unflagged.
+* §4: ``make_threats_md`` writes a Data Flows table that raises nothing, so a clean run stays clean.
+* §6: a legacy row has no stored counts, so it carries ``unchecked:reachability:rule-not-applied``, which also takes the
+  place of ``input:reachability:out-of-range``.
+* §7: a peer copies only within its category and only from a primary assessed in this run. The copy tests use a same-category
+  peer (``SAME_SPECS``), the regroup and ``threats.sarif`` groups send their peers to the scorer, and the tests of what a peer
+  got from a carried legacy primary are gone with the copy itself.
+
 The groups of tests, by the task that turns them green:
 
 * ``test_harness_*``: no renderer needed; they check the synthetic inputs and the literals.
@@ -74,6 +89,8 @@ The groups of tests, by the task that turns them green:
   assessment and is scored with its own asset tags (the architect's cases C1 to C6), and the ±1.0 bound on a NEW finding applies only when a
   usable baseline ``risk-scores.md`` was read. ``test_template_*`` also pins the rendered rules' ``relationships`` and the driver's ``version``
   to the 1.1 template (the PM's W3 ruling 2, gaps A and C).
+* ``test_488_*`` (section 35, Feature 488 PR 1): what only a render shows of pr1 §1 to §10. The pure rules are in
+  ``test_scoring_rules_488.py``.
 * ``test_p0_5_*`` (section 33, W3's P0-5 and the architect's Q4): Section 3's MAESTRO Layer field and weighted table (exact ``Decimal``
   cells, a tie among them, the Composite row), the two sentences that a copied peer's correlation line can say, and the cap on the finding
   IDs that Section 1's reachability-default line names (at most ``sarif_common.PEER_CAP``, in S-2 order, then `` and N more``).
@@ -158,6 +175,13 @@ COMPONENTS = {  # name -> (DFD type, MAESTRO layer)
     LONG_COMPONENT: ("Process", "L1 " + DASH + " Foundation Model"),
     "vector-store": ("Data Store", "L2 " + DASH + " Data Operations"),
 }
+FLOWS = (  # (source, destination, data): every endpoint is a component, and no Untrusted source reaches a Trusted zone
+    ("client-portal", "edge-gateway", "Requests"),
+    ("edge-gateway", "auth-broker", "Session tokens"),
+    ("edge-gateway", "planner-agent", "Tasks"),
+    ("planner-agent", "vector-store", "Documents"),
+    ("planner-agent", LONG_COMPONENT, "Prompts"),
+)
 KIND_OF = {"External Entity": "external-entity", "Process": "process", "Data Store": "data"}  # the legacy generator's kinds
 CATEGORY_NAME = {
     "S": "Spoofing", "T": "Tampering", "R": "Repudiation", "I": "Information Disclosure", "D": "Denial of Service",
@@ -223,6 +247,11 @@ GOLDEN = {
     "AG-1": ("9.9", "4.5", "4.0", "2.5", "5.9", "Medium"),    # 5.915
     "R-1": ("1.8", "2.0", "2.0", "2.5", "2.0", "Low"),        # 2.03
 }
+FAR = "divergent:cvss_base:category-default"
+FAR_LINE = "Far from category default: %d findings assessed in this run have a CVSS score more than 1.0 from their category's default (Section 6 lists them)."
+# pr1 §1: two of the nine are more than 1.0 from their category's default, so every run that assesses them flags them:
+# S-10 (6.5, spoofing's 8.2) and R-1 (1.8, repudiation's 4.3).
+FAR_IDS = ("S-10", "R-1")   # in S-2 order
 ORDER = ["E-5", "AGP-01", "E-3", "LLM-4", "S-2", "S-10", "T-1", "AG-1", "R-1"]  # composite descending, then S-2
 OPEN_IDS = list(ORDER)
 S2_ORDER = ["S-2", "S-10", "T-1", "R-1", "E-3", "E-5", "AG-1", "AGP-01", "LLM-4"]
@@ -363,12 +392,13 @@ def make_architecture_md():
 
 
 def make_threats_md(specs=None, resolved=None, groups=(), repeated=(), affected="block", body_line=None,
-                    baseline_source=None):
+                    baseline_source=None, flows=FLOWS):
     """A synthetic ``threats.md`` with the sections the renderer reads.
 
     ``groups`` is ``[(group ID, [member IDs])]`` for Section 4a. ``repeated`` is ``[(ID, component)]``: extra
     Section 7 rows for an ID the file already lists (the architect's duplicate form). ``affected`` is ``block``
     (a row of ``[]`` for every open finding), ``missing`` (no block) or ``stale`` (a block that misses one finding).
+    ``flows`` is Section 1's Data Flows table, or ``None`` for no table.
     """
     specs = SPECS if specs is None else specs
     resolved = RESOLVED if resolved is None else resolved
@@ -383,6 +413,9 @@ def make_threats_md(specs=None, resolved=None, groups=(), repeated=(), affected=
               "| Component | Type | MAESTRO Layer | Description |", "|-----------|------|---------------|-------------|"]
     for name, (kind, layer) in COMPONENTS.items():
         lines.append("| %s | %s | %s | A synthetic %s. |" % (name, kind, layer, kind.lower()))
+    if flows is not None:
+        lines += ["", "### Data Flows", "", "| Source | Destination | Data | Protocol |", "|--------|-------------|------|----------|"]
+        lines += ["| %s | %s | %s | HTTPS |" % flow for flow in flows]
     lines += ["", "---", "", "## 2. Trust Boundaries", "", "### Trust Zones", "",
               "| Zone | Trust Level | Components |", "|------|-------------|------------|"]
     for zone, label, _level, members in ZONES:
@@ -1054,7 +1087,7 @@ def test_md_section_2_holds_exactly_the_open_rows_in_score_order(base):
         assert row["Threat"] == truncate(item["threat"], 60)
         assert (row["CVSS"], row["Exploit."], row["Scale."], row["Reach."]) == (cvss, e, s, reach)
         assert (row["Composite"], row["Severity"], row["SLA"], row["Disposition"]) == (composite, band, sla, disposition)
-        assert row["Flags"] == DASH, "a clean row has no flags"
+        assert row["Flags"] == ("divergent" if row["ID"] in FAR_IDS else DASH), "only the two far-from-default rows are flagged"
 
 
 def test_md_section_2_shortens_long_names_and_text_before_it_escapes(base):
@@ -1210,13 +1243,15 @@ def test_md_section_6_keeps_the_agents_slots_in_the_persisted_text_and_escapes_t
     assert tp.escape_cell(RATIONALE["reachability"], keep_slots=True) in line
 
 
-def test_md_section_6_is_empty_of_flags_and_issues_for_a_clean_run(base):
-    flags = tables(subsection_of(base.md, "## 6. Score Integrity", "### Score Flags"))
-    assert flags == [] or (flags[0][0] == ["ID", "Flag", "Field", "Stored", "Rendered", "Cause"] and flags[0][1] == [])
+def test_md_section_6_lists_only_the_category_default_flags_and_no_issue_for_a_clean_run(base):
+    header, rows = table_of(subsection_of(base.md, "## 6. Score Integrity", "### Score Flags"), "ID")
+    assert header == ["ID", "Flag", "Field", "Stored", "Rendered", "Cause"]
+    assert rows == [[finding_id, "divergent", "cvss_base", DASH, golden(finding_id)[0], "category-default"] for finding_id in FAR_IDS], (
+        "the flag stores nothing and renders the row's CVSS base score")
     issues = subsection_of(base.md, "## 6. Score Integrity", "### Input Issues")
     assert all(not rows for _header, rows in tables(issues)), "Input Issues lists nothing for a clean run"
     for finding_id in OPEN_IDS:
-        assert "**Integrity**:" not in subsection_for(base.md, finding_id), "only a flagged finding has an Integrity line"
+        assert ("**Integrity**:" in subsection_for(base.md, finding_id)) == (finding_id in FAR_IDS), "only a flagged finding has one"
 
 
 def numbers_in(line):
@@ -1349,7 +1384,7 @@ def test_sarif_each_result_carries_its_goldens(base):
                 "score-source": "fresh", "severity-band": band, "risk-owner": "Unassigned", "remediation-sla": sla,
                 "risk-disposition": disposition, "review-date": review, "affected_assets": []}.items():
             assert properties[key] == value, (finding_id, key)
-        assert properties["score-flags"] == [], "always present, and sorted (D9)"
+        assert properties["score-flags"] == ([FAR] if finding_id in FAR_IDS else []), "always present, and sorted (D9)"
         assert properties.get("score-corrections", []) == []
         assert not [key for key in properties if key.startswith("correlation-")]
 
@@ -1948,12 +1983,13 @@ def test_narrative_a_bad_field_takes_its_fixed_sentence_and_a_long_one_is_cut_an
     assert "x" * 400 in subsection_for(project.md, "R-1") and "x" * 401 not in project.md
 
     flagged = {row["ID"]: row for row in records(*table_of(section(project.md, "## 2. Scored Threat Table"), "ID"))}
-    assert flagged["T-1"]["Flags"] == "input" and flagged["R-1"]["Flags"] == "input"
-    assert all(flagged[i]["Flags"] == DASH for i in ORDER if i not in ("T-1", "R-1"))
+    assert flagged["T-1"]["Flags"] == "input" and flagged["R-1"]["Flags"] == "divergent, input" and flagged["S-10"]["Flags"] == "divergent"
+    assert all(flagged[i]["Flags"] == DASH for i in ORDER if i not in ("T-1", "R-1", "S-10"))
 
     header, rows = table_of(subsection_of(project.md, "## 6. Score Integrity", "### Score Flags"), "ID")
     found = [(row["ID"], row["Flag"], row["Field"], row["Cause"]) for row in records(header, rows)]
-    assert found == [("T-1", "input", "rationale.exploitability", "narrative-fallback"), ("R-1", "input", "rationale.cvss", "truncated")], \
+    assert found == [("S-10", "divergent", "cvss_base", "category-default"), ("T-1", "input", "rationale.exploitability", "narrative-fallback"),
+                     ("R-1", "divergent", "cvss_base", "category-default"), ("R-1", "input", "rationale.cvss", "truncated")], \
         "in S-2 order of ID, with the flag's three parts in their columns"
     for finding_id, text in (("T-1", "narrative-fallback"), ("R-1", "truncated")):
         line = [line for line in subsection_for(project.md, finding_id).split("\n") if line.startswith("**Integrity**:")]
@@ -1962,8 +1998,8 @@ def test_narrative_a_bad_field_takes_its_fixed_sentence_and_a_long_one_is_cut_an
 
     results = results_by_id(project.sarif)
     assert results["T-1"]["properties"]["score-flags"] == [fallback_flag]
-    assert results["R-1"]["properties"]["score-flags"] == [cut_flag]
-    assert all(results[i]["properties"]["score-flags"] == [] for i in ORDER if i not in ("T-1", "R-1"))
+    assert results["R-1"]["properties"]["score-flags"] == [FAR, cut_flag]
+    assert all(results[i]["properties"]["score-flags"] == ([FAR] if i in FAR_IDS else []) for i in ORDER if i not in ("T-1", "R-1"))
 
     counts = project.record["counts"]
     assert counts["narrative_fallbacks"] == 1 and counts["truncations"] == 1 and counts["input"] >= 2
@@ -2055,15 +2091,15 @@ def test_cli_the_entry_keeps_the_populators_shape(renderer):
 # 16. Peers: correlation groups (D8, D9; needs T044's routing and T048's parser)
 # =============================================================================
 
-GROUPS = [("CG-1", ["S-2", "S-10", "T-1"])]  # S-2 is first listed, so it is the primary; S-10 and T-1 are its peers
+GROUPS = [("CG-1", ["S-2", "S-10", "T-1"])]  # S-2 is the primary; S-10 (its category) copies it, T-1 (another) is scored itself
 
 
-def test_peers_the_planner_leaves_a_peer_out_and_the_renderer_copies_the_primary(stage, renderer, tmp_path):
+def test_peers_the_planner_leaves_a_same_category_peer_out_and_the_renderer_copies_the_primary(stage, renderer, tmp_path):
     project = Project(stage, renderer, tmp_path, groups=GROUPS)
     project.plan()
     planned = [canon(finding_id) for entry in project.plan_json()["batches"] for finding_id in entry["finding_ids"]]
-    assert "S-10" not in planned and "T-1" not in planned, "precondition (T044): a peer is not dispatched, its primary's values are copied (D2)"
-    assert "S-2" in planned and len(planned) == len(ORDER) - 2
+    assert "S-10" not in planned, "a same-category peer is not dispatched, its primary's values are copied (pr1 §7)"
+    assert "S-2" in planned and "T-1" in planned and len(planned) == len(ORDER) - 1, "a peer of another category goes to the agent"
     project.write_parts()
     assert project.reconcile().code == 0
     res = project.render()
@@ -2072,13 +2108,13 @@ def test_peers_the_planner_leaves_a_peer_out_and_the_renderer_copies_the_primary
     rows = {row["ID"]: row for row in records(*table_of(section(project.md, "## 2. Scored Threat Table"), "ID"))}
     assert sorted(rows) == sorted(ORDER), "peers are rows"
     cvss, e, s, reach, composite, band = golden("S-2")
-    for peer in ("S-10", "T-1"):
+    for peer, want in (("S-10", golden("S-2")), ("T-1", golden("T-1"))):
         assert (rows[peer]["CVSS"], rows[peer]["Exploit."], rows[peer]["Scale."], rows[peer]["Reach."], rows[peer]["Composite"],
-                rows[peer]["Severity"]) == (cvss, e, s, reach, composite, band), "NEW and UPDATED peers copy their primary (R-31)"
+                rows[peer]["Severity"]) == want, "a same-category peer copies its primary, and another keeps its own values"
         assert rows[peer]["Component"] == truncate(by_id(peer)["component"], 30), "but keep their own identity"
         body = subsection_for(project.md, peer)
         assert [line for line in body.split("\n") if line.startswith("**Correlation Group**:") and "S-2" in line], peer
-    assert project.record["counts"]["units"] == len(ORDER) - 2 and project.record["counts"]["open"] == len(ORDER)
+    assert project.record["counts"]["units"] == len(ORDER) - 1 and project.record["counts"]["open"] == len(ORDER)
     # D9: Scoring Inputs lists every open finding, so a later run can carry any of them. A peer's rows hold the values it copied.
     inputs = [(canon(row[0]), row[1], row[2]) for row in table_of(subsection_of(project.md, "## 6. Score Integrity", "### Scoring Inputs"), "ID")[1]]
     numeric = [field for field in ("cvss_vector",) + tuple("exploitability." + n for n in tp.SUBSCORE_NAMES[:4])
@@ -2086,8 +2122,7 @@ def test_peers_the_planner_leaves_a_peer_out_and_the_renderer_copies_the_primary
                "reachability.auth_barriers", "reachability.network_boundaries")]
     for finding_id in ORDER:
         assert [row for row in inputs if row[0] == canon(finding_id) and row[1] == "scored_on"], "%s has Scoring Inputs" % finding_id
-    for peer in ("S-10", "T-1"):
-        assert [(f, v) for i, f, v in inputs if i == canon(peer) and f in numeric] == [(f, v) for i, f, v in inputs if i == "S-2" and f in numeric], peer
+    assert [(f, v) for i, f, v in inputs if i == "S-10" and f in numeric] == [(f, v) for i, f, v in inputs if i == "S-2" and f in numeric]
 
     results = results_by_id(project.sarif)
     assert len(results) == len(ORDER), "every peer is a result, once (D8)"
@@ -2183,30 +2218,36 @@ PREFIXES = ("S", "T", "R", "I", "D", "E", "AG", "AGP", "LLM", "OI", "MI", "TE")
 COLUMN_OF = {"cvss_base": "CVSS", "exploitability": "Exploit.", "scalability": "Scale.", "reachability": "Reach.",
              "composite_score": "Composite", "severity_band": "Severity", "remediation_sla": "SLA", "risk_disposition": "Disposition"}
 RENDERED_KEYS = set(COLUMN_OF) | {"cvss_vector", "review_date", "risk_owner"}
-FRESH_KEYS = {"score_bounds", "score_source", "scored_on"}  # a fresh finding's rendered set also names these three
+FRESH_KEYS = {"score_source", "scored_on"}  # a fresh finding's rendered set also names these two
 VALUE_FIELDS = tuple(COLUMN_OF) + ("risk_owner", "review_date")  # what the markdown shows for a finding, besides the vector
 KIND_ORDER = ("corrected", "unverifiable", "unchecked", "divergent", "override", "retagged", "reused-id", "input")  # the 1.1 template's
 S12B_OPEN = ("tagged/s13-drift-form",)  # S-12(b)'s derivation may add one ``input:`` flag, whose cause T032 names (module-signatures.md)
 
+NOT_APPLIED = "unchecked:reachability:rule-not-applied"
 # The scorer's flag vocabulary, closed (module-signatures.md, "The scorer's flag vocabulary, closed"): every string a renderer
 # may emit, and nothing else. A rounding-only composite difference has no flag, and a value a tag moved is ``retagged``.
 RETAGGED_FIELDS = ("cvss_base", "composite_score", "severity_band", "remediation_sla", "risk_disposition", "review_date")
 CLOSED_FLAGS = re.compile("(?:%s)" % "|".join([
-    r"corrected:cvss_base:vector",
+    r"corrected:cvss_base:(?:vector|bound-removed)",
     r"corrected:(?:composite_score|exploitability|scalability|reachability):arithmetic",
+    r"corrected:reachability:(?:trust-rule|trust-or-flows-differ)",
+    r"corrected:(?:composite_score|severity_band):(?:rule-change|trust-or-flows-differ)",
     r"corrected:severity_band:(?:band-mapping|rounding)",
+    r"corrected:trust_level:trust-label",
     r"corrected:(?:remediation_sla|risk_disposition):follows-band",
     r"corrected:review_date:(?:follows-band|baseline-date|clock-restarted)",
     r"retagged:(?:%s):asset-tags" % "|".join(RETAGGED_FIELDS),
     r"unverifiable:cvss_base:no-vector",
-    r"unchecked:cvss_base:(?:assessed-unrecorded|bound-n17c)",
-    r"unchecked:reachability:compound-trust-label",
+    r"unchecked:cvss_base:(?:assessed-unrecorded|borrowed-primary=[A-Z]{1,4}-[0-9]{1,6})",
+    r"unchecked:reachability:rule-not-applied",
     r"unchecked:review_date:scoring-date-unknown",
+    r"divergent:cvss_base:category-default",
     r"divergent:composite_score:primary=[A-Z]{1,4}-[0-9]{1,6}",
     r"override:(?:remediation_sla|risk_disposition):human",
+    r"override:cvss_base:rescored",
     r"reused-id:finding_id:baseline",
     r"input:cvss_vector:sources-disagree",
-    r"input:reachability:out-of-range",
+    r"input:reachability:out-of-range",   # only files from v4.48.5 to v4.48.7 hold it
     r"input:(?:%s):narrative-fallback" % "|".join(re.escape(name) for name in tp.NARRATIVE_FIELDS),
     r"input:(?:%s):truncated" % "|".join(re.escape(name) for name in tp.FLAG_FIELDS),
     r"resolved",
@@ -2382,7 +2423,8 @@ def render_regroup(stage_module, renderer_module, root):
     copy_scenario(REGROUP, root, top)
     out = {}
     for run in top["run"]["sequence"]:
-        project = ScenarioProject(stage_module, renderer_module, root, top["run"]["out_dirs"][run], True, top["runs"][run]["baseline_dir"])
+        project = ScenarioProject(stage_module, renderer_module, root, top["run"]["out_dirs"][run], True, top["runs"][run]["baseline_dir"],
+                                  top["runs"][run].get("agent_inputs"))
         out["%s:%s" % (REGROUP, run)] = finish("%s:%s" % (REGROUP, run), project, project.run_on(top["run"]["date"]))
     return out
 
@@ -2612,7 +2654,7 @@ def test_variants_the_score_flags_table_gives_each_flags_stored_and_rendered_val
         if row["Flag"] == "resolved" or not want:
             continue  # an optional flag the outcomes do not list, or an S-12(b) one: flags_off judges those
         if (row["Stored"], row["Rendered"], row["Cause"]) != (cell_of(want[0]["stored"]), cell_of(want[0]["rendered"]), want[0]["cause"]):
-            wrong["%s %s" % (row["ID"], want[0]["flag"])] = (row["Stored"], row["Rendered"], row["Cause"])
+            wrong.setdefault(row["ID"], []).append((want[0]["flag"], row["Stored"], row["Rendered"], row["Cause"]))
     assert not wrong, brief(wrong)
 
 
@@ -2672,18 +2714,16 @@ def test_variants_the_source_column_says_inherited_for_a_carried_finding_and_fre
     assert not wrong, brief(wrong)
 
 
-def test_regroup_a_new_or_updated_peer_of_a_carried_primary_takes_its_primarys_source_in_both_files_and_keeps_it_on_the_next_run(scenarios):
-    """P1-5 (T067b L8, ruled at T070): in run 2, T-1 is carried and D-1 (NEW) and E-1 (UPDATED) are copied from it. The reading of ``score-source``
-    that is stable is the inputs one: the peer's inputs are its carried primary's, so it is ``inherited`` in the Source column and in the SARIF. The
-    other reading would call it ``fresh`` now and ``inherited`` on run 3, which carries it with no input changed (P0-6's kind of noise)."""
+def test_regroup_a_new_or_updated_peer_of_a_carried_primary_goes_to_the_agent_and_is_carried_on_the_next_run(scenarios):
+    """US-2 #3 (pr1 §7): in run 2, T-1 is carried, so D-1 (NEW) and E-1 (UPDATED) are scored on their own and are ``fresh``; run 3
+    carries them with no input changed, so they are ``inherited`` there."""
     second, third = scenarios("%s:run2" % REGROUP), scenarios("%s:run3" % REGROUP)
-    peers = second.doc["routing"]["copy_primary"]
+    peers = [canon(finding_id) for finding_id in second.doc["routing"]["to_agent"]]
     assert sorted(second.doc["findings"][peer]["case"] for peer in peers) == ["new-peer", "updated-peer"]
-    assert {primary for primary in peers.values()} == {"T-1"} and second.doc["findings"]["T-1"]["treatment"] == "carried"
-    for peer, primary in peers.items():
-        for run in (second, third):
-            assert run.view.rows[canon(peer)]["Source"] == run.view.rows[canon(primary)]["Source"] == "inherited", (run.case, peer)
-            assert run.results[canon(peer)]["properties"]["score-source"] == run.results[canon(primary)]["properties"]["score-source"] == "inherited", (run.case, peer)
+    assert second.doc["findings"]["T-1"]["treatment"] == "carried"
+    for run, word in ((second, "fresh"), (third, "inherited")):
+        for peer in peers:
+            assert run.view.rows[peer]["Source"] == run.results[peer]["properties"]["score-source"] == word, (run.case, peer)
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -2714,8 +2754,11 @@ def test_variants_the_counts_of_the_record_section_6_and_the_executive_summary_a
     opened = sum(1 for finding in findings.values() if finding["treatment"] != "resolved")
     resolved = len(findings) - opened
     assert (record["open"], record["resolved"], record["units"]) == (opened, resolved, len(r.doc["routing"]["to_agent"]))
+    far = sum(1 for flags in emitted.values() if FAR in flags)
+    assert record.get("category_default", 0) == far, "the category-default flags have their own count key (pr1 §1)"
     for kind in set(got) & tp.COUNT_KEYS:
-        assert record.get(kind, 0) == got[kind], "the stage record's %s count is the number of such flags" % kind
+        counted = got[kind] - (far if kind == "divergent" else 0)
+        assert record.get(kind, 0) == counted, "the stage record's %s count is the number of such flags" % kind
     assert [record.get(key, 0) for key in ("narrative_fallbacks", "truncations")] == [0, 0]
     # Section 6: the table of counts by kind and cause, the normalized count, and the baseline source.
     table = collections.Counter()
@@ -2757,9 +2800,9 @@ def test_variants_the_planner_sends_the_agent_only_the_findings_the_outcomes_rou
     assert planned == {canon(finding_id) for finding_id in r.doc["routing"]["to_agent"]}
 
 
-def test_variants_a_fresh_finding_records_its_bounds_its_source_and_its_date(scenarios):
-    """The outcomes file names three more rendered values for a fresh finding in a baseline-aware run (D10: a NEW finding is held
-    to its own category's bound, stored as ``score_bounds``): the renderer's persisted inputs hold two of them (D9, Section 6)."""
+def test_variants_a_fresh_finding_records_its_source_and_its_date_and_no_bound(scenarios):
+    """The outcomes file names two more rendered values for a fresh finding in a baseline-aware run: the persisted inputs hold
+    its scored-on date (D9, Section 6), and no ``score_bounds``, which no run writes since pr1 §1."""
     r = scenarios(ID_REUSE)
     inputs = collections.defaultdict(dict)
     for row in table_of(subsection_of(r.md, "## 6. Score Integrity", "### Scoring Inputs"), "ID")[1]:
@@ -2770,7 +2813,7 @@ def test_variants_a_fresh_finding_records_its_bounds_its_source_and_its_date(sce
             continue
         seen += 1
         rendered = finding["rendered"]
-        assert inputs[canon(finding_id)]["score_bounds"] == ",".join(rendered["score_bounds"]), finding_id
+        assert "score_bounds" not in inputs[canon(finding_id)], finding_id
         assert inputs[canon(finding_id)]["scored_on"] == rendered["scored_on"], finding_id
         assert r.results[canon(finding_id)]["properties"]["score-source"] == rendered["score_source"], finding_id
     assert seen == len(r.doc["routing"]["to_agent"])
@@ -2790,11 +2833,14 @@ SEEDED_ERRORS = (  # (the case label, the field its seed breaks, the flag that m
 BOUNDARIES = {"boundary-exact-40": ("4.0", "Medium"), "boundary-exact-70": ("7.0", "High"), "boundary-exact-90": ("9.0", "Critical")}
 
 
-def test_harness_the_documented_exceptions_and_the_ties_are_listed_as_unflagged():
-    """SC-4's "0 documented exceptions are flagged": the clean findings and the own-bound clamps of all 12 prefixes, the exact
-    boundaries and the tie that was stored half up, are the outcomes' own list of findings that carry no flag."""
-    assert {i for i, _f in findings_of(SEEDED, "clean", "clamp-control")} <= set(outcomes_of(SEEDED)[1]["unflagged"])
-    assert {i for i, _f in findings_of(TIES, "tie-stored-as-half-up", *BOUNDARIES)} <= set(outcomes_of(TIES)[1]["unflagged"])
+def test_harness_the_clean_findings_and_the_ties_carry_no_value_flag_and_an_own_bound_clamp_is_removed():
+    """SC-4's documented exceptions under pr1: the clean findings, the exact boundaries and the tie stored half up carry nothing
+    but §6's ``rule-not-applied`` (they are legacy rows), and §1 removes the own-bound clamps that D10 used to pass."""
+    for scenario, labels in ((SEEDED, ("clean",)), (TIES, ("tie-stored-as-half-up",) + tuple(BOUNDARIES))):
+        found = findings_of(scenario, *labels)
+        assert found and all({flag["flag"] for flag in finding["flags"]} <= {NOT_APPLIED} for _i, finding in found), scenario
+    clamps = findings_of(SEEDED, "clamp-control")
+    assert clamps and all("corrected:cvss_base:bound-removed" in {flag["flag"] for flag in finding["flags"]} for _i, finding in clamps)
 
 
 def test_sc4_every_seeded_composite_band_and_vector_error_is_corrected_and_flagged(scenarios):
@@ -2822,12 +2868,12 @@ def test_sc4_a_seeded_missing_vector_is_unverifiable_keeps_its_score_and_has_a_n
     assert not wrong, brief(wrong)
 
 
-def test_sc4_an_out_of_range_reachability_under_an_unambiguous_label_is_flagged_and_kept(scenarios):
+def test_sc4_an_out_of_range_reachability_of_a_row_with_no_counts_is_kept_and_only_said_to_be_unapplied(scenarios):
     r = scenarios(SEEDED)
     found = findings_of(SEEDED, "reach-out-of-range")
     assert len(found) == len(PREFIXES)
     wrong = {finding_id: sorted(r.emitted(finding_id)) for finding_id, finding in found
-             if "input:reachability:out-of-range" not in r.emitted(finding_id)
+             if "input:reachability:out-of-range" in r.emitted(finding_id) or NOT_APPLIED not in r.emitted(finding_id)
              or r.values(finding_id)["reachability"] != finding["stored"]["reachability"]}
     assert not wrong, brief(wrong)
 
@@ -2888,7 +2934,7 @@ def test_sc4_a_rounding_only_difference_is_normalized_and_counted_and_never_flag
         got, stored = r.values(finding_id), finding["stored"]
         step = abs(Decimal(got["composite_score"]) - Decimal(stored["composite_score"]))
         holds = all(got[field] == stored[field] for field in ("severity_band", "remediation_sla", "risk_disposition", "review_date", "risk_owner"))
-        if r.emitted(finding_id) or step != Decimal("0.1") or not holds:
+        if r.emitted(finding_id) - {NOT_APPLIED} or step != Decimal("0.1") or not holds:
             wrong[finding_id] = {"flags": sorted(r.emitted(finding_id)), "stored": stored["composite_score"], "rendered": got["composite_score"]}
     assert not wrong, brief(wrong)
     assert int(labelled(r.md, "Normalized")) == len(normalized), "counted in the run summary"
@@ -2916,7 +2962,8 @@ def test_sc4_a_composite_exactly_on_a_band_boundary_takes_the_higher_band_and_is
     for label, want in BOUNDARIES.items():
         (finding_id, finding), = findings_of(TIES, label)
         got = r.values(finding_id)
-        assert (got["composite_score"], got["severity_band"]) == want and not r.emitted(finding_id) and not finding["normalized"], label
+        assert (got["composite_score"], got["severity_band"]) == want and r.emitted(finding_id) <= {NOT_APPLIED}, label
+        assert not finding["normalized"], label
 
 
 def test_r26_the_legacy_baseline_takes_a_vector_from_the_markdown_else_the_sarif_and_flags_a_disagreement(scenarios):
@@ -2953,8 +3000,11 @@ def test_r25_a_tagged_finding_that_already_holds_the_asset_outcome_keeps_its_sco
     got = Decimal(r.values(finding_id)["cvss_base"])
     assert str(got) == finding["stored"]["cvss_base"], "kept"
     assert {"above": got > ts.MODIFIER_CEILING, "at": got == ts.MODIFIER_CEILING, "below": got < ts.MODIFIER_CEILING}[side]
-    unrecorded = label.endswith("assessed-unrecorded")
-    assert r.emitted(finding_id) == ({"unchecked:cvss_base:assessed-unrecorded"} if unrecorded else set())
+    # pr1 §1 moved one reading: "assessed-unrecorded" (s == base(v) above 9.2) now passes at step 2; only the n17 case, whose
+    # score is no base of its vector, stays unrecorded
+    unrecorded = label == "n17-assessed-unrecorded"
+    assert {flag for flag in r.emitted(finding_id) if flag.split(":")[1] == "cvss_base"} == (
+        {"unchecked:cvss_base:assessed-unrecorded"} if unrecorded else set())
 
 
 # =============================================================================
@@ -2979,24 +3029,16 @@ def test_regroup_a_regroup_alone_changes_no_carried_findings_score_band_sla_owne
     assert not wrong, brief(wrong)
 
 
-def test_regroup_new_and_updated_peers_copy_their_primary_and_an_unchanged_peer_keeps_its_own_score_and_is_flagged(scenarios):
-    divergent = []
-    wrong = {}
-    for r in regroup_runs(scenarios):
-        for peer, primary in r.doc["routing"]["copy_primary"].items():
-            a, b = r.values(peer), r.values(primary)
-            same = all(a[field] == b[field] for field in ("cvss_base", "exploitability", "scalability", "reachability", "composite_score", "severity_band"))
-            if not same or r.results[canon(peer)]["properties"]["cvss-vector"] != r.results[canon(primary)]["properties"]["cvss-vector"]:
-                wrong["%s %s" % (r.case, peer)] = "does not copy %s" % primary
-        for peer, primary in r.doc["routing"]["carried_peers"].items():
-            own, theirs = r.values(peer)["composite_score"], r.values(primary)["composite_score"]
-            flag = "divergent:composite_score:primary=%s" % primary
-            if (flag in r.emitted(peer)) != (own != theirs) or own != r.doc["findings"][peer]["stored"]["composite_score"]:
-                wrong["%s %s" % (r.case, peer)] = {"own": own, "primary": theirs, "flags": sorted(r.emitted(peer))}
-            if own != theirs:
-                divergent.append((r.case, peer))
-    assert not wrong, brief(wrong)
-    assert {case for case, _peer in divergent} == {"%s:run2" % REGROUP, "%s:run3" % REGROUP}, "the two divergent peers stay flagged on the re-run"
+def test_regroup_a_group_across_categories_copies_nothing_and_flags_no_divergence(scenarios):
+    """pr1 §7 and FR-4: the pair's groups put D-1 and E-1 under T-1, each in another category, so neither takes T-1's assessment
+    and neither is compared with it, although their composites differ."""
+    runs = regroup_runs(scenarios)
+    for r in runs:
+        assert not r.doc["routing"]["copy_primary"] and not r.doc["routing"]["carried_peers"], r.case
+        flagged = {finding_id for finding_id, flags in r.all_emitted().items() if any(f.startswith("divergent:composite_score:") for f in flags)}
+        assert not flagged, r.case
+    second = runs[1]
+    assert all(second.values(peer)["composite_score"] != second.values("T-1")["composite_score"] for peer in ("D-1", "E-1")), "precondition"
 
 
 # =============================================================================
@@ -3333,7 +3375,7 @@ def test_rr1_a_retagged_value_moves_in_the_carried_prose_and_leaves_the_band_wit
     res = project.run()
     assert res.code in (0, 5), res.describe()  # reading: the input block names no tag, so S-13 recomputes it and warns
     cvss, e, s, reach, _composite, band = golden("S-2")
-    raised = rules.cvss_chain(by_id("S-2")["vector"], tags=("secrets",), score_bounds=None).cvss_base
+    raised = rules.cvss_chain(by_id("S-2")["vector"], tags=("secrets",)).cvss_base
     moved = ts.composite(raised, Decimal(e), Decimal(s), Decimal(reach))
     assert raised > Decimal(cvss) and ts.band(moved) == band, "precondition: the tag raises the score and the band holds"
     values = (str(raised), e, s, reach, str(moved), band)
@@ -4088,9 +4130,8 @@ def test_fallback_a_run_over_each_shape_finishes_and_the_planners_agents_are_the
     """D2: one partition. The planner reads the file through one path and the renderer through another, and they must name the same agent set."""
     assert fallback.res.code == 5, fallback.res.describe()
     members = set(sarif_results_of(fallback.source))
-    peers = {peer for _primary, peer in UNNAMED_PEERS} if fallback.shape == "unnamed" else set()
     planned = planned_agents(fallback.project)
-    assert planned == members - peers, "a peer of an unnamed group is not dispatched either: its primary's values are copied"
+    assert planned == members, "the unnamed shape's three pairs cross categories, so every finding is dispatched (pr1 §7)"
     assert fallback.seen["agents"] == planned
     counts = fallback.project.record["counts"]
     assert (counts["open"], counts["units"], counts["rendered"]) == (len(members), len(planned), len(members))
@@ -4135,14 +4176,12 @@ def test_fallback_correlation_follows_d8_when_no_group_has_an_id(fallback):
         assert warnings == [], "a file with no group has nothing to warn about"
 
 
-def test_fallback_an_unnamed_group_still_routes_its_peers_so_each_copies_its_primary(fallback_unnamed):
-    results = {canon(key): value for key, value in results_by_id(fallback_unnamed.project.sarif).items()}
+def test_fallback_a_cross_category_peer_in_an_unnamed_group_is_scored_on_its_own(fallback_unnamed):
     source = sarif_results_of(fallback_unnamed.source)
-    copied = ("security-severity", "cvss-base-score", "cvss-vector", "exploitability", "scalability", "reachability", "severity-band")
+    results = {canon(key): value for key, value in results_by_id(fallback_unnamed.project.sarif).items()}
     for primary, peer in UNNAMED_PEERS:
-        assert peer not in fallback_unnamed.seen["agents"] and primary in fallback_unnamed.seen["agents"], (primary, peer)
-        assert [results[peer]["properties"][key] for key in copied] == [results[primary]["properties"][key] for key in copied], (primary, peer)
-        assert results[peer]["message"]["text"] == sarif_says(source[peer])["threat"], "but the peer keeps its own text"
+        assert {primary, peer} <= fallback_unnamed.seen["agents"], (primary, peer)
+        assert results[peer]["message"]["text"] == sarif_says(source[peer])["threat"]
         assert results[peer]["locations"][0]["logicalLocations"][0]["name"] == sarif_says(source[peer])["component"]
     sc.self_check(fallback_unnamed.project.sarif["runs"][0]["results"], tool=TOOL, member_ids=sorted(source), assignments={}, resolved_ids=[],
                   uri=URI)
@@ -4171,7 +4210,7 @@ def test_fallback_only_a_group_with_an_id_reaches_the_emitter_and_the_others_are
         assert result["message"]["text"] == sc.correlated_message(sarif_says(source[finding_id])["threat"], found)
     warnings = [warning for warning in project.record["warnings"] if warning["code"] == "correlation-group-unnamed"]
     assert len(warnings) == 1 and warnings[0]["detail"].startswith("threats.sarif gives no group ID to 2 of its 3 correlation groups"), warnings
-    assert seen["agents"] == planned_agents(project) == set(source) - {"AG-7", "AG-1", "LLM-1"}, "all three groups route their peers, named or not"
+    assert seen["agents"] == planned_agents(project) == set(source), "each pair crosses categories, named or not, so none copies (pr1 §7)"
 
 
 def test_refusal_a_forbidden_character_in_a_legacy_form_results_text_is_refused_in_the_fallback(stage, renderer, tmp_path):
@@ -4328,11 +4367,11 @@ def flags_of(project, finding_id):
 
 
 def test_p0_2_the_premises_of_the_three_run_case_hold():
-    raised = rules.cvss_chain(by_id("T-1")["vector"], tags=("pii",), score_bounds=None).cvss_base
+    raised = rules.cvss_chain(by_id("T-1")["vector"], tags=("pii",)).cvss_base
     cvss, exploit, scale, reach = (Decimal(number) for number in LEGACY_NUMBERS["T-1"])
     assert raised > cvss and ts.band(ts.composite(cvss, exploit, scale, reach)) == "Medium" and ts.band(ts.composite(raised, exploit, scale, reach)) == "High", (
         "pii raises T-1's score across a band, so run 1 retags it up and run 2 retags it down")
-    assert [rules.cvss_chain(by_id(finding_id)["vector"], tags=("pii",), score_bounds=None).cvss_base for finding_id in ("S-10", "S-2")] == [
+    assert [rules.cvss_chain(by_id(finding_id)["vector"], tags=("pii",)).cvss_base for finding_id in ("S-10", "S-2")] == [
         Decimal(LEGACY_NUMBERS[finding_id][0]) for finding_id in ("S-10", "S-2")], "pii leaves the other two scores as they are"
     assert ts.review_date(LEGACY_RUN_1, "7d") > LEGACY_REVIEW, "run 1's date plus the High SLA is later than the stored review date, so run 1 keeps the stored one"
     assert ts.review_date(LEGACY_SCORED, "30d") == LEGACY_REVIEW < LEGACY_RUN_2, "and by run 2 the original deadline has passed"
@@ -4345,7 +4384,7 @@ def test_p0_2_run_1_retags_the_pii_finding_and_records_the_tags_and_the_original
     assert first.plan_json()["unit_count"] == 0, "every finding is carried, so nothing goes to the agent"
     flags = flags_of(first, "T-1")
     assert {"retagged:cvss_base:asset-tags", "retagged:severity_band:asset-tags"} <= set(flags) and not [f for f in flags if f.startswith("corrected:")], flags
-    assert flags_of(first, "S-10") == flags_of(first, "S-2") == []
+    assert flags_of(first, "S-10") == flags_of(first, "S-2") == [NOT_APPLIED]
     inputs = persisted_inputs(first)
     assert {key: value for key, value in inputs.items() if key[1] in ("tags", "scored_on")} == {
         ("T-1", "tags"): "pii", ("S-10", "tags"): "pii", ("S-2", "tags"): "",
@@ -4359,8 +4398,8 @@ def test_p0_2_run_2_reads_the_removed_tag_as_a_retag_and_never_as_a_correction(l
     flags = {finding_id: flags_of(second, finding_id) for finding_id in CARRIED}
     assert not [flag for found in flags.values() for flag in found if flag.startswith("corrected:")], flags
     assert set(flags["T-1"]) == {"retagged:cvss_base:asset-tags", "retagged:composite_score:asset-tags", "retagged:severity_band:asset-tags",
-                                 "retagged:remediation_sla:asset-tags", "retagged:risk_disposition:asset-tags"}, flags["T-1"]
-    assert flags["S-10"] == flags["S-2"] == [], "a no-op tag, and a component that never had one, change nothing"
+                                 "retagged:remediation_sla:asset-tags", "retagged:risk_disposition:asset-tags", NOT_APPLIED}, flags["T-1"]
+    assert flags["S-10"] == flags["S-2"] == [NOT_APPLIED], "a no-op tag, and a component that never had one, change nothing"
     view = MdView(second.md)
     cvss, exploit, scale, reach = (Decimal(number) for number in LEGACY_NUMBERS["T-1"])
     composite = ts.composite(cvss, exploit, scale, reach)
@@ -4597,26 +4636,18 @@ def test_refusal_a_section_1_or_2_place_is_found_in_the_markdown_only_and_in_the
 # The group is ``GROUPS``: S-2 on edge-gateway is the primary, and S-10 and T-1 on auth-broker are its peers. ``secrets`` forces I:H, so S-2's
 # vector (C:H/I:L/A:N, 8.2) scores 9.1 under it, and the composite moves from 5.9 to 6.2. The fixtures are synthetic (H8).
 
-PEERS = ("S-10", "T-1")
+PEERS = ("S-10", "S-3")
+# A peer copies only within its category (pr1 §7), so here T-1's finding is spoofing's S-3, on the same component with the same values.
+SAME_SPECS = [dict(item, id="S-3") if item["id"] == "T-1" else item for item in SPECS]
+SAME_GROUPS = [("CG-1", ["S-2", "S-3", "S-10"])]
 SIX = ("cvss_base", "exploitability", "scalability", "reachability", "composite_score", "severity_band")
-GROUP_OF_TWO = [("CG-1", ["S-2", "S-10"])]
 DIVERGENT = "divergent:composite_score:primary=S-2"
-UNRECORDED_FLAG = "unchecked:cvss_base:assessed-unrecorded"
-NO_VECTOR_FLAG = "unverifiable:cvss_base:no-vector"
-MAX_VECTOR = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"      # base 10.0, and every tag's bits are in it already
-MID_VECTOR = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:N"      # base 7.2; auth lifts it to 10.0
 BELOW_BOUND = "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:N/A:N"     # base 5.0; privilege escalation's bound lifts it to 8.9, and pii's elevation gives 7.7
 LAYOUTS = {   # layout -> (the tag on each component, the primary's tags, the peers' tags)
     "equal": ({"edge-gateway": "secrets", "auth-broker": "secrets"}, ("secrets",), ("secrets",)),
     "peers-only": ({"auth-broker": "secrets"}, (), ("secrets",)),
     "primary-only": ({"edge-gateway": "secrets"}, ("secrets",), ()),
 }
-UNRECORDED = {   # how -> (the primary's vector, the score its baseline stored, the tag on its component, the D10 step that decides it)
-    "step-2": (MAX_VECTOR, "9.5", "pii", "2"),    # pii's bit is in the vector, so 9.2 < 9.5 <= 10.0 is R-25's legacy case
-    "step-5": (MID_VECTOR, "9.5", "auth", "5"),   # auth lifts 7.2 to 10.0, so 9.2 < 9.5 < 10.0 is a score that nothing records
-}
-
-
 def tagged_architecture(tags):
     """The synthetic architecture file with one Mermaid block that marks each component in ``tags`` (``{component: tag}``) ``[asset:tag]``."""
     nodes = ['    %s["%s<br/>[asset:%s]"]' % (name.replace("-", "_"), name, tag) for name, tag in tags.items()]
@@ -4624,9 +4655,9 @@ def tagged_architecture(tags):
 
 
 def peer_project(stage_module, renderer_module, root, tags, specs=None, **options):
-    """The nine-finding project (or ``specs``) with ``GROUPS`` (or ``groups=``) and the tags of ``tagged_architecture``."""
-    options.setdefault("groups", GROUPS)
-    project = Project(stage_module, renderer_module, root, specs=specs, **options)
+    """``SAME_SPECS`` (or ``specs``) with ``SAME_GROUPS`` (or ``groups=``) and the tags of ``tagged_architecture``."""
+    options.setdefault("groups", SAME_GROUPS)
+    project = Project(stage_module, renderer_module, root, specs=SAME_SPECS if specs is None else specs, **options)
     project.architecture.write_text(tagged_architecture(tags), encoding="utf-8")
     return project
 
@@ -4658,29 +4689,6 @@ def write_legacy_baseline(project, specs, numbers=None, mutate=None):
     return baseline / MD
 
 
-def legacy_primary_project(stage_module, renderer_module, root, vector, stored, tags, peer_status="NEW", baseline_peer=False, drop_vector=False):
-    """S-2, UNCHANGED, with a v4.48.x baseline row of ``vector`` and the stored CVSS score ``stored``, and its peer S-10 in a group of two.
-
-    ``baseline_peer`` also puts a baseline row of S-10's own in the baseline, and ``drop_vector`` leaves S-2's vector out of the baseline's
-    markdown (there is no baseline SARIF beside it). Returns the project and the baseline's ``risk-scores.md``.
-    """
-    primary = dict(by_id("S-2"), vector=vector, status="UNCHANGED")
-    peer = dict(by_id("S-10"), status=peer_status)
-    project = Project(stage_module, renderer_module, root, specs=[primary, peer], resolved=[], groups=GROUP_OF_TWO,
-                      baseline_source="baseline/threats.md")
-    project.architecture.write_text(tagged_architecture(tags), encoding="utf-8")
-    numbers = {"S-2": (stored, "5.0", "4.0", "4.5"), "S-10": LEGACY_NUMBERS["S-10"]}
-    drop = (lambda text: text.replace("**CVSS Vector**: `%s`\n\n" % vector, "", 1)) if drop_vector else None
-    path = write_legacy_baseline(project, [primary, dict(peer, status="UNCHANGED")] if baseline_peer else [primary], numbers, drop)
-    return project, path
-
-
-def decided(path, tags):
-    """``(step, flag, assessed)``: what D10 says of the baseline's S-2 row under ``tags``, read by the shipped reader."""
-    check = rules.check_carried_vector(rules.read_baseline_scores(path).rows["S-2"], tags=tags)
-    return check.step, check.flag, check.assessed
-
-
 # --------------------------------------------------------------------------- C1 and C2: the peer's own tags, on its primary's assessment
 
 @pytest.mark.parametrize("layout", sorted(LAYOUTS))
@@ -4691,7 +4699,7 @@ def test_p0_6_a_peer_is_scored_with_its_own_tags_on_its_primarys_assessment_and_
     e, s, r = golden("S-2")[1:4]
 
     def under(used):
-        return rules.cvss_chain(vector, tags=used, score_bounds=None).cvss_base
+        return rules.cvss_chain(vector, tags=used).cvss_base
 
     def composite_under(used):
         return ts.composite(under(used), Decimal(e), Decimal(s), Decimal(r))
@@ -4733,7 +4741,7 @@ def test_p0_6_a_peers_affected_assets_and_section_6_tags_are_its_own_and_never_i
     """C4: D2's sentence for ``affected_assets`` (the tags the asset-modifier step used for this finding) holds for a peer too."""
     tags, primary_tags, peer_tags = LAYOUTS[layout]
     project = finished(peer_project(stage, renderer, tmp_path, tags))
-    for finding_id, want in (("S-2", primary_tags), ("S-10", peer_tags), ("T-1", peer_tags)):
+    for finding_id, want in (("S-2", primary_tags), ("S-10", peer_tags), ("S-3", peer_tags)):
         got = facts(project, finding_id)
         assert (got["assets"], got["tags"]) == (list(want), ",".join(sorted(want))), finding_id
 
@@ -4744,7 +4752,8 @@ def test_p0_6_the_next_run_carries_each_peer_with_the_same_values_and_the_same_f
     flagged ``retagged`` here, with no input changed."""
     tags = LAYOUTS[layout][0]
     first = finished(peer_project(stage, renderer, tmp_path / "first", tags))
-    second = second_run(stage, renderer, tmp_path / "second", first, architecture_text=tagged_architecture(tags), groups=GROUPS)
+    second = second_run(stage, renderer, tmp_path / "second", first, architecture_text=tagged_architecture(tags), specs=SAME_SPECS,
+                        groups=SAME_GROUPS)
     res = second.run()
     assert res.code in (0, 5), res.describe()
     assert second.plan_json()["unit_count"] == 0, "run 1's file is a usable baseline, so every finding is carried"
@@ -4763,14 +4772,14 @@ def test_p0_6_a_peer_takes_the_governance_of_its_own_band_and_an_updated_peer_ke
     e, s, r = Decimal("8.0"), Decimal("5.0"), Decimal("4.5")
     low, high = ts.composite(Decimal("8.2"), e, s, r), ts.composite(Decimal("9.1"), e, s, r)
     assert (ts.band(low), ts.band(high)) == ("Medium", "High"), "precondition: the peers' own tag moves them across a band"
-    specs = [heavy, dict(by_id("S-10"), status="UPDATED"), dict(by_id("T-1"), status="NEW")]
+    specs = [heavy, dict(by_id("S-10"), status="UPDATED"), dict(by_id("T-1"), id="S-3", status="NEW")]
     project = peer_project(stage, renderer, tmp_path, {"auth-broker": "secrets"}, specs=specs, resolved=[], baseline_source="baseline/threats.md")
     write_legacy_baseline(project, [dict(by_id("S-10"), status="UPDATED")],
                           mutate=lambda text: edit_table_cell(text, "## 4. Governance Fields", "S-10", "Owner", "Platform team"))
     finished(project)
     view = MdView(project.md)
     assert (view.values("S-2")["severity_band"], view.values("S-2")["remediation_sla"]) == ("Medium", GOVERNANCE["Medium"][0])
-    for peer, owner in (("S-10", "Platform team"), ("T-1", "Unassigned")):
+    for peer, owner in (("S-10", "Platform team"), ("S-3", "Unassigned")):
         got = view.values(peer)
         assert (got["composite_score"], got["severity_band"]) == (str(high), "High"), peer
         assert (got["remediation_sla"], got["review_date"], got["risk_owner"]) == (GOVERNANCE["High"][0], GOVERNANCE["High"][2], owner), peer
@@ -4778,10 +4787,10 @@ def test_p0_6_a_peer_takes_the_governance_of_its_own_band_and_an_updated_peer_ke
         assert flags_of(project, peer) == [DIVERGENT], peer
 
 
-def test_p0_6_the_bound_that_held_the_primary_is_part_of_the_assessment_that_its_peers_take(stage, renderer, tmp_path):
-    """A NEW primary in a run that read a usable baseline is held to its category's bound (D10), and the peer starts from that score: a
-    tag whose elevation is under the bound leaves the peer at the bound, and the bound is stored for the run that carries it."""
-    lifted = ts.bounds(ts.default_score("privilege-escalation"))[0]
+def test_p0_6_a_far_primary_is_flagged_and_its_copied_peer_is_not_and_no_bound_travels_with_the_assessment(stage, renderer, tmp_path):
+    """pr1 §1: the category-default flag goes on freshly assessed rows only, so a peer that copies its primary's assessment (§7)
+    carries none, and the summary counts the primary alone. No score is bounded, so the peer is scored on the primary's own vector
+    score under its own tag, and no bound is stored."""
     primary = spec("E-1", "edge-gateway", "A route skips the role check.", "High", "NEW", BELOW_BOUND, (5, 5, 5, 5), (4, 4, 4, 4),
                    "Edge DMZ", "Semi-Trusted", 1, 0)
     peer = dict(primary, id="E-2", component="auth-broker", threat="The broker skips the role check.")
@@ -4789,104 +4798,16 @@ def test_p0_6_the_bound_that_held_the_primary_is_part_of_the_assessment_that_its
     project = peer_project(stage, renderer, tmp_path, {"auth-broker": "pii"}, specs=specs, resolved=[], groups=[("CG-1", ["E-1", "E-2"])],
                            baseline_source="baseline/threats.md")
     write_legacy_baseline(project, [specs[0]])
-    unbounded = rules.cvss_chain(BELOW_BOUND, tags=("pii",), score_bounds=None).cvss_base
-    assert unbounded < lifted and ts.base_score(BELOW_BOUND) < lifted, "precondition: pii's own elevation is under the bound that lifts the primary"
     finished(project)
-    got, held = facts(project, "E-2"), facts(project, "E-1")
-    assert held["values"]["cvss_base"] == got["values"]["cvss_base"] == str(lifted) != str(unbounded)
-    assert six_of(got) == six_of(held) and got["flags"] == [], "the same score, so the same composite and no divergence"
-    assert (got["assets"], got["tags"]) == (["pii"], "pii") and (held["assets"], held["tags"]) == ([], "")
-    inputs = persisted_inputs(project)
-    assert inputs[("E-2", "score_bounds")] == inputs[("E-1", "score_bounds")] == "%s,%s" % ts.bounds(ts.default_score("privilege-escalation"))
+    view, inputs = MdView(project.md), persisted_inputs(project)
+    assert (view.values("E-1")["cvss_base"], view.values("E-2")["cvss_base"]) == ("5.0", "7.7"), "pii's own elevation, on 5.0"
+    assert flags_of(project, "E-1") == [FAR]
+    assert flags_of(project, "E-2") == ["divergent:composite_score:primary=E-1"]
+    assert FAR_LINE % 1 in project.last.out.splitlines()
+    assert not any(field == "score_bounds" for _finding, field in inputs)
 
 
-# --------------------------------------------------------------------------- C1 (b) and C5: a legacy primary whose assessed score isn't recorded
-
-@pytest.mark.parametrize("how", sorted(UNRECORDED))
-def test_p0_6_a_new_peer_with_its_primarys_tags_copies_a_legacy_primary_exactly_and_carries_no_flag_of_its_own(stage, renderer, tmp_path, how):
-    """C1 (b): whatever D10 step decided the primary's score, equal tags copy it. The primary keeps its ``unchecked`` flag, and the peer none."""
-    vector, stored, tag, step = UNRECORDED[how]
-    project, baseline = legacy_primary_project(stage, renderer, tmp_path, vector, stored, {"edge-gateway": tag, "auth-broker": tag})
-    assert decided(baseline, (tag,)) == (step, UNRECORDED_FLAG, None), "precondition: D10 decides the primary here, and records no assessed score"
-    finished(project)
-    primary, peer = facts(project, "S-2"), facts(project, "S-10")
-    assert primary["flags"] == [UNRECORDED_FLAG]
-    assert peer["flags"] == [], "an exact copy: no divergent, and no unchecked on the peer"
-    assert six_of(peer) == six_of(primary) and peer["values"]["cvss_base"] == stored and peer["vector"] == vector
-    assert (peer["assets"], peer["tags"]) == ([tag], tag)
-
-
-@pytest.mark.parametrize("peer_tag", [None, "safety"])
-@pytest.mark.parametrize("how", sorted(UNRECORDED))
-def test_p0_6_a_peer_with_other_tags_keeps_the_score_of_a_primary_whose_assessed_score_is_not_recorded_and_says_so(
-        stage, renderer, tmp_path, how, peer_tag):
-    """C5: with no a to score on, the peer keeps its primary's values, flagged ``unchecked``, and never a guess, a tag of its own included."""
-    vector, stored, tag, step = UNRECORDED[how]
-    tags = {"edge-gateway": tag}
-    if peer_tag:
-        tags["auth-broker"] = peer_tag
-    project, baseline = legacy_primary_project(stage, renderer, tmp_path, vector, stored, tags)
-    assert decided(baseline, (tag,)) == (step, UNRECORDED_FLAG, None), "precondition: D10 decides the primary here, and records no assessed score"
-    finished(project)
-    primary, peer = facts(project, "S-2"), facts(project, "S-10")
-    assert primary["flags"] == [UNRECORDED_FLAG]
-    assert six_of(peer) == six_of(primary) and peer["values"]["cvss_base"] == stored, "the primary's score, kept"
-    assert peer["flags"] == [UNRECORDED_FLAG], "flagged, and not divergent: its composite is the primary's"
-    assert (peer["assets"], peer["tags"]) == ([peer_tag] if peer_tag else [], peer_tag or ""), "and its tags are its own"
-
-
-@pytest.mark.parametrize("status,shown", [("UPDATED", ("6.5", "9.5")), ("NEW", (DASH, DASH))])
-def test_p0_6_the_flag_shows_a_stored_value_only_when_the_baseline_row_is_the_peers_own(stage, renderer, tmp_path, status, shown):
-    """An UPDATED peer's baseline row is its own earlier score, which Section 6 shows against the kept one. A NEW peer whose ID the
-    baseline used is a reused ID (ruling B), whose row is another finding's, so nothing is shown as stored."""
-    vector, stored, tag, _step = UNRECORDED["step-2"]
-    project, _baseline = legacy_primary_project(stage, renderer, tmp_path, vector, stored, {"edge-gateway": tag}, peer_status=status, baseline_peer=True)
-    finished(project)
-    _found, rows = score_flag_rows(project.md)
-    flagged = [row for row in rows if canon(row["ID"]) == "S-10" and row["Flag"] == "unchecked"]
-    assert [(row["Field"], row["Cause"], row["Stored"], row["Rendered"]) for row in flagged] == [("cvss_base", "assessed-unrecorded") + shown]
-    assert ("reused-id:finding_id:baseline" in flags_of(project, "S-10")) == (status == "NEW")
-
-
-def test_p0_6_a_peer_of_a_primary_with_no_vector_is_flagged_unverifiable_and_keeps_its_score(stage, renderer, tmp_path):
-    project, baseline = legacy_primary_project(stage, renderer, tmp_path, by_id("S-2")["vector"], "8.2", {"auth-broker": "secrets"}, drop_vector=True)
-    assert rules.read_baseline_scores(baseline).rows["S-2"].cvss_vector is None, "precondition: no vector in the markdown, and no SARIF beside it"
-    assert decided(baseline, ()) == ("1", NO_VECTOR_FLAG, None)
-    finished(project)
-    primary, peer = facts(project, "S-2"), facts(project, "S-10")
-    assert primary["flags"] == [NO_VECTOR_FLAG]
-    assert six_of(peer) == six_of(primary) and peer["values"]["cvss_base"] == "8.2"
-    assert peer["flags"] == [NO_VECTOR_FLAG], "R-7's flag for the same fact, and not divergent"
-    assert (peer["assets"], peer["tags"]) == (["secrets"], "secrets")
-
-
-# --------------------------------------------------------------------------- C6: a legacy primary whose assessed score is known
-
-def test_p0_6_a_peer_of_a_legacy_primary_decided_at_step_3_is_computed_and_passes_the_next_runs_legacy_check(stage, renderer, tmp_path):
-    vector, tags = by_id("S-2")["vector"], {"auth-broker": "secrets"}
-    first, baseline = legacy_primary_project(stage, renderer, tmp_path / "first", vector, "8.2", tags)
-    assert decided(baseline, ()) == ("3", None, Decimal("8.2")), "precondition: an untagged primary at step 3 gives base(v) as its assessed score"
-    finished(first)
-    raised = rules.asset_outcome(Decimal("8.2"), vector, ("secrets",))
-    primary, peer = facts(first, "S-2"), facts(first, "S-10")
-    assert raised == Decimal("9.1") and peer["values"]["cvss_base"] == str(raised) and primary["values"]["cvss_base"] == "8.2"
-    assert (peer["flags"], primary["flags"]) == ([DIVERGENT], [])
-    # The peer's own row records no sub-scores, since its primary has none, so the next run reads it as a legacy row (ADR-050, Known limitations).
-    row = rules.read_baseline_scores(first.out / MD).rows["S-10"]
-    assert (row.form, row.tags_used, row.subscores) == ("legacy", ("secrets",), None)
-    after = rules.check_carried_vector(row, tags=("secrets",))
-    assert (after.step, after.flag) == ("3", None), "step 3 passes 9.1 under secrets, so there is nothing to retag or correct"
-    second = second_run(stage, renderer, tmp_path / "second", first, specs=[by_id("S-2"), by_id("S-10")], resolved=[], groups=GROUP_OF_TWO,
-                        architecture_text=tagged_architecture(tags))
-    res = second.run()
-    assert res.code in (0, 5), res.describe()
-    assert second.plan_json()["unit_count"] == 0
-    for finding_id in ("S-2", "S-10"):
-        assert MdView(second.md).values(finding_id) == MdView(first.md).values(finding_id), finding_id
-        assert flags_of(second, finding_id) == flags_of(first, finding_id), "no retagged and no corrected, and divergent as before"
-
-
-# --------------------------------------------------------------------------- P0-9: the bound on a NEW finding needs a usable baseline risk-scores.md
+# --------------------------------------------------------------------------- P0-9: an unusable baseline risk-scores.md
 
 UNUSABLE_RISK_SCORES = {   # how the baseline's risk-scores.md is unusable -> (its bytes, or None for no such file; the warning that says so)
     "missing": (None, "baseline-unresolved"),
@@ -4895,21 +4816,12 @@ UNUSABLE_RISK_SCORES = {   # how the baseline's risk-scores.md is unusable -> (i
 }
 
 
-def new_below_its_bound():
-    """R-1 as a NEW finding: repudiation's bound is 3.3 to 5.3, and its vector scores 1.8, so a bound would lift it."""
-    finding = dict(by_id("R-1"), status="NEW")
-    floor = ts.bounds(ts.default_score(ts.category_for_prefix("R")))[0]
-    unbounded = rules.cvss_chain(finding["vector"], tags=(), score_bounds=None).cvss_base
-    assert unbounded < floor, "precondition: the bound would change this finding's score"
-    return finding, floor, unbounded
-
-
 @pytest.mark.parametrize("how", sorted(UNUSABLE_RISK_SCORES))
-def test_p0_9_a_delta_mode_threats_md_whose_baseline_risk_scores_is_unusable_scores_its_new_findings_unbounded_and_the_record_says_why(
+def test_p0_9_a_delta_mode_threats_md_whose_baseline_risk_scores_is_unusable_scores_its_new_findings_and_the_record_says_why(
         stage, renderer, tmp_path, how):
-    """ADR-050 D10, as P0-9 amends it: the ±1.0 bound applies only when a usable baseline ``risk-scores.md`` was read. A baseline that names
-    its run directory, but whose ``risk-scores.md`` is missing or unreadable, counts as missing (S-12(d)), so nothing is bounded."""
-    finding, _floor, unbounded = new_below_its_bound()
+    """A baseline that names its run directory, but whose ``risk-scores.md`` is missing or unreadable, counts as missing (S-12(d)):
+    the NEW finding is scored on its own vector, as every finding is (pr1 §1), and the record says why there is no baseline."""
+    finding = dict(by_id("R-1"), status="NEW")
     project = Project(stage, renderer, tmp_path, specs=[finding], resolved=[], baseline_source="baseline/threats.md")
     baseline = project.root / "baseline"
     baseline.mkdir()
@@ -4919,22 +4831,10 @@ def test_p0_9_a_delta_mode_threats_md_whose_baseline_risk_scores_is_unusable_sco
         (baseline / MD).write_bytes(content)
     res = project.run()
     assert res.code == 5, res.describe()
-    assert MdView(project.md).values("R-1")["cvss_base"] == str(unbounded), "scored on its own vector, with no bound"
-    assert ("R-1", "score_bounds") not in persisted_inputs(project), "and no bound is stored for the next run"
+    assert MdView(project.md).values("R-1")["cvss_base"] == "1.8", "scored on its own vector"
     assert labelled(project.md, "Baseline source").lower() == "none"
     named = [warning for warning in project.record["warnings"] if MD in warning["detail"] and warning["code"].startswith("baseline-")]
     assert [warning["code"] for warning in named] == [code], "the stage record states the missing baseline: %s" % project.record["warnings"]
-
-
-def test_p0_9_with_a_usable_baseline_risk_scores_the_same_new_finding_is_bounded(stage, renderer, tmp_path):
-    """The other side of the predicate: what the missing baseline above changes is only that no baseline ``risk-scores.md`` was read."""
-    finding, floor, _unbounded = new_below_its_bound()
-    kept = dict(by_id("S-2"), status="UNCHANGED")
-    project = Project(stage, renderer, tmp_path, specs=[kept, finding], resolved=[], baseline_source="baseline/threats.md")
-    write_legacy_baseline(project, [kept])
-    finished(project)
-    assert MdView(project.md).values("R-1")["cvss_base"] == str(floor), "held to its category's bound"
-    assert persisted_inputs(project)[("R-1", "score_bounds")] == "%s,%s" % ts.bounds(ts.default_score("repudiation"))
 
 
 # =============================================================================
@@ -5273,7 +5173,7 @@ CEILING_VECTOR = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H"   # base 9.1, an
 @pytest.mark.parametrize("layout,line", [("equal", INHERITED), ("peers-only", ASSESSED_UNDER_OWN_TAGS), ("primary-only", ASSESSED_UNDER_OWN_TAGS)])
 def test_p0_5_a_copied_peers_line_says_scores_when_it_took_them_and_assessment_when_its_own_tags_scored_it(stage, renderer, tmp_path, layout, line):
     project = finished(peer_project(stage, renderer, tmp_path, LAYOUTS[layout][0]))
-    assert correlation_line(project.md, "S-2") == "**Correlation Group**: CG-1, primary of S-10, T-1"
+    assert correlation_line(project.md, "S-2") == "**Correlation Group**: CG-1, primary of S-3, S-10"
     for peer in PEERS:
         assert correlation_line(project.md, peer) == line, peer
         assert (DIVERGENT in flags_of(project, peer)) == (layout != "equal"), "divergent exactly when the peer's composite moved"
@@ -5292,28 +5192,17 @@ def test_p0_5_a_peer_whose_tags_moved_its_cvss_score_but_not_its_composite_still
     e, s, r = golden("S-2")[1:4]
 
     def under(tags):
-        return rules.cvss_chain(CEILING_VECTOR, tags=tags, score_bounds=None).cvss_base
+        return rules.cvss_chain(CEILING_VECTOR, tags=tags).cvss_base
 
     assert (under(()), under(("secrets",))) == (Decimal("9.1"), Decimal("9.2")), "precondition: the ceiling gives the peer one tenth more"
     assert ts.composite(under(()), Decimal(e), Decimal(s), Decimal(r)) == ts.composite(under(("secrets",)), Decimal(e), Decimal(s), Decimal(r)), (
         "precondition: and one tenth of CVSS Base does not move the composite")
-    specs = [dict(item, vector=CEILING_VECTOR) if item["id"] == "S-2" else item for item in SPECS]
+    specs = [dict(item, vector=CEILING_VECTOR) if item["id"] == "S-2" else item for item in SAME_SPECS]
     project = finished(peer_project(stage, renderer, tmp_path, LAYOUTS["peers-only"][0], specs=specs))
     primary, peer = facts(project, "S-2"), facts(project, "S-10")
     assert (primary["values"]["cvss_base"], peer["values"]["cvss_base"]) == ("9.1", "9.2")
     assert primary["values"]["composite_score"] == peer["values"]["composite_score"] and peer["flags"] == []
     assert [correlation_line(project.md, name) for name in PEERS] == [ASSESSED_UNDER_OWN_TAGS] * 2
-
-
-@pytest.mark.parametrize("how", sorted(UNRECORDED))
-def test_p0_5_a_peer_that_kept_its_primarys_score_for_want_of_an_assessed_score_says_scores_inherited_and_the_flag_says_why(stage, renderer, tmp_path, how):
-    """Other tags, but no chain ran: the peer's table is its primary's, so the sentence is true, and ``unchecked`` says that nothing checked it."""
-    vector, stored, tag, _step = UNRECORDED[how]
-    project, _baseline = legacy_primary_project(stage, renderer, tmp_path, vector, stored, {"edge-gateway": tag, "auth-broker": "safety"})
-    finished(project)
-    assert six_of(facts(project, "S-10")) == six_of(facts(project, "S-2"))
-    assert correlation_line(project.md, "S-10") == INHERITED
-    assert flags_of(project, "S-10") == [UNRECORDED_FLAG]
 
 
 # --------------------------------------------------------------------------- Q4: the reachability-default list names at most ten findings
@@ -5381,3 +5270,510 @@ def test_p1_3_a_threat_with_gfms_escaped_pipe_plans_renders_and_reads_back_with_
     item = by_id("S-2")
     assert category_line(project.md, "S-2").split(" | ")[1:3] == ["**MAESTRO Layer**: %s" % COMPONENTS[item["component"]][1], "**Original Risk Level**: %s" % item["risk"]]
     assert rows["T-1"]["Threat"] == by_id("T-1")["threat"], "a neighbouring row is as it was"
+
+
+# =============================================================================
+# 35. Feature 488 PR 1: what only a render shows (contracts/pr1-scoring.md; T007's render cases and T025)
+# =============================================================================
+#
+# The baseline below is a v4.48.7 renderer-form file: sub-scores, barrier counts and, where it was bounded, a
+# ``score_bounds`` row. With no marker it was written before these rules; with ``marker=2`` it was written under them.
+# Every stored value is what the rules of the time gave, so a change on the run is the rule's, the tags' or the text's.
+
+OLD_SCORED = "2026-10-01"   # 52 days before DATE, so a 7-day SLA counted from it is overdue
+MARKER = "<!-- tachi-scoring-rules: 2 -->"
+TAMPER_VECTOR = "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:L"   # 7.1; pii raises it to 8.3
+TOP_VECTOR = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"      # 10.0, and every tag's bits are in it
+DIRECT = FLOWS + (("client-portal", "planner-agent", "Operator requests"),)   # an Untrusted source into a Trusted zone
+ARCH_COPY = "# Platform\n\nThe planner-agent plans.\n\nOperators use it.\n"
+
+TRUST_RULE = "corrected:reachability:trust-rule"
+BY_RULE, BY_CHANGE = "corrected:composite_score:rule-change", "corrected:composite_score:trust-or-flows-differ"
+CORRECTIONS_LINE = "Corrections: %d corrected values (%d by a tachi rule change, %d by an architecture change, %d for other reasons)."
+FLAGGED_LINE = "%d findings carry integrity flags (Section 6 lists them)"
+NOT_APPLIED_LINE = "Reachability rule not applied: %d carried findings have no stored barrier counts, so they kept their reachability."
+BORROWED_LINE = "Borrowed scores: %d carried findings keep a score taken from a primary in another category (%s)."
+RESCORED_LINE = "Re-scored on request: %d (%s)"
+KEPT_LINE = ("Kept after architecture change: %d carried findings kept their stored trust level (their component's level and flows "
+             "didn't change, or the changed lines don't name it).")
+NOT_COMPARED_LINE = ("Architecture not compared: %s usable architecture.md (missing, unreadable, or over 1 MiB or 20,000 lines), "
+                     "so carried trust levels weren't updated for architecture changes.")
+RAISED_LINE = "**Trust**: Raised to Semi-Trusted: receives data from client-portal (Untrusted)"   # a carried row (L-8)
+
+
+def stored_row(finding_id, component, *, zone="Edge DMZ", trust="Semi-Trusted", reach="6.0", sub=6, vector=TAMPER_VECTOR,
+               cvss=None, bounds=None, tags="", exploit=None, owner="Unassigned"):
+    """One finding of a renderer-form baseline, as a spec (so ``make_threats_md`` lists it) with its stored values."""
+    item = spec(finding_id, component, "A synthetic threat numbered %s." % finding_id, "Medium", "UNCHANGED", vector,
+                (sub,) * 4, (sub,) * 4, zone, trust, 0, 0)
+    return dict(item, cvss=cvss or str(ts.base_score(vector)), reach=reach, bounds=bounds, tags=tags, exploit=exploit, owner=owner)
+
+
+def renderer_baseline(rows, marker=None):
+    """The baseline ``risk-scores.md`` of ``rows``: Sections 2, 4 and 6 in the renderer's form."""
+    scored, governance, inputs = [], [], []
+    for row in rows:
+        sub = "%d.0" % row["e"][0]
+        composite = ts.composite(Decimal(row["cvss"]), Decimal(sub), Decimal(sub), Decimal(row["reach"]))
+        band = ts.band(composite)
+        sla, disposition = ts.SEVERITY_BANDS[band]["sla"], ts.SEVERITY_BANDS[band]["disposition"]
+        scored.append("| %s | fresh | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | \u2014 |" % (
+            row["id"], row["component"], row["threat"], row["cvss"], row["exploit"] or sub, sub, row["reach"], composite, band,
+            sla, disposition))
+        governance.append("| %s | %s | %s | %s | %s | %s |" % (row["id"], band, row["owner"], sla, disposition,
+                                                               ts.review_date(OLD_SCORED, sla)))
+        values = [("cvss_vector", row["vector"])]
+        values += [("exploitability." + name, str(row["e"][0])) for name in tp.SUBSCORE_NAMES[:4]]
+        values += [("scalability." + name, str(row["s"][0])) for name in tp.SUBSCORE_NAMES[4:]]
+        values += [("reachability.zone", row["zone"]), ("reachability.trust_level", row["trust"]),
+                   ("reachability.auth_barriers", "0"), ("reachability.network_boundaries", "0")]
+        values += [("rationale." + name, text) for name, text in RATIONALE.items()]
+        values += [("score_bounds", row["bounds"])] if row["bounds"] else []
+        values += [("tags", row["tags"]), ("scored_on", OLD_SCORED)]
+        inputs += ["| %s | %s | %s |" % (row["id"], name, tp.escape_cell(value, keep_slots=True)) for name, value in values]
+    lines = ["---", 'schema_version: "1.1"', 'date: "%s"' % OLD_SCORED, "---", "", "# Risk Scores Report", "",
+             "## 2. Scored Threat Table", "", "| " + " | ".join(SECTION_2_HEADER) + " |", "|" + "---|" * len(SECTION_2_HEADER)]
+    lines += scored + ["", "## 4. Governance Fields", "", "| " + " | ".join(SECTION_4_HEADER) + " |",
+                       "|" + "---|" * len(SECTION_4_HEADER)]
+    lines += governance + ["", "## 6. Score Integrity", "", "### Scoring Inputs", "", "| ID | Field | Value |", "|---|---|---|"]
+    lines += inputs + [""] + ([MARKER] if marker else [])
+    return "\n".join(lines) + "\n"
+
+
+def upgrade_project(stage_module, renderer_module, root, rows, *, fresh=(), marker=None, flows=FLOWS, groups=(), labels=None,
+                    copies=(ARCH_COPY, ARCH_COPY), arch_tags=None):
+    """A run of ``rows`` (UNCHANGED) and ``fresh`` specs over ``renderer_baseline(rows)``. ``copies`` are the two
+    ``architecture.md`` copies (this run's folder, the baseline's), ``None`` for no file; ``labels`` changes this run's
+    Section 2 labels by zone."""
+    specs = list(rows) + list(fresh)
+    project = Project(stage_module, renderer_module, root, specs=specs, resolved=[], baseline_source="baseline/threats.md",
+                      flows=flows, groups=groups)
+    if arch_tags:
+        project.architecture.write_text(tagged_architecture(arch_tags), encoding="utf-8")
+    text = project.threats.read_text(encoding="utf-8")
+    for zone, label, _level, _members in ZONES:
+        if zone in (labels or {}):
+            assert "| %s | %s |" % (zone, label) in text
+            text = text.replace("| %s | %s |" % (zone, label), "| %s | %s |" % (zone, labels[zone]))
+    project.threats.write_text(text, encoding="utf-8")
+    baseline = project.root / "baseline"
+    baseline.mkdir()
+    (baseline / "threats.md").write_text(make_threats_md(rows, [], flows=flows, groups=groups), encoding="utf-8")
+    (baseline / MD).write_text(renderer_baseline(rows, marker), encoding="utf-8")
+    for folder, copied in zip((project.out, baseline), copies):
+        if copied is not None:
+            (folder / "architecture.md").write_text(copied, encoding="utf-8")
+    return project
+
+
+def rerun(stage_module, renderer_module, root, first, specs, **options):
+    """``second_run`` over ``first``'s own files, with the same architecture copy in both folders (SC-9)."""
+    second = second_run(stage_module, renderer_module, root, first, specs=specs, resolved=[], **options)
+    for folder in (second.out, second.root / "baseline"):
+        (folder / "architecture.md").write_text(ARCH_COPY, encoding="utf-8")
+    return finished(second)
+
+
+def summary(project):
+    return project.last.out.split("\n")
+
+
+def trust_lines(md, finding_id):
+    """A Section 3 subsection's ``**Trust**:`` lines; the first stands after the Score and Trust Zone line and a blank."""
+    body = subsection_for(md, finding_id).split("\n")
+    found = [n for n, line in enumerate(body) if line.startswith("**Trust**:")]
+    if found:
+        zone_line = next(n for n, line in enumerate(body) if line.startswith("**Score**:") and "**Trust Zone**:" in line)
+        assert body[zone_line + 1] == "" and found[0] == zone_line + 2, body[zone_line:found[0] + 1]
+    return [body[n] for n in found]
+
+
+def shown(project, finding_id):
+    got = MdView(project.md).values(finding_id)
+    return tuple(got[name] for name in ("cvss_base", "reachability", "composite_score", "severity_band", "remediation_sla",
+                                        "risk_disposition", "review_date"))
+
+
+def test_488_harness_the_built_baseline_is_read_in_renderer_form(tmp_path):
+    path = tmp_path / MD
+    path.write_text(renderer_baseline([stored_row("T-1", "auth-broker", bounds="6.1,8.1", tags="pii")], marker=2), encoding="utf-8")
+    scores = rules.read_baseline_scores(path)
+    row = scores.rows["T-1"]
+    assert scores.issues == () and (row.form, row.auth_barriers, row.tags_used, row.owner) == ("renderer", 0, ("pii",), "Unassigned")
+    assert rules.read_rules_marker(path.read_text(encoding="utf-8")) == 2
+
+
+# --------------------------------------------------------------------------- the first run after the upgrade (§1, §6, §9, SC-9)
+
+UPGRADE_ROWS = [
+    # the rule alone moves the band: a bounded 8.1 whose vector scores 10.0
+    stored_row("T-1", "auth-broker", vector=TOP_VECTOR, cvss="8.1", bounds="6.1,8.1"),
+    # the tags alone: pii is gone from this run
+    stored_row("S-2", "edge-gateway", cvss="8.3", tags="pii", sub=7),
+    # both: privilege escalation's floor raised 7.1 to 8.9 under pii, which is gone
+    stored_row("D-1", "auth-broker", cvss="8.9", bounds="8.9,10.0", tags="pii"),
+    # neither
+    stored_row("E-5", "edge-gateway"),
+    # an Untrusted source now reaches its Trusted zone
+    stored_row("AG-1", "planner-agent", zone="Agent Runtime Zone", trust="Trusted", reach="2.5"),
+]
+MOVED_BY_RULE = ["corrected:%s" % name for name in (
+    "composite_score:rule-change", "cvss_base:bound-removed", "remediation_sla:follows-band", "review_date:follows-band",
+    "risk_disposition:follows-band", "severity_band:rule-change")]
+UPGRADE_FLAGS = {
+    "T-1": MOVED_BY_RULE,
+    "S-2": ["retagged:%s:asset-tags" % name for name in (
+        "composite_score", "cvss_base", "remediation_sla", "review_date", "risk_disposition", "severity_band")],
+    "D-1": MOVED_BY_RULE + ["retagged:cvss_base:asset-tags"],
+    "E-5": [],
+    "AG-1": [BY_RULE, TRUST_RULE],
+}
+UPGRADED = {  # CVSS, reachability, composite, band, SLA, disposition, review date (S-4: from 2026-10-01)
+    "T-1": ("10.0", "6.0", "7.4", "High", "7d", "Mitigate", "2026-10-08"),
+    "S-2": ("7.1", "6.0", "6.8", "Medium", "30d", "Review", "2026-10-31"),
+    "D-1": ("7.1", "6.0", "6.4", "Medium", "30d", "Review", "2026-10-31"),
+    "E-5": ("7.1", "6.0", "6.4", "Medium", "30d", "Review", "2026-10-31"),
+    "AG-1": ("7.1", "5.5", "6.3", "Medium", "30d", "Review", "2026-10-31"),
+}
+
+
+@pytest.fixture(scope="module")
+def upgraded(stage, renderer, tmp_path_factory):
+    """``(run 1, run 2)``: a baseline from before the rules, then a run over run 1's own files."""
+    root = Path(tmp_path_factory.mktemp("upgraded"))
+    first = finished(upgrade_project(stage, renderer, root / "first", UPGRADE_ROWS, flows=DIRECT))
+    return first, rerun(stage, renderer, root / "second", first, UPGRADE_ROWS, flows=DIRECT)
+
+
+def test_488_the_first_run_corrects_each_value_once_with_its_cause_and_dates_it_by_the_rule(upgraded):
+    first, _second = upgraded
+    assert first.plan_json()["unit_count"] == 0
+    assert {finding_id: shown(first, finding_id) for finding_id in UPGRADED} == UPGRADED
+    assert {finding_id: flags_of(first, finding_id) for finding_id in UPGRADED} == {
+        finding_id: sorted(flags) for finding_id, flags in UPGRADE_FLAGS.items()}
+    found, rows = score_flag_rows(first.md)
+    moved = {(row["ID"], row["Cause"]): (row["Stored"], row["Rendered"]) for row in rows}
+    assert moved[("T-1", "bound-removed")] == ("8.1", "10.0") and moved[("AG-1", "trust-rule")] == ("2.5", "5.5")
+    total = sum(1 for flags in UPGRADE_FLAGS.values() for flag in flags if flag.startswith("corrected:"))
+    assert CORRECTIONS_LINE % (total, total, 0, 0) in summary(first)
+    counts = first.record["counts"]
+    assert (counts["corrected"], counts["rule_changes"], counts.get("recomputed_after_change", 0)) == (total, total, 0)
+    assert not [line for line in summary(first) if line.startswith(("Far from category default", "Reachability rule not applied"))], (
+        "a carried finding gets no category-default flag, and every row here has counts")
+
+
+def test_488_the_first_run_stores_no_bound_the_effective_level_and_the_marker(upgraded):
+    first, _second = upgraded
+    inputs = persisted_inputs(first)
+    assert not [field for _finding, field in inputs if field == "score_bounds"]
+    assert (inputs[("AG-1", "reachability.trust_level")], inputs[("AG-1", "reachability.raised_by")]) == ("Semi-Trusted", "client-portal")
+    assert trust_lines(first.md, "AG-1") == [RAISED_LINE] and trust_lines(first.md, "T-1") == []
+    lines = first.md.rstrip("\n").split("\n")
+    assert lines[-2] == MARKER and lines[-1].startswith("<!-- tachi-provenance:"), "the marker stands before the stamp"
+    assert rules.read_rules_marker(first.md) == rules.SCORING_RULES
+
+
+def test_488_a_second_run_on_its_own_output_moves_no_score_and_flags_no_correction(upgraded):
+    first, second = upgraded
+    assert second.plan_json()["unit_count"] == 0
+    for finding_id in UPGRADED:
+        assert MdView(second.md).values(finding_id) == MdView(first.md).values(finding_id), finding_id
+        assert not [flag for flag in flags_of(second, finding_id) if flag.startswith(("corrected:", "retagged:"))], finding_id
+    assert trust_lines(second.md, "AG-1") == [RAISED_LINE]
+    assert not [line for line in summary(second) if line.startswith(("Corrections:", "Architecture not compared", "Kept after"))]
+
+
+# --------------------------------------------------------------------------- FR-1, FR-2, SC-1 (§1)
+
+FAR_VECTORS = {  # vectors that score repudiation's default 4.3 plus 2.3, plus 1.0 and less 0.9
+    "R-1": ("CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:C/C:L/I:L/A:L", "6.6"),
+    "R-2": ("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N", "5.3"),
+    "R-3": ("CVSS:3.1/AV:N/AC:L/PR:H/UI:R/S:C/C:L/I:N/A:N", "3.4"),
+}
+
+
+def new_spec(finding_id, vector, component="edge-gateway"):
+    return spec(finding_id, component, "A new synthetic threat numbered %s." % finding_id, "Medium", "NEW", vector,
+                (5, 5, 5, 5), (4, 4, 4, 4), "Edge DMZ", "Semi-Trusted", 0, 0)
+
+
+@pytest.mark.parametrize("mode", ["first-run", "baseline-run"])
+def test_488_a_fresh_score_is_its_vectors_and_only_one_more_than_one_point_from_the_default_is_flagged(stage, renderer, tmp_path, mode):
+    fresh = [new_spec(finding_id, vector) for finding_id, (vector, _score) in FAR_VECTORS.items()]
+    if mode == "first-run":
+        project = finished(Project(stage, renderer, tmp_path, specs=fresh, resolved=[]))
+    else:
+        project = finished(upgrade_project(stage, renderer, tmp_path, [stored_row("T-1", "auth-broker")], fresh=fresh, marker=2))
+    view = MdView(project.md)
+    assert {finding_id: view.values(finding_id)["cvss_base"] for finding_id in FAR_VECTORS} == {
+        finding_id: score for finding_id, (_vector, score) in FAR_VECTORS.items()}
+    assert {finding_id: flags_of(project, finding_id) for finding_id in FAR_VECTORS} == {"R-1": [FAR], "R-2": [], "R-3": []}
+    assert FAR_LINE % 1 in summary(project)
+
+
+def test_488_the_category_default_flags_and_the_corrections_are_counted_on_their_own_lines(stage, renderer, tmp_path):
+    """FR-2 and US-1 #2 and #3: 3 category-default flags and 2 corrections; the flags change neither status nor exit code."""
+    rows = [stored_row("T-1", "auth-broker", exploit="9.0"), stored_row("S-2", "edge-gateway", exploit="9.0")]
+    far = [new_spec("R-1", FAR_VECTORS["R-1"][0]), new_spec("E-1", TAMPER_VECTOR), new_spec("S-3", TAMPER_VECTOR)]
+    near = [dict(item, vector=ts.CATEGORY_DEFAULT_VECTORS[ts.category_for_prefix(item["id"].partition("-")[0])]) for item in far]
+    project = finished(upgrade_project(stage, renderer, tmp_path / "far", rows, fresh=far, marker=2))
+    other = finished(upgrade_project(stage, renderer, tmp_path / "near", rows, fresh=near, marker=2))
+    lines = summary(project)
+    places = [lines.index(line) for line in (FLAGGED_LINE % 2, FAR_LINE % 3, CORRECTIONS_LINE % (2, 0, 0, 2))]
+    assert places == sorted(places), "after the integrity-flags line, in §4a's order"
+    assert (project.last.code, project.record["status"]) == (other.last.code, other.record["status"])
+    assert not [line for line in summary(other) if line.startswith("Far from category default")]
+    counts = project.record["counts"]
+    assert (counts["category_default"], counts["corrected"], counts.get("divergent", 0), counts.get("rule_changes", 0)) == (3, 2, 0, 0)
+    assert not [warning for warning in project.record["warnings"] if "category" in warning["detail"]]
+
+
+# --------------------------------------------------------------------------- the trust rules on a render (§3, §4)
+
+@pytest.mark.parametrize("label,stated,label_line", [
+    ("Trusted", "Trusted", None),
+    ("Trusted", "Semi-Trusted", None),   # a scorer that already states the raised level isn't corrected
+    ("Trusted backend", "Trusted", '**Trust**: Trusted (label "Trusted backend": keywords, trusted, backend)'),
+], ids=["stated-trusted", "stated-the-raised-level", "a-label-and-a-raise"])
+def test_488_a_fresh_finding_that_takes_outside_data_is_scored_from_semi_trusted_and_says_why(stage, renderer, tmp_path, label, stated,
+                                                                                             label_line):
+    project = Project(stage, renderer, tmp_path, flows=DIRECT)
+    project.threats.write_text(project.threats.read_text(encoding="utf-8").replace(
+        "| Agent Runtime Zone | Trusted |", "| Agent Runtime Zone | %s |" % label), encoding="utf-8")
+
+    def state(part):
+        for item in part["items"]:
+            if canon(item["finding_id"]) in ("AG-1", "R-1"):
+                item["reachability"]["trust_level"] = stated
+
+    assert project.run(mutate=state).code in (0, 5), project.last.describe()
+    view = MdView(project.md)
+    assert (view.values("AG-1")["reachability"], view.values("AG-1")["composite_score"]) == ("5.5", "6.5")
+    assert view.values("R-1")["reachability"] == "5.5" and view.values("LLM-4")["reachability"] == golden("LLM-4")[3], (
+        "LLM-4's component takes data from the planner alone")
+    raised = '**Trust**: Raised to Semi-Trusted: receives "Operator requests" from client-portal (Untrusted)'
+    assert trust_lines(project.md, "AG-1") == ([label_line] if label_line else []) + [raised]
+    inputs = persisted_inputs(project)
+    assert (inputs[("AG-1", "reachability.trust_level")], inputs[("AG-1", "reachability.raised_by")]) == ("Semi-Trusted", "client-portal")
+    fields = [field for finding, field in inputs if finding == "AG-1"]
+    assert fields.index("reachability.raised_by") == fields.index("tags") - 1, "first of Section 6's extra fields"
+    assert ("LLM-4", "reachability.raised_by") not in inputs and not [f for f in flags_of(project, "AG-1") if "trust_level" in f]
+
+
+@pytest.mark.parametrize("flows,code,detail", [
+    (None, "flows-missing", None),
+    (FLOWS + (("billing-service", "planner-agent", "Invoices"), ("client-portal", "", "Events")), "flows-unmatched",
+     "2 data flows name no known component, so they raise nothing"),
+], ids=["no-table", "unknown-endpoints"])
+def test_488_missing_or_unmatched_flow_data_raises_nothing_and_warns_once(stage, renderer, tmp_path, flows, code, detail):
+    project = Project(stage, renderer, tmp_path, flows=flows)
+    assert project.run().code == 5, project.last.describe()
+    warnings = [warning for warning in project.record["warnings"] if warning["code"].startswith("flows-")]
+    assert [warning["code"] for warning in warnings] == [code]
+    assert "Warning: %s: %s" % (code, warnings[0]["detail"]) in summary(project)
+    if detail is not None:
+        assert warnings[0]["detail"] == detail and project.record["counts"]["flows_unmatched"] == 2
+    assert MdView(project.md).values("AG-1")["reachability"] == golden("AG-1")[3]
+
+
+def test_488_a_label_that_is_not_canonical_is_shown_with_its_level_in_section_3_and_never_in_scoring_inputs(stage, renderer, tmp_path):
+    label = "Trusted (sandboxed) <b>"
+    project = Project(stage, renderer, tmp_path)
+    project.threats.write_text(project.threats.read_text(encoding="utf-8").replace(
+        "| Agent Runtime Zone | Trusted |", "| Agent Runtime Zone | %s |" % label), encoding="utf-8")
+    finished(project)
+    line, = trust_lines(project.md, "AG-1")
+    assert decode(line) == '**Trust**: Semi-Trusted (label "%s": qualifier, sandboxed)' % label and "<b>" not in line
+    assert MdView(project.md).values("AG-1")["reachability"] == "5.5" and trust_lines(project.md, "S-2") == [], "a canonical label"
+    _found, rows = score_flag_rows(project.md)
+    assert [(row["Stored"], row["Rendered"]) for row in rows if row["ID"] == "AG-1" and row["Field"] == "trust_level"] == [
+        ("Trusted", "Semi-Trusted")]
+    inputs = persisted_inputs(project)
+    assert inputs[("AG-1", "reachability.trust_level")] == "Semi-Trusted"
+    assert not [value for value in inputs.values() if "sandboxed" in value], "Section 3 alone shows the label"
+
+
+# --------------------------------------------------------------------------- the architecture file (§5, §6)
+
+CHANGE_ROWS = [stored_row("AG-1", "planner-agent", zone="Agent Runtime Zone", trust="Trusted", reach="2.5"),
+               stored_row("T-1", "auth-broker")]
+NAMING = ARCH_COPY.replace("plans.", "plans and writes.")
+NOT_NAMING = ARCH_COPY.replace("use it.", "use it daily.")
+ARCHITECTURE_CASES = {   # case -> (this run's copy, the baseline's, whose copy the note names)
+    "a-change-that-names-it": (NAMING, ARCH_COPY, None),
+    "a-change-that-names-nothing": (NOT_NAMING, ARCH_COPY, None),
+    "no-change": (ARCH_COPY, ARCH_COPY, None),
+    "no-copy-in-this-run": (None, ARCH_COPY, "this run's folder has no"),
+    "no-copy-in-the-baseline": (ARCH_COPY, None, "the baseline run folder has no"),
+    "no-copy-at-all": (None, None, "neither this run's folder nor the baseline run folder has a"),
+}
+
+
+@pytest.mark.parametrize("case", ARCHITECTURE_CASES)
+def test_488_a_stored_level_is_recomputed_only_where_the_architecture_file_changed_and_names_the_component(stage, renderer, tmp_path, case):
+    """§6: this run's label says Semi-Trusted and the baseline stored Trusted. Only a named change reads the label."""
+    current, baseline, where = ARCHITECTURE_CASES[case]
+    project = finished(upgrade_project(stage, renderer, tmp_path, CHANGE_ROWS, marker=2, copies=(current, baseline),
+                                       labels={"Agent Runtime Zone": "Semi-Trusted"}))
+    named = case == "a-change-that-names-it"
+    assert shown(project, "AG-1")[1:3] == (("5.5", "6.3") if named else ("2.5", "5.7"))
+    assert flags_of(project, "AG-1") == ([BY_CHANGE, "corrected:reachability:trust-or-flows-differ"] if named else [])
+    assert flags_of(project, "T-1") == []
+    lines = summary(project)
+    assert (CORRECTIONS_LINE % (2, 0, 2, 0) in lines) == named
+    kept = {"a-change-that-names-it": 1, "a-change-that-names-nothing": 2}.get(case, 0)
+    assert [line for line in lines if line.startswith("Kept after")] == ([KEPT_LINE % kept] if kept else [])
+    assert [line for line in lines if line.startswith("Architecture not compared")] == ([NOT_COMPARED_LINE % where] if where else [])
+    counts = project.record["counts"]
+    assert (counts.get("recomputed_after_change", 0), counts.get("kept_after_change", 0)) == (2 if named else 0, kept)
+
+
+def level_difference_run(stage_module, renderer_module, root, carried):
+    """``carried`` planner findings that stored Trusted, and a NEW one that the new outside flow raises."""
+    fresh = [dict(new_spec("AG-1", TAMPER_VECTOR, "planner-agent"), zone="Agent Runtime Zone", trust="Trusted")]
+    return finished(upgrade_project(stage_module, renderer_module, root, carried, fresh=fresh, marker=2, flows=DIRECT))
+
+
+def planner_row(number):
+    return stored_row("R-%d" % number, "planner-agent", zone="Agent Runtime Zone", trust="Trusted", reach="2.5")
+
+
+def test_488_a_component_whose_new_and_carried_findings_use_different_levels_gets_one_line(stage, renderer, tmp_path):
+    project = level_difference_run(stage, renderer, tmp_path, [planner_row(1)])
+    line, = [line for line in summary(project) if line.startswith("Trust levels differ on")]
+    assert line.startswith("Trust levels differ on planner-agent: NEW findings use Semi-Trusted, carried findings keep Trusted (R-1). "
+                           "To score the carried ones again: /tachi.risk-score ") and line.endswith(" --rescore R-1.")
+    assert project.record["counts"]["level_differences"] == 1 and flags_of(project, "R-1") == []
+
+
+def test_488_the_printed_rescore_command_stops_at_500_ids_and_says_how_many_are_left(stage, renderer, tmp_path):
+    project = level_difference_run(stage, renderer, tmp_path, [planner_row(number) for number in range(1, 502)])
+    line, = [line for line in summary(project) if line.startswith("Trust levels differ on")]
+    ids = ["R-%d" % number for number in range(1, 502)]
+    assert "(%s and 491 more)" % ", ".join(ids[:10]) in line
+    assert line.endswith(" --rescore %s. 1 more don't fit in one command." % ",".join(ids[:500]))
+
+
+# --------------------------------------------------------------------------- borrowed scores (§8)
+
+PEER_GROUPS = [("CG-1", ["T-1", "S-2"]), ("CG-2", ["D-1", "D-2"])]   # one group across categories, one within
+PEER_ROWS = [stored_row("T-1", "auth-broker"), stored_row("S-2", "edge-gateway"),
+             stored_row("D-1", "auth-broker"), stored_row("D-2", "edge-gateway")]
+
+
+def test_488_a_borrowed_score_is_found_once_from_before_the_rules_and_read_back_afterwards(stage, renderer, tmp_path):
+    first = finished(upgrade_project(stage, renderer, tmp_path / "first", PEER_ROWS, groups=PEER_GROUPS))
+    second = rerun(stage, renderer, tmp_path / "second", first, PEER_ROWS, groups=PEER_GROUPS)
+    for project in (first, second):
+        assert {row["id"]: flags_of(project, row["id"]) for row in PEER_ROWS} == {
+            "T-1": [], "S-2": ["unchecked:cvss_base:borrowed-primary=T-1"], "D-1": [], "D-2": []}, "same inputs, other category"
+        _found, rows = score_flag_rows(project.md)
+        assert [(row["ID"], row["Field"], row["Stored"], row["Rendered"], row["Cause"]) for row in rows] == [
+            ("S-2", "cvss_base", "7.1", DASH, "borrowed-primary=T-1")]
+        assert BORROWED_LINE % (1, "S-2") in summary(project) and project.record["counts"]["borrowed"] == 1
+
+
+def test_488_a_baseline_written_under_the_rules_identifies_no_borrowed_score(stage, renderer, tmp_path):
+    project = finished(upgrade_project(stage, renderer, tmp_path, PEER_ROWS, groups=PEER_GROUPS, marker=2))
+    assert flags_of(project, "S-2") == [] and not [line for line in summary(project) if line.startswith("Borrowed scores")]
+
+
+def test_488_a_legacy_pair_is_named_borrowed_rather_than_unrecorded_and_keeps_its_uncounted_reachability(stage, renderer, tmp_path):
+    """§1's precedence on a v4.48.x baseline: S-2 holds T-1's values, a 9.5 that nothing records and a reachability outside
+    its label's range. The borrowed flag beats ``assessed-unrecorded``, and ``rule-not-applied`` beats ``out-of-range``."""
+    vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:N"   # 7.2; auth raises it to 10.0
+    specs = [dict(by_id(finding_id), status="UNCHANGED", vector=vector) for finding_id in ("T-1", "S-2")]
+    project = Project(stage, renderer, tmp_path / "first", specs=specs, resolved=[], groups=[("CG-1", ["T-1", "S-2"])],
+                      baseline_source="baseline/threats.md")
+    project.architecture.write_text(tagged_architecture({"auth-broker": "auth", "edge-gateway": "auth"}), encoding="utf-8")
+    baseline = write_legacy_baseline(project, specs, {finding_id: ("9.5", "6.0", "6.0", "9.0") for finding_id in ("T-1", "S-2")})
+    (baseline.parent / "threats.md").write_text(make_threats_md(specs, [], groups=[("CG-1", ["T-1", "S-2"])]), encoding="utf-8")
+    finished(project)
+    second = second_run(stage, renderer, tmp_path / "second", project, specs=specs, resolved=[], groups=[("CG-1", ["T-1", "S-2"])],
+                        architecture_text=tagged_architecture({"auth-broker": "auth", "edge-gateway": "auth"}))
+    finished(second)
+    for run in (project, second):
+        assert flags_of(run, "T-1") == ["unchecked:cvss_base:assessed-unrecorded", NOT_APPLIED]
+        assert flags_of(run, "S-2") == ["unchecked:cvss_base:borrowed-primary=T-1", NOT_APPLIED]
+        assert (MdView(run.md).values("S-2")["cvss_base"], MdView(run.md).values("S-2")["reachability"]) == ("9.5", "9.0")
+        assert NOT_APPLIED_LINE % 2 in summary(run) and run.record["counts"]["rule_not_applied"] == 2
+    _found, rows = score_flag_rows(project.md)
+    assert [(row["Stored"], row["Rendered"]) for row in rows if row["ID"] == "S-2" and row["Field"] == "reachability"] == [("9.0", DASH)]
+
+
+# --------------------------------------------------------------------------- --rescore (§10)
+
+def plan_and_render_rescoring(project, ids):
+    """The command's steps with ``--rescore``: the planner's command line, a part for each batch, reconcile and render."""
+    res = invoke(project.stage, ["plan", "--stage", STAGE, "--out", project.out, "--date", DATE, "--threats", project.threats,
+                                 "--architecture", project.architecture, "--rescore", ids], project.root)
+    assert res.code == 0, res.describe()
+    planned = json.loads(res.out)
+    project.plan_id, project.digest = planned["plan_id"], planned["plan_digest"]
+    project.write_parts()
+    assert project.reconcile().code == 0
+    assert project.render().code in (0, 5), project.last.describe()
+    return res
+
+
+FOLLOWED = ["corrected:remediation_sla:follows-band", "corrected:review_date:follows-band", "corrected:risk_disposition:follows-band"]
+INFO_VECTOR = "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N"   # 6.5
+RESCORE_CASES = {
+    # case -> (the stored row's changes, the scorer's new vector, this run's tag, (CVSS, composite, band, SLA, disposition,
+    #          review date), flags beside the override)
+    "the-band-rises": ({}, TOP_VECTOR, None, ("10.0", "7.4", "High", "7d", "Mitigate", "2026-10-08"), FOLLOWED + [FAR]),
+    "the-band-falls": ({"vector": TOP_VECTOR}, TAMPER_VECTOR, None, ("7.1", "6.4", "Medium", "30d", "Review", "2026-10-31"), FOLLOWED),
+    "the-band-holds": ({}, INFO_VECTOR, None, ("6.5", "6.2", "Medium", "30d", "Review", "2026-10-31"), []),
+    "a-tag-moves-it-too": ({"sub": 7}, TAMPER_VECTOR, "pii", ("8.3", "7.3", "High", "7d", "Mitigate", "2026-10-08"), FOLLOWED),
+}
+
+
+@pytest.mark.parametrize("case", RESCORE_CASES)
+def test_488_a_rescored_finding_is_scored_fresh_and_dated_by_the_rule_changes_treatment(stage, renderer, tmp_path, case):
+    """§10 and M-1: the clock counts from the original scoring date, whatever moved the band. R-1, already NEW, is asked for too
+    and is left an ordinary fresh finding."""
+    changes, vector, tag, want, flags = RESCORE_CASES[case]
+    row = stored_row("T-1", "auth-broker", owner="Platform team", **changes)
+    new = new_spec("R-1", FAR_VECTORS["R-2"][0])
+    project = upgrade_project(stage, renderer, tmp_path, [row], fresh=[new], marker=2, arch_tags={"auth-broker": tag} if tag else None)
+    scored = {"T-1": dict(row, vector=vector), "R-1": new}
+    project.item_factory = lambda finding_id: scorer_item(scored[canon(finding_id)])
+    plan_and_render_rescoring(project, "T-1,R-1")
+    assert project.plan_json()["params"]["rescore"] == ["T-1"]
+    got = shown(project, "T-1")
+    assert (got[0],) + got[2:] == want
+    assert flags_of(project, "T-1") == sorted(flags + ["override:cvss_base:rescored"])
+    assert flags_of(project, "R-1") == [] and MdView(project.md).values("T-1")["risk_owner"] == "Platform team"
+    assert MdView(project.md).rows["T-1"]["Source"] == results_by_id(project.sarif)["T-1"]["properties"]["score-source"] == "fresh"
+    _found, rows = score_flag_rows(project.md)
+    assert [(r["Stored"], r["Rendered"]) for r in rows if r["ID"] == "T-1" and r["Cause"] == "rescored"] == [(row["cvss"], want[0])]
+    assert RESCORED_LINE % (1, "T-1") in summary(project) and project.record["counts"]["rescored"] == 1
+
+
+# --------------------------------------------------------------------------- peers on a render (§7, FR-4)
+
+def test_488_a_carried_peer_says_whether_it_keeps_its_own_category_or_only_its_own_score(stage, renderer, base, tmp_path):
+    first = finished(Project(stage, renderer, tmp_path / "first", groups=GROUPS))
+    second = finished(second_run(stage, renderer, tmp_path / "second", first, groups=GROUPS))
+    for project in (first, second):
+        assert "keeps its own category" in correlation_line(project.md, "T-1"), "tampering under a spoofing primary"
+    assert "keeps its own score" in correlation_line(second.md, "S-10"), "spoofing under a spoofing primary, carried"
+
+
+def test_488_a_peer_known_only_from_a_legacy_reference_shows_its_references_own_text(stage, renderer, tmp_path):
+    """§7: in a ``threats.sarif`` fallback, E-1 (another category) goes to the scorer and S-3 copies S-1; neither has a result of
+    its own, so each shows what its reference says."""
+    peers = {"E-1": "The ledger can be taken over.", "S-3": "The ledger accepts a forged caller."}
+    primary = {"message": {"text": "The gateway accepts a forged caller."}, "partialFingerprints": {"findingId/v1": "S-1"},
+               "locations": [{"logicalLocations": [{"name": "Gateway", "kind": "process"}]}], "properties": {},
+               "relatedLocations": [{"message": {"text": "%s: %s" % peer},
+                                     "logicalLocations": [{"name": "Ledger", "kind": "process"}]} for peer in peers.items()]}
+    text = json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "Tachi"}}, "results": [primary]}]})
+    project = sarif_fallback_project(stage, renderer, tmp_path, text=text, items=generic_scorer_item)
+    assert project.run().code == 5, project.last.describe()
+    assert sorted(canon(i) for entry in project.plan_json()["batches"] for i in entry["finding_ids"]) == ["E-1", "S-1"]
+    view = MdView(project.md)
+    for finding_id, threat in peers.items():
+        assert (view.rows[finding_id]["Component"], view.rows[finding_id]["Threat"]) == ("Ledger", threat), finding_id
+    assert view.values("S-3")["cvss_base"] == view.values("S-1")["cvss_base"] != view.values("E-1")["cvss_base"]
+    assert "flows-missing" in [warning["code"] for warning in project.record["warnings"]], "the fallback has no Data Flows"

@@ -2054,8 +2054,11 @@ def parse_closed_values(text: str) -> Dict[str, FrozenSet[str]]:
         "BATCH_STATES": enum_after(key_row(plan, "batches")[1], "`state` is "),
         "RECORD_STATUSES": enum_after(key_row(stage_record, "status")[1]),
         "OVERFLOW_EVENT_KINDS": enum_after(key_row(stage_record, "overflow_events")[1], "`kind` is "),
-        "COUNT_KEYS": enum_after(key_row(stage_record, "counts")[1], "exactly these keys: "),
+        "COUNT_KEYS:compensating-controls": enum_after(key_row(stage_record, "counts")[1], "`compensating-controls` counts exactly these keys: "),
     }
+    # ``risk-score`` counts the other stage's keys and its own, which the row names separately (Feature 488, PR 1).
+    values["COUNT_KEYS:risk-score"] = values["COUNT_KEYS:compensating-controls"] + enum_after(
+        key_row(stage_record, "counts")[1], "exactly these nine more: ")
     for name, found in values.items():
         if len(set(found)) != len(found):
             raise ReferenceDrift("part-file-contract-shared.md: a value repeats in %s: %s" % (name, found))
@@ -2066,9 +2069,9 @@ def code_closed_values() -> Dict[str, FrozenSet[str]]:
     names = ("SUBSCORE_NAMES", "METRIC_NAMES", "ASSESSMENT_DIMENSIONS", "CONTROL_CATEGORIES", "CONTROL_STATUSES",
              "CONFIDENCES", "TRUST_LEVELS", "OVERFLOW_REASONS", "BATCH_STATES", "RECORD_STATUSES", "OVERFLOW_EVENT_KINDS")
     values = {name: frozenset(getattr(tachi_parts, name)) for name in names}
-    # The reference's ``counts`` row is PR 1's: the union of the two PR 1 stages' sets, which one test below holds equal. The
-    # code's own ``COUNT_KEYS`` also holds PR 2's four stages' keys, which ``part-files.md`` states.
-    values["COUNT_KEYS"] = frozenset().union(*(tachi_parts.STAGE_COUNT_KEYS[stage] for stage in PR1_STAGES))
+    # The reference's ``counts`` row states each PR 1 stage's set on its own. The code's ``COUNT_KEYS`` also holds PR 2's four
+    # stages' keys, which ``part-files.md`` states.
+    values.update({"COUNT_KEYS:%s" % stage: frozenset(tachi_parts.STAGE_COUNT_KEYS[stage]) for stage in PR1_STAGES})
     return values
 
 
@@ -2462,7 +2465,8 @@ def test_the_part_parsers_find_the_counts_the_reference_states():
     identifiers = parse_identifiers(text)
     assert len(identifiers["patterns"]) == 7 and len(identifiers["prefix_order"]) == 12
     closed = parse_closed_values(text)
-    assert len(closed) == 12 and all(closed.values()) and len(closed["COUNT_KEYS"]) == 16
+    assert len(closed) == 13 and all(closed.values())
+    assert [len(closed["COUNT_KEYS:%s" % stage]) for stage in PR1_STAGES] == [25, 16]
 
 
 def test_the_pr2_parsers_find_the_counts_the_contracts_state():
@@ -2498,14 +2502,11 @@ def test_the_pr2_readers_find_what_they_name_and_fail_loudly_otherwise():
             parse_pr2_stage_agents(sentence)
 
 
-def test_every_stage_of_the_code_is_pinned_and_the_pr1_stages_keep_one_set_of_count_keys():
+def test_every_stage_of_the_code_is_pinned_and_has_its_own_set_of_count_keys():
     pr2 = set(parse_pr2_stage_agents(text_of(PART_FILES_CONTRACT)))
     assert set(tachi_parts.STAGE_AGENTS) == set(PR1_STAGES) | pr2
     assert set(tachi_parts.STAGE_COUNT_KEYS) == set(tachi_parts.STAGE_AGENTS), "each stage has its own closed counts"
     assert set(parse_pr2_counts(text_of(PART_FILES_CONTRACT))) == pr2
-    # The reference's ``counts`` row is one set, so PR 1's two stages must hold the same one, or the union that the family compares
-    # with it would hide a drift in either.
-    assert len({tachi_parts.STAGE_COUNT_KEYS[stage] for stage in PR1_STAGES}) == 1
     assert tachi_parts.COUNT_KEYS == frozenset().union(*tachi_parts.STAGE_COUNT_KEYS.values())
 
 
@@ -3404,7 +3405,7 @@ def test_the_sarif_template_names_the_real_repository_and_the_d7_d8_identity_sha
 
 def test_cvss_vectors_documents_a_category_for_every_prefix_as_the_code_resolves_them():
     text = text_of(RISK_SCORING_REFERENCES + "/cvss-vectors.md")
-    rows = table_after(text, "**Category defaults with bounded ranges**", where="cvss-vectors.md").rows
+    rows = table_after(text, "**Category defaults by ID prefix**", where="cvss-vectors.md").rows
     documented = {row[0]: {p.strip() for p in row[1].split(",")} for row in rows}
     expected: Dict[str, Set[str]] = {}
     for prefix, category in tachi_scoring.PREFIX_CATEGORY.items():

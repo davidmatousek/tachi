@@ -325,7 +325,7 @@ If your part won't fit in one Write, write a `tachi.overflow/1` object at your `
 
 `schema` selects the key set before any other check, so a well-formed overflow object is classified `overflow`, never `invalid`. Well-formed includes the match with the planned batch: an object whose `plan_id`, `batch_id`, `stage` or `agent_type` differs from the planned batch's is `invalid`. The error is advisory. It is counted, but no decision depends on it: a missing part triggers the same retry, narrower.
 
-<!-- tachi-reference-check: c9371e99 -->
+<!-- tachi-reference-check: c763de21 -->
 
 ---
 
@@ -520,7 +520,7 @@ Every stage writes one stage record, `tachi.stage-record/1`, with a closed key s
 | `started_utc` | UTC, ending in `Z`, and no other form is accepted |
 | `finished_utc` | UTC, ending in `Z`, and no other form is accepted |
 | `input_digest` | `sha256:` and the hex digest |
-| `counts` | non-negative integers under exactly these keys: `units`, `open`, `resolved`, `rendered`, `parse_errors`, `narrative_fallbacks`, `truncations`, `cell_overwrites`, `corrected`, `unverifiable`, `unchecked`, `divergent`, `override`, `retagged`, `reused-id` and `input`. The eight base counts come first, then one count per flag kind, and `resolved` is both the base count and the flag kind, because the flag marks exactly the RESOLVED rows |
+| `counts` | non-negative integers under the stage's own closed set of keys. `compensating-controls` counts exactly these keys: `units`, `open`, `resolved`, `rendered`, `parse_errors`, `narrative_fallbacks`, `truncations`, `cell_overwrites`, `corrected`, `unverifiable`, `unchecked`, `divergent`, `override`, `retagged`, `reused-id` and `input`. The eight base counts come first, then one count per flag kind, and `resolved` is both the base count and the flag kind, because the flag marks exactly the RESOLVED rows. `risk-score` counts those sixteen keys and exactly these nine more: `category_default`, `rule_changes`, `recomputed_after_change`, `rule_not_applied`, `borrowed`, `rescored`, `kept_after_change`, `flows_unmatched` and `level_differences`. There, `divergent` doesn't count `divergent:cvss_base:category-default`, which `category_default` counts |
 | `batches` | `{planned, dispatched, done, retried, split, exhausted}` |
 | `overflow_events` | an array of `{batch_id, attempt, kind}`, where `kind` is `missing`, `overflow-reported`, `unparseable` or `invalid` |
 | `retries` | an array of `{batch_id, attempt, cause, children}` |

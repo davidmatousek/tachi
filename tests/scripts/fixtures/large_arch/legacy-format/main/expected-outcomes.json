@@ -11,10 +11,11 @@
   },
   "counts": {
     "findings": 24,
-    "findings_with_flags": 17,
+    "findings_with_flags": 24,
     "flags_by_kind": {
       "corrected": 20,
       "input": 2,
+      "unchecked": 24,
       "unverifiable": 1
     },
     "normalized": 0
@@ -23,8 +24,17 @@
     "AG-1": {
       "case": "wrong-composite",
       "component": "intake-agent",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.5"
+        },
         {
           "basis": "pinned",
           "cause": "arithmetic",
@@ -73,8 +83,18 @@
     "AG-2": {
       "case": "md-and-sarif",
       "component": "planner-agent",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.0"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "AG",
@@ -113,7 +133,7 @@
     "AGP-01": {
       "case": "bad-vector-sarif-only",
       "component": "planner-agent",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -123,6 +143,15 @@
           "kind": "corrected",
           "rendered": "8.5",
           "stored": "10.0"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.0"
         }
       ],
       "form": "legacy",
@@ -163,8 +192,18 @@
     "AGP-02": {
       "case": "md-only",
       "component": "worker-2",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "3.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "AGP",
@@ -203,8 +242,17 @@
     "D-1": {
       "case": "wrong-composite",
       "component": "edge-gateway",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "7.0"
+        },
         {
           "basis": "pinned",
           "cause": "arithmetic",
@@ -253,8 +301,17 @@
     "D-2": {
       "case": "rung-review-missing",
       "component": "auth-broker",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "6.5"
+        },
         {
           "basis": "pinned",
           "cause": "band-mapping",
@@ -330,7 +387,7 @@
     "E-1": {
       "case": "bad-vector-sarif-only",
       "component": "edge-gateway",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -340,6 +397,15 @@
           "kind": "corrected",
           "rendered": "8.5",
           "stored": "5.6"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "7.0"
         }
       ],
       "form": "legacy",
@@ -380,8 +446,17 @@
     "E-2": {
       "case": "rung-sla-missing",
       "component": "auth-broker",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "7.0"
+        },
         {
           "basis": "pinned",
           "cause": "band-mapping",
@@ -457,7 +532,7 @@
     "I-1": {
       "case": "bad-vector-sarif-only",
       "component": "edge-gateway",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -467,6 +542,15 @@
           "kind": "corrected",
           "rendered": "3.5",
           "stored": "1.6"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "5.5"
         }
       ],
       "form": "legacy",
@@ -507,8 +591,18 @@
     "I-2": {
       "case": "sarif-only",
       "component": "auth-broker",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "6.0"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "I",
@@ -547,8 +641,17 @@
     "LLM-1": {
       "case": "wrong-composite",
       "component": "edge-gateway",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "7.0"
+        },
         {
           "basis": "pinned",
           "cause": "arithmetic",
@@ -597,8 +700,18 @@
     "LLM-2": {
       "case": "md-and-sarif",
       "component": "intake-agent",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "3.0"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "LLM",
@@ -637,8 +750,17 @@
     "MI-1": {
       "case": "wrong-composite",
       "component": "intake-agent",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.0"
+        },
         {
           "basis": "pinned",
           "cause": "arithmetic",
@@ -687,8 +809,18 @@
     "MI-2": {
       "case": "md-and-sarif",
       "component": "intake-agent",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "3.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "MI",
@@ -727,7 +859,7 @@
     "OI-1": {
       "case": "bad-vector-sarif-only",
       "component": "intake-agent",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -737,6 +869,15 @@
           "kind": "corrected",
           "rendered": "6.5",
           "stored": "4.1"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "3.5"
         }
       ],
       "form": "legacy",
@@ -777,8 +918,18 @@
     "OI-2": {
       "case": "md-and-sarif",
       "component": "planner-agent",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.0"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "OI",
@@ -817,8 +968,17 @@
     "R-1": {
       "case": "wrong-composite",
       "component": "client-portal",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "9.5"
+        },
         {
           "basis": "pinned",
           "cause": "arithmetic",
@@ -867,7 +1027,7 @@
     "R-2": {
       "case": "neither",
       "component": "edge-gateway",
-      "d10_step": 1,
+      "d10_step": "1",
       "flags": [
         {
           "basis": "pinned",
@@ -876,6 +1036,15 @@
           "flag": "unverifiable:cvss_base:no-vector",
           "kind": "unverifiable",
           "rendered": "5.5",
+          "stored": "5.5"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
           "stored": "5.5"
         }
       ],
@@ -917,8 +1086,17 @@
     "S-1": {
       "case": "wrong-composite",
       "component": "client-portal",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "8.5"
+        },
         {
           "basis": "pinned",
           "cause": "arithmetic",
@@ -967,7 +1145,7 @@
     "S-2": {
       "case": "disagree",
       "component": "edge-gateway",
-      "d10_step": 3,
+      "d10_step": "2",
       "flags": [
         {
           "basis": "pinned",
@@ -977,6 +1155,15 @@
           "kind": "input",
           "rendered": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
           "stored": "CVSS:3.1/AV:A/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "7.0"
         }
       ],
       "form": "legacy",
@@ -1017,7 +1204,7 @@
     "T-1": {
       "case": "bad-vector-sarif-only",
       "component": "edge-gateway",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -1027,6 +1214,15 @@
           "kind": "corrected",
           "rendered": "8.2",
           "stored": "5.8"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "5.5"
         }
       ],
       "form": "legacy",
@@ -1067,7 +1263,7 @@
     "T-2": {
       "case": "disagree-md-wins",
       "component": "auth-broker",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -1086,6 +1282,15 @@
           "kind": "input",
           "rendered": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:H/A:H",
           "stored": "CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:U/C:L/I:L/A:L"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "6.5"
         }
       ],
       "form": "legacy",
@@ -1126,7 +1331,7 @@
     "TE-1": {
       "case": "bad-vector-sarif-only",
       "component": "intake-agent",
-      "d10_step": 6,
+      "d10_step": "6",
       "flags": [
         {
           "basis": "pinned",
@@ -1136,6 +1341,15 @@
           "kind": "corrected",
           "rendered": "8.2",
           "stored": "6.6"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "3.5"
         }
       ],
       "form": "legacy",
@@ -1176,8 +1390,18 @@
     "TE-2": {
       "case": "md-and-sarif",
       "component": "intake-agent",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "2.0"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "TE",
@@ -1216,7 +1440,7 @@
   },
   "flag_reading": [
     "A flag is kind:field:cause, and the field is the value whose status the flag describes, by its schemas/risk-scoring.yaml name: cvss_base, composite_score, severity_band, remediation_sla, risk_disposition, review_date, reachability.",
-    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
+    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A score that a release up to v4.48.7 held to a bound takes 'bound-removed', a reachability that the new trust rules move takes 'trust-rule', and a composite or band that only those causes moved takes 'rule-change'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
     "A rounding-only composite difference is normalized and counted and never flagged: only a band that it moves is flagged, as severity_band:rounding.",
     "basis 'pinned': the string is in the closed vocabulary of contracts/module-signatures.md, and a test requires it. 'optional': the renderer may add the flag or not, and a test accepts both. Only the flags on a value that the input's form lacks are optional, because the cause for those is open (S-12(b), named by T032).",
     "A flag that the renderer adds and that is not listed is a defect of one side: the list is complete for the cases here."
@@ -1280,14 +1504,6 @@
     "tags": {},
     "warning": false
   },
-  "unflagged": [
-    "I-2",
-    "AG-2",
-    "AGP-02",
-    "LLM-2",
-    "OI-2",
-    "MI-2",
-    "TE-2"
-  ],
+  "unflagged": [],
   "variant": "legacy-format"
 }

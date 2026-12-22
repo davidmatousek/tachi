@@ -2212,11 +2212,15 @@ ASSESSMENT_DIMENSIONS = ["coverage", "configuration", "currency", "completeness"
 METRICS = ["AV", "AC", "PR", "UI", "S", "C", "I", "A"]
 PR1_COUNT_KEYS = {"units", "open", "resolved", "rendered", "parse_errors", "narrative_fallbacks", "truncations", "cell_overwrites",
                   "corrected", "unverifiable", "unchecked", "divergent", "override", "retagged", "reused-id", "input"}
+# Feature 488 (pr1 §1): the counts that the `risk-score` stage holds beside PR 1's set, and `compensating-controls` doesn't.
+SCORER_COUNTS = {"category_default", "rule_changes", "recomputed_after_change", "rule_not_applied", "borrowed", "rescored", "kept_after_change",
+                 "flows_unmatched", "level_differences"}
+RISK_SCORE_COUNTS = PR1_COUNT_KEYS | SCORER_COUNTS
 # part-files.md section 5: each PR 2 stage's own closed counts. `COUNT_KEYS` is the union of the six stages' sets.
 PR2_COUNT_KEYS = {"threat-model": {"open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id"},
                   "threats-md": {"units", "open", "resolved", "rendered"}, "trees": {"units", "carried", "rendered"},
                   "report": {"units", "rendered", "narrative_fallbacks", "truncations"}}
-COUNT_KEYS = set().union(PR1_COUNT_KEYS, *PR2_COUNT_KEYS.values())
+COUNT_KEYS = set().union(RISK_SCORE_COUNTS, *PR2_COUNT_KEYS.values())
 EXPECTED_KEY_SETS = {
     "part": (PART_KEYS, ["references"]), "overflow": (OVERFLOW_KEYS, []), "batch-input": (BATCH_INPUT_KEYS, ["references"]),
     "plan": (PLAN_KEYS, []), "plan-pointer": (POINTER_KEYS, []), "stage-record": (STAGE_RECORD_KEYS, []),
@@ -2647,11 +2651,55 @@ def test_a_stage_record_that_follows_the_contract_validates_for_every_status():
     assert _api("validate_stage_record")(warned) is warned
 
 
-@pytest.mark.parametrize("kind", sorted(PR1_COUNT_KEYS))
+@pytest.mark.parametrize("kind", sorted(RISK_SCORE_COUNTS))
 def test_every_count_key_the_contract_names_is_accepted(kind):
     record = valid_stage_record()
     record["counts"] = {kind: 2}
     assert _api("validate_stage_record")(record) is record
+
+
+@pytest.mark.parametrize("kind", sorted(PR1_COUNT_KEYS))
+def test_a_controls_record_keeps_every_count_key_it_had(kind):
+    record = dict(valid_stage_record(), stage="compensating-controls", counts={kind: 2})
+    assert _api("validate_stage_record")(record) is record
+
+
+@pytest.mark.parametrize("kind", sorted(SCORER_COUNTS))
+def test_a_controls_record_refuses_a_scorer_count(kind):
+    raises_invalid(_api("validate_stage_record"), dict(valid_stage_record(), stage="compensating-controls", counts={kind: 1}))
+
+
+# --- params.rescore: the one list-valued params key, in a plan and in the batch inputs that copy it ---
+
+RESCORE_HOLDERS = [pytest.param("validate_plan", valid_plan, id="plan"), pytest.param("validate_batch_input", valid_batch_input, id="batch-input")]
+
+
+@pytest.mark.parametrize("validator,builder", RESCORE_HOLDERS)
+@pytest.mark.parametrize("ids", [["S-1"], ["S-2", "S-10", "T-1", "AG-1", "LLM-2"], ["AGP-01"], [],
+                                 ["S-%d" % n for n in range(1, 501)]], ids=["one", "s2-order", "leading-zero", "empty", "500"])
+def test_params_rescore_is_a_list_of_finding_ids_in_order(validator, builder, ids):
+    document = builder()
+    document["params"]["rescore"] = ids
+    assert _api(validator)(document) is document
+
+
+@pytest.mark.parametrize("validator,builder", RESCORE_HOLDERS)
+@pytest.mark.parametrize("value", [
+    "S-1", 1, True, None, {"S-1": 1}, [1], [["S-1"]], [None], ["s-1"], ["S-1\n"], ["S-1", "S-1"], ["S-1", "S-01"], ["S-10", "S-2"],
+    ["T-1", "S-1"], ["S-%d" % n for n in range(1, 502)],
+], ids=["text", "number", "boolean", "null", "object", "number-item", "nested", "null-item", "lower-case", "newline", "twice",
+        "two-spellings", "text-order", "rank-order", "501"])
+def test_params_rescore_refuses_anything_else(validator, builder, value):
+    document = builder()
+    document["params"]["rescore"] = value
+    raises_invalid(_api(validator), document)
+
+
+@pytest.mark.parametrize("validator,builder", RESCORE_HOLDERS)
+def test_no_other_params_key_takes_a_list(validator, builder):
+    document = builder()
+    document["params"]["rescored"] = ["S-1"]
+    raises_invalid(_api(validator), document)
 
 
 @pytest.mark.parametrize("label", sorted(STAGE_RECORD_VIOLATIONS))
@@ -5323,8 +5371,8 @@ def test_the_run_level_plan_owns_d4s_four_files_in_its_order_and_a_batch_stage_o
 def test_each_stages_counts_are_its_own_closed_set_and_count_keys_is_their_union():
     per_stage = _api("STAGE_COUNT_KEYS")
     assert set(per_stage) == set(_api("STAGE_AGENTS"))
-    for stage in ("risk-score", "compensating-controls"):
-        assert set(per_stage[stage]) == PR1_COUNT_KEYS, "PR 1's two stages keep theirs"
+    assert set(per_stage["compensating-controls"]) == PR1_COUNT_KEYS, "the controls stage keeps PR 1's set"
+    assert set(per_stage["risk-score"]) == RISK_SCORE_COUNTS
     for stage, keys in PR2_COUNT_KEYS.items():
         assert set(per_stage[stage]) == keys
     assert set(_api("COUNT_KEYS")) == COUNT_KEYS == set().union(*map(set, per_stage.values()))

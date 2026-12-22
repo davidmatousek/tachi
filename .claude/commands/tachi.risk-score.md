@@ -27,12 +27,25 @@ Consider user input before proceeding (if not empty).
    - Strip `--architecture-path <path>` from `$ARGUMENTS` (trim extra whitespace)
 6. Default: `architecture_flag = null` (the scripts then take the architecture file from the `**Architecture source**` line of `threats.md`, and from `docs/security/architecture.md` after that)
 
-7. Remaining `$ARGUMENTS` is treated as the input directory path (`input_dir`).
-8. If no input directory was provided in `$ARGUMENTS`:
+7. If `$ARGUMENTS` contains `--rescore <ID>[,<ID>…]`:
+   - Set `rescore_ids` to the comma-separated list, as written
+   - Strip `--rescore <list>` from `$ARGUMENTS` (trim extra whitespace)
+8. Default: `rescore_ids = null`
+
+9. Remaining `$ARGUMENTS` is treated as the input directory path (`input_dir`).
+10. If no input directory was provided in `$ARGUMENTS`:
    - If `./docs/security/` exists in cwd: glob `docs/security/*/`, sort directory names descending (ISO-like `YYYY-MM-DDTHH-MM-SS` timestamps sort correctly as strings), and select the newest directory that contains `threats.md` or `threats.sarif`. Set `input_dir` to that path and display: `Auto-detected input: {input_dir}`.
    - Otherwise, default to current working directory (`.`).
 
 This command takes no date flag. It sets the scoring date once, in Step 2.
+
+### `--rescore`: score named findings again
+
+A baseline-aware run carries every UNCHANGED finding's inputs forward, so the agent doesn't assess it again. `--rescore` sends the findings you name back to the agent, at the cost of the agent batches that score them.
+
+- **Validation** (the planner's, in Step 2). Each ID has the finding-ID form, and the list is at most 500 IDs and 4,096 characters: a longer one makes `plan` exit 2 and name the limit it passed. An ID must be an open UNCHANGED finding with a baseline row: an unknown, malformed, RESOLVED or baseline-less ID makes `plan` exit 2 and name it. An ID that is already NEW or UPDATED in this run is accepted with a note (`<ID> is already scored fresh in this run`) and needs no re-score.
+- **Effect.** A re-scored finding's scores come from this run (`Source` is `fresh`), it stays `UNCHANGED` in every output, its SARIF `baselineState` stays `unchanged`, and it carries `override:cvss_base:rescored`, with the old and new CVSS, on that run only.
+- **The review clock.** When the band moves, the review date counts from the original scoring date with the new band's SLA, so a band rise can make the finding overdue at once. While the band holds, the review date is kept. An SLA override keeps its review date in every case. The owner, the overrides and the ID are kept.
 
 ## Overview
 
@@ -154,6 +167,7 @@ python3 scripts/populate-affected-assets.py \
 
    - Add `--baseline-dir '{baseline_dir}'` when `--baseline` was given.
    - Add `--architecture '{architecture_flag}'` when `--architecture-path` was given, and only then. The URI of every SARIF result comes from this path, so a per-run snapshot must never stand in for it.
+   - Add `--rescore '{rescore_ids}'` when `--rescore` was given. For an ID that needs no re-score, `plan` writes `<ID> is already scored fresh in this run` on stderr: print each such line to the user, exactly as written.
    - Always pass the `threats.md` path, even when only `threats.sarif` exists: `plan` reads `threats.sarif` when `threats.md` is absent.
 
 3. `plan` prints one JSON object: `plan_id`, `plan_digest`, and `waves`, a list of waves with at most 16 batches each. Every batch is `{batch_id, input_path}`. Keep `plan_id` and the latest `plan_digest` for every later step. A step that prints a newer `plan_digest` replaces it. The plan can hold fewer findings than `threats.md` lists: a correlated peer takes its primary's assessment, and an UNCHANGED finding with a baseline row keeps its inputs, so neither goes to an agent, and the renderer scores both.
@@ -262,6 +276,9 @@ python3 scripts/tachi-stage.py fail --stage risk-score --out '{output_dir}' --pl
 
 # Score a specific example
 /risk-score examples/agentic-app/sample-report/
+
+# Score two carried findings again, against an earlier run
+/risk-score path/to/threat-model-output/ --baseline path/to/earlier-run/ --rescore S-1,AG-2
 ```
 
 ## Quality Checklist

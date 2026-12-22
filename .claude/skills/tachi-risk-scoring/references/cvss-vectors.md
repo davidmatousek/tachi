@@ -8,7 +8,7 @@ version: 1.0.0
 
 CVSS 3.1 base vector mappings, metric assessment guidance, AI-specific refinements, and category default vectors for the risk scoring pipeline.
 
-The risk-scorer agent assesses a vector for each finding and writes it as `cvss_vector`. The shipped renderer (`scripts/render-risk-scores.py`, over `scripts/tachi_scoring.py`) does the arithmetic: it computes the base score from that vector, applies the bound and the asset-sensitivity elevation, and records the final `cvss_base`. This reference documents both halves, and marks which is which.
+The risk-scorer agent assesses a vector for each finding and writes it as `cvss_vector`. The shipped renderer (`scripts/render-risk-scores.py`, over `scripts/tachi_scoring.py`) does the arithmetic: it computes the base score from that vector, applies the asset-sensitivity elevation, and records the final `cvss_base`. This reference documents both halves, and marks which is which.
 
 ---
 
@@ -36,7 +36,7 @@ Assess a CVSS 3.1 vector for each finding in the batch. The vector reflects the 
 **Step 4 -- Record outputs**: The agent records, for each finding:
 - `cvss_vector`: The full vector string (e.g., `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`)
 
-The renderer records `cvss_base`, the numeric score (0.0-10.0) after the bound and the elevation below, and the vector the score came from. A part that carries a `cvss_base` key is rejected, because the key set is closed.
+The renderer records `cvss_base`, the numeric score (0.0-10.0) after the elevation, and the vector the score came from. A part that carries a `cvss_base` key is rejected, because the key set is closed.
 
 ---
 
@@ -78,34 +78,27 @@ These defaults from `schemas/risk-scoring.yaml` serve as baselines. Per-threat r
 
 ---
 
-## Bounded Scoring for NEW Findings (Baseline Mode)
+## Category Defaults, and No Bound
 
-When a finding has `delta_status: NEW` (discovered in Phase 2 of a baseline-aware run), the renderer holds its CVSS base score within ±1.0 of the category default CVSS base score defined in `schemas/risk-scoring.yaml` → `category_defaults`. The bound applies to the assessed score, and the vector stays as the agent wrote it.
+No score is bounded to its category default. In every run, with or without a baseline, the CVSS base score is what the assessed vector gives, and the asset-sensitivity elevation (`asset-modifiers.md`) then applies.
 
-**Bounding formula**:
-- `min_score = max(0.0, category_default - 1.0)`
-- `max_score = min(10.0, category_default + 1.0)`
-- If the assessed `cvss_base` falls outside `[min_score, max_score]`, the renderer clamps it to the nearest bound, and records the bound as `score_bounds`.
+**The category-default flag.** The renderer flags a freshly assessed finding as `divergent:cvss_base:category-default` when its base score, before the asset elevation, is more than 1.0 from its category's default score (strictly more). Freshly assessed means NEW, UPDATED, without a usable baseline row, or listed in `--rescore`. A peer that copies its primary's assessment doesn't carry the flag, because its primary does. The flag changes no score and isn't a warning: the run summary counts it on its own line.
 
-**Category defaults with bounded ranges**:
+**Category defaults by ID prefix**:
 
-| Category | ID Prefix | Default CVSS | Bounded Range |
-|----------|-----------|-------------|---------------|
-| spoofing | S | 8.2 | 7.2 – 9.2 |
-| tampering | T | 7.1 | 6.1 – 8.1 |
-| repudiation | R | 4.3 | 3.3 – 5.3 |
-| info-disclosure | I | 6.5 | 5.5 – 7.5 |
-| denial-of-service | D | 7.5 | 6.5 – 8.5 |
-| privilege-escalation | E | 9.9 | 8.9 – 10.0 |
-| agentic | AG, AGP, TE | 9.9 | 8.9 – 10.0 |
-| llm | LLM, OI, MI | 9.3 | 8.3 – 10.0 |
+| Category | ID Prefix | Default CVSS |
+|----------|-----------|--------------|
+| spoofing | S | 8.2 |
+| tampering | T | 7.1 |
+| repudiation | R | 4.3 |
+| info-disclosure | I | 6.5 |
+| denial-of-service | D | 7.5 |
+| privilege-escalation | E | 9.9 |
+| agentic | AG, AGP, TE | 9.9 |
+| llm | LLM, OI, MI | 9.3 |
 
-**Category resolution**: The renderer resolves the category from the finding's ID prefix through `tachi_scoring`'s one prefix resolver (`category_for_prefix`), which covers all 12 prefixes: S→spoofing, T→tampering, R→repudiation, I→info-disclosure, D→denial-of-service, E→privilege-escalation, AG, AGP and TE→agentic, and LLM, OI and MI→llm (ADR-050 D10). The same resolver serves the CVSS defaults and bounds, the controls' STRIDE-to-control mapping and the SARIF rule IDs. The default CVSS base score is computed from the corresponding default vector in `schemas/risk-scoring.yaml`.
+**Category resolution**: The renderer resolves the category from the finding's ID prefix through `tachi_scoring`'s one prefix resolver (`category_for_prefix`), which covers all 12 prefixes: S→spoofing, T→tampering, R→repudiation, I→info-disclosure, D→denial-of-service, E→privilege-escalation, AG, AGP and TE→agentic, and LLM, OI and MI→llm (ADR-050 D10). The same resolver serves the CVSS defaults, the controls' STRIDE-to-control mapping and the SARIF rule IDs. The default CVSS base score is computed from the corresponding default vector in `schemas/risk-scoring.yaml`.
 
-**When bounding applies**: Only to `NEW` findings from Phase 2 isolated discovery. `UPDATED` findings are re-scored fresh without bounding (they have established context). `UNCHANGED` findings keep their inherited inputs, and the renderer re-checks their stored score against the vector without re-clamping it (a difference is flagged, with its cause). `RESOLVED` findings are carried verbatim and never recomputed.
+**Carried findings**: an `UNCHANGED` finding keeps its inherited inputs, and the renderer re-checks its stored score against its vector. A baseline written by v4.48.5 to v4.48.7 can hold `score_bounds` (legacy, read only). A carried score that those bounds produced is replaced by the vector's own and flagged `corrected:cvss_base:bound-removed`, once. `RESOLVED` findings are carried verbatim and never recomputed.
 
-**When no baseline is present**: Bounding does not apply. All findings are scored using the standard CVSS assessment without constraints.
-
-**Edge cases at extremes**: If a category default is 9.5, the bounded range is 8.5–10.0 (capped at CVSS maximum). If a category default is 1.0, the bounded range is 0.0–2.0 (floored at CVSS minimum).
-
-<!-- tachi-reference-check: 6c08bae3 -->
+<!-- tachi-reference-check: d8d2903c -->

@@ -15,7 +15,9 @@
 
   Every generated risk scoring output MUST conform to this structure.
   All sections are required, except Section 2a, which appears only when the source threat model
-  lists RESOLVED findings. Sections must appear in the order listed.
+  lists RESOLVED findings. Sections must appear in the order listed. The renderer writes the
+  scoring-rules marker, `<!-- tachi-scoring-rules: 2 -->`, on its own line immediately before the
+  provenance stamp: the next run reads it to tell whether this file predates the current rules.
 
   Slots: a rationale cell holds the scorer's prose with its slots filled by the renderer, so a
   number or band in a rationale always equals the one in the table beside it. Section 6's Scoring
@@ -105,20 +107,20 @@ Findings sorted by Composite score descending (highest risk first), and by findi
 | Column | Description |
 |--------|-------------|
 | **ID** | Original finding identifier from the threat model (e.g., `S-1`, `T-2`, `AG-1`, `LLM-3`). Preserves the source finding ID without modification. |
-| **Source** | Score source: `inherited` (a carried finding: its inputs come from the baseline, and the renderer recomputed its derived fields) or `fresh` (the scorer assessed it this run, as a NEW or UPDATED finding or one with no usable baseline row). It says where the finding's scoring inputs came from, so a copied peer takes its primary's source: a NEW or UPDATED peer of a carried primary shows `inherited`, and a NEW or UPDATED peer of a primary that the scorer assessed shows `fresh`. When no baseline is present, all findings show `fresh`. |
+| **Source** | Score source: `inherited` (a carried finding: its inputs come from the baseline, and the renderer recomputed its derived fields) or `fresh` (the scorer assessed it this run, as a NEW or UPDATED finding or one with no usable baseline row). It says where the finding's scoring inputs came from, so a copied peer takes its primary's source, and a peer is copied only from a primary that the scorer assessed this run, so it shows `fresh`. A finding re-scored with `--rescore` shows `fresh` too. When no baseline is present, all findings show `fresh`. |
 | **Component** | Target component name as identified in the threat model. |
 | **Threat** | Threat description, truncated to fit table width. Full description available in the Dimensional Breakdown (Section 3). |
-| **CVSS** | CVSS 3.1 base score (0.0-10.0). Derived from attack vector, attack complexity, privileges required, user interaction, scope, and CIA impact, then bounded and elevated by the asset-sensitivity pass where those apply. Full vector string shown in Section 3. |
+| **CVSS** | CVSS 3.1 base score (0.0-10.0). Derived from attack vector, attack complexity, privileges required, user interaction, scope, and CIA impact, then elevated by the asset-sensitivity pass where that applies. It is never bounded to the category default: a freshly assessed base score more than 1.0 from the default is kept and flagged `divergent`. Full vector string shown in Section 3. |
 | **Exploit.** | Exploitability score (0.0-10.0). Average of four sub-dimensions, rounded half up to one decimal: known techniques, attack complexity, tooling availability, and skill level required. |
 | **Scale.** | Scalability score (0.0-10.0). Average of four sub-dimensions, rounded half up to one decimal: scriptability, target scope, resource requirements, and detection difficulty. |
-| **Reach.** | Reachability score (0.0-10.0). Derived from trust zone placement: Untrusted/External = 8.0-10.0, Semi-Trusted/Application = 4.0-7.0, Trusted/Internal = 1.0-4.0. Default 5.0 when trust zone data is unavailable. |
+| **Reach.** | Reachability score (0.0-10.0). Derived from trust zone placement: Untrusted/External = 8.0-10.0, Semi-Trusted/Application = 4.0-7.0, Trusted/Internal = 1.0-4.0. Default 5.0 when trust zone data is unavailable. A `Trusted` component that receives data from an Untrusted source in the Section 1 Data Flows is scored as `Semi-Trusted`. |
 | **Composite** | Weighted composite score (0.0-10.0). Formula: `(0.35 x CVSS) + (0.30 x Exploit.) + (0.15 x Scale.) + (0.20 x Reach.)`, rounded half up to one decimal. |
 | **Severity** | Severity band mapped from composite score: Critical (9.0-10.0), High (7.0-8.9), Medium (4.0-6.9), Low (0.0-3.9). |
 | **SLA** | Default remediation SLA driven by severity: Critical = 24h, High = 7d, Medium = 30d, Low = 90d. A baseline value that differs from its band's default is an override, and is carried as it was. |
 | **Disposition** | Default risk disposition driven by severity: Critical/High = Mitigate, Medium/Low = Review. May be overridden in the Governance Fields table (Section 4). |
 | **Flags** | The finding's integrity flags, as kind names in this fixed order: `corrected`, `unverifiable`, `unchecked`, `divergent`, `override`, `retagged`, `reused-id`, `input`. `—` when the finding has none. Section 6 lists each flag with its field and cause. |
 
-> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is scored independently. A NEW or UPDATED peer takes its primary's assessment and is scored with its own asset tags. An UNCHANGED peer keeps its own score, and is flagged `divergent` when that score differs from its primary's.
+> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is scored independently. A NEW or UPDATED peer takes its primary's assessment, and is scored with its own asset tags, only when both are in the same scoring category and the scorer assessed the primary in this run. Every other NEW or UPDATED peer is scored on its own. An UNCHANGED peer keeps its own score, and is flagged `divergent` when it is in its primary's category and that score differs from its primary's.
 
 ---
 
@@ -148,7 +150,7 @@ Per-finding detail showing the full scoring rationale for each dimension. One su
 
 **Correlation Group**: {correlation_group}
 
-The `**Correlation Group**:` line appears only for a finding that Section 4a of the source threat model lists in a correlation group. It names the group and says whether the finding is the group's primary, a NEW or UPDATED peer that takes its primary's assessment, or an UNCHANGED peer that keeps its own score.
+The `**Correlation Group**:` line appears only for a finding that Section 4a of the source threat model lists in a correlation group. It names the group and says whether the finding is the group's primary, a NEW or UPDATED peer that takes its primary's assessment, an UNCHANGED peer that keeps its own score, or a peer in another scoring category, which keeps its own category.
 
 **Integrity**: {flags_as_kind_field_cause}
 
@@ -213,7 +215,13 @@ A metric's rationale is the scorer's optional per-metric prose, and reads `—` 
 
 **Score**: {reachability} | **Trust Zone**: {trust_zone} ({trust_level})
 
+**Trust**: {level_before_raise} (label "{label}": {rule}[, {matched_words}])
+
+**Trust**: Raised to Semi-Trusted: receives "{data}" from {source} (Untrusted)
+
 {reachability_rationale}
+
+`{trust_level}` is the level used, after the label is resolved and the entry-point raise applied (`trust-zones.md` 2c, `reachability-analysis.md`). The two `**Trust**:` lines appear only when they apply, the label's first. The first is written when the label isn't one of the three canonical values and this run resolved it. The second is written for a raised finding; a carried one reads `receives data from {source}`.
 
 ---
 
@@ -316,7 +324,7 @@ When trust zone data is unavailable (no Section 2 in `threats.md` and no `archit
 
 ### 5.6 Reproducibility
 
-The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM at temperature 0. For the same threat model input, each of them is expected to be reproducible within a **+/- 0.5 tolerance** across runs. This tolerance reflects the inherent variability in LLM-based analysis and is considered acceptable for risk prioritization purposes.
+The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM at temperature 0, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
 
 Everything the renderer computes from those assessments is deterministic: the averages, the CVSS base score, the composite, the severity band, the SLA and the review date. The renderer uses exact decimal arithmetic and takes the date as an input, so the same parts and the same date give the same file, byte for byte. The composite formula, weights, and severity band mappings carry no tolerance.
 
@@ -346,7 +354,25 @@ The table counts the flags of Section 6's Score Flags by kind and cause. A diffe
 |----|------|-------|--------|----------|-------|
 | {id} | {kind} | {field} | {stored_value} | {rendered_value} | {cause} |
 
-One row for each flag, in finding-ID order (prefix rank `S`, `T`, `R`, `I`, `D`, `E`, `AG`, `AGP`, `LLM`, `OI`, `MI`, `TE`, then the numeric suffix as an integer). `Stored` is the value the baseline held, `Rendered` is the value this file shows, and `Cause` says why they differ. The kinds are `corrected` (a stored value the renderer recomputed to a different one), `unverifiable` (no vector to check the score against), `unchecked` (a check that depends on an ambiguity, so the value is kept), `divergent` (an UNCHANGED peer whose score differs from its primary's, or a NEW or UPDATED peer whose own asset tags moved its score), `override` (a human choice carried as it was), `retagged` (a change that the asset tags alone explain), `reused-id` (a NEW finding whose ID the baseline used) and `input` (a kept input with a problem, a narrative field that took its fixed sentence, or a prose field cut at its length limit).
+One row for each flag, in finding-ID order (prefix rank `S`, `T`, `R`, `I`, `D`, `E`, `AG`, `AGP`, `LLM`, `OI`, `MI`, `TE`, then the numeric suffix as an integer). `Stored` is the value the baseline held, `Rendered` is the value this file shows, and `Cause` says why they differ. The kinds are `corrected` (a stored value the renderer recomputed to a different one), `unverifiable` (no vector to check the score against), `unchecked` (a check that couldn't be made, or a rule that couldn't be applied, so the value is kept), `divergent` (two meanings, told apart by field: on `composite_score`, a peer differs from its same-category primary; on `cvss_base`, a freshly assessed base score is more than 1.0 from its category's default), `override` (a human choice: a value carried as it was, or a re-score asked for with `--rescore`), `retagged` (a change that the asset tags alone explain), `reused-id` (a NEW finding whose ID the baseline used) and `input` (a kept input with a problem, a narrative field that took its fixed sentence, or a prose field cut at its length limit).
+
+A flag reads `kind:field:cause`. A flag that isn't shown again on a later run doesn't mean that the finding changed: the legend says which flags persist.
+
+**Flag legend**
+
+| Flag | Fires on | On later runs |
+|------|----------|---------------|
+| `divergent:cvss_base:category-default` | A freshly assessed finding whose CVSS base score, before the asset modifier, is more than 1.0 from its category's default. A peer that copies its primary's assessment doesn't carry it | Not carried |
+| `corrected:cvss_base:bound-removed` | A carried finding whose stored CVSS was held by the old bound, and is now the vector's own score | Once |
+| `corrected:reachability:trust-rule` | A carried finding, from a baseline written before the current rules, whose reachability moves under the trust resolver or the entry-point raise | Once |
+| `corrected:reachability:trust-or-flows-differ` | A carried finding whose reachability moves because the architecture file, and its component's trust level or flows, changed | On the run whose change caused it |
+| `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | A composite score or band that moved only because of a rule-change cause above | With the cause |
+| `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | A composite score or band that moved because of the architecture change above | With the cause |
+| `unchecked:reachability:rule-not-applied` | A carried finding with no stored barrier counts (scored before v4.48.5), which keeps its reachability | Every run |
+| `unchecked:cvss_base:borrowed-primary=<ID>` | A carried peer that keeps a score taken, in an earlier release, from a primary in another scoring category | Every run (read back) |
+| `override:cvss_base:rescored` | A finding listed in `--rescore`. Stored and Rendered hold the old and new CVSS | Once, on the run that re-scored it |
+
+**Retired flags.** `unchecked:reachability:compound-trust-label` and `unchecked:cvss_base:bound-n17c` are never written again. A baseline that carries one is read without error, and the flag is dropped. The first appeared only on carried findings without stored counts, so it is now `unchecked:reachability:rule-not-applied`: the finding keeps its reachability, and `--rescore` scores it under the new rules and shows its label. The second becomes `corrected:cvss_base:bound-removed`, plus `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified.
 
 ### Input Issues
 
@@ -358,6 +384,7 @@ Rows and files that the renderer couldn't read or fully use, one entry each, nam
 |----|-------|-------|
 | {id} | {field} | {value} |
 
-One row for each value that the next run needs to carry this finding forward, so that it reads them from one place. The rows go in finding-ID order, and within a finding in the order of the scorer's part (`cvss_vector`, the exploitability and scalability sub-scores, `reachability.*`, `rationale.*`, then `metric_rationale.*` and `subscore_rationale.*` where the scorer wrote them), with these last: `score_bounds` (the low and high bound, joined by `,`), `tags` (the asset tags the run used, sorted and joined by `,`, and empty for none) and `scored_on` (`YYYY-MM-DD`). A field name is a dotted address, such as `exploitability.known_techniques` or `rationale.cvss`. A field with no value writes no row. Narrative values keep their slot tokens, and every value is escaped on write.
+One row for each value that the next run needs to carry this finding forward, so that it reads them from one place. The rows go in finding-ID order, and within a finding in the order of the scorer's part (`cvss_vector`, the exploitability and scalability sub-scores, `reachability.*`, `rationale.*`, then `metric_rationale.*` and `subscore_rationale.*` where the scorer wrote them), with these last: `reachability.raised_by` (only for a raised finding: the source of the flow that raised it, 1 to 200 characters), `tags` (the asset tags the run used, sorted and joined by `,`, and empty for none) and `scored_on` (`YYYY-MM-DD`). `reachability.trust_level` holds the level used, never the zone's label. `score_bounds` is legacy and read-only: an older file can hold it, and no run writes it. A field name is a dotted address, such as `exploitability.known_techniques` or `rationale.cvss`. A field with no value writes no row. Narrative values keep their slot tokens, and every value is escaped on write.
 
+<!-- tachi-scoring-rules: 2 -->
 <!-- tachi-provenance: renderer=render-risk-scores.py; version={X.Y.Z}; input-digest=sha256:{hex} -->

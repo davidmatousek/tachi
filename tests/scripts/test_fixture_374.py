@@ -22,7 +22,7 @@ What they pin, in the order S-4 gives it:
 
 * **The PR 1 variants (T040, at the end of this module).** Each scenario's expected-outcomes.json is well formed and
   points at committed files; its flag vocabulary is closed; every expected value follows from the shipped arithmetic
-  (``scripts/tachi_scoring.py``) and from a second coding of ADR-050 D10 that is separate from the generator's; each
+  (``scripts/tachi_scoring.py``) and from a second coding of Feature 488's pr1 section 1 table that is separate from the generator's; each
   seeded case is what its name says; the committed baselines and run files hold what the outcomes assume; the Affected
   Assets blocks fit the S-13 branch they stand for, checked against the shipped populator; and the base set is
   byte-for-byte what T021 and the gated subset were taken from, by W1's tree digest.
@@ -37,6 +37,26 @@ What they pin, in the order S-4 gives it:
 Not here: chain formation on the fixture's chain material, which T115 and T116 test with the real script, and what the check and the
 assemblers do with the PR 2 scenarios, which T095, T096, T108 and T109 test. No renderer exists yet, so none of the
 variants is run through one: T041 writes SC-4's goldens on them.
+
+**FR-24 ledger** (Feature 488: each moved pinned byte group, and the decision that moved it). Every ``baseline/``, ``run/``
+and ``architecture/`` byte, and the base set's digest, is unchanged: only ``expected-outcomes.json`` files moved, and
+``rules-upgrade/`` is new.
+
+* Every file with ``flag_reading``: the causes ``bound-removed``, ``trust-rule`` and ``rule-change`` are read out (S-3).
+* ``seeded-error``, ``legacy-format``, ``tagged/legacy-form``, ``tagged/s13-*``, ``ties/scorer``: every carried legacy row
+  takes ``unchecked:reachability:rule-not-applied`` (S-5, pr1 section 6), and the retired ``input:reachability:out-of-range``
+  and ``compound-trust-label`` flags are gone (pr1 sections 1 and 6).
+* ``seeded-error``: the clamp controls and the cross-category clamps become ``corrected:cvss_base:bound-removed``, with
+  ``rule-change`` on what moves with them (M-2). ``d10_step`` takes pr1 section 1's step names.
+* ``tagged/renderer-form``: the clamped NEW finding loses its bound (M-2).
+* ``id-reuse/pr1``: T-4 is no longer held to 8.1 and takes ``divergent:cvss_base:category-default``; fresh rows name no
+  ``score_bounds`` (FR-1, FR-2). Carried rows as above.
+* ``rules-upgrade``: new, so it moves nothing; it holds the one same-category peer copy left (FR-3).
+* ``tagged/renderer-form`` and ``rules-upgrade/renderer-form``, baseline ``risk-scores.md``: methodology 5.6 drops the tolerance claim for the observed range (FR-9.1).
+* The same two files: the correlated-findings note states the same-category rule, as the template does (FR-3).
+* The T148 digest (``PR2R_T148``) covers ``id-reuse/``, so it moves with ``id-reuse/pr1``'s outcomes (FR-1 to FR-3).
+* ``regroup-pair``: peers of another category than their primary are neither copied nor compared (FR-3, S-7): D-1 and E-1
+  go to the agent (``agent_inputs`` in run2) and I-1 and LLM-1 lose ``divergent``. Carried rows as above.
 
 How they run (H15): the generator is imported and driven through ``main(argv)``, in-process. Standard library
 and pytest only, and Python 3.9 syntax.
@@ -907,7 +927,7 @@ PR2R_NAMES = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees",
 PR2R_THREATS_MD = PR2R_NAMES[6:]
 PR2R_PROVENANCE = PR2R_NAMES[:4]
 PR2R_ROSTER_FILE = HERE.parents[1] / ".claude" / "skills" / "tachi-shared" / "references" / "agent-roster-shared.md"
-PR2R_T148 = ("bc2e20d69ea8670a6ddfd2c4", 14, 469244)  # the digest, file count and size of chain-cap/ and id-reuse/, as T148 committed them
+PR2R_T148 = ("5e57b76ca860f7d43f3121ac", 14, 471020)  # the digest, file count and size of chain-cap/ and id-reuse/; see the FR-24 ledger
 PR2R_BUILD = "run/tachi-build/"
 PR2R_KEY_OF_PREFIX = {"S": "S", "T": "T", "R": "R", "I": "I", "D": "D", "E": "E", "AG": "AG", "AGP": "AG", "TE": "AG", "LLM": "LLM", "OI": "LLM", "MI": "LLM"}
 PR2R_KEY_ORDER = ("S", "T", "R", "I", "D", "E", "AG", "LLM")
@@ -1981,15 +2001,15 @@ def test_control_evidence_points_at_real_lines_of_the_stub_codebase(committed):
 # Each variant is a directory of scenarios, and each scenario carries expected-outcomes.json: what the scorer renderer must correct,
 # flag or leave alone, worked out by the generator from first principles. No renderer exists yet, so these tests do not run one. They
 # check that the files are well formed, that every expected value follows from the shipped arithmetic and from a second, separate
-# coding of ADR-050 D10, that each seeded case is what its name says, and that the committed inputs hold what the outcomes assume.
+# coding of Feature 488's pr1 section 1 table, that each seeded case is what its name says, and that the committed inputs hold what the outcomes assume.
 VARIANT_SCENARIOS = (
     "seeded-error/main", "legacy-format/main", "legacy-format/no-baseline-date", "tagged/renderer-form", "tagged/legacy-form",
     "tagged/s13-block-equal", "tagged/s13-stale-block", "tagged/s13-no-architecture", "tagged/s13-neither-source", "tagged/s13-drift-form",
-    "id-reuse/pr1", "ties/scorer", "ties/controls", "regroup-pair/main",
+    "id-reuse/pr1", "ties/scorer", "ties/controls", "regroup-pair/main", "rules-upgrade/legacy-form", "rules-upgrade/renderer-form",
 )
 RISK_SCORE_SCENARIOS = tuple(name for name in VARIANT_SCENARIOS if name != "ties/controls")
 FLAG_KINDS = {"corrected", "unverifiable", "unchecked", "divergent", "override", "resolved", "retagged", "reused-id", "input"}
-CLOSED_VOCABULARY = tuple(re.compile(pattern) for pattern in (  # the scorer's closed flag vocabulary, contracts/module-signatures.md (W1)
+CLOSED_VOCABULARY = tuple(re.compile(pattern) for pattern in (  # closed: module-signatures.md, as pr1 section 1 amends it
     r"corrected:cvss_base:vector",
     r"corrected:(composite_score|exploitability|scalability|reachability):arithmetic",
     r"corrected:severity_band:(band-mapping|rounding)",
@@ -1997,14 +2017,19 @@ CLOSED_VOCABULARY = tuple(re.compile(pattern) for pattern in (  # the scorer's c
     r"corrected:review_date:(baseline-date|clock-restarted)",
     r"retagged:(cvss_base|composite_score|severity_band|remediation_sla|risk_disposition|review_date):asset-tags",
     r"unverifiable:cvss_base:no-vector",
-    r"unchecked:cvss_base:(assessed-unrecorded|bound-n17c)",
-    r"unchecked:reachability:compound-trust-label",
+    r"corrected:cvss_base:bound-removed",
+    r"corrected:reachability:(trust-rule|trust-or-flows-differ)",
+    r"corrected:(composite_score|severity_band):(rule-change|trust-or-flows-differ)",
+    r"unchecked:cvss_base:(assessed-unrecorded|borrowed-primary=[A-Z]+-[0-9]+)",
+    r"unchecked:reachability:rule-not-applied",
+    r"divergent:cvss_base:category-default",
+    r"override:cvss_base:rescored",
     r"unchecked:review_date:scoring-date-unknown",
     r"divergent:composite_score:primary=[A-Z]+-[0-9]+",
     r"override:(remediation_sla|risk_disposition):human",
     r"reused-id:finding_id:baseline",
     r"input:cvss_vector:sources-disagree",
-    r"input:reachability:out-of-range",
+    r"input:reachability:out-of-range",  # found only in files from v4.48.5 to v4.48.7; never raised now
     r"input:[a-z_.]+:(narrative-fallback|truncated)",
     r"resolved",
 ))
@@ -2107,6 +2132,11 @@ def tags_of(doc: dict, record: dict) -> tuple:
     return tuple(doc["tag_source"]["tags"].get(record["component"], ()))
 
 
+def own_flags(record: dict) -> list:
+    """The record's flags without the one that every row with no stored counts carries."""
+    return [flag for flag in record["flags"] if flag["flag"] != "unchecked:reachability:rule-not-applied"]
+
+
 def kinds_of(record: dict) -> set:
     return {":".join(part for part in (flag["kind"], flag["field"]) if part) for flag in record["flags"] if flag["basis"] != "optional"}
 
@@ -2118,45 +2148,42 @@ def scoring_inputs(committed: dict, name: str) -> dict:
     return out
 
 
-# --------------------------------------------------------------------------- a second coding of ADR-050 D10, on the shipped arithmetic
-def d10_vector_outcome(stored: D, vector, prefix: str, tags: tuple):
-    """D10's legacy list over tachi_scoring: (rendered score, (kind, field, cause) or None, step). Written apart from the generator's."""
+# --------------------------------------------------------------------------- a second coding of pr1 section 1, on the shipped arithmetic
+CEILING = D("9.2")
+BOUNDS = {category: (D(low), D(high)) for category, low, high in (  # pr1 section 1's literal table of what a release could clamp to
+    ("spoofing", "7.2", "9.2"), ("tampering", "6.1", "8.1"), ("repudiation", "3.3", "5.3"), ("info-disclosure", "5.5", "7.5"),
+    ("denial-of-service", "6.5", "8.5"), ("privilege-escalation", "8.9", "10.0"), ("agentic", "8.9", "10.0"), ("llm", "8.3", "10.0"))}
+
+
+def raised_by_tags(assessed: D, vector: str, tags: tuple) -> D:
+    return max(assessed, min(ts.base_score(ts.elevate(vector, tags)), CEILING)) if tags else assessed
+
+
+def new_score(vector: str, tags: tuple) -> D:
+    return raised_by_tags(ts.base_score(vector), vector, tags)
+
+
+def old_score(vector: str, tags: tuple, bounds: tuple) -> D:
+    return raised_by_tags(min(max(ts.base_score(vector), bounds[0]), bounds[1]), vector, tags)
+
+
+def table_outcome(stored: D, vector, tags: tuple, recorded, legacy: bool, bounds):
+    """(rendered score, the flags on cvss_base as (kind, field, cause), step)."""
     if vector is None:
-        return stored, ("unverifiable", "cvss_base", "no-vector"), 1
-    category = ts.category_for_prefix(prefix)
-    base = ts.base_score(vector)
-    low, high = ts.bounds(ts.default_score(category))
-    own = min(max(base, low), high)
-    forcing = bool(tags)
-    elevated = ts.base_score(ts.elevate(vector, tags)) if forcing else base
-    carries = forcing and ts.elevate(vector, tags) == vector
-
-    def result(assessed: D) -> D:
-        return max(assessed, min(elevated, ts.MODIFIER_CEILING)) if forcing else assessed
-
-    if carries and ts.MODIFIER_CEILING < stored <= base:
-        return stored, ("unchecked", "cvss_base", "assessed-unrecorded"), 2
-    if stored in (result(base), result(own)) or (forcing and stored == ts.MODIFIER_CEILING and elevated > ts.MODIFIER_CEILING):
-        return stored, None, 3
-    if forcing:
-        for assessed in (base, own):
-            if stored == assessed < result(assessed):
-                return result(assessed), ("retagged", "cvss_base", "asset-tags"), 4
-    for other in sorted(ts.CATEGORY_DEFAULT_VECTORS):
-        if other != category and stored == min(max(base, ts.bounds(ts.default_score(other))[0]), ts.bounds(ts.default_score(other))[1]):
-            return stored, ("unchecked", "cvss_base", "bound-n17c"), 5
-    if forcing and ts.MODIFIER_CEILING < stored < elevated:
-        return stored, ("unchecked", "cvss_base", "assessed-unrecorded"), 5
-    return result(base), ("corrected", "cvss_base", "vector"), 6
-
-
-def renderer_chain(vector: str, tags: tuple, bounds) -> D:
-    assessed = ts.base_score(vector)
-    if bounds is not None:
-        assessed = min(max(assessed, bounds[0]), bounds[1])
-    if tags:
-        assessed = max(assessed, min(ts.base_score(ts.elevate(vector, tags)), ts.MODIFIER_CEILING))
-    return assessed
+        return stored, [("unverifiable", "cvss_base", "no-vector")], "1"
+    new, retag = new_score(vector, tags), ("retagged", "cvss_base", "asset-tags")
+    if stored == new:
+        return stored, [], "2"
+    if stored == new_score(vector, recorded or ()):
+        return new, [retag], "3"
+    boxes = list(BOUNDS.values()) if legacy else [bounds] if bounds else []
+    for then in ((recorded,) if recorded is not None else (tags, ())):
+        if any(stored == old_score(vector, then, box) for box in boxes):
+            moved = [retag] if new_score(vector, then) != new else []
+            return new, [("corrected", "cvss_base", "bound-removed")] + moved, "4"
+    if legacy and tags and CEILING < stored < ts.base_score(ts.elevate(vector, tags)):
+        return stored, [("unchecked", "cvss_base", "assessed-unrecorded")], "5"
+    return new, [("corrected", "cvss_base", "vector")], "6"
 
 
 # --------------------------------------------------------------------------- structure
@@ -2235,37 +2262,29 @@ def test_each_rendered_record_follows_from_the_shipped_arithmetic(docs, name):
             assert D(got[key]) == D(got[key]).quantize(D("0.1")), (name, fid, key)
         ts.parse_date(got["review_date"])
         checked += 1
-    assert checked >= 4
+    assert checked >= 3
 
 
 @pytest.mark.parametrize("name", RISK_SCORE_SCENARIOS)
-def test_the_cvss_chain_agrees_with_a_separate_coding_of_d10(docs, name):
+def test_the_cvss_chain_agrees_with_a_separate_coding_of_pr1(docs, name):
     doc = docs[name]
     checked = 0
     for run_name, fid, record in records_of(doc):
         if record["treatment"] != "carried" or run_name in ("run2", "run3"):
             continue
         tags, vector = tags_of(doc, record), record["stored"]["cvss_vector"]
-        flag = next(((f["kind"], f["field"], f["cause"]) for f in record["flags"]
-                     if f["field"] in ("cvss_base", "cvss_vector") and f["kind"] in ("corrected", "retagged", "unchecked", "unverifiable")), None)
-        if record["form"] == "legacy":
-            rendered, expect, step = d10_vector_outcome(D(record["stored"]["cvss_base"]), vector, record["prefix"], tags)
-            assert record["d10_step"] == step, (name, fid, "D10 step")
-            assert flag == expect, (name, fid, flag, expect)
-            assert D(record["rendered"]["cvss_base"]) == rendered, (name, fid)
-        else:
-            bounds = record["stored_inputs"]["score_bounds"]
-            bounds = None if bounds is None else (D(bounds[0]), D(bounds[1]))
-            now = renderer_chain(vector, tags, bounds)
-            then = renderer_chain(vector, tuple(record["stored_inputs"]["tags_used"]), bounds)
-            assert D(record["rendered"]["cvss_base"]) == now, (name, fid)
-            if now != D(record["stored"]["cvss_base"]):
-                assert flag == (("retagged", "cvss_base", "asset-tags") if then == D(record["stored"]["cvss_base"])
-                                else ("corrected", "cvss_base", "vector")), (name, fid, flag)
-            else:
-                assert flag is None, (name, fid)
+        flags = [(f["kind"], f["field"], f["cause"]) for f in record["flags"]
+                 if f["field"] in ("cvss_base", "cvss_vector") and f["kind"] in ("corrected", "retagged", "unchecked", "unverifiable")]
+        legacy = record["form"] == "legacy"
+        inputs = record.get("stored_inputs") or {}
+        recorded = tuple(inputs["tags_used"]) if "tags_used" in inputs else None
+        bounds = tuple(map(D, inputs["score_bounds"])) if inputs.get("score_bounds") else None
+        rendered, expect, step = table_outcome(D(record["stored"]["cvss_base"]), vector, tags, recorded, legacy, bounds)
+        borrowed = [f for f in flags if f[2].startswith("borrowed-primary=")]
+        assert [f for f in flags if f not in borrowed] == expect and record["d10_step"] == step, (name, fid, flags, expect, step)
+        assert D(record["rendered"]["cvss_base"]) == rendered, (name, fid)
         checked += 1
-    assert checked >= 4
+    assert checked >= 2
 
 
 # --------------------------------------------------------------------------- the cases are what their names say
@@ -2299,36 +2318,35 @@ def check_case(committed: dict, name: str, doc: dict, fid: str, record: dict) ->
         base = ts.base_score(vector)
         assert c != base and comp == exact, "the composite follows the wrong cell"
         assert (ts.band(ts.composite(base, e, s, r)) != ts.band(comp)) == (case == "cascade-band"), fid
-    elif case == "reach-out-of-range":
-        _, _, level = zone_label(committed, name, doc, record["component"])
-        assert not REACH_RANGES[level][0] <= r <= REACH_RANGES[level][1] and "input:reachability" in kinds and comp == exact, fid
-    elif case == "compound-label":
+    elif case in ("reach-out-of-range", "compound-label"):
         _, label, level = zone_label(committed, name, doc, record["component"])
-        assert level is None and "/" in label, "a label that names two trust levels"
-        assert "unchecked:reachability" in kinds
+        if case == "compound-label":
+            assert level is None and "/" in label, "a label that names two trust levels"
+        else:
+            assert not REACH_RANGES[level][0] <= r <= REACH_RANGES[level][1] and comp == exact, fid
+        assert "unchecked:reachability" in kinds and record["rendered"]["reachability"] == stored["reachability"], "no stored counts"
     elif case == "missing-vector":
         assert vector is None and "unverifiable:cvss_base" in kinds and record["rendered"]["cvss_base"] == stored["cvss_base"], fid
-    elif case == "clamp-control":
-        base = ts.base_score(vector)
-        low, high = ts.bounds(ts.default_score(ts.category_for_prefix(prefix)))
-        assert c != base and c == min(max(base, low), high) and not record["flags"], fid
-    elif case == "n17-bound":
+    elif case in ("clamp-control", "n17-bound"):
         base, category = ts.base_score(vector), ts.category_for_prefix(prefix)
-        low, high = ts.bounds(ts.default_score(category))
-        others = {min(max(base, lo), hi) for cat in ts.CATEGORY_DEFAULT_VECTORS if cat != category
-                  for lo, hi in [ts.bounds(ts.default_score(cat))]}
-        assert c not in (base, min(max(base, low), high)) and c in others and "unchecked:cvss_base" in kinds, fid
+        low, high = BOUNDS[category]
+        own = min(max(base, low), high)
+        if case == "clamp-control":
+            assert c != base and c == own, fid
+        else:
+            assert c not in (base, own) and c in {min(max(base, lo), hi) for lo, hi in BOUNDS.values()}, fid
+        assert "corrected:cvss_base:bound-removed" in {f["flag"] for f in record["flags"]} and D(record["rendered"]["cvss_base"]) == base, fid
     elif case in ("rounding-only", "tie-rounding-only"):
         assert total * 100 % 10 == 5, "the weighted sum ends in exactly .x5"
-        assert comp == exact - D("0.1") and ts.band(comp) == ts.band(exact) and record["normalized"] and not record["flags"], fid
+        assert comp == exact - D("0.1") and ts.band(comp) == ts.band(exact) and record["normalized"] and not own_flags(record), fid
     elif case.startswith("tie-band-moves"):
         assert total * 100 % 10 == 5 and comp == exact - D("0.1") and ts.band(comp) != ts.band(exact), fid
         assert exact in (D("4.0"), D("7.0"), D("9.0")) and any(f["flag"] == "corrected:severity_band:rounding" for f in record["flags"])
         assert not any(f["field"] == "composite_score" for f in record["flags"]), "the composite's rounding is normalized, never flagged"
     elif case == "tie-stored-as-half-up":
-        assert total * 100 % 10 == 5 and comp == exact and not record["flags"], fid
+        assert total * 100 % 10 == 5 and comp == exact and not own_flags(record), fid
     elif case.startswith("boundary-exact"):
-        assert total == exact == comp and comp in (D("4.0"), D("7.0"), D("9.0")) and not record["flags"], fid
+        assert total == exact == comp and comp in (D("4.0"), D("7.0"), D("9.0")) and not own_flags(record), fid
         assert stored["severity_band"] == ts.band(comp)
     elif case in ("override-sla", "override-disposition"):
         field = "remediation_sla" if case == "override-sla" else "risk_disposition"
@@ -2360,16 +2378,18 @@ def test_the_seeded_error_variant_has_every_kind_for_every_prefix(docs):
     assert every.count("rounding-only") >= 3 and every.count("resolved-wrong-composite") == 2
     counts = doc["counts"]
     assert counts["flags_by_kind"]["unverifiable"] == 12, "one missing vector for each prefix"
-    assert counts["flags_by_kind"]["input"] == 12, "one out-of-range reachability for each prefix"
-    assert counts["normalized"] >= 3 and counts["findings"] == 110 and len(doc["unflagged"]) >= 20
+    assert "input" not in counts["flags_by_kind"], "the out-of-range flag is retired"
+    carried = [r for _, _, r in records_of(doc) if r["treatment"] == "carried"]
+    assert all(len(r["flags"]) > len(own_flags(r)) for r in carried), "no legacy row stores counts, so each says so"
+    assert counts["normalized"] >= 3 and counts["findings"] == 110 and doc["unflagged"] == []
 
 
-def test_the_d10_legacy_list_has_all_three_outcomes_for_all_twelve_prefixes(docs):
+def test_the_carried_cvss_table_passes_removes_a_bound_and_corrects_for_all_twelve_prefixes(docs):
     steps = {}
     for _, fid, record in records_of(docs["seeded-error/main"]):
         steps.setdefault(record["prefix"], set()).add(record["d10_step"])
     for prefix in PREFIXES:
-        assert {3, 5, 6} <= steps[prefix], "%s needs a passed clamp (step 3), an unchecked bound (step 5) and a correction (step 6)" % prefix
+        assert {"2", "4", "6"} <= steps[prefix], "%s needs a passed score (step 2), a removed bound (step 4) and a correction (step 6)" % prefix
 
 
 # --------------------------------------------------------------------------- the committed inputs hold what the outcomes assume
@@ -2390,7 +2410,7 @@ def test_the_baseline_files_hold_the_stored_values(committed, docs, name):
         if sarif:
             assert sarif[fid] == record["vector_sources"]["sarif"], (name, fid, "SARIF vector")
         checked += 1
-    assert checked >= 4
+    assert checked >= 2
 
 
 def test_the_regroup_pairs_baseline_holds_run_ones_stored_values(committed, docs):
@@ -2421,11 +2441,12 @@ def test_the_run_files_carry_the_statuses_and_front_matter_the_routing_assumes(c
     assert re.search(r'^  source: "%s"$' % re.escape(doc["run"]["baseline_source"]), threats, re.MULTILINE)
     resolved = {row["ID"] for row in table_after(threats, "## 4c. Resolved Findings")}
     assert resolved == {fid for _, fid, record in records_of(doc) if record["treatment"] == "resolved"}, "Section 4c lists the RESOLVED rows"
-    assert not table_after(threats, "## 4a. Correlated Findings"), "no correlation groups in this scenario"
+    groups = table_after(threats, "## 4a. Correlated Findings")
+    assert len(groups) == name.startswith("rules-upgrade/"), "one correlation group in each rules-upgrade scenario, none elsewhere"
 
 
 # --------------------------------------------------------------------------- tags: R-25, ruling A and S-13
-TAG_SCENARIOS = [n for n in RISK_SCORE_SCENARIOS if n.startswith("tagged/") or n in ("seeded-error/main", "id-reuse/pr1", "ties/scorer", "legacy-format/main")]
+TAG_SCENARIOS = [n for n in RISK_SCORE_SCENARIOS if n.startswith(("tagged/", "rules-upgrade/")) or n in ("seeded-error/main", "id-reuse/pr1", "ties/scorer", "legacy-format/main")]
 
 
 @pytest.mark.parametrize("name", TAG_SCENARIOS)
@@ -2467,13 +2488,13 @@ def test_the_five_s13_branches_use_different_sources_over_one_world(docs):
     assert all(d["tag_source"]["warning"] is (d["tag_source"]["source"] != "block") for d in branches.values())
     worlds = {tuple(sorted((fid, r["case"]) for fid, r in d["findings"].items())) for d in branches.values()}
     assert len(worlds) == 1, "the same six findings in every branch"
-    moved = {n: {fid for fid, r in d["findings"].items() if r["flags"]} for n, d in branches.items()}
+    moved = {n: {fid for fid, r in d["findings"].items() if own_flags(r)} for n, d in branches.items()}
     assert moved["tagged/s13-neither-source"] == set(), "no source: nothing is elevated"
     assert moved["tagged/s13-block-equal"] == moved["tagged/s13-stale-block"] == moved["tagged/s13-drift-form"]
     assert moved["tagged/s13-no-architecture"] > moved["tagged/s13-block-equal"], "the unverified block's auth tag moves two more rows"
     for fid, record in branches["tagged/s13-stale-block"]["findings"].items():
         if record["case"] in ("spoofing-on-untagged", "dos-on-untagged"):
-            assert not record["flags"] and branches["tagged/s13-no-architecture"]["findings"][fid]["flags"], (
+            assert not own_flags(record) and own_flags(branches["tagged/s13-no-architecture"]["findings"][fid]), (
                 "a run that took the stale block's auth tag would have elevated %s" % fid)
 
 
@@ -2499,16 +2520,20 @@ def test_ruling_a_covers_both_directions_the_legacy_case_and_the_band_that_holds
         holds = by_case[case]
         assert holds["rendered"]["severity_band"] == holds["stored"]["severity_band"]
         assert sorted(f["field"] for f in holds["flags"]) == ["composite_score", "cvss_base"] and all(f["kind"] == "retagged" for f in holds["flags"])
-    for case in ("r25-assessed-above-ceiling", "r25-ceiling-binds", "r25-tag-is-no-op", "tag-unchanged-elevated", "untagged", "clamped-new-finding"):
+    for case in ("r25-assessed-above-ceiling", "r25-ceiling-binds", "r25-tag-is-no-op", "tag-unchanged-elevated", "untagged"):
         assert by_case[case]["flags"] == [] and by_case[case]["rendered"] == by_case[case]["stored"], case
+    unbounded = by_case["clamped-new-finding"]
+    assert unbounded["flags"][0]["flag"] == "corrected:cvss_base:bound-removed"
+    assert D(unbounded["rendered"]["cvss_base"]) == ts.base_score(unbounded["stored"]["cvss_vector"]) > D(unbounded["stored"]["cvss_base"])
     assert D(by_case["r25-assessed-above-ceiling"]["stored"]["cvss_base"]) > ts.MODIFIER_CEILING
     assert D(by_case["r25-ceiling-binds"]["stored"]["cvss_base"]) == ts.MODIFIER_CEILING
     legacy = {r["case"]: r for _, _, r in records_of(docs["tagged/legacy-form"])}
-    assert legacy["up-band-review-later"]["d10_step"] == legacy["up-band-review-earlier"]["d10_step"] == 4
-    assert legacy["assessed-unrecorded"]["d10_step"] == 2 and legacy["assessed-unrecorded"]["rendered"] == legacy["assessed-unrecorded"]["stored"]
+    assert legacy["up-band-review-later"]["d10_step"] == legacy["up-band-review-earlier"]["d10_step"] == "3"
+    assert legacy["assessed-unrecorded"]["d10_step"] == "2", "an elevated vector stored at its own score passes"
+    assert legacy["assessed-unrecorded"]["rendered"] == legacy["assessed-unrecorded"]["stored"]
     assert D(legacy["assessed-unrecorded"]["stored"]["cvss_base"]) > ts.MODIFIER_CEILING, "a carried legacy score above 9.2 that only the elevation explains"
-    assert legacy["n17-assessed-unrecorded"]["d10_step"] == 5
-    assert legacy["documented-pass"]["flags"] == legacy["ceiling-pass"]["flags"] == legacy["untagged"]["flags"] == []
+    assert legacy["n17-assessed-unrecorded"]["d10_step"] == "5"
+    assert own_flags(legacy["documented-pass"]) == own_flags(legacy["ceiling-pass"]) == own_flags(legacy["untagged"]) == []
 
 
 def test_the_renderer_form_baseline_records_the_inputs_that_ruling_a_reads(committed, docs):
@@ -2591,9 +2616,11 @@ def test_the_renderer_form_baseline_follows_the_1_1_template(committed):
             "security managers during risk review.",
             "What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has "
             "nothing to correct, so its Score Flags table is empty.",
-            "> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is scored "
-            "independently. A NEW or UPDATED peer takes its primary's assessment and is scored with its own asset tags. An UNCHANGED peer keeps "
-            "its own score, and is flagged `divergent` when that score differs from its primary's.",
+            "> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is "
+            "scored independently. A NEW or UPDATED peer takes its primary's assessment, and is scored with its own asset tags, only "
+            "when both are in the same scoring category and the scorer assessed the primary in this run. Every other NEW or UPDATED "
+            "peer is scored on its own. An UNCHANGED peer keeps its own score, and is flagged `divergent` when it is in its "
+            "primary's category and that score differs from its primary's.",
             "**Resolved findings** (Section 2a, outside the distribution below):", "**Severity Distribution:**",
             "**Normalized (rounding only)**:", "**Baseline source**:", "**Tag source**:"):
         assert static in text and static in template, static
@@ -2652,20 +2679,22 @@ def test_the_id_reuse_case_gives_a_new_finding_an_id_that_the_baseline_used(comm
     new = doc["findings"]["T-4"]["rendered"]
     for key in ("cvss_vector", "composite_score", "risk_owner", "risk_disposition"):
         assert new[key] != old[key], "nothing of the old row reaches the new finding: %s" % key
-    assert [f["kind"] for f in doc["findings"]["T-4"]["flags"]] == ["reused-id"] and doc["findings"]["T-5"]["flags"] == []
-    low, high = ts.bounds(ts.default_score(ts.category_for_prefix("T")))
+    assert [f["flag"] for f in doc["findings"]["T-4"]["flags"]] == ["reused-id:finding_id:baseline", "divergent:cvss_base:category-default"]
+    assert doc["findings"]["T-5"]["flags"] == []
+    default = ts.default_score(ts.category_for_prefix("T"))
     for fid in ("T-4", "T-5"):  # the fresh chain, from the agent's inputs, on the shipped arithmetic
         payload, got = doc["agent_inputs"][fid], doc["findings"][fid]["rendered"]
-        cvss = min(max(ts.base_score(payload["cvss_vector"]), low), high)
+        cvss = ts.base_score(payload["cvss_vector"])
+        assert (abs(cvss - default) > D("1.0")) == (fid == "T-4"), "only T-4 is far from its category's default"
         expl = ts.sub_score_mean([D(v) for v in payload["exploitability"].values()])
         scale = ts.sub_score_mean([D(v) for v in payload["scalability"].values()])
         assert D(got["cvss_base"]) == cvss and D(got["exploitability"]) == expl and D(got["scalability"]) == scale, fid
-        assert got["score_bounds"] == [str(low), str(high)] and got["risk_owner"] == "Unassigned" and got["scored_on"] == doc["run"]["date"]
+        assert "score_bounds" not in got and got["risk_owner"] == "Unassigned" and got["scored_on"] == doc["run"]["date"]
         assert D(got["composite_score"]) == ts.composite(cvss, expl, scale, D(got["reachability"]))
         assert got["review_date"] == ts.review_date(doc["run"]["date"], got["remediation_sla"])
         assert set(payload) == {"cvss_vector", "exploitability", "scalability", "reachability", "rationale"}
         assert not any(re.search(r"[0-9]", text) for text in payload["rationale"].values()), "narrative prose holds no numeral"
-    assert ts.base_score(doc["agent_inputs"]["T-4"]["cvss_vector"]) > high, "T-4 is held at the category bound"
+    assert D(new["cvss_base"]) > BOUNDS["tampering"][1], "above what a release up to v4.48.7 would have stored"
 
 
 def test_the_ties_variant_covers_a_band_moving_tie_a_rounding_only_tie_and_a_residual_tie(committed, docs):
@@ -2673,7 +2702,7 @@ def test_the_ties_variant_covers_a_band_moving_tie_a_rounding_only_tie_and_a_res
     cases = [r["case"] for _, _, r in records_of(doc)]
     assert sum(c.startswith("tie-band-moves") for c in cases) == 3 and cases.count("tie-rounding-only") == 2
     assert {"tie-stored-as-half-up", "boundary-exact-70", "boundary-exact-90", "boundary-exact-40"} <= set(cases)
-    assert doc["counts"]["normalized"] == 2 and doc["counts"]["flags_by_kind"] == {"corrected": 10}, "an optional flag never counts"
+    assert doc["counts"]["normalized"] == 2 and doc["counts"]["flags_by_kind"] == {"corrected": 10, "unchecked": 9}, "an optional flag never counts"
     controls = docs["ties/controls"]
     assert controls["stage"] == "compensating-controls" and len(controls["controls_cases"]) == 6
     scored = baseline_scores(text_of(committed, "ties/controls", "run/risk-scores.md"))
@@ -2706,21 +2735,74 @@ def test_the_regroup_pair_changes_a_primary_and_keeps_every_carried_score(commit
     assert baseline["LLM-1"]["composite_score"] == baseline["I-1"]["composite_score"] and baseline["AG-1"]["composite_score"] == baseline["R-1"]["composite_score"]
     assert baseline["T-1"]["severity_band"] == "Medium" and baseline["I-1"]["severity_band"] == "High"
     run2 = runs["run2"]["findings"]
-    for fid in ("I-1", "LLM-1"):
-        assert run2[fid]["rendered"] == run2[fid]["stored"], "no score changes because of the regroup alone"
-        assert [f["flag"] for f in run2[fid]["flags"]] == ["divergent:composite_score:primary=T-1"]
-        assert D(run2[fid]["stored"]["composite_score"]) > D(run2["T-1"]["rendered"]["composite_score"])
-    for fid in ("S-1", "S-2", "T-1", "T-2", "R-1", "AG-1"):
-        assert run2[fid]["rendered"] == run2[fid]["stored"] and run2[fid]["flags"] == [], fid
+    for fid in ("I-1", "LLM-1", "S-1", "S-2", "T-1", "T-2", "R-1", "AG-1"):
+        assert run2[fid]["rendered"] == run2[fid]["stored"] and own_flags(run2[fid]) == [], "no score or flag changes by the regroup: %s" % fid
+    assert D(run2["I-1"]["stored"]["composite_score"]) > D(run2["T-1"]["rendered"]["composite_score"]), "a peer that would once diverge"
+    for run in runs.values():
+        assert run["routing"]["copy_primary"] == {} and run["routing"]["carried_peers"] == {}, "every peer is in another category"
+    assert runs["run2"]["routing"]["to_agent"] == ["D-1", "E-1"] == sorted(runs["run2"]["agent_inputs"])
     for fid in ("D-1", "E-1"):
-        for key in ("cvss_vector", "cvss_base", "exploitability", "scalability", "reachability", "composite_score", "severity_band"):
-            assert run2[fid]["rendered"][key] == run2["T-1"]["rendered"][key], (fid, key)
+        payload, got = runs["run2"]["agent_inputs"][fid], run2[fid]["rendered"]
+        assert D(got["cvss_base"]) == ts.base_score(payload["cvss_vector"]) and run2[fid]["flags"] == [], "scored from its own judgment"
     assert run2["D-1"]["rendered"]["risk_owner"] == "Unassigned"
-    assert run2["E-1"]["rendered"]["risk_owner"] == "appsec-team" == run2["E-1"]["stored"]["risk_owner"], "an UPDATED peer keeps its owner"
-    assert runs["run2"]["routing"]["copy_primary"] == {"D-1": "T-1", "E-1": "T-1"} and runs["run2"]["routing"]["to_agent"] == []
+    updated = run2["E-1"]
+    assert updated["rendered"]["risk_owner"] == "appsec-team" == updated["stored"]["risk_owner"], "an UPDATED finding keeps its owner"
+    assert updated["rendered"]["severity_band"] != updated["stored"]["severity_band"]
+    assert updated["rendered"]["review_date"] == ts.review_date(gen.RUN_DATE, updated["rendered"]["remediation_sla"]), "its clock restarts"
     run3 = runs["run3"]["findings"]
-    assert all(run3[fid]["rendered"] == run2[fid]["rendered"] for fid in run3), "the unchanged re-run keeps every value"
-    assert sorted(fid for fid, r in run3.items() if r["flags"]) == ["I-1", "LLM-1"]
+    for fid in run3:
+        kept = {key: value for key, value in run2[fid]["rendered"].items() if key not in ("score_source", "scored_on")}
+        assert run3[fid]["rendered"] == kept, "the unchanged re-run keeps every value, and names no fresh source: %s" % fid
+    assert all(own_flags(record) == [] for record in run3.values())
+    assert {fid for fid, record in run3.items() if not record["flags"]} == {"D-1", "E-1"}, "only they store barrier counts"
+
+
+# --------------------------------------------------------------------------- rules-upgrade (Feature 488)
+def test_the_upgrade_baselines_have_no_rules_marker_and_no_architecture_copy(committed):
+    for name in ("rules-upgrade/legacy-form", "rules-upgrade/renderer-form"):
+        assert "<!-- tachi-scoring-rules:" not in text_of(committed, name, "baseline/risk-scores.md")
+        assert "%s/baseline/architecture.md" % name not in committed
+
+
+def test_the_upgrade_legacy_form_removes_a_bound_and_names_a_borrowed_score(committed, docs):
+    name = "rules-upgrade/legacy-form"
+    by_case = {r["case"]: (fid, r) for _, fid, r in records_of(docs[name])}
+    bounded = by_case["bound-removed"][1]
+    assert bounded["flags"][0]["flag"] == "corrected:cvss_base:bound-removed"
+    (primary, first), (peer, second) = by_case["borrowed-primary"], by_case["borrowed-peer"]
+    assert ts.category_for_prefix(prefix_of(primary)) != ts.category_for_prefix(prefix_of(peer))
+    assert second["stored"] == second["rendered"] and second["stored"] == first["stored"], "the peer holds its primary's scores whole"
+    assert "unchecked:cvss_base:borrowed-primary=%s" % primary in [f["flag"] for f in second["flags"]]
+    listed = table_after(text_of(committed, name, "baseline/threats.md"), "## 4a. Correlated Findings")
+    assert [row["Findings"] for row in listed] == ["%s, %s" % (primary, peer)], "Section 4a of the baseline names the group"
+    inputs = [r for _, _, r in records_of(docs[name])]
+    assert all("unchecked:reachability:rule-not-applied" in [f["flag"] for f in r["flags"]] for r in inputs)
+
+
+def test_the_upgrade_peer_of_the_same_category_copies_its_primary_and_is_not_measured(docs):
+    doc = docs["rules-upgrade/renderer-form"]
+    by_case = {r["case"]: (fid, r) for _, fid, r in records_of(doc)}
+    (head, primary), (peer, copied) = by_case["group-primary"], by_case["group-peer"]
+    assert ts.category_for_prefix(prefix_of(head)) == ts.category_for_prefix(prefix_of(peer))
+    assert doc["routing"]["copy_primary"] == {peer: head} and head in doc["routing"]["to_agent"]
+    assert copied["rendered"] == primary["rendered"], "no asset tags on either, so the copy is exact"
+    assert [f["flag"] for f in primary["flags"]] == ["divergent:cvss_base:category-default"] and copied["flags"] == []
+    assert primary["flags"][0]["stored"] is None and primary["flags"][0]["rendered"] == primary["rendered"]["cvss_base"]
+
+
+def test_the_upgrade_renderer_form_lands_a_raised_finding_on_4_0_beside_a_fresh_sibling_at_5_5(committed, docs):
+    name = "rules-upgrade/renderer-form"
+    doc = docs[name]
+    assert "version=%s;" % gen.BOUNDED_STAMP_VERSION in text_of(committed, name, "baseline/risk-scores.md")
+    by_case = {r["case"]: (fid, r) for _, fid, r in records_of(doc)}
+    fid, carried = by_case["raised-carried"]
+    sibling = by_case["raised-sibling"][1]
+    assert (carried["stored"]["reachability"], carried["rendered"]["reachability"], sibling["rendered"]["reachability"]) == ("1.0", "4.0", "5.5")
+    assert carried["component"] == sibling["component"] and carried["raised_by"] == sibling["raised_by"] == "client-portal"
+    assert scoring_inputs(committed, name)[fid]["reachability.auth_barriers"] == "1"
+    assert [f["flag"] for f in carried["flags"]] == ["corrected:reachability:trust-rule", "corrected:composite_score:rule-change"]
+    bounded = by_case["bounded-new"][1]
+    assert bounded["stored_inputs"]["score_bounds"] and bounded["flags"][0]["flag"] == "corrected:cvss_base:bound-removed"
 
 
 def test_the_drift_form_file_is_a_drift_form_that_the_populator_cannot_read(committed, docs):

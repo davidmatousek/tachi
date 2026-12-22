@@ -1,0 +1,350 @@
+{
+  "agent_inputs": {
+    "LLM-1": {
+      "cvss_vector": "CVSS:3.1/AV:A/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:H",
+      "exploitability": {
+        "attack_complexity": 9,
+        "known_techniques": 9,
+        "skill_level": 9,
+        "tooling_availability": 9
+      },
+      "rationale": {
+        "cvss": "The weakness is reachable over the network with the stated privileges, so the vector follows the category default.",
+        "exploitability": "Public techniques and common tools apply, and the sub-scores reflect that.",
+        "reachability": "The component sits in the zone shown, with no extra barriers recorded.",
+        "scalability": "The weakness can be scripted and repeated against each instance with modest resources."
+      },
+      "reachability": {
+        "auth_barriers": 0,
+        "network_boundaries": 0,
+        "trust_level": "Trusted",
+        "zone": "Agent Runtime Zone"
+      },
+      "scalability": {
+        "detection_difficulty": 3,
+        "resource_requirements": 3,
+        "scriptability": 3,
+        "target_scope": 3
+      }
+    },
+    "S-1": {
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+      "exploitability": {
+        "attack_complexity": 6,
+        "known_techniques": 6,
+        "skill_level": 5,
+        "tooling_availability": 5
+      },
+      "rationale": {
+        "cvss": "The weakness is reachable over the network with the stated privileges, so the vector follows the category default.",
+        "exploitability": "Public techniques and common tools apply, and the sub-scores reflect that.",
+        "reachability": "The component sits in the zone shown, with no extra barriers recorded.",
+        "scalability": "The weakness can be scripted and repeated against each instance with modest resources."
+      },
+      "reachability": {
+        "auth_barriers": 0,
+        "network_boundaries": 0,
+        "trust_level": "Trusted",
+        "zone": "Agent Runtime Zone"
+      },
+      "scalability": {
+        "detection_difficulty": 3,
+        "resource_requirements": 3,
+        "scriptability": 4,
+        "target_scope": 4
+      }
+    }
+  },
+  "baseline": {
+    "files": [
+      "threats.md",
+      "risk-scores.md"
+    ],
+    "form": "renderer",
+    "frontmatter_date": "2026-11-09",
+    "note": "no rules marker, and no architecture.md beside it"
+  },
+  "counts": {
+    "findings": 5,
+    "findings_with_flags": 3,
+    "flags_by_kind": {
+      "corrected": 4,
+      "divergent": 1
+    },
+    "normalized": 0
+  },
+  "findings": {
+    "LLM-1": {
+      "case": "group-primary",
+      "component": "planner-agent",
+      "d10_step": null,
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "category-default",
+          "field": "cvss_base",
+          "flag": "divergent:cvss_base:category-default",
+          "kind": "divergent",
+          "rendered": "7.5",
+          "stored": null
+        }
+      ],
+      "form": "fresh",
+      "normalized": false,
+      "prefix": "LLM",
+      "rendered": {
+        "composite_score": "6.3",
+        "cvss_base": "7.5",
+        "cvss_vector": "CVSS:3.1/AV:A/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:H",
+        "exploitability": "9.0",
+        "reachability": "2.5",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-23",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "3.0",
+        "score_source": "fresh",
+        "scored_on": "2026-11-23",
+        "severity_band": "Medium"
+      },
+      "stored": null,
+      "treatment": "agent"
+    },
+    "OI-1": {
+      "case": "group-peer",
+      "component": "planner-agent",
+      "d10_step": null,
+      "flags": [],
+      "form": "fresh",
+      "normalized": false,
+      "prefix": "OI",
+      "primary": "LLM-1",
+      "rendered": {
+        "composite_score": "6.3",
+        "cvss_base": "7.5",
+        "cvss_vector": "CVSS:3.1/AV:A/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:H",
+        "exploitability": "9.0",
+        "reachability": "2.5",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-23",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "3.0",
+        "score_source": "fresh",
+        "scored_on": "2026-11-23",
+        "severity_band": "Medium"
+      },
+      "stored": null,
+      "treatment": "copy-primary"
+    },
+    "S-1": {
+      "case": "raised-sibling",
+      "component": "intake-agent",
+      "d10_step": null,
+      "flags": [],
+      "form": "fresh",
+      "normalized": false,
+      "prefix": "S",
+      "raised_by": "client-portal",
+      "rendered": {
+        "composite_score": "6.1",
+        "cvss_base": "8.2",
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+        "exploitability": "5.5",
+        "reachability": "5.5",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-23",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "3.5",
+        "score_source": "fresh",
+        "scored_on": "2026-11-23",
+        "severity_band": "Medium"
+      },
+      "stored": null,
+      "treatment": "agent"
+    },
+    "T-1": {
+      "case": "raised-carried",
+      "component": "intake-agent",
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "trust-rule",
+          "field": "reachability",
+          "flag": "corrected:reachability:trust-rule",
+          "kind": "corrected",
+          "rendered": "4.0",
+          "stored": "1.0"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-change",
+          "field": "composite_score",
+          "flag": "corrected:composite_score:rule-change",
+          "kind": "corrected",
+          "rendered": "6.2",
+          "stored": "5.6"
+        }
+      ],
+      "form": "renderer",
+      "normalized": false,
+      "prefix": "T",
+      "raised_by": "client-portal",
+      "rendered": {
+        "composite_score": "6.2",
+        "cvss_base": "7.1",
+        "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:N/A:L",
+        "exploitability": "7.5",
+        "reachability": "4.0",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-09",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "4.3",
+        "severity_band": "Medium"
+      },
+      "stored": {
+        "composite_score": "5.6",
+        "cvss_base": "7.1",
+        "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:N/A:L",
+        "exploitability": "7.5",
+        "reachability": "1.0",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-09",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "4.3",
+        "severity_band": "Medium"
+      },
+      "stored_inputs": {
+        "score_bounds": [
+          "6.1",
+          "8.1"
+        ],
+        "scored_on": "2026-11-09",
+        "tags_used": []
+      },
+      "treatment": "carried",
+      "vector_sources": {
+        "markdown": "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:N/A:L",
+        "sarif": null
+      }
+    },
+    "T-3": {
+      "case": "bounded-new",
+      "component": "tool-server-1",
+      "d10_step": "4",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "bound-removed",
+          "field": "cvss_base",
+          "flag": "corrected:cvss_base:bound-removed",
+          "kind": "corrected",
+          "rendered": "8.5",
+          "stored": "8.1"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-change",
+          "field": "composite_score",
+          "flag": "corrected:composite_score:rule-change",
+          "kind": "corrected",
+          "rendered": "4.9",
+          "stored": "4.8"
+        }
+      ],
+      "form": "renderer",
+      "normalized": false,
+      "prefix": "T",
+      "rendered": {
+        "composite_score": "4.9",
+        "cvss_base": "8.5",
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:H/A:N",
+        "exploitability": "3.0",
+        "reachability": "2.5",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-09",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "3.5",
+        "severity_band": "Medium"
+      },
+      "stored": {
+        "composite_score": "4.8",
+        "cvss_base": "8.1",
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:H/A:N",
+        "exploitability": "3.0",
+        "reachability": "2.5",
+        "remediation_sla": "30d",
+        "review_date": "2026-12-09",
+        "risk_disposition": "Review",
+        "risk_owner": "Unassigned",
+        "scalability": "3.5",
+        "severity_band": "Medium"
+      },
+      "stored_inputs": {
+        "score_bounds": [
+          "6.1",
+          "8.1"
+        ],
+        "scored_on": "2026-11-09",
+        "tags_used": []
+      },
+      "treatment": "carried",
+      "vector_sources": {
+        "markdown": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:L/I:H/A:N",
+        "sarif": null
+      }
+    }
+  },
+  "flag_reading": [
+    "A flag is kind:field:cause, and the field is the value whose status the flag describes, by its schemas/risk-scoring.yaml name: cvss_base, composite_score, severity_band, remediation_sla, risk_disposition, review_date, reachability.",
+    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A score that a release up to v4.48.7 held to a bound takes 'bound-removed', a reachability that the new trust rules move takes 'trust-rule', and a composite or band that only those causes moved takes 'rule-change'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
+    "A rounding-only composite difference is normalized and counted and never flagged: only a band that it moves is flagged, as severity_band:rounding.",
+    "basis 'pinned': the string is in the closed vocabulary of contracts/module-signatures.md, and a test requires it. 'optional': the renderer may add the flag or not, and a test accepts both. Only the flags on a value that the input's form lacks are optional, because the cause for those is open (S-12(b), named by T032).",
+    "A flag that the renderer adds and that is not listed is a defect of one side: the list is complete for the cases here."
+  ],
+  "notes": [
+    "The bounded score is corrected to its vector's.",
+    "intake-agent receives a flow from an External Entity. Its carried finding stores one barrier under Trusted: recomputed under Semi-Trusted it lands on 4.0, beside a fresh sibling with no barrier at 5.5 (a known limit).",
+    "A NEW OI finding correlated with a NEW LLM finding is in the same scoring category: it copies the primary's assessment and is not itself measured against the category default."
+  ],
+  "populator_fixed_point": true,
+  "routing": {
+    "carried": [
+      "T-1",
+      "T-3"
+    ],
+    "carried_peers": {},
+    "copy_primary": {
+      "OI-1": "LLM-1"
+    },
+    "to_agent": [
+      "S-1",
+      "LLM-1"
+    ]
+  },
+  "run": {
+    "architecture": "architecture/architecture.md",
+    "baseline_dir": "baseline",
+    "baseline_source": "baseline/threats.md",
+    "date": "2026-11-23",
+    "how": "copy the scenario directory to a working directory and run from there: the front matter's baseline.source and every path here are relative to it",
+    "threats": "run/threats.md"
+  },
+  "scenario": "renderer-form",
+  "schema": "tachi.fixture-expected/1",
+  "stage": "risk-score",
+  "summary": "A v4.48.7 baseline: a bounded NEW score, a Trusted component that an external flow now raises, and a same-category peer.",
+  "tag_source": {
+    "block_equals_recomputation": true,
+    "source": "block",
+    "tags": {},
+    "warning": false
+  },
+  "unflagged": [],
+  "variant": "rules-upgrade"
+}

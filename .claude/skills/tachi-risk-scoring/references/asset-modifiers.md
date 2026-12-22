@@ -12,14 +12,13 @@ Apply optional CVSS impact-bit floors to a finding based on tags declared on its
 
 ## Where This Sits in the Pipeline
 
-The modifier pass is the final step of Section 3 (CVSS 3.1 Base Scoring), executed **after** the `score_bounds` +/-1.0 clamp from `schemas/risk-scoring.yaml -> category_defaults`. The shipped renderer runs it (`scripts/render-risk-scores.py`, with the rules in `scripts/tachi_scoring_rules.py`); the risk-scorer agent assesses its vector as if no tag existed and never applies it:
+The modifier pass is the final step of Section 3 (CVSS 3.1 Base Scoring), executed on the assessed vector. The shipped renderer runs it (`scripts/render-risk-scores.py`, with the rules in `scripts/tachi_scoring_rules.py`); the risk-scorer agent assesses its vector as if no tag existed and never applies it:
 
-1. The agent assesses the finding's CVSS vector, and the renderer computes its base score against the category default.
-2. **Clamp** to `[category_default - 1.0, category_default + 1.0]` for `delta_status: NEW` findings (Phase 2 bounded discovery).
-3. **Apply asset modifiers** (this reference): force impact bits to `H` when the finding's target component carries asset tags; recompute `cvss_base` from the elevated vector; clamp the recomputed score at `modifier_ceiling`, and keep the larger of that and the assessed score (R-25).
-4. Continue to Section 4 (Exploitability).
+1. The agent assesses the finding's CVSS vector, and the renderer computes its base score. No score is bounded to the category default.
+2. **Apply asset modifiers** (this reference): force impact bits to `H` when the finding's target component carries asset tags; recompute `cvss_base` from the elevated vector; clamp the recomputed score at `modifier_ceiling`, and keep the larger of that and the assessed score (R-25).
+3. Continue to Section 4 (Exploitability).
 
-The clamp-then-modify order is deliberate. The clamp encodes "what info-disclosure looks like on average for this category." The modifier's purpose is "this isn't average — the target stores PHI." Clamping after the modifier would defeat it; modifying after the clamp lets a high-asset target's CVSS exceed the category default range as intended.
+The category-default flag (`divergent:cvss_base:category-default`, in `cvss-vectors.md`) tests the base score of step 1, before this pass, so a tag never raises or clears it. The modifier's purpose is "this isn't average — the target stores PHI."
 
 ## Tag Vocabulary
 
@@ -118,7 +117,7 @@ The assessed vector and the tags the pass used are persisted in Section 6 (Scori
 Finding `I-3` is an info-disclosure threat against the `Knowledge Base` component. The Knowledge Base node label declares `[asset:pii]`.
 
 - **Category default**: `info-disclosure` -> `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N`, base `6.5`.
-- **Assessed vector**: `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N`, base `6.5` (within +/-1.0 of the category default).
+- **Assessed vector**: `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N`, base `6.5`.
 - **Asset tags on Knowledge Base**: `["pii"]`.
 - **Forced bits**: `{C:H}`.
 - **Elevated vector**: `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N` — no change, the category default already has `C:H`.

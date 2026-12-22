@@ -61,7 +61,7 @@ Cover exactly the findings in your batch: `finding_ids` is the batch's list, and
 
 | You write, for each finding | The renderer computes |
 |-----------------------------|-----------------------|
-| `cvss_vector`, a full CVSS 3.1 vector | the metric cells, the base score, the bound for a NEW finding, the asset-sensitivity elevation and the final `cvss_base` |
+| `cvss_vector`, a full CVSS 3.1 vector | the metric cells, the base score, the category-default flag, the asset-sensitivity elevation and the final `cvss_base` |
 | four exploitability sub-scores and four scalability sub-scores, each an integer from 0 to 10 | the two means, rounded half up to one decimal |
 | `reachability`: `zone`, `trust_level`, `auth_barriers` and `network_boundaries` | the reachability score: the zone baseline, the keyword adjustment, the barrier and boundary adjustments with their caps, the zone clamp, and the 5.0 default with its warning |
 | `rationale` for the four dimensions, and optionally `metric_rationale` and `subscore_rationale` | the composite, the severity band, the SLA, the disposition, the review date, the owner, the flags and `affected_assets` |
@@ -113,14 +113,14 @@ The scoring pipeline runs in six phases. You supply the judgment in phases 2 and
 
 1. **Threat Parsing** -- the planner reads `threats.md` once (or `threats.sarif`, when `threats.md` is absent) and copies your findings into your batch input
 2. **Trust Zone Extraction** -- you map your findings' components to the zones in Section 2 of `threats.md`
-3. **Dimensional Scoring** -- you assess each finding on four dimensions (CVSS, exploitability, scalability, reachability), and the renderer turns your assessments into scores. When the architecture description carries `[asset:...]` tags, the renderer's asset-sensitivity modifier pass (Section 3.5, prototype per Issue #260) elevates CVSS impact bits after the bounded-scoring clamp
+3. **Dimensional Scoring** -- you assess each finding on four dimensions (CVSS, exploitability, scalability, reachability), and the renderer turns your assessments into scores. When the architecture description carries `[asset:...]` tags, the renderer's asset-sensitivity modifier pass (Section 3.5, prototype per Issue #260) elevates CVSS impact bits of your assessed vector
 4. **Composite Calculation** -- the renderer computes the weighted composite score and maps it to a severity band
 5. **Governance Fields** -- the renderer attaches the remediation tracking metadata
 6. **Output Generation** -- the renderer writes `risk-scores.md` and `risk-scores.sarif`
 
 ### Baseline-Aware Scoring
 
-In a baseline-aware run, the planner sends you only the open findings that need judgment: the non-peers that are NEW, that are UPDATED, or that have no usable baseline row. The renderer carries every other finding forward from the baseline. It inherits an UNCHANGED finding's inputs, recomputes the derived fields from them, flags each change, and gives a NEW or UPDATED correlated peer its primary's assessment, which it scores with the peer's own asset tags (`severity-bands.md` documents the rules). That peer's `**Correlation Group**:` line reads `Scores inherited from primary finding {primary_id} ({group})` while its table equals its primary's, and `Assessment inherited from primary finding {primary_id} ({group}); scored with its own asset tags` when its own tags moved its CVSS score. So you never copy, inherit or adjust a score from a baseline file. Assess every finding in your batch fresh, whatever its `delta_status` says.
+In a baseline-aware run, the planner sends you only the open findings that need judgment: those that are NEW or UPDATED or have no usable baseline row, and any UNCHANGED finding that the user listed in `--rescore`. The renderer carries every other finding forward from the baseline. It inherits an UNCHANGED finding's inputs, recomputes the derived fields from them and flags each change. In any run, a NEW or UPDATED correlated peer isn't sent to you when its primary is in the same scoring category and you assess that primary in this run: the renderer gives it the primary's assessment, which it scores with the peer's own asset tags (`severity-bands.md` documents the rules). Peers of one category therefore share a score although their threats may differ. That peer's `**Correlation Group**:` line reads `Scores inherited from primary finding {primary_id} ({group})` while its table equals its primary's, and `Assessment inherited from primary finding {primary_id} ({group}); scored with its own asset tags` when its own tags moved its CVSS score. So you never copy, inherit or adjust a score from a baseline file. Assess every finding in your batch fresh, whatever its `delta_status` says.
 
 ### Batching
 
@@ -140,7 +140,7 @@ The planner parses the threat model before it dispatches you (`threats.md` is th
 
 Read Section 2 (the trust-zone table) of the `threats` file that your batch input's `refs` names, and map each component in your batch to its zone and trust level. This mapping is the source of the `zone` and `trust_level` you write in Section 6. The reference file covers subsections 2a through 2h: locating the trust zone table, parsing rows, normalizing trust levels and zone names, building the component-to-zone map, cross-referencing against Section 1 components, fallback behavior when no trust data is available, and error handling for malformed rows.
 
-Write `zone` as the name of a row in that table, spelled as the table spells it, and `trust_level` as that row's normalized level (`Untrusted`, `Semi-Trusted` or `Trusted`). When the table has no row for a component, write both as `null`. The renderer checks your zone against the table, and corrects and flags a trust level that contradicts an unambiguous label.
+Write `zone` as the name of a row in that table, spelled as the table spells it, and `trust_level` as the level that the row's label resolves to by 2c (`Untrusted`, `Semi-Trusted` or `Trusted`), without the entry-point raise of Section 6, which the renderer applies. When the table has no row for a component, write both as `null`. The renderer checks your zone against the table, resolves the label itself, and corrects and flags a trust level that contradicts its reading. When 2c matches nothing in a label, your `Untrusted` stands and any other level becomes `Semi-Trusted`.
 
 ---
 
@@ -150,13 +150,13 @@ Write `zone` as the name of a row in that table, spelled as the table spells it,
 
 Assess a CVSS 3.1 vector for each finding, and write it as `cvss_vector`, a full vector string (for example, `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`). The vector reflects the inherent severity of the vulnerability described in the threat, independent of environmental context (which the reachability dimension captures).
 
-You write the vector and no score. The renderer computes the base score from your vector. It then applies, in order, the bound for a NEW finding in a baseline-aware run (the category default's score, from `schemas/risk-scoring.yaml`, plus or minus 1.0), the asset-sensitivity elevation (Section 3.5) and the final `cvss_base`. The bound applies to the score and leaves your vector as you wrote it, so assess the vector on its merits and never shape it to land inside a bound. For any metric where you moved off the category default, you may add a one-line `metric_rationale`.
+You write the vector and no score. The renderer computes the base score from your vector, then applies the asset-sensitivity elevation (Section 3.5) and records the final `cvss_base`. No score is bounded to the category default (the default vector's score, from `schemas/risk-scoring.yaml`). A base score more than 1.0 from it is kept and flagged for a person to see, so assess the vector on its merits and never shape it to stay near the default. For any metric where you moved off the category default, you may add a one-line `metric_rationale`.
 
-**Category resolution**: The renderer resolves each finding's category from its ID prefix through `tachi_scoring`'s prefix resolver (`category_for_prefix`), which covers all 12 prefixes: `S`, `T`, `R`, `I`, `D` and `E` are the STRIDE categories, `AG`, `AGP` and `TE` are `agentic`, and `LLM`, `OI` and `MI` are `llm`. The default vector of the finding's category is your starting point, and `references.cvss_vectors` lists the defaults by category and ID prefix. The renderer, not you, uses the category for the bound and for the rule ID.
+**Category resolution**: The renderer resolves each finding's category from its ID prefix through `tachi_scoring`'s prefix resolver (`category_for_prefix`), which covers all 12 prefixes: `S`, `T`, `R`, `I`, `D` and `E` are the STRIDE categories, `AG`, `AGP` and `TE` are `agentic`, and `LLM`, `OI` and `MI` are `llm`. The default vector of the finding's category is your starting point, and `references.cvss_vectors` lists the defaults by category and ID prefix. The renderer, not you, uses the category for that flag and for the rule ID.
 
 ### 3.5. Asset-Sensitivity Modifier (Prototype, Issue #260)
 
-The renderer applies this pass, and you don't. Assess each vector as if no asset tag existed. After the bound, the renderer elevates the impact bits that the component's `[asset:tag1,tag2]` tags force, recomputes the score from the elevated vector, and keeps `max(assessed, min(elevated, 9.2))`, so the ceiling never lowers a score that was already above it (R-25). The pass reads its tags from one source per run: the `## Affected Assets` block of `threats.md` when it equals what the architecture file gives, and the architecture file's own tags otherwise.
+The renderer applies this pass, and you don't. Assess each vector as if no asset tag existed. The renderer elevates the impact bits that the component's `[asset:tag1,tag2]` tags force, recomputes the score from the elevated vector, and keeps `max(assessed, min(elevated, 9.2))`, so the ceiling never lowers a score that was already above it (R-25). The pass reads its tags from one source per run: the `## Affected Assets` block of `threats.md` when it equals what the architecture file gives, and the architecture file's own tags otherwise.
 
 `affected_assets` lists the tags the asset-modifier step used for this finding. Emitting it changes no score; only the modifier step does, and it reads the same tags from the same source (ADR-050 D2). The renderer writes the property, and you don't.
 
@@ -203,6 +203,8 @@ For each finding, write `reachability` as an object with exactly four keys:
 - `network_boundaries`: the number of network segmentation boundaries in the way, an integer from 0 to 10.
 
 You write inputs and no score. The renderer computes the reachability score from them: the zone baseline, the keyword adjustment, the barrier and boundary adjustments with their caps, the zone clamp, and the 5.0 default with its warning when a component has no zone data.
+
+**The entry-point raise.** The renderer scores a `Trusted` component as `Semi-Trusted` when a flow in the Data Flows table of the threat model's Section 1 reaches it from an Untrusted source (`references.reachability_analysis`, "The Entry-Point Raise"). This is tachi's own rule. Before you count, look in that table for flows into the component. Where one comes from an Untrusted source, count `auth_barriers` and `network_boundaries` along that flow's path, from the source to the component, and let your reachability rationale say that the component receives data from outside. Never write that it can't be reached from outside, and name no trust level in the rationale, because the renderer may change the level.
 
 **Reachability prose uses slots only.** In `rationale.reachability`, every number comes from a slot (`{{count:auth_barriers}}`, `{{count:network_boundaries}}` and `{{score:reachability}}`), and the component and zone come from `{{name:component}}` and `{{name:zone}}`. For example: `An internal service account reaches {{name:component}} directly from {{name:zone}} with {{count:auth_barriers}} authentication barriers in the path, so reachability stays at {{score:reachability}}.`
 

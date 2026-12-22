@@ -587,7 +587,13 @@ def _floor_threats_md():
         "| %s | Semi-Trusted | %s |\n\n" % (_FLOOR_ZONE, ", ".join("Gateway %d" % n for n in range(1, len(_FINDINGS) + 1))))
     assets = ("\n## Affected Assets\n\n| Finding ID | Affected Assets |\n|------------|-----------------|\n"
               + "\n".join("| %s | [] |" % fid for fid in _FINDINGS) + "\n")
-    return _threats_md().replace("## 7. Recommended Actions", zones + "## 7. Recommended Actions") + assets
+    scope = (  # FR-8: without a Data Flows table the run warns ``flows-missing``; these endpoints are components, and none is raised
+        "### Components\n\n| Component | Type | Description |\n|-----------|------|-------------|\n"
+        + "".join("| Gateway %d | Process | Synthetic. |\n" % n for n in range(1, len(_FINDINGS) + 1))
+        + "\n### Data Flows\n\n| Source | Destination | Data | Protocol |\n|--------|-------------|------|----------|\n"
+        "| Gateway 1 | Gateway 2 | Requests | HTTPS |\n\n")
+    text = _threats_md().replace("Synthetic.\n\n", "Synthetic.\n\n" + scope, 1)
+    return text.replace("## 7. Recommended Actions", zones + "## 7. Recommended Actions") + assets
 
 
 def _floor_item(finding_id):

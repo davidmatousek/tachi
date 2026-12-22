@@ -10,8 +10,9 @@
   },
   "counts": {
     "findings": 12,
-    "findings_with_flags": 6,
+    "findings_with_flags": 7,
     "flags_by_kind": {
+      "corrected": 2,
       "override": 1,
       "retagged": 25
     },
@@ -21,7 +22,7 @@
     "D-1": {
       "case": "tag-unchanged-elevated",
       "component": "tool-server-1",
-      "d10_step": "renderer",
+      "d10_step": "2",
       "flags": [],
       "form": "renderer",
       "normalized": false,
@@ -68,7 +69,7 @@
     "D-2": {
       "case": "band-holds-tag-added",
       "component": "vector-store-a",
-      "d10_step": "renderer",
+      "d10_step": "3",
       "flags": [
         {
           "basis": "pinned",
@@ -132,7 +133,7 @@
     "D-3": {
       "case": "band-holds-tag-removed",
       "component": "audit-ledger",
-      "d10_step": "renderer",
+      "d10_step": "3",
       "flags": [
         {
           "basis": "pinned",
@@ -198,7 +199,7 @@
     "E-1": {
       "case": "r25-assessed-above-ceiling",
       "component": "model-gateway",
-      "d10_step": "renderer",
+      "d10_step": "2",
       "flags": [],
       "form": "renderer",
       "normalized": false,
@@ -245,7 +246,7 @@
     "S-1": {
       "case": "r25-ceiling-binds",
       "component": "model-gateway",
-      "d10_step": "renderer",
+      "d10_step": "2",
       "flags": [],
       "form": "renderer",
       "normalized": false,
@@ -292,7 +293,7 @@
     "T-1": {
       "case": "untagged",
       "component": "planner-agent",
-      "d10_step": "renderer",
+      "d10_step": "2",
       "flags": [],
       "form": "renderer",
       "normalized": false,
@@ -337,14 +338,33 @@
     "T-2": {
       "case": "clamped-new-finding",
       "component": "planner-agent",
-      "d10_step": "renderer",
-      "flags": [],
+      "d10_step": "4",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "bound-removed",
+          "field": "cvss_base",
+          "flag": "corrected:cvss_base:bound-removed",
+          "kind": "corrected",
+          "rendered": "8.7",
+          "stored": "8.1"
+        },
+        {
+          "basis": "pinned",
+          "cause": "rule-change",
+          "field": "composite_score",
+          "flag": "corrected:composite_score:rule-change",
+          "kind": "corrected",
+          "rendered": "4.9",
+          "stored": "4.7"
+        }
+      ],
       "form": "renderer",
       "normalized": false,
       "prefix": "T",
       "rendered": {
-        "composite_score": "4.7",
-        "cvss_base": "8.1",
+        "composite_score": "4.9",
+        "cvss_base": "8.7",
         "cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:L/I:H/A:H",
         "exploitability": "3.0",
         "reachability": "2.5",
@@ -385,7 +405,7 @@
     "T-3": {
       "case": "r25-tag-is-no-op",
       "component": "model-gateway",
-      "d10_step": "renderer",
+      "d10_step": "2",
       "flags": [],
       "form": "renderer",
       "normalized": false,
@@ -432,7 +452,7 @@
     "T-4": {
       "case": "up-band-review-later",
       "component": "vector-store-a",
-      "d10_step": "renderer",
+      "d10_step": "3",
       "flags": [
         {
           "basis": "pinned",
@@ -532,7 +552,7 @@
     "T-5": {
       "case": "up-band-review-earlier",
       "component": "vector-store-a",
-      "d10_step": "renderer",
+      "d10_step": "3",
       "flags": [
         {
           "basis": "pinned",
@@ -623,7 +643,7 @@
     "T-6": {
       "case": "up-band-sla-override",
       "component": "vector-store-a",
-      "d10_step": "renderer",
+      "d10_step": "3",
       "flags": [
         {
           "basis": "pinned",
@@ -714,7 +734,7 @@
     "T-7": {
       "case": "down-band",
       "component": "audit-ledger",
-      "d10_step": "renderer",
+      "d10_step": "3",
       "flags": [
         {
           "basis": "pinned",
@@ -816,7 +836,7 @@
   },
   "flag_reading": [
     "A flag is kind:field:cause, and the field is the value whose status the flag describes, by its schemas/risk-scoring.yaml name: cvss_base, composite_score, severity_band, remediation_sla, risk_disposition, review_date, reachability.",
-    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
+    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A score that a release up to v4.48.7 held to a bound takes 'bound-removed', a reachability that the new trust rules move takes 'trust-rule', and a composite or band that only those causes moved takes 'rule-change'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
     "A rounding-only composite difference is normalized and counted and never flagged: only a band that it moves is flagged, as severity_band:rounding.",
     "basis 'pinned': the string is in the closed vocabulary of contracts/module-signatures.md, and a test requires it. 'optional': the renderer may add the flag or not, and a test accepts both. Only the flags on a value that the input's form lacks are optional, because the cause for those is open (S-12(b), named by T032).",
     "A flag that the renderer adds and that is not listed is a defect of one side: the list is complete for the cases here."
@@ -906,7 +926,6 @@
   "unflagged": [
     "S-1",
     "T-1",
-    "T-2",
     "T-3",
     "D-1",
     "E-1"

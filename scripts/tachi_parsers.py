@@ -2030,26 +2030,31 @@ def _sarif_is_absent(result: dict, properties: dict) -> bool:
 
 
 def _sarif_entry(result: dict, properties: dict, fingerprints: dict, finding_id: str) -> dict:
-    """What one kept result says about correlation: its group ID, its role, its primary and its legacy peer references."""
+    """What one kept result says about correlation: its group ID, its role, its primary and its legacy peer references, with what each
+    reference says about its member (:func:`_sarif_reference_details`, the first one for each ID)."""
     group = properties.get("correlation-group")
     if not tachi_parts.id_matches("group", group):
         group = fingerprints.get("correlationGroup")  # the legacy spelling, in partialFingerprints
     role = properties.get("correlation-role")
     primary = properties.get("correlation-primary")
     references = []
+    said: dict = {}
     related = result.get("relatedLocations")
     for location in related if isinstance(related, list) else []:
         message = location.get("message") if isinstance(location, dict) else None
         text = message.get("text") if isinstance(message, dict) else None
         match = _SARIF_PEER_REFERENCE.match(text) if isinstance(text, str) else None
         if match is not None:
-            references.append(tachi_parts.canonical_finding_id(match.group("id")))
+            reference = tachi_parts.canonical_finding_id(match.group("id"))
+            references.append(reference)
+            said.setdefault(reference, _sarif_reference_details(location, text[match.end():]))
     return {
         "id": finding_id,
         "group": group if tachi_parts.id_matches("group", group) else None,
         "role": role if role in ("primary", "peer") else None,
         "primary": tachi_parts.canonical_finding_id(primary) if tachi_parts.id_matches("finding", primary) else None,
         "references": [reference for reference in references if reference != finding_id],
+        "said": said,
         "composite": _sarif_composite(properties),
         "band": _sarif_band(properties),
     }
@@ -2103,11 +2108,21 @@ def _sarif_details(result: dict, properties: dict) -> dict:
     }
 
 
+def _sarif_reference_details(location: dict, threat: str) -> dict:
+    """What a legacy peer reference says about its member, in :func:`_sarif_details`'s keys (pr1 §7): the text after ``<ID>: `` is the
+    threat, and the first logical location gives the component and the kind. A reference states no mitigation, risk level or layer."""
+    logical_locations = location.get("logicalLocations")
+    first = logical_locations[0] if isinstance(logical_locations, list) and logical_locations else None
+    logical = first if isinstance(first, dict) else {}
+    return {"component": _sarif_text(logical.get("name")), "threat": _sarif_text(threat), "mitigation": None, "risk_level": None,
+            "layer": None, "kind": _sarif_text(logical.get("kind"))}
+
+
 def parse_sarif_member_set(sarif_text: str, *, with_scores: bool = False, with_details: bool = False) -> dict:
     """D8's fallback reader: the member set, the groups, the scores (for ``risk-scores.sarif``) and each member's text.
 
-    Returns ``{"members": [...], "groups": [...], "scores": {...}}``, and a fourth key, ``details``, only when
-    ``with_details`` is true, so the default call returns what it always did.
+    Returns ``{"members": [...], "groups": [...], "scores": {...}}``, and two more keys, ``details`` and then
+    ``reference_details``, only when ``with_details`` is true, so the default call returns what it always did.
 
     * ``members`` are canonical finding IDs, one per ``runs[0].results[]`` entry, in result order, each ID once. A
       result's ID is its ``partialFingerprints["findingId/v1"]``, or, when it has none, its ``properties.id`` (tachi's
@@ -2136,6 +2151,10 @@ def parse_sarif_member_set(sarif_text: str, *, with_scores: bool = False, with_d
       :func:`_sarif_details`): ``component``, ``threat``, ``mitigation``, ``risk_level``, ``layer`` and ``kind``, each a
       string as written or ``None``. A member that only a legacy peer reference names has no entry. Nothing is escaped
       or checked here: a caller that writes a value checks it where it takes it (P0-4).
+    * ``reference_details`` is in the return only with ``with_details`` (pr1 §7). It maps each member that has no result of
+      its own to what the first ``relatedLocations`` entry that names it says, in ``details``' keys: ``threat`` is the
+      ``message.text`` after ``<ID>: ``, ``component`` and ``kind`` come from the entry's ``logicalLocations[0]``, and
+      ``mitigation``, ``risk_level`` and ``layer`` are ``None``, as is a value that is missing or blank.
 
     It raises ``ValueError`` on text that is not JSON (no ``NaN`` or ``Infinity``, an integer of over 20 digits, or
     nesting too deep) and on an empty extraction, so the stage stops before dispatch (KB 22). The error names the
@@ -2213,6 +2232,12 @@ def parse_sarif_member_set(sarif_text: str, *, with_scores: bool = False, with_d
     found = {"members": members, "groups": _assign_correlation_groups(raw_groups + unnamed, set(members)), "scores": scores}
     if with_details:
         found["details"] = details
+        reference_details: dict = {}
+        for entry in entries:
+            for reference, said in entry["said"].items():
+                if reference not in kept and reference not in resolved:
+                    reference_details.setdefault(reference, said)
+        found["reference_details"] = reference_details
     return found
 
 

@@ -59,6 +59,24 @@ For each finding, determine its baseline reachability score:
 - Pre-clamp score: 2.0
 - Clamped to Trusted range [1.0, 4.0]: **2.0**
 
+### The Entry-Point Raise
+
+This is tachi's own rule. No external standard states it.
+
+The renderer scores a `Trusted` component as `Semi-Trusted` when it receives data from an Untrusted source. It reads the Data Flows table in Section 1 of `threats.md` and the trust zones of Section 2.
+
+- **Untrusted source**: a component whose zone resolves to `Untrusted` (Section 2c), or an External Entity that is in no zone. A component is in no zone when no Section 2 row lists it.
+- **Raised**: the destination of a flow whose source is Untrusted, when the destination's zone resolves to `Trusted`. Replies from an outside service count. When several flows qualify, the first one in table order names the reason. The zone keeps its name.
+- **Names**: a flow's endpoints match component names by exact text, ignoring case and extra whitespace. The fuzzy matching below doesn't apply to them. A flow with an empty or unmatched endpoint raises nothing.
+
+A raised finding starts from the `Semi-Trusted` baseline, 5.5. The zone name keywords, the barrier and boundary adjustments and the clamp to the `Semi-Trusted` range then follow. A component with no zone keeps the default, 5.0.
+
+**Barrier counts under the raise.** Count the authentication barriers and network boundaries on the path of the qualifying flow, from the Untrusted source to the component. The rationale says that the component receives data from outside, and doesn't call it unreachable.
+
+**What the report shows.** The Reachability block in Section 3 of `risk-scores.md` carries `**Trust**: Raised to Semi-Trusted: receives "<data>" from <source> (Untrusted)`. A carried finding's line reads `receives data from <source>`, because the data text isn't stored. The source is kept as `reachability.raised_by` in Scoring Inputs.
+
+**Missing flow data.** With no Data Flows row, the run warns once (`flows-missing`). With flows that name no known component, it warns once with their count (`flows-unmatched`). Neither raises anything.
+
 ### Architecture Adjustments
 
 When an `architecture.md` file is available, parse it for supplementary context that adjusts the baseline score downward. Architecture adjustments represent protective barriers that reduce reachability.
@@ -180,10 +198,10 @@ Example:
 The complete reachability calculation for a single finding follows this sequence:
 
 1. **Look up component** in `component_zone_map` (case-insensitive, then fuzzy match per Section 6f)
-2. **Determine baseline** from trust level (9.0 / 5.5 / 2.5) or default 5.0 if no match
+2. **Determine baseline** from the effective trust level (Section 2c, then the entry-point raise): 9.0 / 5.5 / 2.5, or default 5.0 if no match
 3. **Apply zone name refinement** using keyword adjustments (Section 6b Step 2); clamp to trust level range
 4. **Apply architecture adjustments** if `architecture.md` is available (Section 6c); auth barriers at -1.5 each (max 3), network boundaries at -1.0 each (max 3)
 5. **Clamp final score** to the per-zone range (Untrusted [8.0, 10.0], Semi-Trusted [4.0, 7.0], Trusted [1.0, 4.0], Default [0.0, 10.0]) and round to one decimal place
 6. **Record output**: Store `reachability` score (0.0-10.0) for the finding
 
-<!-- tachi-reference-check: 0ed7801d -->
+<!-- tachi-reference-check: da0c66ff -->
