@@ -1118,6 +1118,14 @@ Reference: PRD #296, BLP-04 Adoption Push Wave 1 (Distribution Launch).
 
 ---
 
+## [4.48.7](https://github.com/davidmatousek/tachi/compare/v4.48.6...v4.48.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **397:** give each agent the absolute paths of its reference files ([#487](https://github.com/davidmatousek/tachi/issues/487)) ([a390c01](https://github.com/davidmatousek/tachi/commit/a390c015be3f8e83b40b4144bfa6822abae75a5b)), closes [#397](https://github.com/davidmatousek/tachi/issues/397)
+* **484:** raise stack-pack scaffold dependency floors past open advisories ([#485](https://github.com/davidmatousek/tachi/issues/485)) ([383da15](https://github.com/davidmatousek/tachi/commit/383da154ee31d10f7dbfcd37d4b7ef19022e2023)), closes [#484](https://github.com/davidmatousek/tachi/issues/484)
+
 ## [4.48.6](https://github.com/davidmatousek/tachi/compare/v4.48.5...v4.48.6) (2026-12-21)
 
 
