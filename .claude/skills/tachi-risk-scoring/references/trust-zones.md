@@ -171,3 +171,5 @@ In all fallback cases, the Reachability Analysis phase (Section 6) applies a def
 **Duplicate zone names**: If two rows share the same zone name (case-insensitive), merge their component lists under the first occurrence's trust level. Emit a warning if the trust levels differ: `"Zone '{zone_name}' appears with conflicting trust levels ('{first_level}' and '{second_level}'); using '{first_level}'"`.
 
 **Non-table content in Section 2**: The `### Boundary Crossings` subsection also appears in Section 2 and contains a different table (5 columns: Crossing, From Zone, To Zone, Components, Controls). Do NOT parse the Boundary Crossings table as trust zone data. Only parse the table directly under the `### Trust Zones` subheading.
+
+<!-- tachi-reference-check: af63cddf -->

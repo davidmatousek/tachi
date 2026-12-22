@@ -164,7 +164,7 @@ Each targeted re-analysis is a dispatch of its own, made under the orchestrator'
 1. **One dispatch for each gap and agent.** A compound category (`agentic`, `llm`) gives one dispatch for each listed agent.
 2. **The next unused dispatch ID**, taken when you decide to make the dispatch, before you write its brief.
 3. **A brief** (`tachi.brief/1`) whose one target is the gap's component. It points at the architecture snapshot and the two Phase 1 files, and copies none of them. In baseline mode its `baseline_focus` keeps the **isolated discovery** rule of Phase 2: the coverage summary only, with no finding descriptions, scores, mitigations or finding IDs, to prevent anchoring bias.
-4. **The fixed prompt, and nothing else**: `Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.`
+4. **The fixed prompt, and nothing else**: `Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in {project_root}/.claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.`
 5. **One record**, with `origin` `coverage-gap`, `supersedes` `null` and a scope of exactly the gap's component.
 
 ### Re-Analysis Result Handling

@@ -107,3 +107,5 @@ When a finding has `delta_status: NEW` (discovered in Phase 2 of a baseline-awar
 **When no baseline is present**: Bounding does not apply. All findings are scored using the standard CVSS assessment without constraints.
 
 **Edge cases at extremes**: If a category default is 9.5, the bounded range is 8.5–10.0 (capped at CVSS maximum). If a category default is 1.0, the bounded range is 0.0–2.0 (floored at CVSS minimum).
+
+<!-- tachi-reference-check: 6c08bae3 -->

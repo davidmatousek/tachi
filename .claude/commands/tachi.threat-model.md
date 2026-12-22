@@ -151,7 +151,7 @@ The run-level plan gives `fail` and `close` something to end. It plans no units 
 
 1. Read the architecture file at `{architecture_path}`.
 
-2. Resolve `{output_dir}` to an absolute path, against the current working directory, in the form that `os.path.abspath` gives: no trailing `/`, no doubled `/`, no `.` or `..` part, and no link resolved. Send that path wherever the prompt below names `{output_dir}`: the orchestrator builds every working path from it, and Read takes absolute paths, and the check compares the paths in the run's records with it by string.
+2. Resolve `{output_dir}` to an absolute path, against the current working directory, in the form that `os.path.abspath` gives: no trailing `/`, no doubled `/`, no `.` or `..` part, and no link resolved. Send that path wherever the prompt below names `{output_dir}`: the orchestrator builds every working path from it, and Read takes absolute paths, and the check compares the paths in the run's records with it by string. Set `project_root` to the current working directory's absolute path, in the same form: the agents read tachi's own reference files under it.
 
 3. Invoke the `tachi-orchestrator` agent with the following prompt:
 
@@ -185,6 +185,7 @@ The run-level plan gives `fail` and `close` something to end. It plans no units 
    instructions give it, or with the line `TACHI PLAN skipped` when Phase 5 is
    skipped. If you fail, reply with your instructions' error.
 
+   Project root: {project_root}
    Run date: {analysis_date}
    Run ID: {run_id}
    Baseline: {baseline_path or "none (first run — stateless mode)"}

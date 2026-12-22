@@ -15,7 +15,7 @@ category: agentic
 threat_class: AG
 dfd_targets: [Process]
 owasp_references: [ASI-02, ASI-04, MCP-03, MCP-05, OWASP LLM03:2026, ASI-07]
-output_schema: ../../../schemas/finding.yaml
+output_schema: schemas/finding.yaml
 ```
 
 # Tool Abuse Threat Agent
@@ -33,6 +33,8 @@ This agent additionally covers the inter-agent channel surface — A2A communica
 | Detection patterns | `.claude/skills/tachi-tool-abuse/references/detection-patterns.md` | At detection start | Externalized pattern catalog for tool abuse and cross-tool exfiltration |
 | Severity bands | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | At detection start | Risk matrix for finding severity computation |
 | Finding format | `.claude/skills/tachi-shared/references/finding-format-shared.md` | At detection start | Canonical finding schema and field guidance |
+
+**Loading them.** Every tachi path in this file and in your prompt starts at the project root: the folder that your brief's `inputs.project_root` names, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: report no findings, and reply `BLOCKED: <path>` and nothing after it, with no end marker.
 
 ## Detection Workflow
 

@@ -27,7 +27,7 @@ owasp_references:
   - "OWASP M2:2024 — Inadequate Supply Chain Security"
   - "OWASP M4:2024 — Insufficient Input/Output Validation"
   - "OWASP M7:2024 — Insufficient Binary Protections"
-output_schema: ../../../schemas/finding.yaml
+output_schema: schemas/finding.yaml
 ```
 
 # Tampering Threat Agent
@@ -47,6 +47,8 @@ For mobile-platform deployments, also detects mobile SDK supply-chain integrity 
 | Detection patterns | `.claude/skills/tachi-tampering/references/detection-patterns.md` | At detection start | Externalized pattern catalog for tampering |
 | Severity bands | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | At detection start | Risk matrix for finding severity computation |
 | Finding format | `.claude/skills/tachi-shared/references/finding-format-shared.md` | At detection start | Canonical finding schema and field guidance |
+
+**Loading them.** Every tachi path in this file and in your prompt starts at the project root: the folder that your brief's `inputs.project_root` names, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: report no findings, and reply `BLOCKED: <path>` and nothing after it, with no end marker.
 
 ## Detection Workflow
 

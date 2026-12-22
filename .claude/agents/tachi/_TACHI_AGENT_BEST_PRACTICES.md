@@ -170,6 +170,14 @@ Apply the composite formula: (CVSS x 0.35) + (Exploitability x 0.30) + ...
 
 Use lazy loading (Read tool on-demand at workflow branch points) rather than eager loading (skills: frontmatter auto-load). Lazy loading was validated in Feature 075 with 78% context reduction per ADR-002. Each restructured agent includes a skill reference navigation table with load-when conditions that specify exactly when to Read each reference file.
 
+### Paths
+
+Read takes absolute paths, so an agent must never have to guess where a reference file is.
+
+- **An agent that works from a planned batch** gets each file's absolute path in its batch input's `references` (`STAGE_REFERENCES` in `scripts/tachi_parts.py`), and shows that it loaded the file by copying its check value into its part. Name the file by its key, never by a path.
+- **Any other agent** gets the project root from its prompt or its brief, and carries the "Loading them" paragraph under its Skill References table. Write each path from the project root, never as `../../../`.
+- **After you edit a file that `STAGE_REFERENCES` or `REPORT_REFERENCES` names,** run `tests/scripts/test_reference_paths.py`. It prints the check line the file needs.
+
 ### Extraction Checklist
 
 Before extracting, verify:

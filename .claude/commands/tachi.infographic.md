@@ -148,6 +148,7 @@ Single-command entry point for tachi threat infographic generation — the visua
    markdown files manually or extract severity counts via LLM. The script ensures
    cross-output consistency with the security report (Feature 067/071).
 
+   Project root: {the absolute path of the current working directory}
    Target directory: {data_source_dir}
    Template: {template}
    Write all output files to: {output_dir}
@@ -180,7 +181,12 @@ Single-command entry point for tachi threat infographic generation — the visua
 2. Do NOT read or pass data source file contents to the agent. The agent reads
    files via the extraction script, which ensures deterministic, validated output.
 
-3. Wait for the infographic agent to complete specification generation and image generation attempt.
+3. Wait for the infographic agent to complete specification generation and image generation attempt. When its reply starts with `BLOCKED:`, skip Step 3, print this and stop:
+   ```
+   INFOGRAPHIC NOT GENERATED
+   Reference file not readable: {the path from the reply}
+   Re-run the installer from this project's root: <tachi-repo>/scripts/install.sh
+   ```
 
 ## Step 3: Report Results
 

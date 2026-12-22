@@ -178,3 +178,5 @@ The renderer checks completeness from the files it wrote, before it replaces a c
 ### Arithmetic Verification
 
 The arithmetic is the renderer's own, so there is no agent arithmetic to verify: each residual is `tachi_scoring.residual_score` of the inherent score and the derived factor, and each total is a sum of the rows. The one place an agent writes into a computed column is Section 2's `matrix_row`, whose computed cells the renderer fills by column position, overwriting any other content and counting each overwrite in the stage record.
+
+<!-- tachi-reference-check: f9c055b3 -->

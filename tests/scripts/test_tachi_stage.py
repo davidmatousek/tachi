@@ -47,7 +47,7 @@ from pathlib import Path
 
 import pytest
 
-from ..conftest import _load_hyphenated_script
+from ..conftest import _load_hyphenated_script, load_references
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -77,7 +77,7 @@ PLAN_KEYS = {
 BATCH_ENTRY_KEYS = {"batch_id", "parent", "attempt", "finding_ids", "input_sha256", "state"}
 BATCH_INPUT_KEYS = {
     "schema", "plan_id", "batch_id", "stage", "agent_type", "finding_ids", "attempt", "part_path",
-    "tree_paths", "units", "refs", "params",
+    "tree_paths", "units", "refs", "params", "references",
 }
 RECORD_KEYS = {
     "schema", "stage", "plan_id", "status", "tachi_version", "started_utc", "finished_utc", "input_digest",
@@ -454,6 +454,7 @@ class Harness(object):
             "stage": bi["stage"],
             "agent_type": bi["agent_type"],
             "finding_ids": list(bi["finding_ids"]),
+            "references": load_references(bi),
             "items": [ITEM_FOR[self.name](fid) for fid in bi["finding_ids"]],
             "fragments": [],
         }
@@ -2695,7 +2696,7 @@ def test_exit_codes_come_from_a_real_interpreter(tmp_path):
         for batch in wave:
             bi = json.loads(Path(batch["input_path"]).read_text(encoding="utf-8"))
             part = {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": bi["stage"],
-                    "agent_type": bi["agent_type"], "finding_ids": bi["finding_ids"],
+                    "agent_type": bi["agent_type"], "finding_ids": bi["finding_ids"], "references": load_references(bi),
                     "items": [scorer_item(f) for f in bi["finding_ids"]], "fragments": []}
             Path(bi["part_path"]).parent.mkdir(parents=True, exist_ok=True)
             Path(bi["part_path"]).write_text(json.dumps(part), encoding="utf-8")
@@ -6385,7 +6386,7 @@ def trees_item(unit, action=None, score=None):
 
 def trees_part(bi):
     return {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": "trees", "agent_type": "tachi-attack-tree-delta",
-            "finding_ids": list(bi["finding_ids"]), "items": [trees_item(unit) for unit in bi["units"]], "fragments": []}
+            "finding_ids": list(bi["finding_ids"]), "references": load_references(bi), "items": [trees_item(unit) for unit in bi["units"]], "fragments": []}
 
 
 PART_FOR["trees"] = trees_part
@@ -6635,7 +6636,8 @@ def planned_report(stage, cli, root, items, **kwargs):
 
 
 def report_part(bi):
-    base = {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": "report", "agent_type": REPORT_AGENT}
+    base = {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": "report", "agent_type": REPORT_AGENT,
+            "references": load_references(bi)}
     first = bi["units"][0]
     if "key" in first:  # a section part: prose in fragments, with no finding and no item
         fragments = []

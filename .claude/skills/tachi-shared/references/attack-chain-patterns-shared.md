@@ -211,3 +211,5 @@ The following transitions are explicitly excluded from the lookup table because 
 - **L7 -> L1**: External entity attacks reach foundation models through L3 or L2 intermediaries
 
 These exclusions prevent false chain links. When CSA publishes additional cross-layer attack evidence, transitions can be added to the lookup table.
+
+<!-- tachi-reference-check: fd73f53c -->

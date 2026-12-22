@@ -342,7 +342,7 @@ The guard reads the tables in this section, and the runbook's write-locations ta
 | Agent | Tier | Tools | Model | Bash families | Writes | Hosts |
 |---|---|---|---|---|---|---|
 | `tachi-agent-autonomy` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
-| `tachi-attack-tree-delta` | writer | `Read`, `Glob`, `Grep`, `Write` | `sonnet` | — | `{out}/.tachi-build/trees/{plan-id}/parts/`, `{out}/.tachi-build/trees/{plan-id}/trees/` | `model-provider` |
+| `tachi-attack-tree-delta` | writer | `Read`, `Write` | `sonnet` | — | `{out}/.tachi-build/trees/{plan-id}/parts/`, `{out}/.tachi-build/trees/{plan-id}/trees/` | `model-provider` |
 | `tachi-control-analyzer` | writer | `Read`, `Glob`, `Grep`, `Write` | `sonnet` | — | `{out}/.tachi-build/compensating-controls/{plan-id}/parts/` | `model-provider` |
 | `tachi-data-poisoning` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
 | `tachi-denial-of-service` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
@@ -356,11 +356,11 @@ The guard reads the tables in this section, and the runbook's write-locations ta
 | `tachi-prompt-injection` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
 | `tachi-report-assembler` | Bash | `Read`, `Glob`, `Grep`, `Write`, `Bash` | `sonnet` | `python3`, `test`, `typst` | `{out}/security-report.pdf`, `{out}/.tachi-build/security-report/`, `{out}/attack-trees/`, `{out}/attack-chains/`, `{out}/threat-{stem}.{jpg,png}`, `$TMPDIR` | `model-provider` |
 | `tachi-repudiation` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
-| `tachi-risk-scorer` | writer | `Read`, `Glob`, `Grep`, `Write` | `sonnet` | — | `{out}/.tachi-build/risk-score/{plan-id}/parts/` | `model-provider` |
+| `tachi-risk-scorer` | writer | `Read`, `Grep`, `Write` | `sonnet` | — | `{out}/.tachi-build/risk-score/{plan-id}/parts/` | `model-provider` |
 | `tachi-spoofing` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
 | `tachi-tampering` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
 | `tachi-threat-infographic` | Bash | `Read`, `Glob`, `Grep`, `Write`, `Bash` | `sonnet` | `[`, `echo`, `python3`, `test` | `{out}/threat-{template}-spec.md`, `{out}/threat-{template}.{jpg,png}`, `{out}/.tachi-build/infographic-{template}.json`, `{out}/.tachi-build/gemini-{template}-request.json`, `{out}/.tachi-build/gemini-{template}-response.json` | `model-provider`, `generativelanguage.googleapis.com` |
-| `tachi-threat-report` | writer | `Read`, `Glob`, `Grep`, `Write` | `sonnet` | — | `{out}/.tachi-build/report/{plan-id}/parts/` | `model-provider` |
+| `tachi-threat-report` | writer | `Read`, `Write` | `sonnet` | — | `{out}/.tachi-build/report/{plan-id}/parts/` | `model-provider` |
 | `tachi-tool-abuse` | read-only | `Read`, `Glob`, `Grep` | `sonnet` | — | — | `model-provider` |
 
 - **Bash families are the fenced ones.** The column holds only the command families that the guard extracts from labeled shell fences in the agent files, and only the three Bash-capable agents (`tachi-orchestrator`, `tachi-report-assembler`, `tachi-threat-infographic`) have any. A command that a model builds at run time is not visible to the guard. Four items sit outside the fences and are declared here instead:

@@ -1062,7 +1062,7 @@ def test_harness_documents_use_the_closed_key_sets(make, mode):
     for entry in plan["batches"]:
         assert set(entry) == set(tp.KEY_SETS["plan-batch"][0])
         batch_input = read_json(world.input_path(mode, entry["batch_id"]))
-        assert set(batch_input) == set(tp.KEY_SETS["batch-input"][0])
+        assert set(batch_input) - {"references"} == set(tp.KEY_SETS["batch-input"][0])  # a report input is the shipped planner's, and has them
         assert batch_input["part_path"] == str(world.part_path(mode, entry["batch_id"]))
         assert (batch_input["stage"], batch_input["agent_type"], batch_input["attempt"]) == (mode, STAGE_AGENT[mode], 1)
         part = read_json(world.part_path(mode, entry["batch_id"]))

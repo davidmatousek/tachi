@@ -370,6 +370,37 @@ UNSIZED_STAGES = ("threat-model",) + SECTION_STAGES
 # Batch stages: their plan takes no `{out}` snapshot and has no canonical output (`close` checks the run, and their `fail` moves nothing).
 BATCH_STAGES = ("threats-md", "trees", "report")
 
+# The reference files that each batch stage's agent loads, by the name its batch input's ``references`` gives them, as paths from the project root.
+# The planner turns each into an absolute path, so no agent works one out or searches for one. A ``report`` batch holds one section, and the section
+# picks its files (``batch_references``). ``threats-md`` has none: the orchestrator writes those parts itself.
+_SHARED, _SCORING = ".claude/skills/tachi-shared/references/", ".claude/skills/tachi-risk-scoring/references/"
+_CONTROLS, _REPORTING = ".claude/skills/tachi-control-analysis/references/", ".claude/skills/tachi-threat-reporting/references/"
+STAGE_REFERENCES: Dict[str, Dict[str, str]] = {
+    "risk-score": {
+        "part_contract": _SHARED + "part-file-contract-shared.md",
+        "trust_zones": _SCORING + "trust-zones.md",
+        "cvss_vectors": _SCORING + "cvss-vectors.md",
+        "scoring_dimensions": _SCORING + "scoring-dimensions.md",
+        "reachability_analysis": _SCORING + "reachability-analysis.md",
+    },
+    "compensating-controls": {
+        "part_contract": _SHARED + "part-file-contract-shared.md",
+        "control_categories": _CONTROLS + "control-categories.md",
+        "evidence_criteria": _CONTROLS + "evidence-criteria.md",
+        "residual_risk": _CONTROLS + "residual-risk.md",
+        "output_template": "templates/tachi/output-schemas/compensating-controls.md",
+    },
+    "trees": {
+        "attack_tree_construction": _REPORTING + "attack-tree-construction.md",
+        "attack_tree_examples": _REPORTING + "attack-tree-examples.md",
+    },
+}
+REPORT_REFERENCES: Dict[str, Dict[str, str]] = {
+    "attack_chains": {"attack_chain_patterns": _SHARED + "attack-chain-patterns-shared.md"},
+    "agentic_patterns": {"agentic_patterns": _SHARED + "maestro-agentic-patterns-shared.md"},
+    "": {"narrative_templates": _REPORTING + "narrative-templates.md"},  # every other section
+}
+
 SUBSCORE_NAMES = ("known_techniques", "attack_complexity", "tooling_availability", "skill_level",
                   "scriptability", "target_scope", "resource_requirements", "detection_difficulty")
 METRIC_NAMES = ("AV", "AC", "PR", "UI", "S", "C", "I", "A")
@@ -535,10 +566,10 @@ COUNT_KEYS = frozenset().union(*STAGE_COUNT_KEYS.values())  # every key that any
 
 # name -> (required keys, optional keys), in the contracts' order. Every key is required unless listed optional.
 KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
-    "part": (("schema", "plan_id", "batch_id", "stage", "agent_type", "finding_ids", "items", "fragments"), ()),
+    "part": (("schema", "plan_id", "batch_id", "stage", "agent_type", "finding_ids", "items", "fragments"), ("references",)),
     "overflow": (("schema", "plan_id", "batch_id", "stage", "agent_type", "reason"), ()),
     "batch-input": (("schema", "plan_id", "batch_id", "stage", "agent_type", "finding_ids", "attempt", "part_path",
-                     "tree_paths", "units", "refs", "params"), ()),
+                     "tree_paths", "units", "refs", "params"), ("references",)),
     "plan": (("schema", "plan_id", "stage", "agent_type", "created_utc", "tachi_version", "inputs", "refs",
               "architecture_warning", "params", "batch_size", "unit_count", "preimage", "out_snapshot", "retry_budget",
               "batches"), ()),
@@ -572,7 +603,7 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
                          "supersedes", "superseded_by", "reason", "count", "local_ids"), ()),
     "record-scope": (("components",), ()),
     "brief": (("schema", "dispatch_id", "agent_type", "targets", "inputs", "baseline_focus"), ()),
-    "brief-inputs": (("architecture", "inventory", "dispatch_table"), ()),
+    "brief-inputs": (("architecture", "inventory", "dispatch_table"), ("project_root",)),
     "brief-focus": (("component", "covered"), ()),
     "idmap": (("schema", "records"), ()),
     "phase1-inventory": (("schema", "components", "data_flows", "trust_zones"), ()),
@@ -1915,6 +1946,37 @@ def _planned_ids(plan_id: Any, batch_id: Any, stage: Any, agent_type: Any, findi
     return canonical
 
 
+def batch_references(stage: str, units: List[Dict[str, Any]]) -> Dict[str, str]:
+    """The reference files that a batch's agent loads: ``{name: path from the project root}``, by its stage, and by its section in ``report``."""
+    if stage == "report":
+        return REPORT_REFERENCES.get(units[0]["section"] if units else "", REPORT_REFERENCES[""])
+    return STAGE_REFERENCES.get(stage, {})
+
+
+_REFERENCE_CHECK = re.compile(r"^<!-- tachi-reference-check: ([0-9a-f]{8}) -->\r?$", re.ASCII | re.MULTILINE)
+
+
+def reference_check(text: str) -> Optional[str]:
+    """A reference file's check value: the eight hex digits of its one ``tachi-reference-check`` line, or ``None`` when it has none, or more than one.
+
+    An agent copies the value into its part, so ``reconcile`` can tell a file that was loaded from one that was skipped, or that came from another tachi
+    version: the value is the start of the SHA-256 of the rest of the file, and a test keeps each line true. It is a completeness check and no
+    signature. What keeps an agent to this install's files is the absolute path it is given. Nothing compares the line with the file at run time, so an
+    adopter may edit a reference.
+    """
+    found = _REFERENCE_CHECK.findall(text)
+    return found[0] if len(found) == 1 else None
+
+
+def _reference_checks(value: Any) -> None:
+    """A part's ``references``: the check value of each reference file the agent loaded, by name. ``reconcile`` compares them with the files' own."""
+    if not isinstance(value, dict) or len(value) > 20:
+        _fail("references is not a small object")
+    for name, check in value.items():
+        _stamp(name, _NAME, "a references name")
+        _stamp(check, _HEX8, "a references check value")
+
+
 def _classify(obj: Any, plan_id: Any, batch_id: Any, stage: Any, agent_type: Any, finding_ids: Any, units: Any = None) -> PartResult:
     planned = _planned_ids(plan_id, batch_id, stage, agent_type, finding_ids)
     if not isinstance(obj, dict):
@@ -1928,6 +1990,7 @@ def _classify(obj: Any, plan_id: Any, batch_id: Any, stage: Any, agent_type: Any
     if obj.get("schema") != PART_SCHEMA:
         _fail("schema is not %s" % PART_SCHEMA)
     _check_keys(obj, "part")
+    _reference_checks(obj.get("references", {}))
     # Step 7: the plan match.
     if (obj["plan_id"], obj["batch_id"], obj["stage"], obj["agent_type"]) != (plan_id, batch_id, stage, agent_type):
         _fail("plan_id, batch_id, stage or agent_type differs from the planned batch")
@@ -2038,6 +2101,7 @@ STAGED_OUTPUTS: Dict[str, Tuple[str, ...]] = {
 _UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z", re.ASCII)
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 _VERSION_TRIPLE = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", re.ASCII)
+_HEX8 = re.compile(r"[0-9a-f]{8}", re.ASCII)
 _HEX64 = re.compile(r"[0-9a-f]{64}", re.ASCII)
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,39}", re.ASCII)
@@ -2107,16 +2171,17 @@ def _params(value: Any) -> None:
             _fail("params.%s is not a scalar" % key)
 
 
-def _refs(value: Any) -> None:
+def _refs(value: Any, what: str = "refs") -> None:
     """The stage's pointers: at most 20 closed names, each an absolute path that passes D7's syntactic rule.
 
-    The plan holds them once (the authority) and each batch input holds a verbatim copy, so both are checked here.
+    The plan holds them once (the authority) and each batch input holds a verbatim copy, so both are checked here. A batch input's ``references``
+    has the same form (``what`` names it in a problem).
     """
     if not isinstance(value, dict) or len(value) > 20:
-        _fail("refs is not a small object")
+        _fail("%s is not a small object" % what)
     for name, path in value.items():
-        _stamp(name, _NAME, "a refs name")
-        _path_text(path, "refs.%s" % name, absolute=True)
+        _stamp(name, _NAME, "a %s name" % what)
+        _path_text(path, "%s.%s" % (what, name), absolute=True)
 
 
 def _warning_entry(entry: Any, what: str) -> None:
@@ -2283,6 +2348,7 @@ def validate_batch_input(obj: Any) -> Dict[str, Any]:
         if bears and (not isinstance(unit["tree_source"], str) or not unit["tree_source"].strip()):
             _fail("tree_source is not a non-empty string")
     _refs(obj["refs"])
+    _refs(obj.get("references", {}), "references")
     _params(obj["params"])
     return obj
 
@@ -2398,6 +2464,22 @@ def _schema(obj: Dict[str, Any], schema: str) -> None:
         _fail("schema is not %s" % schema)
 
 
+def fixed_prompt(brief: str, project_root: Optional[str] = None) -> str:
+    """The one line that a threat agent is sent, with the finding format's path under ``project_root``. With no root it is the relative form that v4.48.6
+    and earlier sent, so an older run's records still read."""
+    return (FIXED_PROMPT if project_root is None else FIXED_PROMPT.replace(".claude/", project_root.replace("%", "%%") + "/.claude/", 1)) % brief
+
+
+def _is_fixed_prompt(prompt: Any, brief: str) -> bool:
+    """Whether ``prompt`` is the fixed line for ``brief``, in either form. Whose project the root is, the provenance check decides."""
+    head, tail = FIXED_PROMPT.split(".claude/", 1)
+    head, tail = head % brief, "/.claude/" + tail
+    if prompt == fixed_prompt(brief):
+        return True
+    root = prompt[len(head):-len(tail)] if isinstance(prompt, str) and prompt.startswith(head) and prompt.endswith(tail) else ""
+    return root.startswith("/") and path_problem(root, allow_absolute=True) is None
+
+
 def validate_dispatch_record(obj: Any) -> Dict[str, Any]:
     """``tachi.dispatch-record/1``: a Phase 2 dispatch's manifest, written once when the return arrives (D11; item O-alpha).
 
@@ -2417,7 +2499,7 @@ def validate_dispatch_record(obj: Any) -> Dict[str, Any]:
     if origin == "coverage-gap" and len(components) != 1:
         _fail("a coverage-gap record has exactly one component")
     brief = _file_path(obj["brief"], "brief", (BUILD_DIR, "briefs", dispatch_id + ".json"))
-    if obj["prompt"] != FIXED_PROMPT % brief:
+    if not _is_fixed_prompt(obj["prompt"], brief):
         _fail("prompt is not the fixed line with the brief's path")
     if type(obj["end_marker"]) is not bool:
         _fail("end_marker is not a boolean")
@@ -2467,6 +2549,8 @@ def validate_brief(obj: Any) -> Dict[str, Any]:
     _path_text(inputs["architecture"], "inputs.architecture", absolute=True)
     _file_path(inputs["inventory"], "inputs.inventory", (BUILD_DIR, "phase1", "inventory.json"))
     _file_path(inputs["dispatch_table"], "inputs.dispatch_table", (BUILD_DIR, "phase1", "dispatch.json"))
+    if "project_root" in inputs:
+        _path_text(inputs["project_root"], "inputs.project_root", absolute=True)
     focus = obj["baseline_focus"]
     if focus is not None:
         if not isinstance(focus, list):

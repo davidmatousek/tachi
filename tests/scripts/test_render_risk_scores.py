@@ -104,7 +104,7 @@ from pathlib import Path
 
 import pytest
 
-from ..conftest import _load_hyphenated_script
+from ..conftest import _load_hyphenated_script, load_references
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -677,7 +677,7 @@ class Project(object):
         bi = self.batch_input(batch_id)
         part = {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": bi["stage"],
                 "agent_type": bi["agent_type"], "finding_ids": list(bi["finding_ids"]),
-                "items": [self.item_for(finding_id) for finding_id in bi["finding_ids"]], "fragments": []}
+                "references": load_references(bi), "items": [self.item_for(finding_id) for finding_id in bi["finding_ids"]], "fragments": []}
         if mutate is not None:
             mutate(part)
         return part

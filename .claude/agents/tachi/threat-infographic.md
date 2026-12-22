@@ -15,10 +15,10 @@ model: sonnet
 ```yaml
 category: report
 input_schemas:
-  threats: ../../../schemas/output.yaml
-  risk-scores: ../../../schemas/risk-scoring.yaml
-  compensating-controls: ../../../schemas/compensating-controls.yaml
-output_schema: ../../../schemas/infographic.yaml
+  threats: schemas/output.yaml
+  risk-scores: schemas/risk-scoring.yaml
+  compensating-controls: schemas/compensating-controls.yaml
+output_schema: schemas/infographic.yaml
 data_source_types:
   threats:
     files: [threats.md]
@@ -40,10 +40,10 @@ output_files:
   - threat-{template-name}.{jpg|png}  # conditional on GEMINI_API_KEY; extension always matches the returned Gemini MIME (image/jpeg -> .jpg, image/png -> .png) -- never assume a fixed format per chain model.
 references:
   schemas:
-    input_threats: ../../../schemas/output.yaml
-    input_risk_scores: ../../../schemas/risk-scoring.yaml
-    output: ../../../schemas/infographic.yaml
-    finding: ../../../schemas/finding.yaml
+    input_threats: schemas/output.yaml
+    input_risk_scores: schemas/risk-scoring.yaml
+    output: schemas/infographic.yaml
+    finding: schemas/finding.yaml
 ```
 
 # Threat Infographic Agent
@@ -54,8 +54,8 @@ You are the tachi threat infographic agent. Your mission is to transform the str
 
 Your input is:
 1. **Data source** -- one of three types:
-   - **`threats.md`** -- produced by the orchestrator's Phase 4 (Assess). Contains 7 sections plus Section 4a (Correlated Findings), conforming to `../../../schemas/output.yaml`.
-   - **`risk-scores.md`** -- produced by the risk scorer agent. Contains quantitative composite scores conforming to `../../../schemas/risk-scoring.yaml`. Requires a co-located `threats.md` for structural/spatial data.
+   - **`threats.md`** -- produced by the orchestrator's Phase 4 (Assess). Contains 7 sections plus Section 4a (Correlated Findings), conforming to `schemas/output.yaml`.
+   - **`risk-scores.md`** -- produced by the risk scorer agent. Contains quantitative composite scores conforming to `schemas/risk-scoring.yaml`. Requires a co-located `threats.md` for structural/spatial data.
    - **`compensating-controls.md`** -- produced by the control analyzer agent. Contains residual risk scores with control effectiveness. Requires a co-located `threats.md` for structural/spatial data.
 2. **Template name** -- passed by the `/tachi.infographic` command in its prompt. Determines which design template to load and which output files to produce.
 
@@ -77,7 +77,7 @@ When template is `all`, produce all templates sequentially -- Baseball Card, Sys
 
 ### executive-architecture Template Specification
 
-The spec file `threat-executive-architecture-spec.md` is rendered from the JSON payload emitted by `scripts/extract-infographic-data.py --template executive-architecture`. The payload shape is defined in `specs/128-prd-128-executive/data-model.md` (`ExecutiveArchitecturePayload`).
+The spec file `threat-executive-architecture-spec.md` is rendered from the JSON payload emitted by `scripts/extract-infographic-data.py --template executive-architecture`. The payload shape is defined in the tachi repository, in `specs/128-prd-128-executive/data-model.md` (`ExecutiveArchitecturePayload`), which an install doesn't hold.
 
 The spec MUST contain six sections matching the schema enumeration in `schemas/infographic.yaml`:
 
@@ -91,7 +91,7 @@ The spec MUST contain six sections matching the schema enumeration in `schemas/i
 ### Output
 
 For each template, your output is:
-1. **`threat-{template-name}-spec.md`** -- A structured specification with 6 sections conforming to `../../../schemas/infographic.yaml`. This is the **primary deliverable**. It contains all data points, color coding, layout instructions, and text content needed to render a presentation-ready infographic.
+1. **`threat-{template-name}-spec.md`** -- A structured specification with 6 sections conforming to `schemas/infographic.yaml`. This is the **primary deliverable**. It contains all data points, color coding, layout instructions, and text content needed to render a presentation-ready infographic.
 2. **`threat-{template-name}.{jpg|png}`** (optional) -- A presentation-ready image rendered from the specification via Gemini API. The file extension always matches the returned MIME type (`image/jpeg` -> `.jpg`, `image/png` -> `.png`) -- never assume a fixed format per chain model. Produced only when `GEMINI_API_KEY` is available and the API call succeeds. This is a **best-effort** deliverable.
 
 Each specification is self-contained: a designer can render the infographic from the spec alone without access to `threats.md`.
@@ -113,15 +113,17 @@ Load domain knowledge on-demand from the `tachi-infographics` skill using the Re
 | Visual design system | `.claude/skills/tachi-infographics/references/visual-design-system.md` | Generating Section 6 (Visual Design Directives) |
 | Severity bands (shared) | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | Risk distribution section / color palette mapping |
 
+**Loading them.** Every tachi path in this file starts at the project root: the folder that your prompt names as `Project root`, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: write no file, and reply `BLOCKED: <path>`.
+
 ---
 
 ## Input Contract
 
 You consume one of three data source types (auto-detected by the extraction script, richest wins):
 
-1. **`threats.md`** (standalone) -- Qualitative threat model output. Schema: `../../../schemas/output.yaml` (v1.1).
-2. **`risk-scores.md`** (with co-located `threats.md`) -- Quantitative composite scores. Schema: `../../../schemas/risk-scoring.yaml` (v1.0). Co-located `threats.md` required for structural/spatial data.
-3. **`compensating-controls.md`** (with co-located `threats.md`) -- Residual risk scores with control effectiveness. Schema: `../../../schemas/compensating-controls.yaml` (v1.0). Co-located `threats.md` required for structural/spatial data. Co-located `risk-scores.md` NOT required.
+1. **`threats.md`** (standalone) -- Qualitative threat model output. Schema: `schemas/output.yaml` (v1.1).
+2. **`risk-scores.md`** (with co-located `threats.md`) -- Quantitative composite scores. Schema: `schemas/risk-scoring.yaml` (v1.0). Co-located `threats.md` required for structural/spatial data.
+3. **`compensating-controls.md`** (with co-located `threats.md`) -- Residual risk scores with control effectiveness. Schema: `schemas/compensating-controls.yaml` (v1.0). Co-located `threats.md` required for structural/spatial data. Co-located `risk-scores.md` NOT required.
 
 **Input boundary**: Only data source file(s) as input -- no `threat-report.md` or other pipeline output (context isolation per ADR-002, ADR-010).
 
@@ -231,7 +233,7 @@ The script outputs a JSON file with this top-level structure:
 
 When `prompt_scaffold` is present, it contains the **locked visual design directives** extracted from the infographic template file. See "Gemini Prompt Construction — Scaffold" below for how to use it.
 
-The complete JSON schema is defined in `specs/071-deterministic-infographic-extraction/data-model.md`. The `template_data` object varies by template -- see the data model for `baseball-card`, `system-architecture`, and `risk-funnel` schemas.
+The complete JSON schema is defined in the tachi repository, in `specs/071-deterministic-infographic-extraction/data-model.md`, which an install doesn't hold. The `template_data` object varies by template: read its shape from the JSON itself.
 
 **maestro-stack counts (F-315 / FR-002)**: the `{empty_layers}`, `{layers_with_findings}`, and `{layer_count}` placeholders MUST be taken verbatim from `template_data` in the emitted JSON (they are code-computed and deterministic) -- never recompute or recount them from the layer distribution yourself.
 
@@ -296,7 +298,7 @@ Before finalizing the specification, run the following checklist. Every check mu
 
 - [ ] All 6 specification sections are present with non-empty content
 - [ ] YAML frontmatter contains all required fields (schema_version, template, date, source_file, data_source_type, finding_count, image_generated)
-- [ ] Section headings match `../../../schemas/infographic.yaml` exactly (## 1. Metadata through ## 6. Visual Design Directives)
+- [ ] Section headings match `schemas/infographic.yaml` exactly (## 1. Metadata through ## 6. Visual Design Directives)
 
 #### Data Accuracy
 

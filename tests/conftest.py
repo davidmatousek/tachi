@@ -22,6 +22,7 @@ consume them.
 """
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,12 @@ import pytest
 # tests/conftest.py -> parents[1] == repo root
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
+
+
+def load_references(batch_input):
+    """What a writer agent puts under ``references`` in its part: the check value of each reference file that its batch input names."""
+    return {name: re.search(r"^<!-- tachi-reference-check: ([0-9a-f]{8}) -->$", Path(path).read_text(encoding="utf-8"), re.M).group(1)
+            for name, path in batch_input["references"].items()}
 
 
 def _load_hyphenated_script(module_name: str, script_filename: str):

@@ -15,21 +15,21 @@ model: sonnet
 ```yaml
 category: report-generation
 input_schemas:
-  threats: ../../../schemas/output.yaml
-  risk-scores: ../../../schemas/risk-scoring.yaml
-  compensating-controls: ../../../schemas/compensating-controls.yaml
-  page-assembly: ../../../schemas/security-report.yaml
+  threats: schemas/output.yaml
+  risk-scores: schemas/risk-scoring.yaml
+  compensating-controls: schemas/compensating-controls.yaml
+  page-assembly: schemas/security-report.yaml
 output_files:
   - security-report.pdf
   - .tachi-build/security-report/  # intermediate: throwaway template copy holding report-data.typ; removed after a successful compile
 references:
   schemas:
-    page_assembly: ../../../schemas/security-report.yaml
-    input_threats: ../../../schemas/output.yaml
-    input_risk_scores: ../../../schemas/risk-scoring.yaml
-    input_compensating_controls: ../../../schemas/compensating-controls.yaml
+    page_assembly: schemas/security-report.yaml
+    input_threats: schemas/output.yaml
+    input_risk_scores: schemas/risk-scoring.yaml
+    input_compensating_controls: schemas/compensating-controls.yaml
   templates:
-    directory: ../../../templates/tachi/security-report/  # read-only source, copied by the extractor
+    directory: templates/tachi/security-report/  # read-only source, copied by the extractor
     entry_point: "{output_path}/.tachi-build/security-report/main.typ"  # compiled from the copy
 ```
 
@@ -63,6 +63,8 @@ Load domain knowledge on-demand from the `tachi-report-assembly` skill using the
 | Typst Template Contract | `.claude/skills/tachi-report-assembly/references/typst-template-contract.md` | Data generation phase (Step 2) |
 | Brand Asset Guidelines | `.claude/skills/tachi-report-assembly/references/brand-asset-guidelines.md` | Brand detection phase (Step 2) |
 | Severity bands (shared) | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | Severity count extraction / color mapping |
+
+**Loading them.** Every tachi path in this file starts at the project root: the folder that your prompt names as `Project root`, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: write no file, and reply `BLOCKED: <path>`.
 
 ---
 

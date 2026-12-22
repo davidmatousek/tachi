@@ -121,3 +121,5 @@ The 4-dimension effectiveness assessment (Coverage, Configuration, Currency, Com
 ### Exhaustive Classification Requirement
 
 Every finding in your batch must receive exactly one item: `finding_ids` is the batch's list, and `items` holds one object per ID. The part validator rejects a part with a missing or an extra finding, and the command re-dispatches the batch. The renderer separately checks, from the files it wrote, that every open finding of the scored input has one row in each file, so the count of classified findings equals the count of open findings by construction.
+
+<!-- tachi-reference-check: 41d1854e -->
