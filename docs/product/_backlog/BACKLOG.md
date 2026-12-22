@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-22T01:54:12Z.
+> Auto-generated from GitHub Issues on 2026-12-22T02:13:13Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -96,7 +96,6 @@
 
 | # | Title | PRD | Updated |
 |---|-------|-----|---------|
-| #488 | defect bundle: scoring and delta rules that leave a run to guess (likelihood, UNCHANGED/UPDATED, patterns and layers, trust labels, the ±1.0 bound, cross-category peers) | — | 2026-12-22 |
 | #426 | Ship tachi as a Claude Code plugin: self-hosted marketplace, then Anthropic's plugin directory | — | 2026-11-24 |
 
 ## Plan
@@ -129,6 +128,7 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
+| #488 | defect bundle: scoring and delta rules that leave a run to guess (likelihood, UNCHANGED/UPDATED, patterns and layers, trust labels, the ±1.0 bound, cross-category peers) | OPEN | 2026-12-22 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |
 | #370 | Covering test for the FR-012b form-drift guard in extract-report-data.py | CLOSED | 2026-10-10 |
