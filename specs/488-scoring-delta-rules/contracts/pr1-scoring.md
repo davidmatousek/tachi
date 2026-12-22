@@ -30,6 +30,7 @@ The architect settled these items before W1. Each is folded into the section it 
 22. **`baseline_threats` is capped at 16 MiB, not 1 MiB** (§5). The two architecture copies stay at 1 MiB.
 23. **`ArchitectureChange.unusable`** says whose copy couldn't be compared, so the note names the right folder (§4a, §5).
 24. **The printed `--rescore` command** stops at 500 IDs or 4,096 characters, and says how many it left out (§4a, §10).
+25. **A peer known only from a legacy SARIF reference** is scored on its reference's own text, or refused when there is none (§7).
 
 **Test pins, by lane:**
 
@@ -61,6 +62,7 @@ All are in `scripts/tachi_scoring_rules.py` unless the table says otherwise. T01
 | `BASELINE_FILE_NAMES` with `"architecture.md"`, last | 5 | real (T011, not T021): S4's T022 resolves the baseline copy through it |
 | `Corrections`, `rule_change_corrections` | 6 | T021 |
 | `route_scorer_units`' `rescore` | 7 | T016 |
+| `tachi_parsers.parse_sarif_member_set`'s `reference_details` key | 7 | S4, with T022 |
 | `borrowed_from` | 8 | T021 |
 | `BaselineRow.persisted_flags`, `BaselineRow.raised_by` | 8 | the fields in T011, `raised_by` filled there and `persisted_flags` in T021 |
 
@@ -420,6 +422,14 @@ def route_scorer_units(open_rows: Sequence[Mapping[str, str]], *, groups: Sequen
 ```
 
 `rescore` holds canonical IDs and is one keyword, last, with a default, as `lacking` was at W2. An ID in `rescore` that is carried goes to `to_agent`, and its `status` entry stays `UNCHANGED` (§10). A non-carried peer goes to `copy_primary` iff `PREFIX_CATEGORY[prefix(peer)] == PREFIX_CATEGORY[prefix(primary)]` and the primary is in `to_agent` in this routing. TE and AG are the same category (`agentic`), and so are OI, MI and LLM (`llm`). The router applies the category test itself: `carried_peers` holds only same-category pairs, so `peer_divergence` runs over `carried_peers` and `copy_primary` as today, with no test of its own. An ID in `rescore` that isn't carried changes nothing. Every tuple keeps the input's order.
+
+**A peer known only from a legacy SARIF reference** (D8's fallback, when `threats.md` is absent). It routes like any other peer, and it is judged on the text that its reference holds. The reader dropped that text; the router doesn't change.
+- **The reader** (`tachi_parsers.parse_sarif_member_set`, lane S4). With `with_details=True`, the return gains a last key, `reference_details`: `{id: {component, threat, mitigation, risk_level, layer, kind}}`, one entry per member that has no result of its own, from the first `relatedLocations` entry that names it.
+  - `threat` is `message.text` after `<ID>: `, `component` is `logicalLocations[0].name`, and `kind` is `logicalLocations[0].kind`. The other three are `None`, and so is a value that is missing or blank.
+  - `details` keeps its meaning, a member's own result, so the controls stage still refuses such a member.
+- **The planner** (`_read_member_set`, lane S4) **and the renderer** (`_sarif_reference`, lane S2) take a member's text from `details`, else from `reference_details`. So a copied or carried peer shows its own component and threat too.
+- **No threat text.** When such a member is in `to_agent` and its reference holds no threat, the planner ends with exit 2 before it writes or dispatches anything: `threats.sarif names <ID> only as a peer reference with no threat text, so there is nothing to score it on`. The remedy is the fallback's own: `restore threats.md, or regenerate it with /tachi.threat-model`. A missing component alone isn't refused: it renders as `Unspecified`, as it does for any result without one.
+- **Tests.** S4: `test_tachi_parsers.py`, and `test_tachi_stage.py`, whose test that the scorer never plans such a member now covers same-category peers only. T: `test_render_risk_scores.py`.
 
 ## 8. Borrowed scores (S-8)
 
