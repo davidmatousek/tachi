@@ -324,7 +324,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
 - [ ] T021 [US4] (W1 · S1 · senior-backend-engineer) `rule_change_corrections` (pr1 §6's table, with `named`, `flows_differ` and `run_level` resolved from the stored zone). `borrowed_from` (§8). `BaselineRow.persisted_flags`, read from the Score Flags table. `"architecture.md"` joins `BASELINE_FILE_NAMES` (0.40 d) — scripts/tachi_scoring_rules.py
 - [ ] T022 [US4] (W1 · S4 · senior-backend-engineer) In `plan --stage risk-score`:
-  - pin `architecture_copy`, `baseline_architecture_copy` and `baseline_threats` (1 MiB each, `check_run_file`);
+  - pin `architecture_copy`, `baseline_architecture_copy` and `baseline_threats` (the two architecture copies up to 1 MiB each, `baseline_threats` up to 16 MiB; `check_run_file`);
   - `--rescore`: parse, validate (exit 2 naming the ID; an already-fresh ID gets a note), and record the sorted IDs in `params.rescore` under the digest (pr1 §5, §10) (0.30 d) — scripts/tachi-stage.py
 - [ ] T023 [P] [US4] (W1 · S4 · senior-backend-engineer) Test-first for T022, run before it: the pins, refusals and notes, and `params.rescore` in the digest as a list (0.15 d) — tests/scripts/test_tachi_stage.py
 - [ ] T024a [US4] (W1 · S2 · senior-backend-engineer) In the renderer, the part that doesn't need T021:

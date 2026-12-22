@@ -26,6 +26,10 @@ The architect settled these items before W1. Each is folded into the section it 
 18. **A row with no stored counts** is `rule-not-applied` with or without a marker (§6).
 19. **`borrowed_from` loses `form`** (§8): the two rows say it.
 20. **The summary lines have exact text** (§4a).
+21. **Denied or lowered trust never reads as Trusted** (§3): `un` joins the next word, `trust` alone is no keyword, and a negated or lowered Trusted word acts as a qualifier. An edited line counts twice in `changed_lines` (§5).
+22. **`baseline_threats` is capped at 16 MiB, not 1 MiB** (§5). The two architecture copies stay at 1 MiB.
+23. **`ArchitectureChange.unusable`** says whose copy couldn't be compared, so the note names the right folder (§4a, §5).
+24. **The printed `--rescore` command** stops at 500 IDs or 4,096 characters, and says how many it left out (§4a, §10).
 
 **Test pins, by lane:**
 
@@ -51,7 +55,7 @@ All are in `scripts/tachi_scoring_rules.py` unless the table says otherwise. T01
 | `cvss_chain`, `CvssChain`, `VectorCheck`, `check_carried_vector` | 1 | T013. T011 changes no signature here |
 | `derived_cause` | 1 | T013 |
 | `SCORING_RULES`, `RULES_MARKER`, `read_rules_marker` | 2 | real (T011) |
-| `TRUST_KEYWORDS`, `TRUST_QUALIFIERS`, `TRUST_NEGATIONS`, `TrustResolution`, `resolve_trust_label`, `effective_trust_level` | 3 | real (T011) |
+| `TRUST_KEYWORDS`, `TRUST_QUALIFIERS`, `TRUST_NEGATIONS`, `TRUST_LOWERING`, `TrustResolution`, `resolve_trust_label`, `effective_trust_level` | 3 | real (T011) |
 | `name_key`, `EntryPoints`, `entry_points`, `reachability_score` | 4 | real (T011) |
 | `MAX_COMPARED_BYTES`, `MAX_COMPARED_LINES`, `ArchitectureChange`, `architecture_change`, `flow_neighbours` | 5 | real (T011) |
 | `BASELINE_FILE_NAMES` with `"architecture.md"`, last | 5 | real (T011, not T021): S4's T022 resolves the baseline copy through it |
@@ -203,8 +207,9 @@ def resolve_trust_label(label: str) -> TrustResolution
 
 ```python
 TRUST_KEYWORDS: Tuple[Tuple[str, Tuple[str, ...], Tuple[str, ...]], ...]   # (level, whole words, stems), least trusted first
-TRUST_QUALIFIERS: Tuple[str, ...] = ("sandbox", "isolat", "restrict")       # stems
+TRUST_QUALIFIERS: Tuple[str, ...] = ("sandbox", "isolat", "restrict", "nontrust")   # stems
 TRUST_NEGATIONS: Tuple[str, ...] = ("no", "not", "non", "without", "never")
+TRUST_LOWERING: Tuple[str, ...] = ("zero", "low", "lower", "lowest", "less", "least", "limited", "minimal", "none")   # whole words
 
 def effective_trust_level(resolution: TrustResolution, stated: Optional[str], *, raised: bool) -> str
 ```
@@ -213,21 +218,35 @@ def effective_trust_level(resolution: TrustResolution, stated: Optional[str], *,
 
 | Level | Whole words | Stems |
 |---|---|---|
-| Untrusted | `internet` | `untrust`, `external`, `public`, `unauth` |
+| Untrusted | `internet` | `untrust`, `distrust`, `mistrust`, `external`, `public`, `unauth` |
 | Semi-Trusted | `semi`, `dmz`, `perimeter` | `semitrust`, `partial`, `gateway` |
-| Trusted | `core` | `trust`, `internal`, `private`, `backend` |
+| Trusted | `trusted`, `core` | `internal`, `private`, `backend` |
 
 1. **Truncate and casefold.** A label over 200 characters is cut to 200, for matching only.
 2. **Canonical.** With `-` and `_` read as spaces and whitespace collapsed, the whole label equals `trusted`, `semi trusted`, `semitrusted`, `untrusted` or `un trusted` → that level, rule `canonical`, `matched` empty.
-3. **Clauses, then words.** Split the casefolded label into clauses at `( ) , ; / :` and at a hyphen, en dash or em dash with whitespace on both sides. Only then split each clause into words, the runs of letters and digits. So `internet-facing` is two words of one clause, and `Trusted - not internet-facing` is two clauses.
-4. **Keywords.** A word matches a whole word it equals, or a stem it starts with.
-5. **Negation.** A keyword is ignored when a word of `TRUST_NEGATIONS` is among the two words before it in the same clause. `non-public` splits into `non public`, so it is covered. Negation doesn't apply to qualifiers: a negated qualifier still counts, the less trusted reading.
-6. **Qualifiers.** When every keyword left is Trusted and a word starts with a stem of `TRUST_QUALIFIERS` → Semi-Trusted, rule `qualifier`. `matched` holds the qualifier words only.
+3. **Clauses, then words.** Split the casefolded label into clauses at `( ) , ; / :` and at a hyphen, en dash or em dash with whitespace on both sides. Only then split each clause into words, the runs of letters and digits. A word `un` is joined to the word after it in its clause, so `un-trusted zone` reads as `untrusted zone`.
+4. **Keywords.** A word matches a whole word it equals, or a stem it starts with. The bare word `trust` is no keyword, because `zero trust`, `low trust` and `trust level: low` don't state trust.
+5. **Negation.** An Untrusted or Semi-Trusted keyword is ignored when a word of `TRUST_NEGATIONS` is among the two words before it in the same clause. A Trusted keyword, or the word `trust`, is negated when one is anywhere before it in the same clause. Every Trusted keyword in the label is negated when some clause ends with a word of `TRUST_NEGATIONS` or with `false`, as in `Trusted: no`. A negated Trusted keyword or `trust` counts as a qualifier, not as a keyword.
+6. **Qualifiers.** These are a word that starts with a stem of `TRUST_QUALIFIERS`, a word negated under step 5's Trusted rule, and a word of `TRUST_LOWERING` when the label holds the word `trust` or when `trusted` is one of the next two words in its clause. That `trusted` is then no keyword. When every keyword left is Trusted and there is a qualifier → Semi-Trusted, rule `qualifier`, and `matched` holds the qualifiers only. Negation doesn't remove a qualifier. A qualifier with no keyword left, such as `Isolated`, is step 9's `no-match`.
 7. **Several levels** → the least trusted wins, rule `least-trusted`. `matched` holds every keyword left.
 8. **One level** → that level, rule `keywords`. `matched` holds every keyword left.
 9. **No keyword left** → Semi-Trusted, rule `no-match`, `matched` empty. An empty label is one.
 
 `matched` holds the label's words, casefolded, in label order.
+
+**No label that denies or lowers trust reads as Trusted.** Outcomes that the table test pins:
+
+| Label | Level | Rule |
+|---|---|---|
+| `Un-trusted zone`, `un trusted network`, `Distrusted internal zone` | Untrusted | `keywords` or `least-trusted` |
+| `un_trusted` | Untrusted | `canonical` |
+| `Not-trusted`, `Nontrusted`, `Not a trusted internal zone`, `Trusted: no` | Semi-Trusted | `no-match` |
+| `Zero trust`, `Least trusted`, `Low trust`, `Trust level: low`, `Trustless` | Semi-Trusted | `no-match` |
+| `Nontrusted internal`, `Zero-trust internal network`, `Least trusted internal zone`, `Trust level: low (internal)` | Semi-Trusted | `qualifier` |
+| `High trust zone` | Semi-Trusted | `no-match` (the safe reading; the label is shown) |
+| `Trusted (least privilege)`, `Internal, low latency`, `Internal trust zone` | Trusted | `keywords` |
+
+Under `no-match`, a scorer's Untrusted stands (W-6). Other wordings, such as `formerly trusted`, aren't recognized; the label and its reading are shown so a person can see them.
 
 **`effective_trust_level`** gives the one level that is scored and stored, for fresh and carried rows alike:
 - it starts from `resolution.level`, or from Untrusted when the rule is `no-match` and `stated` is Untrusted (W-6);
@@ -293,7 +312,7 @@ The renderer's summary (stdout) prints these on their own lines, after the integ
 - `Borrowed scores: <n> carried findings keep a score taken from a primary in another category (<IDs>).`
 - `Re-scored on request: <n> (<IDs>)`
 - `Kept after architecture change: <n> carried findings kept their stored trust level (their component's level and flows didn't change, or the changed lines don't name it).`
-- `Architecture not compared: the baseline run folder has no readable architecture.md, so carried trust levels were kept as stored.`
+- `Architecture not compared: <where> has no usable architecture.md (missing, unreadable, or over 1 MiB or 20,000 lines), so carried trust levels weren't updated for architecture changes.`
 - `Trust levels differ on <component>: NEW findings use <level>, carried findings keep <level> (<IDs>). To score the carried ones again: /tachi.risk-score <out> --baseline <dir> --rescore <IDs>.`
 
 Details:
@@ -304,8 +323,8 @@ Details:
   - A `corrected` flag on `remediation_sla`, `risk_disposition` or `review_date` follows the band, whatever its cause. It is counted in `<r>` or `<a>` when the same finding's `severity_band` flag is, and otherwise in `<o>`.
   - `<o>` is the rest: `vector`, `arithmetic`, `band-mapping`, `rounding` and `trust-label`, and governance flags on any other finding, a re-scored one included. It has no record key.
 - The integrity-flags line counts no finding whose only flag is `divergent:cvss_base:category-default`.
-- `<IDs>` follows the ten-ID rule of ADR-050 D2, except inside the `--rescore` command, which names every ID that fits in §10's 4,096 characters.
-- "Architecture not compared" prints when a baseline is in use and `facts.state` is `unknown`. "Kept after architecture change" prints only when the state is `changed`.
+- `<IDs>` follows the ten-ID rule of ADR-050 D2, except inside the `--rescore` command, which names the IDs in finding-ID order up to the first of two limits: 500 IDs (`MAX_IDS`, what `params.rescore` holds) and 4,096 characters of ID list (§10). When it is cut, the line ends with ` <k> more don't fit in one command.`, where `<k>` counts the IDs left out.
+- "Architecture not compared" prints when a baseline is in use and `facts.state` is `unknown`. `<where>` follows `facts.unusable` (§5): `run` gives `this run's folder`, `baseline` gives `the baseline run folder`, and `both` gives `neither this run's folder nor the baseline run folder`, with `has a usable` in place of `has no usable`. "Kept after architecture change" prints only when the state is `changed`.
 - **Level differences.** Components are compared by `name_key`. A line is written for a component when a carried row with a stored level uses a level that none of its fresh or copied rows uses. `<level>` is the levels in use, least trusted first, joined by ` and `. `<IDs>` are those carried rows. `level_differences` counts the lines.
 
 The `flows-missing` and `flows-unmatched` lines stay run warnings (FR-8).
@@ -318,11 +337,12 @@ class ArchitectureChange:
     state: str                          # "unchanged" | "changed" | "unknown"
     changed_lines: Tuple[int, ...]      # 1-based, in the current copy (deleted lines: the baseline copy's numbers, negated)
     named: Mapping[int, Tuple[str, ...]]  # changed line -> known component names it contains
+    unusable: str = ""                  # which text made the state unknown: "run" | "baseline" | "both"; "" otherwise
 
 def architecture_change(current: Optional[str], baseline: Optional[str],
                         components: Sequence[str]) -> ArchitectureChange
 
-MAX_COMPARED_BYTES: int = 1024 * 1024   # each text, encoded as UTF-8; the planner's cap on the three pinned inputs too
+MAX_COMPARED_BYTES: int = 1024 * 1024   # each text, encoded as UTF-8; the planner's cap on the two architecture copies too
 MAX_COMPARED_LINES: int = 20_000        # each text, before any line is dropped
 
 def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozenset]
@@ -331,6 +351,7 @@ def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozense
 
 - `unknown` when either text is `None`, is over 1 MiB, holds more than 20,000 lines, or isn't valid UTF-8. The caller decodes strictly, and passes `None` for a copy that isn't UTF-8. `changed_lines` and `named` are then empty, as they are for `unchanged`.
 - `changed_lines` lists the current copy's changed lines in ascending order, then the deleted lines in the baseline's order, negated. `named` has a key only for a line that names at least one component, and its names are spelled as `components` gives them.
+- An edited line is a deletion and an addition, so it appears twice, as `n` and as `-m`. Its old text is searched for names too, so a name that the edit removed still counts.
 - `flow_neighbours` ignores an empty endpoint and keeps one that matches no component.
 - Lines are compared after removing `\r` and trailing whitespace, and after dropping lines that hold no letter or digit (blank lines, rules, fences, table separators). A copy that is identical after this is `unchanged`. Line numbers are those of the original copies.
 - The comparison is `difflib.SequenceMatcher(None, baseline_lines, current_lines, autojunk=False)` (L-3).
@@ -340,8 +361,8 @@ def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozense
   - `baseline_architecture_copy`: `<baseline run dir>/architecture.md`;
   - `baseline_threats`: `<baseline run dir>/threats.md`.
 
-  Each is capped at 1 MiB. `"architecture.md"` joins `BASELINE_FILE_NAMES`. The renderer reads only the pinned bytes. A copy that is absent or refused gives `unknown`.
-  - The names are the plan's `inputs` keys. The `threats-md` stage pins its own `baseline_threats`, with its own cap.
+  The two architecture copies are capped at 1 MiB (`MAX_COMPARED_BYTES`), because they are compared line by line. `baseline_threats` has the input `threats.md`'s own cap, `tachi_parts.MAX_AGENT_INPUT_BYTES` (16 MiB): it is only parsed, by the readers that already parse the input at that size, and borrowed scores can be identified on one run only, so a skip on a large baseline would be permanent. `"architecture.md"` joins `BASELINE_FILE_NAMES`. The renderer reads only the pinned bytes. A copy that is absent or refused gives `unknown`.
+  - The names are the plan's `inputs` keys. The `threats-md` stage pins its own `baseline_threats`, at the same cap.
   - **When `baseline_threats` isn't pinned or isn't UTF-8,** nothing stops. No borrowed score is identified (§8). `flows_differ` is false, and neighbours and component names come from this run alone. When a baseline is in use, one Input Issues line says so: `The baseline threats.md was not read, so borrowed scores and the baseline's data flows were not checked`.
 - **Components** are this run's Section 1 names together with the baseline `threats.md`'s.
 
@@ -429,7 +450,7 @@ The four cases are tested through `_carry`.
 ## 10. `--rescore` (P-11, S-16)
 
 - **Usage:** `/tachi.risk-score <out> [--baseline <dir>] --rescore ID[,ID…]` passes `--rescore` to `tachi-stage.py plan`.
-- **Validation:** each ID must have the finding-ID form, and the list is at most 4,096 characters. An ID must be an open UNCHANGED finding with a baseline row; an unknown, malformed, RESOLVED or baseline-less ID makes the plan exit 2, naming it. An ID that is already NEW or UPDATED in this run is accepted with a note, `<ID> is already scored fresh in this run`, and left out of `params.rescore` (PM I-2).
+- **Validation:** each ID must have the finding-ID form, and the list is at most 4,096 characters and 500 IDs (`MAX_IDS`); a longer one makes the plan exit 2, naming the limit it passed. An ID must be an open UNCHANGED finding with a baseline row; an unknown, malformed, RESOLVED or baseline-less ID makes the plan exit 2, naming it. An ID that is already NEW or UPDATED in this run is accepted with a note, `<ID> is already scored fresh in this run`, and left out of `params.rescore` (PM I-2).
 - **Effect:**
   - The planner records the sorted IDs in `params.rescore`, which is covered by the plan digest. The renderer passes `params.rescore` to the router (§7), so both route the listed IDs `to_agent`.
   - Their Source is `fresh`: the renderer scores them as fresh rows. A rescored row keeps `UNCHANGED` in every output, and its SARIF `baselineState` stays `unchanged`.
