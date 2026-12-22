@@ -26,7 +26,7 @@ The architect settled these items before W1. Each is folded into the section it 
 18. **A row with no stored counts** is `rule-not-applied` with or without a marker (§6).
 19. **`borrowed_from` loses `form`** (§8): the two rows say it.
 20. **The summary lines have exact text** (§4a).
-21. **Denied or lowered trust never reads as Trusted** (§3): `un` joins the next word, `trust` alone is no keyword, and a negated or lowered Trusted word acts as a qualifier. An edited line counts twice in `changed_lines` (§5).
+21. **Denied or lowered trust never reads as Trusted** (§3): `un` joins the next word, `dis` and `mis` join a next word that starts with `trust`, `trust` alone is no keyword, and a negated or lowered Trusted word acts as a qualifier. An edited line counts twice in `changed_lines` (§5).
 22. **`baseline_threats` is capped at 16 MiB, not 1 MiB** (§5). The two architecture copies stay at 1 MiB.
 23. **`ArchitectureChange.unusable`** says whose copy couldn't be compared, so the note names the right folder (§4a, §5).
 24. **The printed `--rescore` command** stops at 500 IDs or 4,096 characters, and says how many it left out (§4a, §10).
@@ -224,7 +224,7 @@ def effective_trust_level(resolution: TrustResolution, stated: Optional[str], *,
 
 1. **Truncate and casefold.** A label over 200 characters is cut to 200, for matching only.
 2. **Canonical.** With `-` and `_` read as spaces and whitespace collapsed, the whole label equals `trusted`, `semi trusted`, `semitrusted`, `untrusted` or `un trusted` → that level, rule `canonical`, `matched` empty.
-3. **Clauses, then words.** Split the casefolded label into clauses at `( ) , ; / :` and at a hyphen, en dash or em dash with whitespace on both sides. Only then split each clause into words, the runs of letters and digits. A word `un` is joined to the word after it in its clause, so `un-trusted zone` reads as `untrusted zone`.
+3. **Clauses, then words.** Split the casefolded label into clauses at `( ) , ; / :` and at a hyphen, en dash or em dash with whitespace on both sides. Only then split each clause into words, the runs of letters and digits. A word `un` is joined to the word after it in its clause, and a word `dis` or `mis` is joined to it when that word starts with `trust`, so `un-trusted zone` reads as `untrusted zone` and `mis trusted` as `mistrusted`, while `MIS internal network` keeps its words.
 4. **Keywords.** A word matches a whole word it equals, or a stem it starts with. The bare word `trust` is no keyword, because `zero trust`, `low trust` and `trust level: low` don't state trust.
 5. **Negation.** An Untrusted or Semi-Trusted keyword is ignored when a word of `TRUST_NEGATIONS` is among the two words before it in the same clause. A Trusted keyword, or the word `trust`, is negated when one is anywhere before it in the same clause. Every Trusted keyword in the label is negated when some clause ends with a word of `TRUST_NEGATIONS` or with `false`, as in `Trusted: no`. A negated Trusted keyword or `trust` counts as a qualifier, not as a keyword.
 6. **Qualifiers.** These are a word that starts with a stem of `TRUST_QUALIFIERS`, a word negated under step 5's Trusted rule, and a word of `TRUST_LOWERING` when the label holds the word `trust` or when `trusted` is one of the next two words in its clause. That `trusted` is then no keyword. When every keyword left is Trusted and there is a qualifier → Semi-Trusted, rule `qualifier`, and `matched` holds the qualifiers only. Negation doesn't remove a qualifier. A qualifier with no keyword left, such as `Isolated`, is step 9's `no-match`.
@@ -239,6 +239,7 @@ def effective_trust_level(resolution: TrustResolution, stated: Optional[str], *,
 | Label | Level | Rule |
 |---|---|---|
 | `Un-trusted zone`, `un trusted network`, `Distrusted internal zone` | Untrusted | `keywords` or `least-trusted` |
+| `Dis-trusted zone`, `mis trusted network` | Untrusted | `keywords` |
 | `un_trusted` | Untrusted | `canonical` |
 | `Not-trusted`, `Nontrusted`, `Not a trusted internal zone`, `Trusted: no` | Semi-Trusted | `no-match` |
 | `Zero trust`, `Least trusted`, `Low trust`, `Trust level: low`, `Trustless` | Semi-Trusted | `no-match` |
