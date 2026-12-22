@@ -54,6 +54,8 @@ from pathlib import Path
 
 import pytest
 
+from ..conftest import load_references
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 
@@ -482,7 +484,7 @@ def _write_valid_part(batch_input_path, make_item=None):
         "stage": batch_input["stage"],
         "agent_type": batch_input["agent_type"],
         "finding_ids": list(batch_input["finding_ids"]),
-        "items": [make_item(fid) for fid in batch_input["finding_ids"]],
+        "references": load_references(batch_input), "items": [make_item(fid) for fid in batch_input["finding_ids"]],
         "fragments": [],
     }
     target = Path(batch_input["part_path"])
@@ -685,7 +687,7 @@ def _write_controls_part(batch_input_path):
     part = {
         "schema": "tachi.part/1", "plan_id": batch_input["plan_id"], "batch_id": batch_input["batch_id"], "stage": batch_input["stage"],
         "agent_type": batch_input["agent_type"], "finding_ids": list(batch_input["finding_ids"]),
-        "items": [_floor_controls_item(fid, rows[fid]) for fid in batch_input["finding_ids"]], "fragments": [],
+        "references": load_references(batch_input), "items": [_floor_controls_item(fid, rows[fid]) for fid in batch_input["finding_ids"]], "fragments": [],
     }
     target = Path(batch_input["part_path"])
     target.parent.mkdir(parents=True, exist_ok=True)

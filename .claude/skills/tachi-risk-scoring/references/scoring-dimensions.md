@@ -82,3 +82,4 @@ These values are guidance baselines. Adjust per-finding based on the specific at
 
 **Note**: Reachability analysis has been extracted to its own reference file: `reachability-analysis.md`. Load that file when entering the reachability assessment phase (Section 6).
 
+<!-- tachi-reference-check: 79de2d63 -->

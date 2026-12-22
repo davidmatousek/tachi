@@ -55,6 +55,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 sys.dont_write_bytecode = True  # no bytecode cache for the local imports below (ADR-049 D8)
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPTS_DIR)  # the project that tachi is installed in
 sys.path.insert(0, SCRIPTS_DIR)
 
 import tachi_parsers  # noqa: E402
@@ -329,6 +330,10 @@ class Records(object):
             inputs = brief["inputs"]
             if inputs["inventory"] != self.path("phase1", "inventory.json") or inputs["dispatch_table"] != self.path("phase1", "dispatch.json"):
                 self.problem(stem, "the brief's Phase 1 inputs are not at their fixed places")
+            if "project_root" in inputs and os.path.realpath(inputs["project_root"]) != os.path.realpath(PROJECT_ROOT):  # where the agent's own files are
+                self.problem(stem, "the brief's project root is not the project that this script is installed in")
+            if record["prompt"] != tp.fixed_prompt(record["brief"], inputs.get("project_root")):
+                self.problem(stem, "the prompt does not name the finding format under the brief's project root")
             snapshots.add(inputs["architecture"])
         if self.briefs:
             for snapshot in sorted(snapshots):

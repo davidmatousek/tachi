@@ -110,7 +110,7 @@ One record per dispatch, at most 64 KiB. It is a manifest, not a copy of the ret
   "origin": "planned",
   "scope": { "components": ["Component A", "Component B"] },
   "brief": "{out}/.tachi-build/briefs/dsp-001.json",
-  "prompt": "Read and follow the brief at {out}/.tachi-build/briefs/dsp-001.json. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.",
+  "prompt": "Read and follow the brief at {out}/.tachi-build/briefs/dsp-001.json. Before you report, read the section Ending Your Report in {project_root}/.claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.",
   "end_marker": true,
   "status": "complete",
   "supersedes": null,
@@ -155,7 +155,8 @@ One brief per dispatch, at most 32 KiB. It is the scope file for that dispatch, 
   "inputs": {
     "architecture": "{out}/architecture.md",
     "inventory": "{out}/.tachi-build/phase1/inventory.json",
-    "dispatch_table": "{out}/.tachi-build/phase1/dispatch.json"
+    "dispatch_table": "{out}/.tachi-build/phase1/dispatch.json",
+    "project_root": "{project_root}"
   },
   "baseline_focus": null
 }
@@ -166,7 +167,7 @@ One brief per dispatch, at most 32 KiB. It is the scope file for that dispatch, 
 | `schema` | `"tachi.brief/1"` |
 | `dispatch_id`, `agent_type` | As in the record. The record and its brief share both, and `targets` lists the components the record's `scope.components` names |
 | `targets` | 1 to 500 unique `NAME`s |
-| `inputs` | Exactly `architecture` (the architecture snapshot that the caller copied into `{out}` as `architecture.md`, a regular file directly in `{out}`), `inventory` and `dispatch_table` (the two Phase 1 files above), each a `PATH`. The three are the same in every brief of a run |
+| `inputs` | Exactly `architecture` (the architecture snapshot that the caller copied into `{out}` as `architecture.md`, a regular file directly in `{out}`), `inventory` and `dispatch_table` (the two Phase 1 files above), and `project_root` (the project that tachi is installed in, from the `Project root` line of the orchestrator's prompt: the agent's reference files are under it), each a `PATH`. The four are the same in every brief of a run |
 | `baseline_focus` | `null` when the run is stateless. In a baseline run, a list of `{"component": NAME, "covered": [CAT]}`: each target component with the categories the baseline already covers. It carries no finding text, scores, mitigations or finding IDs, so discovery stays isolated |
 
 The agent reads its brief, then the files `inputs` names, and analyzes the `targets` and nothing else. A replacement's brief targets only its own scope, and its `baseline_focus` keeps only the entries of those components.
@@ -210,7 +211,7 @@ A kept ID is the one the finding has in the tables, and so in `threats.md`. When
 Each agent is dispatched with this one line, and nothing else:
 
 ```
-Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.
+Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in {project_root}/.claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.
 ```
 
 `{brief_path}` is the brief's absolute path. A replacement takes the same line with its own brief's path. The record's `prompt` equals this line with the path filled in, so each dispatch can be audited against it.

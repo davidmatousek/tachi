@@ -319,3 +319,5 @@ Aggregate: 4 of 7 fresh leaves match a baseline leaf at Jaccard ≥ 0.70.
 - **Node variance**: `|10 - 12| / 12 ≈ 0.17` ≤ 0.20 ✓
 
 **Decision**: Both leaf similarity and gate-type checks fail → **use fresh version**. Manifest action: `regenerated`. Any one failed check is sufficient to reject the baseline; here two fail independently.
+
+<!-- tachi-reference-check: 99b3bd8b -->

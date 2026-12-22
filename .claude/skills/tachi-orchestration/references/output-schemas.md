@@ -418,8 +418,8 @@ error:
        - C4: Use Person(...), System(...), Container(...), or Component(...)
          function calls with Rel(...) declarations.
 
-    See ../../../docs/INTERFACE-CONTRACT.md Section 1 for complete format examples
-    and ../../../schemas/input.yaml for recognition pattern details.
+    See docs/INTERFACE-CONTRACT.md Section 1 for complete format examples
+    and schemas/input.yaml for recognition pattern details.
 ```
 
 This error is distinct from INVALID_FORMAT_VALUE. UNSUPPORTED_FORMAT applies when `format: auto` detection fails. INVALID_FORMAT_VALUE applies when the `format` field contains a value outside the allowed enum (see below).
@@ -461,7 +461,7 @@ error:
     - Input contains diagram syntax (e.g., Mermaid keywords) but no
       node or edge definitions.
 
-    See ../../../docs/INTERFACE-CONTRACT.md Section 1 for example inputs in each
+    See docs/INTERFACE-CONTRACT.md Section 1 for example inputs in each
     supported format that meet the minimum requirements.
 ```
 
@@ -498,7 +498,7 @@ error:
        'plantuml', 'c4') to bypass auto-detection and parse the input
        directly with the specified format's parser.
 
-    See ../../../docs/INTERFACE-CONTRACT.md Section 1 for the format field
+    See docs/INTERFACE-CONTRACT.md Section 1 for the format field
     specification and supported values.
 ```
 
@@ -557,7 +557,7 @@ Other AI keywords (`"LLM"`, `"GPT"`, `"Claude"`, `"agent"`, `"autonomous"`, `"or
 
 ### Non-Conforming Finding Handling
 
-Agent findings that do not conform to the schema defined in `../../../schemas/finding.yaml` are handled gracefully. The orchestrator does not silently drop non-conforming findings, as this would create invisible gaps in the threat model.
+Agent findings that do not conform to the schema defined in `schemas/finding.yaml` are handled gracefully. The orchestrator does not silently drop non-conforming findings, as this would create invisible gaps in the threat model.
 
 #### Detection
 
@@ -579,7 +579,7 @@ When a non-conforming finding is detected:
    - If `likelihood` or `impact` contain non-enum values, map to the closest valid value (e.g., "high" maps to "HIGH", "moderate" maps to "MEDIUM") or default to "MEDIUM" if no reasonable mapping exists. Recompute `risk_level` from the corrected values.
    - If `component` is missing, use the target component name from the dispatch record.
    - If `mitigation` is missing, enter: `"[No mitigation provided by agent -- review required]"`.
-3. **Annotate the finding** by appending a warning to the Mitigation field: `"[WARNING: Finding did not fully conform to ../../../schemas/finding.yaml -- {description of non-conformance}. Included for review.]"`. Replace `{description of non-conformance}` with a brief description of what was wrong (e.g., "missing likelihood field, defaulted to MEDIUM", "malformed ID, reassigned").
+3. **Annotate the finding** by appending a warning to the Mitigation field: `"[WARNING: Finding did not fully conform to schemas/finding.yaml -- {description of non-conformance}. Included for review.]"`. Replace `{description of non-conformance}` with a brief description of what was wrong (e.g., "missing likelihood field, defaulted to MEDIUM", "malformed ID, reassigned").
 4. **Include in all downstream computations** -- the annotated finding is counted in the coverage matrix, risk summary, and recommended actions list like any other finding.
 
 #### Rationale

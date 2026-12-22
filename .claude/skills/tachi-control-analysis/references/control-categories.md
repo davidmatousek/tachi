@@ -251,3 +251,5 @@ Enforces authorization rules to ensure users can only access resources and perfo
 **Common libraries/frameworks**: `casl`, `casbin`, `oso`, `accesscontrol`, `@nestjs/passport` (guards), `Spring Security`, `django-guardian`, `pundit`, `cancancan`, `go-casbin`
 
 **Snippet guidance**: Capture the authorization check showing the permission or role being verified and the protected resource (e.g., `if (!user.hasPermission('documents:write')) return res.status(403)` or `@UseGuards(RolesGuard) @Roles('admin')`). Show the enforcement, not just the role definition.
+
+<!-- tachi-reference-check: 50b7f8f2 -->

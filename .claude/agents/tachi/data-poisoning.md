@@ -25,7 +25,7 @@ owasp_references:
   - "MITRE ATLAS AML.T0019 — Publish Poisoned Datasets"
   - "MITRE ATLAS AML.T0020 — Poison Training Data"
   - "MITRE ATLAS AML.T0031 — Erode ML Model Integrity"
-output_schema: ../../../schemas/finding.yaml
+output_schema: schemas/finding.yaml
 ```
 
 # Data Poisoning Threat Agent
@@ -43,6 +43,8 @@ For predictive-ML deployments, also covers training-pipeline integrity threats a
 | Detection patterns | `.claude/skills/tachi-data-poisoning/references/detection-patterns.md` | At detection start | Externalized pattern catalog for data poisoning |
 | Severity bands | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | At detection start | Risk matrix for finding severity computation |
 | Finding format | `.claude/skills/tachi-shared/references/finding-format-shared.md` | At detection start | Canonical finding schema and field guidance |
+
+**Loading them.** Every tachi path in this file and in your prompt starts at the project root: the folder that your brief's `inputs.project_root` names, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: report no findings, and reply `BLOCKED: <path>` and nothing after it, with no end marker.
 
 ## Detection Workflow
 

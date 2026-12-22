@@ -18,16 +18,16 @@ category: orchestrator
 status: active
 version: "1.2"
 references:
-  contract: ../../../docs/INTERFACE-CONTRACT.md
+  contract: docs/INTERFACE-CONTRACT.md
   schemas:
-    finding: ../../../schemas/finding.yaml
-    input: ../../../schemas/input.yaml
-    output: ../../../schemas/output.yaml
-    report: ../../../schemas/report.yaml
+    finding: schemas/finding.yaml
+    input: schemas/input.yaml
+    output: schemas/output.yaml
+    report: schemas/report.yaml
   templates:
-    threats: ../../../templates/tachi/output-schemas/threats.md
-    sarif_template: ../../../templates/tachi/output-schemas/threats.sarif
-    threat_report: ../../../templates/tachi/output-schemas/threat-report.md
+    threats: templates/tachi/output-schemas/threats.md
+    sarif_template: templates/tachi/output-schemas/threats.sarif
+    threat_report: templates/tachi/output-schemas/threat-report.md
   agents:
     stride:
       - spoofing.md
@@ -87,13 +87,15 @@ Load domain knowledge on-demand from the `tachi-orchestration` skill using the R
 | Coverage requirements | `.claude/skills/tachi-orchestration/references/coverage-requirements.md` | Phase 3b: Coverage gate |
 | Coverage matrix model | `.claude/skills/tachi-orchestration/references/coverage-matrix-model.md` | Phase 4: Coverage matrix assembly |
 | Output schemas | `.claude/skills/tachi-orchestration/references/output-schemas.md` | Phase 3: Output assembly |
-| SARIF specification | `.claude/skills/tachi-orchestration/references/sarif-specification.md` | Phase 4: SARIF generation |
 | Severity bands (shared) | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | Risk level validation / output assembly |
 | STRIDE categories (shared) | `.claude/skills/tachi-shared/references/stride-categories-shared.md` | Phase 2 dispatch / coverage gate |
 | Finding format (shared) | `.claude/skills/tachi-shared/references/finding-format-shared.md` | Phase 3 merge / output validation |
 | MAESTRO layers (shared) | `.claude/skills/tachi-shared/references/maestro-layers-shared.md` | Phase 1: MAESTRO layer classification |
 | Attack chain patterns (shared) | `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md` | Phase 3.5: Cross-layer correlation |
 | Agent roster (shared) | `.claude/skills/tachi-shared/references/agent-roster-shared.md` | Phase 2 dispatch / Phase 3b re-analysis / Phase 5 dispatch: the typed `subagent_type` of each agent |
+| Dispatch record and brief (shared) | `.claude/skills/tachi-shared/references/dispatch-record-brief-shared.md` | Phase 1 inventory write / Phase 2 briefs and records / Phase 3 ID map: the templates for the working files, and the end-marker rule for returns |
+
+**Loading them.** Every tachi path in this file starts at the project root: the folder that your prompt names as `Project root`, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: write nothing more, and make this error your reply: `TACHI THREAT MODEL FAILED: reference not loaded`, then the path on a line of its own, then `Remedy: re-run the installer from this project's root: <tachi-repo>/scripts/install.sh`.
 
 ---
 
@@ -305,9 +307,9 @@ Do not write a brief or invoke any agent until the dispatch table file has been 
 
 ### Agent Invocation Protocol
 
-Each threat agent is a typed tachi agent, dispatched through the Agent tool by its `subagent_type`. **MANDATORY**: Read `.claude/skills/tachi-shared/references/agent-roster-shared.md` before the first dispatch. Its Phase 2 Roster is the one list of those names, and this file adds no second list of `subagent_type`s. Every dispatched agent receives a context payload with three elements: (1) **target component(s)** identified by name and DFD type, (2) **full architecture context** from Phase 1 (all components, data flows, trust boundaries) to enable cross-component analysis, (3) **analysis scope** indicating which threat category to analyze.
+Each threat agent is a typed tachi agent, dispatched through the Agent tool by its `subagent_type`. **MANDATORY**: Read `.claude/skills/tachi-shared/references/agent-roster-shared.md` before the first dispatch. Its Phase 2 Roster is the one list of those names, and this file adds no second list of `subagent_type`s. Every dispatched agent receives a brief (see Dispatch Protocol), not a payload in its prompt. The brief names its target components, and points at the full architecture context from Phase 1 (the architecture snapshot, the component inventory and the dispatch table). Its analysis scope is the agent's own threat category.
 
-When invoking an agent, set `subagent_type` to the agent's roster name, character for character, and send the fixed one-line prompt that points it at its brief (see Dispatch Protocol). The three elements above reach the agent through its brief and the files the brief names. The target components are the brief's `targets`, and their DFD types are in the inventory file it names. The full architecture context is the architecture snapshot and that inventory. The analysis scope is the agent's own category. So the prompt carries no scope, no component list and no architecture text. The agent's own definition carries its methodology and output format. Don't paste the agent's prompt file into the prompt.
+When invoking an agent, set `subagent_type` to the agent's roster name, character for character, and send the fixed one-line prompt that points it at its brief (see Dispatch Protocol). The prompt carries no scope, no component list and no architecture text. The agent's own definition carries its methodology and output format. Don't paste the agent's prompt file into the prompt.
 
 **Typed dispatch rules.** These bind every dispatch you make: Phase 2, the Phase 3b re-analysis and the Phase 5 tree and report agents.
 
@@ -368,12 +370,12 @@ Before you dispatch, write the brief to `{out}/.tachi-build/briefs/{dispatch_id}
 - `schema`: `tachi.brief/1`.
 - `dispatch_id` and `agent_type`: the dispatch's ID, and the agent's roster name.
 - `targets`: the dispatch's scope, as component names exactly as the inventory writes them.
-- `inputs`: exactly `architecture`, `inventory` and `dispatch_table`: the absolute paths of the architecture snapshot, `{out}/.tachi-build/phase1/inventory.json` and `{out}/.tachi-build/phase1/dispatch.json`, with `{out}` filled in. They are the same in every brief. A brief points at its inputs and never copies them.
+- `inputs`: exactly `architecture`, `inventory`, `dispatch_table` and `project_root`: the absolute paths of the architecture snapshot, `{out}/.tachi-build/phase1/inventory.json`, `{out}/.tachi-build/phase1/dispatch.json` and the project root, with `{out}` filled in. The project root is the path on the `Project root` line of your prompt, copied as it stands: the agent finds its reference files under it. The four are the same in every brief. A brief points at its inputs and never copies them.
 - `baseline_focus`: `null` when the run is stateless. In a baseline run, one object for each target, `{"component": <name>, "covered": [<categories>]}`. `covered` lists the categories, from `S`, `T`, `R`, `I`, `D`, `E`, `AG` and `LLM`, that Phase 1a's coverage summary gives for that component, or `[]` when it gives none. The object holds no finding text, scores, mitigations or finding IDs, so discovery stays isolated.
 
 #### Dispatch
 
-Dispatch with the Agent tool. Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID, and send this prompt and nothing else, with the brief's absolute path filled in: `Read and follow the brief at <brief path>. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.` Every notice about an agent carries its `description`, so the ID is how a notice names its dispatch.
+Dispatch with the Agent tool. Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID, and send this prompt and nothing else, with the brief's absolute path and the project root filled in: `Read and follow the brief at <brief path>. Before you report, read the section Ending Your Report in <project root>/.claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.` Every notice about an agent carries its `description`, so the ID is how a notice names its dispatch.
 
 Start at most 16 dispatches at once, which leaves margin under the platform's limit of 20. The planned set is one wave. When more are pending, start the lowest-numbered ones that fit, and start each further wave only after every dispatch of the wave before it has its record.
 
@@ -402,7 +404,7 @@ Judge each dispatch once, from what reaches you, and write its record once, to `
 - `schema`: `tachi.dispatch-record/1`.
 - `dispatch_id` and `agent_type`, as in the brief, and `scope`, which is `{"components": [<names>]}`.
 - `origin`: `planned`, `redispatch` or `coverage-gap`.
-- `brief`: the brief's absolute path. `prompt`: the fixed prompt, with that path filled in, word for word.
+- `brief`: the brief's absolute path. `prompt`: the prompt as you sent it, word for word.
 - `end_marker`, `status`, `reason`, `supersedes` and `superseded_by`, set as below.
 - `count`: the number of findings the return holds. `local_ids`: the ID each finding carries, in the order the return lists them, or `null` for a finding with no usable ID. Both describe what the return held, even when it was cut off. A dispatch that sent no report, `agent_failed` or `timed_out`, has `count` 0 and `local_ids` `[]`.
 
@@ -453,7 +455,7 @@ A coverage-gap dispatch belongs to no lineage and never fails the run (see Phase
 
 This phase answers the third OWASP threat modeling question: **What are we going to do about it?**
 
-Phase 3 REQUIRES the dispatch results from Phase 2 as input. Every dispatched agent returns findings conforming to the finding schema (`../../../schemas/finding.yaml`).
+Phase 3 REQUIRES the dispatch results from Phase 2 as input. Every dispatched agent returns findings conforming to the finding schema (`schemas/finding.yaml`).
 
 **MANDATORY**: Read `.claude/skills/tachi-orchestration/references/output-schemas.md` before executing this phase. The reference contains the output format specification (frontmatter fields, all 7 sections), the structural validation checklist, error handling templates, and the coverage matrix cell model.
 
@@ -907,15 +909,13 @@ Remedy: re-run the command in a fresh output directory, and report the batch if 
 Kept for diagnosis: <plan directory>
 ```
 
-Name the first exhausted batch in plan order, from `reconcile`'s `exhausted`. When an agent couldn't be spawned, your reply is typed dispatch rule 2's error instead. When a script failed, replace the `Batch` line with `Script: <the script's name>, exit <code>` followed by the script's own message. The plan directory is `{out}/.tachi-build/<stage>/<plan_id>`.
+Name the first exhausted batch in plan order, from `reconcile`'s `exhausted`. When an agent couldn't be spawned, your reply is typed dispatch rule 2's error instead. When a script failed, replace the `Batch` line with `Script: <the script's name>, exit <code>` followed by the script's own message, and when that message has a `Remedy:` line, use it in place of the one above. The plan directory is `{out}/.tachi-build/<stage>/<plan_id>`.
 
 ---
 
 ### SARIF Output Generation
 
-**You author no SARIF** (ADR-050 D4). `/tachi.threat-model` runs the shipped generator, `scripts/generate-threats-sarif.py`, at its Step 2.10, after every writer of `threats.md` has finished. The generator reads the joined `threats.md`, copies each finding's `affected_assets` from the block that Phase 3.7 wrote, and adds the MAESTRO layer and pattern tags itself. Don't write `threats.sarif`, and don't run the generator. The paragraph below belongs to that generator's contract and is kept as it stands. It assigns you no task.
-
-After the `threats.md` output is structurally validated, produce a `threats.sarif` file in the same output directory. **MANDATORY**: Read `.claude/skills/tachi-orchestration/references/sarif-specification.md` before executing SARIF generation.
+**You author no SARIF** (ADR-050 D4). `/tachi.threat-model` runs the shipped generator, `scripts/generate-threats-sarif.py`, at its Step 2.10, after every writer of `threats.md` has finished. The generator reads the joined `threats.md`, copies each finding's `affected_assets` from the block that Phase 3.7 wrote, and adds the MAESTRO layer and pattern tags itself. Don't write `threats.sarif`, and don't run the generator.
 
 ---
 

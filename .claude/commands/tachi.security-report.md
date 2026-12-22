@@ -163,9 +163,10 @@ Invoke the report-assembler agent to parse artifacts, generate Typst data, and c
 1. **Invoke agent**: Use the Agent tool with `subagent_type: "tachi-report-assembler"` and the following prompt:
 
    ```
-   You are the tachi report-assembler agent. Read your full instructions at `.claude/agents/tachi/report-assembler.md` and execute all 4 steps.
+   You are the tachi report-assembler agent. Execute all 4 steps of your instructions.
 
    Inputs:
+   - Project root: {the absolute path of the current working directory}
    - Target directory: {target_dir}
    - Output directory: {output_dir}
    - Title override: {title_override or "none"}
@@ -189,6 +190,7 @@ Invoke the report-assembler agent to parse artifacts, generate Typst data, and c
    ```
 
 2. **Handle agent result**:
+   - If its reply starts with `BLOCKED:`: display the path it names, say to re-run `<tachi-repo>/scripts/install.sh` from this project's root, and halt
    - If agent reports success: proceed to Step 3
    - If agent reports compilation error: display the error and halt
    - If agent reports missing required artifact: display the error and halt

@@ -182,6 +182,7 @@ on:
       - tests/scripts/test_contract_text_374.py
       - tests/scripts/test_cvss_category_defaults.py
       - tests/scripts/test_sarif_common_affected_assets.py
+      - tests/scripts/test_reference_paths.py         # Fix 397 — each agent's reference files: the planned paths, the check values and the loading rule
       - tests/scripts/test_tachi_scoring_rules.py     # F-374 (T047) — tachi_scoring_rules.py's goldens (W2)
       - tests/scripts/test_render_risk_scores.py      # F-374 (T047) — render-risk-scores.py's goldens (W2); test_sarif_identity.py imports its harness
       - tests/scripts/test_render_compensating_controls.py   # F-374 (T039) — render-compensating-controls.py's goldens (W3); imports test_render_risk_scores.py's helpers
@@ -368,6 +369,7 @@ jobs:
             tests/scripts/test_sarif_identity.py \
             tests/scripts/test_fixture_374.py \
             tests/scripts/test_contract_text_374.py \
+            tests/scripts/test_reference_paths.py \
             tests/scripts/test_cvss_category_defaults.py \
             tests/scripts/test_sarif_common_affected_assets.py \
             -v
@@ -420,6 +422,7 @@ jobs:
             tests/scripts/test_sarif_identity.py \
             tests/scripts/test_fixture_374.py \
             tests/scripts/test_contract_text_374.py \
+            tests/scripts/test_reference_paths.py \
             tests/scripts/test_cvss_category_defaults.py \
             -v
 

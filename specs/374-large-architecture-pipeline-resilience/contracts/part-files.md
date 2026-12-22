@@ -41,6 +41,7 @@ Scripts recompute every path from `--out` and these IDs, never from a path store
 | `units` | the batch's unit rows, as verbatim data. In `compensating-controls`, an UNCHANGED unit's row also holds its baseline's persisted narrative text and its evidence-class values (`evidence[]`, `matrix_row`, `recommendation_body`), all decoded, for the agent to copy. So a carried string is escaped once per render (ADR-050 D2, RR1). In `threats-md`, each unit is `{section, finding_id}` or `{section, row}` (item O-β). In `report`, a section part's unit is `{section, key, …}` and a findings part's is `{section, finding_id, …}` (item O-γ) |
 | `refs` | an object mapping the stage's closed pointer names (architecture, threats, baseline files, target) to absolute paths that the command validated. It is a verbatim copy of the plan's `refs` (§4), written for the agent, and no script reads it (ruled at W2) |
 | `params` | an object of the stage's closed parameters, for example `scoring_date` as `YYYY-MM-DD` |
+| `references` | *Added 2026-12-21 (Refs #397), optional.* `{name: absolute path}`, the agent's reference files. A part's own `references`, `{name: check value}`, answers it (ADR-050 D3) |
 
 **§4 Batch plan, `tachi.plan/1`** (written only by `tachi-stage.py`, and replaced atomically)
 

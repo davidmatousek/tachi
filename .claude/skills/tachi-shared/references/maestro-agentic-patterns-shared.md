@@ -398,3 +398,5 @@ The table below evaluates the multi-agent gate predicate against the six existin
 - [ADR-019: Shared Cross-Agent Definitions](../../../../docs/architecture/02_ADRs/ADR-019-shared-definitions-and-model-field-governance.md) — governance pattern for shared references under `.claude/skills/tachi-shared/references/`; this file follows the ADR-019 frontmatter and consumer-listing convention
 - [attack-chain-patterns-shared.md](attack-chain-patterns-shared.md) — sister shared reference for Feature 141 Phase 3.5 cross-layer chain correlation; pattern synthesis (this file) and chain correlation are independent grouping mechanisms per FR-008 (a finding may appear in both a pattern subsection and a chain)
 - [maestro-layers-shared.md](maestro-layers-shared.md) — MAESTRO layer definitions; `agentic_pattern` field is independent of `maestro_layer` (a pattern finding can target a component with any layer value, including `Unclassified`)
+
+<!-- tachi-reference-check: 12cf1e51 -->

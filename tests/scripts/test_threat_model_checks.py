@@ -389,6 +389,22 @@ def test_records_and_briefs_built_from_an_out_that_ends_in_a_slash_fail_the_enve
     assert result.code == 4 and result.error["code"] == "envelope", (result.code, result.out)
 
 
+def test_the_envelope_names_a_brief_whose_project_root_is_not_this_install(world, tmp_path):
+    """The agent's own reference files are under that root (Refs #397). A brief from an older run names none, and still passes."""
+    w = world("forms")
+    before = w.check().code
+
+    def give(brief_root, prompt_root):
+        w.edit("briefs/dsp-004.json", lambda d: d["inputs"].update({"project_root": str(brief_root)}))
+        w.edit("records/dsp-004.json", lambda d: d.update({"prompt": tp.fixed_prompt(d["brief"], str(prompt_root))}))
+        return w.check()
+
+    assert give(REPO_ROOT, REPO_ROOT).code == before != 4
+    for roots in ((tmp_path, tmp_path), (REPO_ROOT, tmp_path), (tmp_path, REPO_ROOT)):
+        result = give(*roots)
+        assert result.code == 4 and result.error["code"] == "envelope" and "dsp-004" in result.error["message"] and "project root" in result.error["message"], roots
+
+
 def test_the_envelope_names_a_snapshot_that_is_not_one_regular_file_directly_in_the_run_dir(world, tmp_path):
     w = world("forms")
     other = tmp_path / "elsewhere.md"

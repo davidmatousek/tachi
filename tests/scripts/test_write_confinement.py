@@ -114,6 +114,7 @@ import pytest
 
 # The one definition of what a script needs installed beside it: the manifest test's import closure (ADR-050 D16),
 # and its reader of the installer's machine-readable block.
+from ..conftest import load_references
 from .test_install_manifest_completeness import MANIFEST_PATH, _import_closure, read_manifest
 
 
@@ -1215,6 +1216,9 @@ class EntryProject:
             directory.mkdir(parents=True)
         for entry in entries:
             _install_with_closure(entry, scripts)
+        if STAGE_ENTRY in entries:  # the planner checks the agents' reference files, so the install reaches them, through links
+            for folder in (".claude", "templates"):
+                (self.cwd / folder).symlink_to(SCRIPTS_DIR.parent / folder)
 
     def state(self) -> StageState:
         """The whole project, and ``$TMPDIR`` apart from it, as two snapshots."""
@@ -1446,7 +1450,7 @@ class RenderProject(StageProject):
                 part = {
                     "schema": "tachi.part/1", "plan_id": batch["plan_id"], "batch_id": batch["batch_id"],
                     "stage": batch["stage"], "agent_type": batch["agent_type"], "finding_ids": list(batch["finding_ids"]),
-                    "items": items, "fragments": [],
+                    "references": load_references(batch), "items": items, "fragments": [],
                 }
                 path = Path(batch["part_path"])
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1631,7 +1635,7 @@ class ControlsProject(RenderProject):
                 part = {
                     "schema": "tachi.part/1", "plan_id": batch["plan_id"], "batch_id": batch["batch_id"],
                     "stage": batch["stage"], "agent_type": batch["agent_type"], "finding_ids": list(batch["finding_ids"]),
-                    "items": [self._controls_item(unit) for unit in batch["units"]], "fragments": [],
+                    "references": load_references(batch), "items": [self._controls_item(unit) for unit in batch["units"]], "fragments": [],
                 }
                 path = Path(batch["part_path"])
                 path.parent.mkdir(parents=True, exist_ok=True)

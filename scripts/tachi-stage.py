@@ -117,6 +117,8 @@ from tachi_parsers import (  # noqa: E402
     ReferenceSetError, parse_attack_chains, parse_baseline_frontmatter, parse_controls_assessment_inputs, parse_correlation_groups,
     parse_finding_layers, parse_markdown_table, parse_reference_set, parse_sarif_member_set, parse_score)
 
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the project that tachi is installed in: it holds scripts/ and .claude/
+REINSTALL = "re-run the installer from this project's root: <tachi-repo>/scripts/install.sh"
 CONTROLS = "compensating-controls"
 THREAT_MODEL = "threat-model"   # PR 2's run-level plan (Step 1.5): it plans no unit, and it owns D4's four canonical files
 THREATS_MD = "threats-md"       # PR 2's batch stages: the parts of threats.md, the tree files, and the sections of the report
@@ -595,6 +597,41 @@ def _tree_sources(out: str, batches: List[tuple]) -> Dict[str, str]:
             if unit.get("section") == "threat_analysis" and unit.get("tree") is True and "tree_source" not in unit}
 
 
+def _references(stage: str, units: List[Dict[str, Any]]) -> Dict[str, tuple]:
+    """The reference files that a batch's agent loads, as ``{name: (absolute path, check value)}``.
+
+    Each path is built from this script's own install, the project that holds ``scripts/``, so the agent gets it whole and works out nothing. A file that is
+    missing, unreadable or has no check line ends the step here with the installer as the remedy, and no agent is sent to look for another copy.
+    An install may reach its files through links (``install.sh --follow-symlinks``), so the file is read at its real path.
+    """
+    found = {}
+    for name, relative in tp.batch_references(stage, units).items():
+        path = os.path.join(PROJECT_ROOT, relative)
+        data, problem = tp.read_capped(os.path.realpath(path), tp.MAX_PART_BYTES)
+        check = tp.reference_check(data.decode("utf-8", "replace")) if data is not None else None
+        if check is None:
+            raise StageError(1, stage, "the reference file %s is %s" % (path, problem or "not this version's (it has no check line)"), REINSTALL)
+        found[name] = (path, check)
+    return found
+
+
+def _check_install(stage: str) -> None:
+    """Before a threat-model run spends anything: the files that its own batch stages plan with can be planned with, and every reference file that a tachi
+    agent names is installed (the agents' own text is the list)."""
+    _references(TREES, [])
+    for section, _ in tp.REPORT_PARTS:
+        _references(REPORT, [{"section": section}])
+    named = set()
+    agents = sorted(Path(PROJECT_ROOT, ".claude", "agents", "tachi").glob("[!_]*.md"))
+    if not agents:
+        raise StageError(1, stage, "no tachi agent is installed under %s" % os.path.join(PROJECT_ROOT, ".claude", "agents", "tachi"), REINSTALL)
+    for agent in agents:
+        named.update(re.findall(r"\.claude/skills/tachi-[a-z-]+/references/[a-z0-9-]+\.md", agent.read_text(encoding="utf-8", errors="replace")))
+    missing = [relative for relative in sorted(named) if not os.path.isfile(os.path.join(PROJECT_ROOT, relative))]
+    if missing:
+        raise StageError(1, stage, "%d reference file(s) are missing from %s, the first is %s" % (len(missing), PROJECT_ROOT, missing[0]), REINSTALL)
+
+
 def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], units: List[Dict[str, Any]],
                        sources: Optional[Dict[str, str]] = None) -> None:
     """Write a batch's input for its current attempt, and record its digest in the plan's entry.
@@ -607,6 +644,7 @@ def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[s
     reads only its batch input (the dispatch prompt is fixed). A retry's input is written the same way, so it
     copies the plan's ``refs`` and not its parent's (ruled at W2). A ``trees`` batch also names the path of each of its trees (``_tree_path``), and a
     ``threat_analysis`` batch of ``report`` the finished tree of each of its units that bears one (``_finished_tree``, S1P-A153); every other batch has ``{}``.
+    ``references`` names the agent's own reference files (``_references``). It is apart from ``refs``, whose files hold third-party text.
     """
     if stage == REPORT:
         units = [dict(unit, tree_source=(sources or {}).get(unit["finding_id"]) or _tree_source(out, unit["finding_id"]))
@@ -619,6 +657,7 @@ def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[s
                        else {unit["finding_id"]: _finished_tree(out, unit["finding_id"]) for unit in units
                              if unit.get("section") == "threat_analysis" and unit.get("tree") is True} if stage == REPORT else {}),
         "units": units, "refs": plan["refs"], "params": plan["params"],
+        "references": {name: path for name, (path, _) in _references(stage, units).items()},
     }
     text = _write_document(stage, tp.input_path(out, stage, plan["plan_id"], entry["batch_id"]), body,
                            tp.BATCH_INPUT_SCHEMA, tp.validate_batch_input)
@@ -954,6 +993,8 @@ def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: D
     ends earlier leaves no pointer, and the pointer comes last, so a failed write never makes a half plan the current one.    """
     if len(batches) > MAX_BATCHES:
         raise StageError(2, stage, "the plan needs %d batches, and a batch ID allows %d" % (len(batches), MAX_BATCHES), "reduce the input, or report this as a bug")
+    for _, units in batches:
+        _references(stage, units)  # a missing reference file ends the plan here, with nothing written
     sources = _tree_sources(out, batches) if stage == REPORT else None  # a missing or failing tree ends the plan here, with nothing written (S1P-A163)
     plan_id = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + os.urandom(6).hex()
     _prepare_directories(stage, out, plan_id)
@@ -1091,11 +1132,12 @@ def _threats_argument(stage: str, threats: Any) -> str:
 def _plan_pr2(stage: str, out: str, date: str, batch_size: Optional[int], threats: Any, baseline_dir: Any, trees_plan: Any, trees_plan_digest: Any) -> Dict[str, Any]:
     """Plan one of PR 2's four stages, once ``plan_stage`` has checked the date, the pointer flags and ``--out``.
 
-    ``threat-model`` is the run-level plan of Step 1.5 (D4): it plans no unit and reads no file, and it exists so that ``fail`` and ``close`` have a plan. It
-    copies the pre-images of the run's four canonical files and takes the ``{out}`` snapshot that ``close``'s declared-paths check compares with.
+    ``threat-model`` is the run-level plan of Step 1.5 (D4): it plans no unit and reads no input, and it exists so that ``fail`` and ``close`` have a plan. It
+    first checks that every reference file the run's agents name is installed (``_check_install``), then copies the pre-images of the run's four canonical files and takes the ``{out}`` snapshot that ``close``'s declared-paths check compares with.
     """
     params = {"scoring_date": date}
     if stage == THREAT_MODEL:
+        _check_install(stage)
         return _write_plan(stage, out, {}, {}, None, params, None, [], snapshot=True)
     if stage == THREATS_MD:
         return _plan_threats_md(stage, out, params, batch_size)
@@ -1533,13 +1575,23 @@ def _baseline_hold(result: tp.PartResult, batch_input: Dict[str, Any], rows: Dic
     return result
 
 
+def _reference_hold(stage: str, result: tp.PartResult, batch_input: Dict[str, Any]) -> tp.PartResult:
+    """A valid part held to its reference files: ``invalid`` unless its ``references`` gives the check value of each file that the batch names, and no other,
+    so a batch whose agent skipped one is retried with the same units."""
+    if result.part.get("references", {}) == {name: check for name, (_, check) in _references(stage, batch_input["units"]).items()}:
+        return result
+    return tp.PartResult("invalid", "references does not give the check value of each reference file that the batch input names")
+
+
 def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], rows: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None) -> tp.PartResult:
-    """A batch's part for its current attempt, read as D3 reads it. A part of PR 2's three batch stages is valid only against its batch input's units, so
-    the input is read too. A ``trees`` batch whose part is valid is held to its tree files (``_tree_result``), and a ``threats-md`` batch to the baseline's
+    """A batch's part for its current attempt, read as D3 reads it. A part of PR 2's three batch stages is valid only against its batch input's units, and every
+    part is held to the reference files of its batch (``_reference_hold``), so the input is read too. A ``trees`` batch whose part is valid is held to its tree files (``_tree_result``), and a ``threats-md`` batch to the baseline's
     rows (``_baseline_hold``, given ``rows``)."""
-    batch_input = _batch_input(stage, out, plan["plan_id"], entry) if stage in tp.BATCH_STAGES else None
+    batch_input = _batch_input(stage, out, plan["plan_id"], entry)
     result = tp.read_part(tp.part_path(out, stage, plan["plan_id"], entry["batch_id"], entry["attempt"]), out,
-                          plan["plan_id"], entry["batch_id"], stage, plan["agent_type"], entry["finding_ids"], batch_input and batch_input["units"])
+                          plan["plan_id"], entry["batch_id"], stage, plan["agent_type"], entry["finding_ids"], batch_input["units"])
+    if result.state == "done":
+        result = _reference_hold(stage, result, batch_input)
     if stage == TREES and result.state == "done":
         return _tree_result(out, plan["plan_id"], entry, batch_input) or result
     if stage == THREATS_MD and result.state == "done" and rows is not None:

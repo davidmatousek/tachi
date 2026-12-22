@@ -112,3 +112,5 @@ flowchart TD
 - **Node ID convention**: `LLM2_root`, `LLM2_or1`, `LLM2_sub1`, `LLM2_leaf1`, etc.
 - **10 total nodes**: Compact tree appropriate for High severity
 - **Realistic leaf actions**: Each leaf represents a distinct attacker capability (credential access, adversarial prompt engineering, embedding manipulation, query crafting)
+
+<!-- tachi-reference-check: 84a50611 -->

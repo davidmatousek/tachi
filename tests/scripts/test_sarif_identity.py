@@ -65,7 +65,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from ..conftest import _load_hyphenated_script
+from ..conftest import _load_hyphenated_script, load_references
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -2438,7 +2438,7 @@ class ControlsProject(object):
                 self.items[finding_id] = copy.deepcopy(item)
                 items.append(item)
             part = {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": bi["stage"],
-                    "agent_type": bi["agent_type"], "finding_ids": list(bi["finding_ids"]), "items": items, "fragments": []}
+                    "agent_type": bi["agent_type"], "finding_ids": list(bi["finding_ids"]), "references": load_references(bi), "items": items, "fragments": []}
             if mutate is not None:
                 mutate(part)
             path = Path(bi["part_path"])

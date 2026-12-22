@@ -108,7 +108,7 @@ from pathlib import Path
 
 import pytest
 
-from ..conftest import _load_hyphenated_script
+from ..conftest import _load_hyphenated_script, load_references
 from .test_render_risk_scores import (
     COMPONENTS, DASH, DATE, DIGEST, KIND_OF, LOCAL_PATH, RESOLVED, RESOLVED_IDS, URI, ZONES, canon, decode, frozen_clock,
     has_section, invoke, make_architecture_md, make_threats_md, mitigation_of, records, s2_key, section, section_text,
@@ -620,7 +620,7 @@ class Project(object):
         bi = self.batch_input(batch_id)
         part = {"schema": "tachi.part/1", "plan_id": bi["plan_id"], "batch_id": bi["batch_id"], "stage": bi["stage"],
                 "agent_type": bi["agent_type"], "finding_ids": list(bi["finding_ids"]),
-                "items": [controls_item(by_id(finding_id, self.findings)) for finding_id in bi["finding_ids"]], "fragments": []}
+                "references": load_references(bi), "items": [controls_item(by_id(finding_id, self.findings)) for finding_id in bi["finding_ids"]], "fragments": []}
         if mutate is not None:
             mutate(part)
         return part

@@ -1281,7 +1281,7 @@ def test_the_records_closed_values_agree_in_the_reference_the_orchestrator_and_t
 def test_the_fixed_prompt_sends_every_agent_to_the_ending():
     """S1P-A141: the prompt names the finding format's ending section, never the marker's lines, and one constant holds the line."""
     prompt = fixed_prompt()
-    assert tachi_parts.FIXED_PROMPT % "{brief_path}" == prompt
+    assert tachi_parts.fixed_prompt("{brief_path}", "{project_root}") == prompt
     path = ".claude/skills/tachi-shared/references/finding-format-shared.md"
     assert path == FINDING_FORMAT and path in prompt and (REPO_ROOT / path).is_file()
     assert "### Ending Your Report" in text_of(FINDING_FORMAT), "the section the prompt names was renamed"
@@ -1292,8 +1292,8 @@ def test_the_fixed_prompt_sends_every_agent_to_the_ending():
 
 def test_the_orchestrator_sends_the_fixed_prompt_and_classifies_returns_by_the_reference_s_end_marker_rule():
     text = spec_text("orchestrator")
-    assert fixed_prompt() == "Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in .claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing."
-    assert fixed_prompt().replace("{brief_path}", "<brief path>") in text
+    assert fixed_prompt() == "Read and follow the brief at {brief_path}. Before you report, read the section Ending Your Report in {project_root}/.claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing."
+    assert fixed_prompt().replace("{brief_path}", "<brief path>").replace("{project_root}", "<project root>") in text
     assert "by the end-marker rule in the End Marker section of the dispatch record and brief reference" in text
     assert "This file adds no rule of its own, so the predicate has one home." in text
 
@@ -2399,7 +2399,9 @@ PART_FAMILIES = (
 
 # PR 2's entries, each compared with the one text that states them. A key set is (required, optional), as the families above hold them.
 PR2_KEY_SET_FAMILIES = (
-    Family("PR 2 key sets, templates (12)", DISPATCH_RECORD_BRIEF, parse_template_key_sets, lambda: code_key_sets_named(TEMPLATE_NAMES),
+    Family("PR 2 key sets, templates (12)", DISPATCH_RECORD_BRIEF, parse_template_key_sets,
+           # a template shows every key: `project_root` is optional in the code alone, so that an older run's briefs still read
+           lambda: {name: (required | optional, frozenset()) for name, (required, optional) in code_key_sets_named(TEMPLATE_NAMES).items()},
            ('"end_marker": true,', '"end_markers": true,'),
            lambda v: dict(v, brief=(v["brief"][0] | frozenset(["extra"]), v["brief"][1]))),
     Family("PR 2 key sets, part-files.md (6)", PART_FILES_CONTRACT, parse_part_files_key_sets,
@@ -3220,7 +3222,7 @@ def test_every_path_in_a_commands_python3_calls_is_single_quoted(path, expected)
 
 def test_the_scorer_loads_the_part_contract_and_states_its_check_in_the_references_words():
     spec = text_of(RISK_SCORER_SPEC)
-    assert "**MANDATORY**: Read `%s` before you write anything" % PART_CONTRACT in spec
+    assert "**MANDATORY**: Read `references.part_contract` before you write anything" in spec
     assert check_statement(spec) == check_statement(text_of(PART_CONTRACT))
     assert "Reachability prose uses slots only" in spec
     assert text_of(SARIF_IDENTITY).count("**You never write SARIF.**") == 1 and SARIF_IDENTITY in spec
@@ -3299,7 +3301,7 @@ def test_the_scorer_names_the_references_it_reads_before_its_first_finding_and_c
     for name in ("trust-zones.md", "cvss-vectors.md", "scoring-dimensions.md", "reachability-analysis.md"):
         assert "`%s`" % name in step, "step 3 doesn't name %s" % name
         assert (REPO_ROOT / RISK_SCORING_REFERENCES / name).is_file(), "%s is not a scoring reference" % name
-        assert "`%s/%s`" % (RISK_SCORING_REFERENCES, name) in spec, "no section gives the path of %s" % name
+        assert "**MANDATORY**: Read `references.%s`" % name[:-3].replace("-", "_") in spec, "no section loads %s" % name
     assert "the files you may read" not in spec, "step 1 closes the read scope again"
     assert "Its `refs` name your data files: the `threats` file and, when there is one, an `architecture` file. " + READ_BESIDES_THEM in spec
 
@@ -3639,7 +3641,7 @@ def test_controls_reports_the_renderers_summary_and_restates_no_number():
 
 def test_the_control_analyzer_loads_the_part_contract_and_states_its_check_in_the_references_words():
     spec = text_of(CONTROL_ANALYZER_SPEC)
-    assert "**MANDATORY**: Read `%s` before you write anything" % PART_CONTRACT in spec
+    assert "**MANDATORY**: Read `references.part_contract` before you write anything" in spec
     assert check_statement(spec) == check_statement(text_of(PART_CONTRACT))
     assert text_of(SARIF_IDENTITY).count("**You never write SARIF.**") == 1 and SARIF_IDENTITY in spec
 
@@ -3757,7 +3759,7 @@ def test_the_control_analyzer_names_the_references_it_reads_before_its_first_fin
     for name in ("control-categories.md", "evidence-criteria.md", "residual-risk.md"):
         assert "`%s`" % name in step, "step 3 doesn't name %s" % name
         assert (REPO_ROOT / CONTROLS_REFERENCES / name).is_file(), "%s is not a controls reference" % name
-        assert "`%s/%s`" % (CONTROLS_REFERENCES, name) in spec, "no phase gives the path of %s" % name
+        assert "**MANDATORY**: Read `references.%s`" % name[:-3].replace("-", "_") in spec, "no phase loads %s" % name
     assert "the files you may read" not in spec, "step 1 closes the read scope again"
     assert "Its `refs` name your data files, as the Input Boundary lists them. " + READ_BESIDES_THEM in spec
 
@@ -4163,7 +4165,7 @@ def test_the_report_agent_holds_no_agent_tool_and_only_the_orchestrator_does():
     # wave, so this pin passes once that edit is integrated; before then it is the one red that says so.
     holders = [stem for stem in AGENT_STEMS if "Agent" in frontmatter_list(spec_text(stem), "tools")]
     assert holders == ["orchestrator"], "agents that hold the Agent tool: %s" % holders
-    assert frontmatter_list(spec_text("threat-report"), "tools") == ["Read", "Glob", "Grep", "Write"]
+    assert frontmatter_list(spec_text("threat-report"), "tools") == ["Read", "Write"]
 
 
 def test_the_command_keeps_its_description_and_p2s_anchors():
@@ -4193,9 +4195,9 @@ THREAT_REPORT_TEMPLATE = "templates/tachi/output-schemas/threat-report.md"
 ASSEMBLER = SCRIPTS_DIR / "assemble-report.py"
 
 
-def test_the_report_agent_holds_four_tools_and_names_no_subagent_type():
+def test_the_report_agent_holds_two_tools_and_names_no_subagent_type():
     text = spec_text("threat-report")
-    assert frontmatter_list(text, "tools") == ["Read", "Glob", "Grep", "Write"], "D14 drops `Agent` and adds no tool (NG8, H10)"
+    assert frontmatter_list(text, "tools") == ["Read", "Write"], "it reads two named files and writes one, so it holds no search tool"
     assert "subagent_type" not in text, "the report agent dispatches nothing: the orchestrator dispatches the tree agents (D14)"
 
 
@@ -4257,7 +4259,7 @@ def test_the_tree_agent_is_the_orchestrators_leaf_and_its_manifest_part_is_the_t
     text = spec_text("attack-tree-delta")
     metadata = [f.body for f in fences(text) if f.label == "yaml" and "parent_agent" in f.body]
     assert len(metadata) == 1 and "parent_agent: tachi-orchestrator" in metadata[0]
-    assert frontmatter_list(text, "tools") == ["Read", "Write", "Glob", "Grep"], "no Agent tool (NG8)"
+    assert frontmatter_list(text, "tools") == ["Read", "Write"], "every path it needs is in its batch input, so it holds no search tool"
     assert "subagent_type" not in text, "the tree agent has no rule-dispatch step: the planner applies the rules (D14)"
     example = [f.body for f in fences(text) if '"stage": "trees"' in f.body]
     assert len(example) == 1
@@ -4622,7 +4624,7 @@ def test_the_report_agent_summarizes_each_tree_from_its_units_tree_source_and_re
             "A unit with no `tree_source` bears no tree.") in section
     assert "Read each tree's path" not in text and "an empty map means" not in text and "summarize from the finding's `threat` and `mitigation`" not in text
     assert "which is the directory that holds `.tachi-build/`" not in text, "the agent no longer derives the path in prose"
-    assert frontmatter_list(text, "tools") == ["Read", "Glob", "Grep", "Write"], "no agent gains a tool (H10)"
+    assert frontmatter_list(text, "tools") == ["Read", "Write"], "no agent gains a tool (H10)"
 
 
 def test_writing_your_part_step_1_names_tree_source_in_a_threat_analysis_unit():

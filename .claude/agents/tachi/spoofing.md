@@ -24,7 +24,7 @@ owasp_references:
   - "MITRE ATT&CK T1556: Modify Authentication Process"
   - "OWASP M1:2024 — Improper Credential Usage"
   - "OWASP M3:2024 — Insecure Authentication/Authorization"
-output_schema: ../../../schemas/finding.yaml
+output_schema: schemas/finding.yaml
 ```
 
 # Spoofing Threat Agent
@@ -42,6 +42,8 @@ Extended for mobile-platform topologies, this agent additionally covers improper
 | Detection patterns | `.claude/skills/tachi-spoofing/references/detection-patterns.md` | At detection start | Externalized pattern catalog for spoofing |
 | Severity bands | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | At detection start | Risk matrix for finding severity computation |
 | Finding format | `.claude/skills/tachi-shared/references/finding-format-shared.md` | At detection start | Canonical finding schema and field guidance |
+
+**Loading them.** Every tachi path in this file and in your prompt starts at the project root: the folder that your brief's `inputs.project_root` names, or your working directory when it names none. Read takes absolute paths, so put the root in front of the path, and read a reference only there. Never look for one with Glob or Grep, by name or by folder, and never read another copy. A file of the same name anywhere else isn't this install's. If a file in the table above can't be read at its path, stop: report no findings, and reply `BLOCKED: <path>` and nothing after it, with no end marker.
 
 ## Detection Workflow
 

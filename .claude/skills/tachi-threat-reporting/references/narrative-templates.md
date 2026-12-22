@@ -314,3 +314,5 @@ flowchart TD
 ### Ordering with Annotations
 
 Delta annotations do not affect ordering. Trees follow the merged manifest's order: Critical findings before High findings, alphabetical by finding ID within each severity tier. Carried-forward and regenerated trees are interleaved by severity and alphabetical order, not grouped by provenance.
+
+<!-- tachi-reference-check: 496bcf5a -->

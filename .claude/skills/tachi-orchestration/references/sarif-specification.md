@@ -463,7 +463,7 @@ The generated `threats.sarif` file uses this top-level JSON structure, conformin
 - `runs[0].properties.tachi_provenance` holds the generator's stamp: `renderer`, `version` and `input_digest`
 - Empty findings: If the threat model has no open findings, `results` is an empty array `[]` and `rules` is an empty array `[]`
 
-See `../../../templates/tachi/output-schemas/threats.sarif` for a complete structural reference with example values.
+See `templates/tachi/output-schemas/threats.sarif` for a complete structural reference with example values.
 
 ## JSON Structural Self-Check
 

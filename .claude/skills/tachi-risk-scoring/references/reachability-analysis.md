@@ -185,3 +185,5 @@ The complete reachability calculation for a single finding follows this sequence
 4. **Apply architecture adjustments** if `architecture.md` is available (Section 6c); auth barriers at -1.5 each (max 3), network boundaries at -1.0 each (max 3)
 5. **Clamp final score** to the per-zone range (Untrusted [8.0, 10.0], Semi-Trusted [4.0, 7.0], Trusted [1.0, 4.0], Default [0.0, 10.0]) and round to one decimal place
 6. **Record output**: Store `reachability` score (0.0-10.0) for the finding
+
+<!-- tachi-reference-check: 0ed7801d -->
