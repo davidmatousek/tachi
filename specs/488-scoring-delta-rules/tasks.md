@@ -367,7 +367,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
   Same commit as T012's split (H6, through T030) (0.20 d) — .claude/skills/tachi-shared/references/part-file-contract-shared.md, tests/scripts/test_contract_text_374.py
 - [X] T029 (W1 · X · devops) Wire `test_trust_resolver.py`, `test_scoring_rules_488.py` and `test_contract_text_488.py` into `f374-offline` and `f374-py39-floor` in one commit (H6). Add `paths:` entries for each module, and for each input that no existing glob covers: `docs/architecture/01_system_design/README.md`, `docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md`, and `specs/488-scoring-delta-rules/contracts/pr1-scoring.md` if the test reads it (architect M-7). The gated scripts are already in `coverage-f374.ini` (0.10 d) — .github/workflows/tachi-install-fidelity.yml
-- [ ] T030 (W1 · G · orchestrator) Integrate W1's lanes S1, S2, S3, S4, T and F as one commit: `git cherry-pick --no-commit` of each lane, then one commit. pr1 §1's vocabulary copies and H6's lock-step then land together (L-6). Push once (H5). G-0: CI green. T043 and T044 (D2) stay off-branch (0.25 d) — specs/488-scoring-delta-rules/test-results/gates.md
+- [X] T030 (W1 · G · orchestrator) Integrate W1's lanes S1, S2, S3, S4, T and F as one commit: `git cherry-pick --no-commit` of each lane, then one commit. pr1 §1's vocabulary copies and H6's lock-step then land together (L-6). Push once (H5). G-0: CI green. T043 and T044 (D2) stay off-branch (0.25 d) — specs/488-scoring-delta-rules/test-results/gates.md
 - [ ] T031 (W2 · E2E · tester) Offline end-to-end in a scratch clone:
   - the full F-374 list and the new modules, with coverage of at least 80% (`coverage-f374.ini`);
   - the pre-state's failures unchanged (T001);
@@ -415,8 +415,10 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
 **Starts only after T005a's answer.** If V2 is taken, T043 and T044 don't start.
 
-- [ ] T043 [P] [US7] (W1 · D2 · senior-backend-engineer) Test-first: the layer table of at least 25 names (US-7 #3); R-01 to R-06 on every shipped example's findings; SC-6; M-3 and the keyword exception; `AGP-` IDs, cells and resolution causes; each `AGP-` generation template classifies to its own rule (S-15, PM W-5); routes over every OWASP token in the shipped examples; byte-identical double runs (SC-5) (0.40 d) — tests/scripts/test_maestro_rules.py
-- [ ] T044 [US7] (W1 · D2 · senior-backend-engineer) The new module, pure and stdlib-only (pr2 §3):
+Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/488/d2` in the maintainer's repository. They aren't on PR 1's branch. T045 cherry-picks them.
+
+- [X] T043 [P] [US7] (W1 · D2 · senior-backend-engineer) Test-first: the layer table of at least 25 names (US-7 #3); R-01 to R-06 on every shipped example's findings; SC-6; M-3 and the keyword exception; `AGP-` IDs, cells and resolution causes; each `AGP-` generation template classifies to its own rule (S-15, PM W-5); routes over every OWASP token in the shipped examples; byte-identical double runs (SC-5) (0.40 d) — tests/scripts/test_maestro_rules.py
+- [X] T044 [US7] (W1 · D2 · senior-backend-engineer) The new module, pure and stdlib-only (pr2 §3):
   - `assign_layer`, `multi_agent` (with the tool-server rule), `classify_pattern` and `generate_agp`;
   - the closed data `ROUTE_NAMES` and `TOKEN_ROUTES`, with `route` (0.60 d) — scripts/tachi_maestro_rules.py
 
