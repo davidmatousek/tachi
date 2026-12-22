@@ -11,7 +11,7 @@ triad:
     agent: product-manager
     date: 2026-12-21
     status: APPROVED_WITH_CONCERNS
-    notes: "Three rounds (v1.0 and v1.2 CHANGES_REQUESTED, v1.3 confirmed). All 32 findings resolved or carried to the spec. Rulings: carried scores are corrected once and flagged (FR-5), and ADR-050's SV-2b is amended for layers, patterns and Section 4b. Open: M-1 to M-4 need the maintainer's answers, ideally before /aod.tasks; a missed outside flow on the first run after the upgrade is for the spec to settle."
+    notes: "Three rounds (v1.0 and v1.2 CHANGES_REQUESTED, v1.3 confirmed). All 32 findings resolved or carried to the spec. Rulings: carried scores are corrected once and flagged (FR-5), and ADR-050's SV-2b is amended for layers, patterns and Section 4b. The maintainer confirmed M-1 to M-4 on 2026-12-21, after this sign-off. Open: a missed outside flow on the first run after the upgrade is for the spec to settle."
   architect_signoff:
     agent: architect
     date: 2026-12-21
@@ -103,11 +103,11 @@ State each rule once, in the file that its reader already loads. Where a rule is
 - **D-6** can move a peer's score either way.
 - **D-3, D-4 and D-7** change no scoring rule. A re-rated finding is scored again.
 
-### Points for the maintainer to confirm
+### Points confirmed by the maintainer (2026-12-21)
 
-These follow from the decisions or extend them, and users will notice them. The PRD assumes each one. All four are best answered before `/aod.tasks`. The latest dates are PR 1's first build wave for M-1, and PR 2's for M-2 to M-4.
+These follow from the decisions or extend them, and users will notice them. The maintainer confirmed all four on 2026-12-21, so they bind like D-1 to D-7. The alternatives are kept as a record.
 
-| ID | Assumed | What users will see | Alternative |
+| ID | Confirmed | What users will see | Alternative (not chosen) |
 |---|---|---|---|
 | M-1 | The new rules correct carried scores once, with a flag (FR-5) | On the first run after upgrading, some unchanged findings change score, band and due date, and some can be overdue at once. The reachability fix doesn't reach carried findings scored before v4.48.5; those keep that part and are flagged | Keep every carried score until the finding is UPDATED. No surprise on upgrade, but old and new scores sit side by side, perhaps for good |
 | M-2 | A generated `AGP-` finding depends only on the architecture (FR-20) | Multi-agent systems can gain up to three Medium findings and alerts. One can overlap a specific finding that already covers the pattern | Keep today's checks for an existing finding. Fewer overlaps, but the finding can come and go with wording, at about 1.0 to 1.5 more days of effort |
@@ -358,4 +358,4 @@ This is the order of value, not the build order (see above). FR-1, FR-3 and FR-5
 | 1.0 | 2026-12-21 | Initial draft from #488 |
 | 1.1 | 2026-12-21 | Folds in the PM's 22 findings and the Architect's 28: carried findings (FR-5), trust-label matching (FR-6), the re-assessment pass's contract (FR-13 to FR-16), where layers and patterns are assigned (FR-19), `AGP-` findings (FR-20), binding release notes (FR-25), split order, and four points for the maintainer |
 | 1.2 | 2026-12-21 | Folds in the Team-Lead's 10 concerns: the timeline, two PRs, the build order, one stored layer source, baselines without an architecture copy, the verdict path and the maintainer deadlines |
-| 1.3 | 2026-12-21 | Folds in the second PM and Architect reviews: carried scores are corrected once and don't follow each run's zones (FR-5, SC-9), SC-4 agrees with FR-13, changes that name no component give a warning, resolved findings are listed, and the maintainer points say what users will see |
+| 1.3 | 2026-12-21 | Folds in the second PM and Architect reviews: carried scores are corrected once and don't follow each run's zones (FR-5, SC-9), SC-4 agrees with FR-13, changes that name no component give a warning, resolved findings are listed, and the maintainer points say what users will see. After approval, the maintainer confirmed M-1 to M-4 as written |

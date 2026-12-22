@@ -1,6 +1,6 @@
 # PRD Index
 
-**Last Updated**: 2026-12-21 (PRD-488 Scoring and Delta Rules APPROVED at v1.3: two `fix(488)` patch PRs, Scoring then Detection; planning estimate 6.5 eng-days. Four maintainer points, M-1 to M-4, are open and due before `/aod.tasks`.)
+**Last Updated**: 2026-12-21 (PRD-488 Scoring and Delta Rules APPROVED at v1.3: two `fix(488)` patch PRs, Scoring then Detection; planning estimate 6.5 eng-days. The maintainer confirmed M-1 to M-4 the same day.)
 **Legend**: ✓=APPROVED, ⚠=APPROVED_WITH_CONCERNS, 🔄=CHANGES_REQUESTED, ⛔=BLOCKED, ⚠⚡=OVERRIDDEN
 
 
