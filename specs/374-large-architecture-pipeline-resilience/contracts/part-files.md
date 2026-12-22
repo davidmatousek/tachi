@@ -73,7 +73,7 @@ Scripts recompute every path from `--out` and these IDs, never from a path store
 | `tachi_version` | `X.Y.Z` |
 | `started_utc`, `finished_utc` | ISO 8601 |
 | `input_digest` | `sha256:<hex>` |
-| `counts` | non-negative integers, under the stage's closed keys: `units`, `open`, `resolved`, `rendered`, `parse_errors`, `narrative_fallbacks`, `truncations`, `cell_overwrites` (controls only, ruled at W3), plus D2's and D9's flag counts by kind, `retagged` and `reused-id` included |
+| `counts` | non-negative integers, under the stage's closed keys: `units`, `open`, `resolved`, `rendered`, `parse_errors`, `narrative_fallbacks`, `truncations`, `cell_overwrites` (controls only, ruled at W3), plus D2's and D9's flag counts by kind, `retagged` and `reused-id` included. The `risk-score` stage has nine more (Feature 488 PR 1, 2026-12-22; "Readings ruled at W1", the `counts` keys) |
 | `batches` | `{planned, dispatched, done, retried, split, exhausted}` |
 | `overflow_events` | `[{batch_id, attempt, kind: missing \| overflow-reported \| unparseable \| invalid}]` |
 | `retries` | `[{batch_id, attempt, cause, children}]` |
@@ -219,6 +219,7 @@ Each reading is one the sources left open. `tachi_parts` (T012, T013), `tachi-st
 - **`STAGE_AGENTS`** holds only PR 1's two stages, `risk-score` and `compensating-controls`, and PR 1 rejects every other stage. PR 2 adds its stages with the code that handles them.
 - **A batch's `parent`** is the batch its ID derives from (`B003-1` → `B003`), and `null` for a planned batch.
 - **The stage record's `counts` keys** are the base counts plus one per D9 flag kind: `corrected`, `unverifiable`, `unchecked`, `divergent`, `override`, `resolved`, `retagged`, `reused-id` and `input`. `resolved` is both the base count and the flag kind, because the flag marks exactly the RESOLVED rows.
+  - **Amended (Feature 488 PR 1, 2026-12-22).** The two PR 1 stages no longer share one set. `risk-score` adds `category_default`, `rule_changes`, `recomputed_after_change`, `rule_not_applied`, `borrowed`, `rescored`, `kept_after_change`, `flows_unmatched` and `level_differences`, and `compensating-controls` adds none. On `risk-score`, `divergent` doesn't count `divergent:cvss_base:category-default`. The rules are in `specs/488-scoring-delta-rules/contracts/pr1-scoring.md` §1.
   - **`cell_overwrites` (ruled at W3, 2026-11-23, from T056 and T059)** is the eighth base count: the computed controls §2 cells, over every row, that held anything but their own slot token (ADR-050 D2). `CF` isn't counted.
     - The controls renderer always writes it, `0` included. The scorer never does, because its agent writes no table cell.
     - It raises no flag, because a computed cell is right by construction. It isn't added to `corrected`, which counts `corrected` flags, and the controls file raises none.

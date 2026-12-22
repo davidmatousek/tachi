@@ -33,9 +33,9 @@ The effective level is Semi-Trusted, and reachability starts at 5.5.
 |---|---|
 | `score_bounds` | No longer written. Read from older baselines only to tell `bound-removed` from a vector error |
 | `reachability.trust_level` | Now the **effective** level: after the resolver and the raise |
-| `reachability.raised_by` | **New**, optional: the raising flow's source, 1 to 120 characters, screened for forbidden characters |
+| `reachability.raised_by` | **New**, optional: the raising flow's source, 1 to 200 characters, screened for forbidden characters |
 
-`BaselineRow` (in memory) gains `persisted_flags`: the baseline's Score Flags read back. Only `borrowed-primary=<ID>` and `rule-not-applied` are re-emitted from it.
+`BaselineRow` (in memory) gains `persisted_flags`, which holds only the baseline's `borrowed-primary=<ID>` and `rule-not-applied` flags, and `raised_by`.
 
 **Run-level marker:** `<!-- tachi-scoring-rules: 2 -->`, immediately before the stamp. A value of `SCORING_RULES` (2) or higher means the baseline was written under these rules; absent, malformed or lower means before.
 
@@ -48,7 +48,7 @@ marker baseline ──(changed, names component or neighbour, level/flows differ
 carried row in --rescore ──(scored fresh)──> status stays UNCHANGED; governed with band_change "corrected" if the band moved; override:cvss_base:rescored once
 ```
 
-The persistent flags are `rule-not-applied` and `borrowed-primary=<ID>`. They are re-emitted on every run.
+The persistent flags are `rule-not-applied` and `borrowed-primary=<ID>`. They appear on every run: the first is read back from the baseline, and the second follows from the missing counts.
 
 **A re-scored row (`--rescore`)** keeps its ID, alert, owner and overrides. Its review date counts from the original scoring date with the new band's SLA when the band moved, and is kept when it holds (contracts/pr1-scoring.md §10).
 

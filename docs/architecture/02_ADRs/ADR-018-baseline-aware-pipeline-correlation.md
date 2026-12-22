@@ -10,9 +10,16 @@
 > - **The secondary key becomes local to correlation (ADR-050 D7), at PR 2.** Phase 3 keeps the key's formula and inputs, computed from `threats.md`, and `baseline-correlation.md` renames it the "location key". It's never written to SARIF, and no stage reads a baseline SARIF's hashes. `threats.sarif`'s `primaryLocationLineHash` becomes ADR-050 D7's per-finding hash. The primary key, `findingId/v1`, stands.
 > - **The delta classes (ADR-050 D9 and D10), at PR 1, in the scorer and controls stages.**
 >   - UNCHANGED: "inherit all scores and control status" becomes the rule that inputs and control judgment are inherited, derived fields are recomputed, and each change is flagged.
->   - NEW: the ±1.0 bound is the finding's own category's, since every prefix now has a category, and it is stored as `score_bounds`.
+>   - NEW: the ±1.0 bound is the finding's own category's, since every prefix now has a category, and it is stored as `score_bounds`. Superseded 2026-12-22, in the next note.
 >   - UPDATED: still re-scored fresh, keeping its owner and any override.
 >   - RESOLVED: the last-known values move verbatim to a new `## 2a. Resolved Findings` table, flagged `resolved` and never recomputed, and no SARIF file carries them.
+
+> **Note (2026-12-22, Feature 488, PR 1). Accepted.** The ±1.0 bound on a NEW finding's CVSS score becomes a flag. The four phases and the correlation stand.
+>
+> - **NEW:** the finding is scored fresh, and its CVSS score is its vector's, never clamped. When the CVSS base score, before the asset modifier, is more than 1.0 from the default of the finding's category, the finding is flagged `divergent:cvss_base:category-default`. The flag means "look at this". It isn't an error, and it doesn't change the run's status. UPDATED findings, also scored fresh, get the same flag.
+> - **UNCHANGED:** a score that an earlier release clamped is corrected once to its vector's score, flagged `corrected:cvss_base:bound-removed`, and the finding stays UNCHANGED. A carried finding never gets the category-default flag.
+> - **Why:** the clamp hid the vector's own score, so a reader couldn't tell a bounded score from an assessed one.
+> - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D2, D9 and D10, and [`pr1-scoring.md`](../../../specs/488-scoring-delta-rules/contracts/pr1-scoring.md) §1.
 
 ---
 
@@ -49,7 +56,7 @@ We will implement an **Enhanced Hybrid 4-phase baseline-aware pipeline** that co
 - Deterministic tie-breaking: exact hash match > same component name > description similarity
 
 **Delta Classification**:
-- `NEW`: No baseline match. Score fresh with CVSS base bounded within +/-1.0 of category defaults.
+- `NEW`: No baseline match. Score fresh. A CVSS base score more than 1.0 from the category default is flagged, not clamped (amended 2026-12-22, Feature 488; originally "bounded within +/-1.0 of category defaults").
 - `UNCHANGED`: Baseline match with same assessment. Inherit all scores and control status.
 - `UPDATED`: Baseline match with changed description or context. Re-score fresh.
 - `RESOLVED`: Baseline finding with no current match. Retain last-known scores for audit.
