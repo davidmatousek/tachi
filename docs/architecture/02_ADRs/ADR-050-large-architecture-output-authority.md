@@ -1444,7 +1444,7 @@ Each decision names its track. PR 1 rests only on decisions tagged S (the cut li
 
       | Retired | Successor |
       |---|---|
-      | `unchecked:reachability:compound-trust-label` | The resolved level, shown with its label. Where a value moved, also `corrected:trust_level:trust-label` or `corrected:reachability:trust-rule` |
+      | `unchecked:reachability:compound-trust-label` | `unchecked:reachability:rule-not-applied`. Only findings carried from before v4.48.5 had the old flag, and they have no stored barrier counts, so they keep their reachability and their label isn't resolved. `--rescore` scores one under the new rule, with its label shown |
       | `unchecked:cvss_base:bound-n17c` | `corrected:cvss_base:bound-removed`. Where the copy is identified, also `unchecked:cvss_base:borrowed-primary=<ID>` |
 
       `divergent` now has two meanings, told apart by field: `cvss_base` is far from its category's default, and `composite_score` differs from a same-category primary's. The stage record counts the first under its own key, `category_default`, and not under `divergent`.
@@ -1498,7 +1498,7 @@ Each decision names its track. PR 1 rests only on decisions tagged S (the cut li
     - **Derived values.** A composite or band takes `rule-change` when the old rule, applied to the stored inputs, gives the stored value (D9, "Derived values"). Otherwise it takes `arithmetic` or `band-mapping`.
   - **The ±1.0 bound check stays unchecked (N17c, NG2)** (superseded 2026-12-22 by the table above: no bound remains to check, and step 4 replaces `bound-n17c`). No carried score is flagged or re-clamped for where it sits against a bound. Bounds enter a check only through the candidate a (steps 3 and 4) and step 5, and none of them reads group membership, so the vector check needs no peer exception (D-4).
   - **Reachability range (R-10).** A legacy R is checked against its trust level's range only when the component's §2 label normalizes unambiguously: a canonical match, or keywords from a single category (`trust-zones.md` §2c). Otherwise it is flagged `unchecked:reachability:compound-trust-label`. An unambiguous label out of range keeps the value, flagged `input:reachability:out-of-range` (SC-4).
-    - **Amended (2026-12-22, Feature 488, PR 1; Accepted).** Every label now resolves (D2), so `compound-trust-label` is retired. `unchecked:reachability:rule-not-applied` suppresses `input:reachability:out-of-range` on the same row (D9). Every row that R-10 checked lacks stored counts, so the renderer never raises that flag now, and the string stays only for files from v4.48.5 to v4.48.7.
+    - **Amended (2026-12-22, Feature 488, PR 1; Accepted).** `compound-trust-label` is retired: the rows that carried it lack stored counts, so they now carry `unchecked:reachability:rule-not-applied` (D9). `unchecked:reachability:rule-not-applied` suppresses `input:reachability:out-of-range` on the same row (D9). Every row that R-10 checked lacks stored counts, so the renderer never raises that flag now, and the string stays only for files from v4.48.5 to v4.48.7.
 - **Why.**
   - D-4 asks for a category for every prefix, and resolution covers only eight today (`cvss-vectors.md:100`, `risk-scorer.md:267`, `control-analyzer.md:149-151`).
   - The map follows the AI tables Phase 3 files these prefixes under (`orchestrator.md:373-374`, NG4) and `sarif_common.py:30-42`, which gains `TE` (D7), so a finding scores the same whether or not #356 folds its prefix.

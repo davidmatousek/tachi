@@ -390,7 +390,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 - [ ] T041 (W3 · PM · product-manager) Drafted during W2. PR 1's binding release notes:
   - the spec's per-PR table (FR-25 items 1 to 11);
   - the paragraph under the table. It says which `unchecked` flags from v4.48.5 are retired and what replaces each:
-    - `compound-trust-label` becomes the resolved level shown with its label, plus `corrected:trust_level:trust-label` or `corrected:reachability:trust-rule` where a value moved;
+    - "`unchecked:reachability:compound-trust-label` is retired. It appeared only on findings carried from before v4.48.5. Those findings now carry `unchecked:reachability:rule-not-applied` and keep their reachability. To have one scored under the new trust rule, with its label shown, use `--rescore`.";
     - `bound-n17c` becomes `corrected:cvss_base:bound-removed`, plus `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified.
 
     It also says which flags persist on later runs (S-3's "On later runs" column);

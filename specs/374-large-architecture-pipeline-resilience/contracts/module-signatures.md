@@ -297,8 +297,8 @@ pr1 §1 is the source of record, and this table repeats it. The strings listed a
 | `corrected:cvss_base:bound-removed` | A carried row whose stored CVSS equals the bounded value of its vector and not the base (pr1 §1's decision table) | Once | Corrections | `rule_changes` |
 | `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7 | Once | Corrections | `rule_changes` |
 | `corrected:reachability:trust-or-flows-differ` | A marker-era carried row whose reachability moves when it is recomputed under S-1's narrowing | On the run whose change caused it | Corrections | `recomputed_after_change` |
-| `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | (counted with their cause) |
-| `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | (counted with their cause) |
+| `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | `rule_changes` |
+| `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | `recomputed_after_change` |
 | `unchecked:reachability:rule-not-applied` | A carried row with no stored counts (pre-v4.48.5) | Every run | One line | `rule_not_applied` |
 | `unchecked:cvss_base:borrowed-primary=<ID>` | A carried cross-category peer identified as borrowed (S-8) | Every run (read back) | Its own line | `borrowed` |
 | `override:cvss_base:rescored` | A row listed in `--rescore` whose values the scorer re-assessed (pr1 §10). Stored and Rendered hold the old and new CVSS | Once, on the run that re-scored it | Its own summary line, `Re-scored on request: <n> (<IDs>)` | `rescored` |
@@ -307,7 +307,7 @@ pr1 §1 is the source of record, and this table repeats it. The strings listed a
 
 | Retired flag | What replaces it |
 |---|---|
-| `unchecked:reachability:compound-trust-label` | The resolver always gives a level (pr1 §3), shown with its label. Where a value moved, `corrected:trust_level:trust-label` or `corrected:reachability:trust-rule` says so |
+| `unchecked:reachability:compound-trust-label` | `unchecked:reachability:rule-not-applied`. Only findings carried from before v4.48.5 had the old flag, and they have no stored barrier counts, so they keep their reachability and their label isn't resolved. `--rescore` scores one under the new rule, with its label shown (pr1 §6, §10) |
 | `unchecked:cvss_base:bound-n17c` | `corrected:cvss_base:bound-removed`, and `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified |
 
 - **Precedence, one flag per kind and field.** An error beats a rule change, which beats an architecture difference. `borrowed-primary=<ID>` beats `assessed-unrecorded`. `rule-not-applied` suppresses `input:reachability:out-of-range` on the same row, so the renderer never raises that string now. It stays in the list for files from v4.48.5 to v4.48.7.

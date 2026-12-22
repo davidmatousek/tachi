@@ -72,8 +72,8 @@ This amends F-374's closed list (`specs/374-large-architecture-pipeline-resilien
 | `corrected:cvss_base:bound-removed` | A carried row whose stored CVSS equals the bounded value of its vector and not the base (the decision table below) | Once | Corrections | `rule_changes` |
 | `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7 | Once | Corrections | `rule_changes` |
 | `corrected:reachability:trust-or-flows-differ` | A marker-era carried row whose reachability moves when it is recomputed under S-1's narrowing | On the run whose change caused it | Corrections | `recomputed_after_change` |
-| `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | (counted with their cause) |
-| `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | (counted with their cause) |
+| `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | `rule_changes` |
+| `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | `recomputed_after_change` |
 | `unchecked:reachability:rule-not-applied` | A carried row with no stored counts (pre-v4.48.5) | Every run | One line | `rule_not_applied` |
 | `unchecked:cvss_base:borrowed-primary=<ID>` | A carried cross-category peer identified as borrowed (S-8) | Every run (read back) | Its own line | `borrowed` |
 | `override:cvss_base:rescored` | A row listed in `--rescore` whose values the scorer re-assessed (§10). Stored and Rendered hold the old and new CVSS | Once, on the run that re-scored it | Its own summary line, `Re-scored on request: <n> (<IDs>)` | `rescored` |
@@ -287,8 +287,8 @@ def reachability_score(trust_level: Optional[str], zone: Optional[str], *, auth_
 ## 4a. Summary lines (notes, never `run.warn`)
 
 The renderer's summary (stdout) prints these on their own lines, after the integrity-flags line and before the warnings, in this order. Each prints only when its count isn't 0, or its state holds. None of them changes the run's status or exit code:
-- `Far from category default: <n> findings have a CVSS score more than 1.0 from their category's default (Section 6 lists them).`
-- `Corrections: <n> corrected values (<r> by a tachi rule change, <a> by an architecture change).` `<n>` counts every `corrected` flag, `<r>` is `rule_changes` and `<a>` is `recomputed_after_change`.
+- `Far from category default: <n> findings assessed in this run have a CVSS score more than 1.0 from their category's default (Section 6 lists them).`
+- `Corrections: <n> corrected values (<r> by a tachi rule change, <a> by an architecture change, <o> for other reasons).`
 - `Reachability rule not applied: <n> carried findings have no stored barrier counts, so they kept their reachability.`
 - `Borrowed scores: <n> carried findings keep a score taken from a primary in another category (<IDs>).`
 - `Re-scored on request: <n> (<IDs>)`
@@ -297,6 +297,12 @@ The renderer's summary (stdout) prints these on their own lines, after the integ
 - `Trust levels differ on <component>: NEW findings use <level>, carried findings keep <level> (<IDs>). To score the carried ones again: /tachi.risk-score <out> --baseline <dir> --rescore <IDs>.`
 
 Details:
+- **The Corrections line adds up:** `<n>` = `<r>` + `<a>` + `<o>`, and all three print, 0 included. Each `corrected` flag is counted once:
+  - `<n>` is every `corrected` flag, the stage record's `corrected`.
+  - `<r>` is the flags whose cause is `bound-removed`, `trust-rule` or `rule-change`, the derived composite and band included. It is the record's `rule_changes`.
+  - `<a>` is the flags whose cause is `trust-or-flows-differ`, the derived composite and band included. It is the record's `recomputed_after_change`.
+  - A `corrected` flag on `remediation_sla`, `risk_disposition` or `review_date` follows the band, whatever its cause. It is counted in `<r>` or `<a>` when the same finding's `severity_band` flag is, and otherwise in `<o>`.
+  - `<o>` is the rest: `vector`, `arithmetic`, `band-mapping`, `rounding` and `trust-label`, and governance flags on any other finding, a re-scored one included. It has no record key.
 - The integrity-flags line counts no finding whose only flag is `divergent:cvss_base:category-default`.
 - `<IDs>` follows the ten-ID rule of ADR-050 D2, except inside the `--rescore` command, which names every ID that fits in §10's 4,096 characters.
 - "Architecture not compared" prints when a baseline is in use and `facts.state` is `unknown`. "Kept after architecture change" prints only when the state is `changed`.
