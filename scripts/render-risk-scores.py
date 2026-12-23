@@ -280,7 +280,8 @@ class Run(tp.RunCore):
         self.neighbours: Mapping[str, frozenset] = {}         # flow_neighbours of this run's §1 flows
         self.baseline_neighbours: Optional[Mapping[str, frozenset]] = None  # and of the baseline's, when its threats.md was read
         self.named: frozenset = frozenset()                   # name_key of each component that a changed line names
-        self.baseline_zone: Dict[str, str] = {}               # name_key of a component -> its §2 zone in the baseline
+        self.zones_of: Dict[str, List[str]] = {}              # name_key of a component -> each §2 zone that lists it, in table order
+        self.baseline_zones_of: Dict[str, List[str]] = {}     # and in the baseline's §2, when its threats.md was read
         self.borrowed: Dict[str, str] = {}                    # canonical peer -> the primary whose scores it holds (pr1 §8)
         self.out = self.baseline_dir = ""                     # as §4a's --rescore command names them
 
@@ -504,6 +505,7 @@ def _prepare(run: Run, plan: Mapping[str, Any], inputs: Mapping[str, bytes], ref
             run.finding_layer.setdefault(canonical, layer)
         scope = tachi_parsers.parse_scope_data(text)
         run.flows = scope["data_flows"]
+        run.zones_of = _zones_of(scope)
         for zone_row in scope["trust_boundaries"]:
             zone, label = zone_row["zone"], zone_row["trust-level"]
             if not zone:
@@ -611,9 +613,7 @@ def _baseline_facts(run: Run, inputs: Mapping[str, bytes]) -> None:
         scope = tachi_parsers.parse_scope_data(threats)
         components += [entry["name"] for entry in scope["components"] if entry["name"]]
         run.baseline_neighbours = rules.flow_neighbours(scope["data_flows"])
-        for zone in scope["trust_boundaries"]:
-            for member in zone["components"].split(","):
-                run.baseline_zone.setdefault(rules.name_key(member), zone["zone"])
+        run.baseline_zones_of = _zones_of(scope)
         if run.marker is None or run.marker < rules.SCORING_RULES:
             run.borrowed = _borrowed_scores(run.baseline.rows, threats)
     run.facts = rules.architecture_change(text("architecture_copy"), text("baseline_architecture_copy"), list(dict.fromkeys(components)))
@@ -750,23 +750,37 @@ def _named_zone(run: Run, zone: str) -> Optional[Tuple[str, str]]:
     """The §2 row ``(zone, label)`` that ``zone`` names, or ``None``."""
     entry = run.zones.get(zone)
     if entry is None:
-        folded = zone.casefold()
-        entry = next((found for name, found in run.zones.items() if name.casefold() == folded), None)
+        key = rules.name_key(zone)
+        entry = next((found for name, found in run.zones.items() if rules.name_key(name) == key), None)
     return entry
 
 
 def _own_zone(run: Run, component: str) -> Optional[Tuple[str, str]]:
-    """The §2 row of the zone that lists ``component``, or ``None``."""
-    own = run.component_zone.get(component.casefold())
-    return run.zones.get(own) if own is not None else None
+    """The §2 row of the first zone that lists ``component``, or ``None``."""
+    own = run.zones_of.get(rules.name_key(component))
+    return run.zones.get(own[0]) if own else None
+
+
+def _zones_of(scope: Mapping[str, Any]) -> Dict[str, List[str]]:
+    """Each component's ``name_key`` -> the §2 zones that list it, in table order, from ``parse_scope_data``'s result."""
+    found: Dict[str, List[str]] = {}
+    for zone in scope["trust_boundaries"]:
+        for member in zone["components"].split(","):
+            if zone["zone"] and member.strip():
+                found.setdefault(rules.name_key(member), []).append(zone["zone"])
+    return found
 
 
 def _moved_zone(run: Run, row: Row) -> Optional[Tuple[str, str]]:
-    """The §2 row of the component's zone in this run, when the component left the stored zone, its own in the baseline (pr1 §6)."""
-    own, was = _own_zone(run, row.component), run.baseline_zone.get(rules.name_key(row.component))
-    if own is None or was is None or row.zone is None or rules.name_key(was) != rules.name_key(row.zone):
+    """The §2 row of the component's zone in this run, when it left the stored zone: the baseline listed it there, and this
+    run lists it, but not there (pr1 §6). A component in two zones hasn't moved while the stored one still lists it."""
+    if row.zone is None:
         return None
-    return own if rules.name_key(own[0]) != rules.name_key(was) else None
+    key, stored = rules.name_key(row.component), rules.name_key(row.zone)
+    now = run.zones_of.get(key, [])
+    if not now or stored in map(rules.name_key, now) or stored not in map(rules.name_key, run.baseline_zones_of.get(key, [])):
+        return None
+    return run.zones.get(now[0])
 
 
 def _label_note(label: str, level: str, resolution: Any) -> Optional[str]:

@@ -401,7 +401,12 @@ It covers reachability only: the CVSS score is `check_carried_vector`'s, and the
 
 - `marker` is `read_rules_marker`'s value; "no marker" below means written before this rule (§2).
 - `run_level` is the resolution of this run's §2 label for `row.zone` (the stored zone). When that zone is no longer in §2, it is the label of the component's own §2 zone. When there is neither, or the row stores no zone, it is `None`, and `None` carries the stored level, with no flag.
-- `moved_to` is the component's own §2 zone in this run, when its own zone in the baseline's §2 was `row.zone` and is now another one. Otherwise it is `None`. When it is set, `run_level` is the resolution of its label. A row that is recomputed then uses and stores that zone, keywords included.
+- `moved_to` is the first §2 zone that lists the component in this run, when the baseline's §2 listed it in `row.zone` and this run's §2 lists it, but not there. Otherwise it is `None`. Names and zones are compared by `name_key`. So a component that §2 lists in several zones hasn't moved while the stored zone still lists it, whatever the order of the rows. When `moved_to` is set, `run_level` is the resolution of its label. A row that is recomputed then uses and stores that zone, keywords included.
+  - **A renamed zone is a move.** The row takes the new name's keywords, as a fresh finding does, so its reachability can change although the zone's label didn't.
+  - **Limits.** `--rescore` is the way out of each:
+    - A move is seen only against the baseline's §2. When a run keeps the row (its architecture wasn't compared, or no changed line names the component), the next baseline already lists the new zone. Later runs then keep the old zone and its level, and the "Kept after architecture change" line can count the row.
+    - A stored Untrusted stays when the new zone's label matches nothing (§3's `no-match`), because nothing then says that exposure fell.
+    - A component that is now listed in a second zone as well keeps the stored zone's level.
 - `raised_by` is the source in `EntryPoints.raised` for the row's component, or `None`.
 - **This run's effective level** is `effective_trust_level(run_level, row.trust_level, raised=raised_by is not None)`. Levels are compared as effective levels, because the stored level is one.
 - `named` is true when a changed line names the component or one of its flow neighbours, in this run's §1 flows or the baseline's.

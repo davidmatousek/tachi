@@ -5825,6 +5825,39 @@ def test_488_a_component_that_moved_to_another_zone_is_scored_and_stored_there_a
     assert not [flag for flag in flags_of(second, "AG-1") if flag.startswith("corrected:")]
 
 
+RUNTIME, CLIENTS = "| Agent Runtime Zone | Trusted | %s |", "| Internet Clients | Untrusted | %s |"
+ZONE_TABLES = {   # case -> (the baseline's Section 2 rows, this run's, AG-1's reachability and stored zone); its stored zone is Agent Runtime Zone
+    "two zones, and the rows change order": (
+        [RUNTIME % "planner-agent", CLIENTS % "planner-agent"], [CLIENTS % "planner-agent", RUNTIME % "planner-agent"], "2.5", "Agent Runtime Zone"),
+    "two zones, other case and spaces": (
+        [RUNTIME % "planner-agent", CLIENTS % "planner-agent"], [CLIENTS % "Planner-Agent", "| agent runtime  ZONE | Trusted | PLANNER-AGENT |"],
+        "2.5", "Agent Runtime Zone"),
+    "listed in a second zone as well": (
+        [RUNTIME % "planner-agent"], [CLIENTS % "planner-agent", RUNTIME % "planner-agent"], "2.5", "Agent Runtime Zone"),
+    "two zones, and it left the stored one": (
+        [CLIENTS % "planner-agent", RUNTIME % "planner-agent"], [CLIENTS % "planner-agent", RUNTIME % "vector-store"], "10.0", "Internet Clients"),
+    "the baseline never listed it in the stored zone": (
+        [CLIENTS % "planner-agent", RUNTIME % "vector-store"], [CLIENTS % "planner-agent", RUNTIME % "vector-store"], "2.5", "Agent Runtime Zone"),
+    "the zone has a new name": (
+        [RUNTIME % "planner-agent"], ["| Internet Runtime | Trusted | planner-agent |"], "3.0", "Internet Runtime"),
+}
+
+
+@pytest.mark.parametrize("marker", [None, 2], ids=["before-the-rules", "under-the-rules"])
+@pytest.mark.parametrize("case", ZONE_TABLES)
+def test_488_a_component_has_moved_only_when_its_stored_zone_listed_it_and_no_longer_does(stage, renderer, tmp_path, case, marker):
+    before, now, reach, zone = ZONE_TABLES[case]
+    project = upgrade_project(stage, renderer, tmp_path, CHANGE_ROWS[:1], marker=marker, copies=(NAMING, ARCH_COPY))
+    for path, zones in ((project.root / "baseline" / "threats.md", before), (project.threats, now)):
+        text, found = re.subn(r"(?m)(^\| Zone \| Trust Level \| Components \|\n\|[-|]+\|\n)(?:\|.*\n)+", lambda match: match.group(1) + "\n".join(zones) + "\n",
+                              path.read_text(encoding="utf-8"))
+        assert found == 1
+        path.write_text(text, encoding="utf-8")
+    finished(project)
+    assert (shown(project, "AG-1")[1], persisted_inputs(project)[("AG-1", "reachability.zone")]) == (reach, zone)
+    assert bool([flag for flag in flags_of(project, "AG-1") if flag.startswith("corrected:")]) == (reach != "2.5")
+
+
 def test_488_a_row_that_lost_a_barrier_count_keeps_its_flag_and_its_score_on_the_next_run(stage, renderer, tmp_path):
     rows = [stored_row("T-1", "auth-broker", reach="4.5")]
     first = upgrade_project(stage, renderer, tmp_path / "first", rows, marker=2)
