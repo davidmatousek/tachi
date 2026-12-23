@@ -1,40 +1,52 @@
-# Session continuation: Feature 488, PR 2 from W0′ to W1′
+# Session continuation: Feature 488, PR 2 from W1′ to W2′
 
-**Generated:** 2026-12-23, at the close of W0′ (T044a to T049a, T086, T088).
-**Branch:** `488-detection`, draft PR #500 ("Closes #488"). 58 of 99 tasks are done.
-**W1′'s base:** `752dff07`, the integration commit, or the records commit on top of it. It is green on every suite.
-**PR 1** is released as v4.48.8.
+**Generated:** 2026-12-23, at the close of W1′ (T049b to T063, T088b, T071a).
+**Branch:** `488-detection`, draft PR #500 ("Closes #488"). 76 of 99 tasks are done.
+**W2′'s base:** the records commit on top of `dbe0177a`, the integration commit, which is green on every suite. Three commits aren't pushed; they go up with W2′'s push (H5).
+**TW-ESC:** not fired. V3 isn't needed, so the full scope stands.
 
-## Next Actions (W1′)
+## Next Actions (W2′)
 
-1. **CI is green** on W0′'s push (`4e870d22`), 12 of 12. The commit with this line is local, and goes up with W2′'s push (H5).
-2. **Cut a worktree for each lane** from the branch tip: D1, D2, D3, D4, O3 (backend, at the cap of five) and F (tester).
-3. **Run the lanes** in `agent-assignments.md`'s order:
-   - D1: T049b → T059a → T059. Commit T049b as soon as it is done, for D4. T059a and T059 are one commit.
-   - D2: T055 → T056 → T057. Commit T056's `component_layers` first, for D3 and D4.
-   - D3: T052 → T050 → T051 → T054 → T053.
-   - D4: T058 → T062 → T063.
-   - O3: T060.
-   - F: T061 (commit it for D4's T062) → T088b.
-4. **T071a:** integrate them as one green commit, and don't push (H5). Evaluate TW-ESC, and record it in `gates.md`. If it fires, the PM rules on V3 before W2′.
+1. **Cut a worktree for each lane** from the branch tip: D4, D1, O3 (backend) and X (devops).
+2. **Run the lanes** in this order:
+   - D4: T064 → T067. T064's `reassess/` pins come first and are committed at once, for D1's T065.
+   - D1: T065 (it reads T064's pins last) → T066. Hand T066's moved orchestrator lines to O3 for T087.
+   - O3: T068 → T069 → T087 (after T066).
+   - X: T070.
+3. **T071:** integrate as one green commit, run the gate, and push once, for W1′ and W2′ together. This is the first push since W0′.
 
-**TW-ESC:** a lane more than 50% over, or more than 4.0 days left. D4 paces, with its line at 1.94 days. If T058 isn't committed by 0.75 days, give T062 to O3.
+After W2′ comes W3′: T072 to T075.
 
 ## What the lanes need to know
 
-- **The contract governs.** `contracts/pr2-detection.md` was amended on 2026-12-23. Its "W0′ rulings" come first, §11 has every key set and limit, and §12 the commands. Where `tasks.md` words an interface differently, the contract wins.
-- **D1:** T049b also builds `LAYER_NAMES`, `line_list` and `load_json_text`. `validate_layers` refuses duplicate names, and `validate_agp_plan` refuses an ID that repeats.
-- **D2, T055:** when the reference has the new words, remove the temporary word map from `test_maestro_rules.py` (`REFERENCE_WORDS`, `ADDED_WORDS`), or the drift test fails.
-- **D2, T056:** until `component_layers` lands, a finding with a blank Section 7 layer drops out of the chains, even if Section 1 has its component's layer. T056 restores it. A file with no layer column in Section 1 keeps its findings' own layers (ruling 13).
-- **D3, T052:** take the sets and expected results from `test-results/p12-thresholds.md`. L0's second run is 10 of 67.
-- **D3, T053:** it replaces `_component_layers` in `check-threat-model.py`, and its test moves with it. The advisory's `NOTE:` goes to stderr.
-- **D4, T058:** it also carries the rename match, `removed` and both architecture reads. It is the least certain estimate.
-- **O3, T060:** `threat-model-records.md` still shows inventory `/1` in "Persisted Phase 1 tables".
-- **F, T088b:** the generator still writes `maestro_layer` into the `threats-md` item forms. After T053, replace the six zero counts in the expected outcomes.
-- **W2′, T064:** `stage_record()` is unchanged, so `close_stage` sets `advisories` on the record that it returns.
+- **The contract governs.** `contracts/pr2-detection.md` now has the W1′ rulings (29 to 42), after the W0′ ones. §8a is new.
+- **`tasks.md` names what W1′ left to each task,** as "from W1′ (T071a)" bullets in T064, T065, T066, T068 and T070.
+- **D4, T064:** `_renames_and_removed`, `_baseline_open`, `_baseline_file`, `_architecture_copy` and `_phase1_pins` in `tachi-stage.py` are there to reuse. The return, retry, timeout and watch cases of contract §10 are still to write.
+- **D4, T067:** the advisory channel exists. `check-threat-model.py` builds `advisories` in `_check`, and `calibration_advisory` is its model.
+- **D1, T065:** a reference-form Section 4c item is refused today, on purpose. `tp.item_keys(section)` gives an item's keys without those that the joiner fills.
+- **D1, T066, and O3, T087:** the orchestrator lines to change, with the pin that holds each:
+
+| In `orchestrator.md` | What T066 changes | Pin in `test_contract_text_374.py` |
+|---|---|---|
+| Phase 1a, step 3 and the edge cases | FR-12 by pointer to `baseline-correlation.md` | `test_phase_1a_…` |
+| The end of Phase 2 | The pass's steps: `reassess-plan`, the dispatches, the watch, the returns, `reassess-check` | `ORCHESTRATOR_RUNS`, and the test that `run_in_background` appears once |
+| Typed dispatch rule 3 | The new subcommands | `test_typed_dispatch_rule_3_…` |
+| Phase 3a | Match only carried findings that stay open | `test_phase_1a_…` |
+| Planned AGP Findings, second bullet | Outcomes come from `reassess-check` | `test_code_assigns_the_layers_…` |
+| Write the Parts: by reference, in full, RESOLVED | UPDATED and Section 4c items by reference | `test_phase_4_writes_…`, `test_a_resolved_finding_…` |
+
+- **O3, T068:** check `output-schemas.md` for text that still gives the layer, pattern or lifecycle cells to the orchestrator. F-374's `part-files.md` still describes the `/1` item forms.
+- **X, T070:** two modules are still to wire, `test_likelihood_rubric.py` and `test_reassessment_pass.py`. Until then CI doesn't run them, and the F-374 coverage is lower than it was.
+- **T074's reviewers:** `generate-threats-sarif.py` and `render-compensating-controls.py` still read Section 1's layer beside `parse_finding_layers`. It is redundant, not wrong.
+
+## Running the gate
+
+- Run the four suites at once, each in its own worktree of the commit, with `GATE_SLOTS=6`. It took 13.5 minutes. The gated list's init tests take up to 4 minutes each, so start it as soon as the commit exists.
+- Derive the module lists from the workflows again first, because T070 changes them.
 
 ## Later
 
-- **T081 (release notes)** has the PM's additions from T046. PRD-488's FR-15 says that the warning names each finding; it now counts them, and Section 8 lists them.
+- **T081 (release notes)** has the PM's sentences from W0′ and W1′. Show the maintainer ruling 36 as well: a high-stakes finding can now rate lower.
+- **PRD-488's FR-15** says that the warning names each finding; it now counts them, and Section 8 lists them.
 - **L5** must use L0's setup exactly, `--skip-report` included.
 - **When PR 2 merges:** don't name #397 in the squash body. release-please turns "Refs" into "closes".

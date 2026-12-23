@@ -153,3 +153,52 @@ Each run compared the tests it ran with pytest's own collected count, and they w
 - **T049a also corrected one sentence** of `attack-chain-patterns-shared.md`, which said that a chain can take a layer from the inventory.
 - **T088 also added the six likelihood counts,** as zeros, to the expected outcomes. T088b replaces them once T053 counts.
 - **T048a gave four loose ends an owner** in `tasks.md`: T049b, T060, T070 and T088b.
+
+# W1′ (PR 2, 2026-12-23)
+
+| Gate | Task | Outcome | Evidence |
+|---|---|---|---|
+| W1′ integrated | T071a | **Green** at `dbe0177a`, one commit from six lanes, with no known-red set. Not pushed (H5) | Totals below |
+| TW-ESC | T071a | **Not fired.** No lane is over its estimate, and 3.1 days are left on the planned windows, against 4.0 | "TW-ESC", below |
+| V3 | T071a | Not needed: FR-12 to FR-16 stay in PR 2 | The same |
+| Contract rulings | T071a | **Accepted.** The architect ruled on 14 readings (29 to 42). The PM confirmed the six that touch product intent or what users see: 35 to 38, 41 and 42 | The contract's "W1′ rulings" |
+
+## TW-ESC
+
+| Lane | Tasks | Planned (effort-days) | Elapsed, start to last commit |
+|---|---|---|---|
+| D1 | T049b, T059a, T059 | 1.15 | 40 minutes |
+| D2 | T055, T056, T057 | 1.05 | 39 minutes |
+| D3 | T050 to T054 | 1.02 | 15 minutes |
+| D4 | T058, T062, T063 | 1.40 | 40 minutes |
+| O3 | T060 | 0.43 | 8 minutes |
+| F | T061, T088b | 0.50 | 36 minutes |
+
+- **The first trigger,** a lane more than 50% over: none. At 7.1 hours a day, D4's line of 1.94 days is more than 13 hours. T058 was committed 9 minutes in, so T062 stayed with D4.
+- **The second trigger,** more than 4.0 days left: W2′ to W5′ are planned at 1.20, 0.40, 1.30 and 0.20 days, 3.10 in all. As at T048, PR 2 gets no credit for its speed so far.
+
+## Totals at `dbe0177a`
+
+| Suite | Local scratch worktrees (macOS) |
+|---|---|
+| F-374 list, 3.11 | 12,507 passed, 0 failed, 1 skipped; coverage 97.00% |
+| F-374 list, 3.9 | 12,477 passed, 0 failed, 1 skipped |
+| `tachi-pytest.yml` gated list | 878 passed, 0 failed, 1 skipped |
+| The other CI jobs' modules, with the two that T070 wires | 661 passed, 0 failed, 2 skipped |
+
+- Each run compared the tests it ran with pytest's own collected count, and they were equal.
+- **The module lists were derived again from the workflows.** T057 adds the two pattern modules to both F-374 lists. The "other" list gains three modules that W0′'s left out: `test_catalog_drift_guard.py`, `test_maestro_coverage_invariant.py` and `test_maestro_cross_surface_consistency.py`. The second one's two skips are for sample reports with no layer table.
+- **Coverage went from 98.26% to 97.00%,** because `test_reassessment_pass.py`, which covers `reassess-plan`, isn't in the F-374 list until T070.
+
+## What W1′ found
+
+- **An old baseline would have got duplicate `AGP-` findings.** Every shipped model with such a finding has a Section 7 with no Pattern column, so each carried one read as having no pattern. Ruling 42 reads it from Section 4b, through one reader that `layers` and the joiner share.
+- **Two agents tied high stakes to a risk level,** which contradicts the matrix (ruling 36). ADR-031 is amended. Model-theft's severity floor has the same flaw, but ADR-034 decided it, so T084 files a follow-up.
+- **The report's rows took a finding's own layer cell,** beside every other reader's Section 1 (ruling 38).
+
+## Deviations in W1′
+
+- **T062 wasn't written test-first.** D4 wrote T063's code before the tests. It then broke ten rules one at a time, and each broke at least one test.
+- **Small additions beyond the task list:** D3 also edited `finding-format-shared.md`, which still listed likelihood factors (T068 owns that file in W2′), and the two agents of ruling 36.
+- **The main session made three small edits** in the lanes' trees: the layer-reader list (D2), and the switch to ruling 42's reader in `tachi-stage.py` (D4) and `join-threats-md.py` (D1), each with a test.
+- **The architect also amended ADR-031,** and `tasks.md` gained what W1′ left to T064, T065, T066, T068, T070, T081, T082 and T084.
