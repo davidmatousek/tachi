@@ -130,6 +130,15 @@ One row per gate or trip-wire, recorded when it is evaluated.
 
 Each run compared the tests it ran with pytest's own collected count, and they were equal. The two skips are the ones that `prestate.md` names.
 
+**CI at `4e870d22`** (`752dff07` and the records), green on every job at the first attempt, 12 of 12. TW-CI: not fired. CI runs 51372486616, 51372486742, 51372486594, 51372486630 and 51372486600.
+
+| Job | Result |
+|---|---|
+| F-374 list, 3.11 | 11,995 passed, 5 skipped; the coverage gate passed |
+| F-374 list, 3.9 | 11,965 passed, 5 skipped |
+| Gated list | macOS: 878 passed, 1 skipped. Ubuntu: 874 passed, 5 skipped |
+| `test_sarif_identity.py` on macOS | 742 passed |
+
 ## What T046 settled
 
 - **D2's ten readings:** five accepted as built, one accepted with five word stems, and four changed. Generated `AGP-` findings are Medium, a mention of another component no longer makes an agent, and a description can show that a component keeps state. T044a changed the module, and its results on the shipped examples match the architect's measurement.

@@ -7,7 +7,7 @@
 
 ## Next Actions (W1′)
 
-1. **Check first:** #500's CI on W0′'s push. A red job goes to `debugger` before W1′'s push (TW-CI). W1′'s lanes don't wait for it.
+1. **CI is green** on W0′'s push (`4e870d22`), 12 of 12. The commit with this line is local, and goes up with W2′'s push (H5).
 2. **Cut a worktree for each lane** from the branch tip: D1, D2, D3, D4, O3 (backend, at the cap of five) and F (tester).
 3. **Run the lanes** in `agent-assignments.md`'s order:
    - D1: T049b → T059a → T059. Commit T049b as soon as it is done, for D4. T059a and T059 are one commit.
