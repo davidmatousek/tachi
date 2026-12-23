@@ -19,3 +19,16 @@ The architect's rulings are in `contracts/pr1-scoring.md` ("W0 rulings") and the
 - "The category-default flag shows only on the run that assessed the finding, and only on the finding that the scorer assessed. A same-category peer that takes its primary's assessment isn't flagged: look at the primary that its Correlation Group line names." Don't quote FR-2's 39% as the rate to expect: it counts copied peers and carried findings too.
 - "If a run folder has only `threats.sarif`, a grouped finding in a different category from its primary is now scored on its own threat text, not given its primary's score. If the file holds no threat text for it, `/tachi.risk-score` stops before any scoring and names it: restore `threats.md`, or regenerate it with `/tachi.threat-model`."
 - "The word 'trust' on its own no longer makes a zone Trusted: 'High trust zone' was read as Trusted and is now Semi-Trusted, which can raise its findings' reachability. If you mean Trusted, label the zone `Trusted`."
+
+# Rulings made in W2 (2026-12-22)
+
+The architect's P1 rulings are in the contract ("P1 rulings") and in `checkpoint-pr1.md`. The PM confirmed what users see:
+
+| # | Point | Ruling |
+|---|---|---|
+| 6 | A carried finding whose component moved to another trust zone takes that zone. A later run needs a changed line that names the component or a flow neighbour. The first run after an upgrade doesn't, and its flag is `trust-rule` | Confirmed: FR-5.3 already promises it |
+| 7 | The architecture comparison reports a moved line with every line that it passed | Confirmed. In PR 2 it can make more candidates, so T046 weighs it against FR-15's cap |
+| 8 | The printed `--rescore` command names the input folder, adds `--output-dir` when needed, and quotes folders | Confirmed |
+| 9 | "Temperature 0" is dropped from every report | Confirmed: tachi doesn't set one |
+
+The architect then ruled that a renamed zone counts as a move, and that a component listed in two zones hasn't moved while the stored zone still lists it. The draft release notes say both.

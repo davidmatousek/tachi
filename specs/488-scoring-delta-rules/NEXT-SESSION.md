@@ -1,36 +1,48 @@
-# Session continuation: Feature 488, PR 1, from W1 to W2
+# Session continuation: Feature 488, PR 1, from W2 to W3
 
-**Generated:** 2026-12-22, at the close of PR 1's first session (W0 and W1).
+**Generated:** 2026-12-22, at the close of PR 1's second session (W2, T031 to T040).
 **Branch:** `488-scoring-delta-rules`, draft PR #489 (`fix(488):`, "Refs #488").
-**Pushed code:** `eb0d0657`. CI: green on all 11 jobs (`test-results/gates.md`).
-**Local only:** the records commit on top of it. It goes out with W2's first code push, never alone (H5).
+**Pushed code:** `ec3f06ae`, with W2's records on top. CI: pending when this was written; `test-results/gates.md` has the result.
 
 ## What this session did
 
-- **W0:** T001 to T005 and T003a.
-  - The pre-state is fully green: 10,883 tests on 3.11, 10,853 on 3.9, and 878 in the gated list (`test-results/prestate.md`).
-  - The L0 control ran twice on v4.48.7 before any rubric text existed (`test-results/live-L0-control.md`).
-- **Contract gaps settled before and during W1.** The amendments and the lanes turned up about 25 open points in `contracts/pr1-scoring.md`. The architect ruled on each ("W0 rulings" at its top), and the PM confirmed the user-visible ones (`test-results/rulings-pr1.md`, which also holds extra lines for T041).
-- **W1:** T006 to T030 and T085, integrated as one commit. Locally, on scratch clones of that commit: 11,451 passed on 3.11, 11,421 on 3.9, 878 in the gated list, 474 in the other CI jobs' modules, 0 failed. Coverage 98.19%.
-- **D2, off-branch for PR 2:** T043 and T044 are built and tested (162 tests on both Pythons, 99% coverage). They are commit `bacb1970`, pinned as `refs/488/d2` in the local repository, and are **not** on the PR 1 branch. T045 cherry-picks them.
+- **T031, offline:** SC-1, SC-2, SC-3 and SC-9 meet their targets, and SC-10's table is recorded (`test-results/offline-pr1.md`).
+- **T032 to T035, live:** L1 to L4 passed, each on its first attempt. **TW-SC9 did not fire:** no second run moved a carried score (`test-results/live-L1.md` to `live-L4.md`).
+- **T036 to T038, reviews:** all three asked for changes. **T039** made them in two commits, `36489ea5` and `ec3f06ae`:
+  - a borrowed score whose primary is later RESOLVED no longer makes the stage fail for good;
+  - a carried finding follows its component to another trust zone;
+  - the architecture comparison can't hang, and it reports a component that moved;
+  - the printed `--rescore` command works when it is pasted;
+  - "temperature 0" is gone, and the smaller text, input and test gaps are closed.
+- **After T039:** the suites, T031's rows and the affected live rows were run again (`test-results/gates.md`). The architect's checkpoint is APPROVED_WITH_CONCERNS. The concerns are limits that contract section 6 states, and follow-ups below.
+- **T040:** `docs/guides/RISK_SCORE_VARIANCE.md`. **T041 is drafted** in `release-notes-pr1.md`.
+- **The points for W2's reviewers are settled** (`test-results/gates.md`).
 
-## Next Actions
+## Next Actions (W3, after the maintainer's go-ahead)
 
-1. **T031 (G-1), offline end-to-end** in a scratch clone of the committed tip. Write `test-results/offline-pr1.md`: the F-374 list with coverage, the pre-state unchanged, SC-1, SC-2 (router on `mermaid-agentic-app`), SC-3 offline, SC-9, and SC-10's band-change table.
-2. **Live rows,** with the release candidate installed from a clone of the tip into scratch adopters:
-   - T032 (L2): three baseline-aware scorings, then one on its own output. It evaluates **TW-SC9**: if the second run moves a carried score, stop the merge and go to the architect.
-   - T033 (L1) and T034 (L3) run beside it. T035 (L4) follows L2.
-   - At most two attempts per row (TW-L).
-3. **Reviews beside the live rows:** T036 (architect), T037 (code-reviewer), T038 (security-analyst).
-4. **T039** fixes what they find, with one push. **T040** publishes the variance record. Draft T041 with `rulings-pr1.md`'s extra lines.
+1. **T041:** finish the release notes.
+   - Check them against `ec3f06ae`, fill in the release number where they say "this release", and remove the draft block.
+   - Copy them into #489's body.
+2. **File the follow-ups** below (H11: export `AOD_REPO`, dry-run the titles).
+3. **T042:** merge PR 1.
+   - H10: the branch is current, and `main` equals `origin/main` by a full-tree diff.
+   - Mark #489 ready, check its title, and squash-merge it. Use the PR title as the commit subject.
+   - Confirm that the release-please PR opens. If it doesn't, push a `fix(488):` marker commit.
+   - On release: tick N13's bound and N17 (b) and (c) on #397, reopen it if it closed, and close #414 with a pointer to the release.
+4. **Then PR 2:** T046 and T048. D2's module waits at `refs/488/d2`.
 
-## Points for W2's reviewers
+## Follow-ups to file
 
-- **Methodology 5.6 still says "an LLM at temperature 0".** The phrase is older than this feature, and tachi doesn't set a temperature. It sits in the sentence that FR-9.1 rewrote, so decide whether to drop it.
-- **Summary lines print "1 findings".** The contract's exact text has no singular form, and the tests follow it.
-- **The printed `--rescore` command** shows the real output and baseline folders. The contract writes `<out>` and `<dir>` and doesn't say which is meant.
-- **ADR-018 has no `paths:` entry,** although T029 names one. The drift test leaves the ADRs out of its sweep, because they keep their history, so no test reads the file.
-- **`scripts/tachi_parsers.py` changed in PR 1** (the SARIF-only peer ruling, contract section 7), which the lane table didn't foresee. Its ratchet reads 86.0% against 44.9%.
+| From | What |
+|---|---|
+| CR-6 | A comma in a component's name splits it in Section 2, so an entry-point raise can be added or missed |
+| CR-8 | A borrowed score can name the wrong primary when the true primary's baseline row is unreadable |
+| CR-11 | A baseline `threats.md` with no Section 1 tables prints a warning that names neither the baseline nor this stage |
+| CR-12 | `name_key` repeats `tachi_parts._folded` |
+| CR-15 | A zone move that one run misses is never picked up later |
+| CR-18 | A move to a zone whose name is over 120 characters breaks the next run's reachability |
+| SEC-3, rest | A zone name with an encoded newline can still add lines at Section 3's Trust Zone line |
+| SEC-6, rest | Name matching grows with names times changed lines (10,000 names over 40,000 lines took 41 s) |
 
 ## For PR 2's T046 (architect)
 
@@ -43,13 +55,17 @@ D2 left ten readings of `contracts/pr2-detection.md` section 3 for a ruling. The
 
 The other five, and the notes for lanes D1 and T055, are in `lanes/d2/report.md` under the run root.
 
+**From W2, also for T046:**
+- `architecture_change` no longer uses `difflib`. A moved line is reported with every line that it passed, so a long move makes more candidates. Weigh that against FR-15's cap.
+- When only a zone's heading changes, no changed line names its components. PR 1 keeps their level and counts them. FR-13 also compares the levels.
+
 ## State
 
-- **Worktree:** `~/.tachi/wt/488`. The W1 lane worktrees are removed; their tips are pinned as `refs/488/<lane>`.
+- **Worktrees:** `~/.tachi/wt/488` (the branch) and `~/.tachi/wt/488-fx` (T039's lane, already integrated, safe to remove).
 - **Run root:** `~/.tachi/runs/488`:
-  - `gate.py <off|py39|gated|mods> <tree> <new outdir> [module ...]` runs the suites sharded, checks that every collected test ran, and shares four process slots across callers. The F-374 list takes 1 to 4 minutes, and the gated list about 11.
+  - `gate.py <off|py39|gated|mods> <tree> <new outdir> [module ...]` runs the suites sharded, checks that every collected test ran, and shares four process slots across callers.
   - `run.sh <adopter> '<prompt>'` starts a live run in a clean environment with both effort settings at medium.
-  - `census0.py` reads models, efforts and stop reasons from the transcripts.
+  - `w2/` holds this session's adopters (`ad/`), `row.py` (checks one live scoring run) and T031's scripts (`e2e-work/`).
 - **Reviews and rulings** (gitignored): the worktree's `.aod/results/`, `architect-488-*.md` and `product-manager-488-*.md`.
-- **Board:** #488 is at Build. The worktree's board cache matched the live field on 2026-12-22.
+- **Board:** #488 is at Build.
 - **L5 later:** it must use L0's setup exactly, `--skip-report` included.

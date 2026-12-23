@@ -368,22 +368,22 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
   Same commit as T012's split (H6, through T030) (0.20 d) — .claude/skills/tachi-shared/references/part-file-contract-shared.md, tests/scripts/test_contract_text_374.py
 - [X] T029 (W1 · X · devops) Wire `test_trust_resolver.py`, `test_scoring_rules_488.py` and `test_contract_text_488.py` into `f374-offline` and `f374-py39-floor` in one commit (H6). Add `paths:` entries for each module, and for each input that no existing glob covers: `docs/architecture/01_system_design/README.md`, `docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md`, and `specs/488-scoring-delta-rules/contracts/pr1-scoring.md` if the test reads it (architect M-7). The gated scripts are already in `coverage-f374.ini` (0.10 d) — .github/workflows/tachi-install-fidelity.yml
 - [X] T030 (W1 · G · orchestrator) Integrate W1's lanes S1, S2, S3, S4, T and F as one commit: `git cherry-pick --no-commit` of each lane, then one commit. pr1 §1's vocabulary copies and H6's lock-step then land together (L-6). Push once (H5). G-0: CI green. T043 and T044 (D2) stay off-branch (0.25 d) — specs/488-scoring-delta-rules/test-results/gates.md
-- [ ] T031 (W2 · E2E · tester) Offline end-to-end in a scratch clone:
+- [X] T031 (W2 · E2E · tester) Offline end-to-end in a scratch clone:
   - the full F-374 list and the new modules, with coverage of at least 80% (`coverage-f374.ini`);
   - the pre-state's failures unchanged (T001);
   - SC-1, SC-2 (router on `mermaid-agentic-app`'s set), SC-3 offline and SC-9;
   - SC-10's band-change table, by category, up and down (0.25 d) — specs/488-scoring-delta-rules/test-results/offline-pr1.md
-- [ ] T032 (W2 · L · tester) [MANUAL-ONLY] L2:
+- [X] T032 (W2 · L · tester) [MANUAL-ONLY] L2:
   - three baseline-aware scorings of the fixture's release candidate, then one more run on its own output (SC-9);
   - record SC-1 and SC-8's half, and evaluate TW-SC9 (0.30 d) — specs/488-scoring-delta-rules/test-results/live-L2.md
-- [ ] T033 [P] (W2 · L′ · tester) [MANUAL-ONLY] L1: three fresh scorings of a copy of `examples/ascii-web-api`'s committed `threats.md`. Record `score_variance.py`'s table, the gateway's reachability and reason (SC-3), the unmatched-endpoint count, and SC-1 (each fresh row's CVSS equals its vector's score; PM I-1) (0.25 d) — specs/488-scoring-delta-rules/test-results/live-L1.md
-- [ ] T034 [P] (W2 · L′ · tester) [MANUAL-ONLY] L3: score `examples/mermaid-agentic-app`. Record the units sent to the scorer (RK-4's cost) and SC-2 (0.15 d) — specs/488-scoring-delta-rules/test-results/live-L3.md
-- [ ] T035 (W2 · L · tester) [MANUAL-ONLY] L4: `/tachi.compensating-controls` on L2's output reads the new flags without error (0.10 d) — specs/488-scoring-delta-rules/test-results/live-L4.md
-- [ ] T036 [P] (W2 · ADR · architect) Checkpoint P1, over PR 1's diff against the contract (0.15 d) — specs/488-scoring-delta-rules/test-results/checkpoint-pr1.md
-- [ ] T037 [P] (W2 · REV · code-reviewer) Code review of PR 1's diff (0.15 d) — specs/488-scoring-delta-rules/test-results/review-pr1.md
-- [ ] T038 [P] (W2 · SEC · security-analyst) Security scan of PR 1: the pinned-input reads and caps, `raised_by` validation, label escaping, and no regex built from input (FR-22) (0.10 d) — specs/488-scoring-delta-rules/test-results/security-pr1.md
-- [ ] T039 (W2 · FX · senior-backend-engineer) Conditional: fix the findings of T031 to T038 in the files they name, then re-run the affected rows once (0.30 d, priced) — files named by the finding
-- [ ] T040 (W2 · PM · product-manager) Publish the observed range from L1 and L2 in S-9's format, as the observed range and not a guarantee, covering scoring only. The guide isn't installed. Methodology 5.6 cites it by its repository URL (T024a, T026), so `INSTALL_MANIFEST.md` doesn't change (L-11) (0.10 d) — docs/guides/RISK_SCORE_VARIANCE.md
+- [X] T033 [P] (W2 · L′ · tester) [MANUAL-ONLY] L1: three fresh scorings of a copy of `examples/ascii-web-api`'s committed `threats.md`. Record `score_variance.py`'s table, the gateway's reachability and reason (SC-3), the unmatched-endpoint count, and SC-1 (each fresh row's CVSS equals its vector's score; PM I-1) (0.25 d) — specs/488-scoring-delta-rules/test-results/live-L1.md
+- [X] T034 [P] (W2 · L′ · tester) [MANUAL-ONLY] L3: score `examples/mermaid-agentic-app`. Record the units sent to the scorer (RK-4's cost) and SC-2 (0.15 d) — specs/488-scoring-delta-rules/test-results/live-L3.md
+- [X] T035 (W2 · L · tester) [MANUAL-ONLY] L4: `/tachi.compensating-controls` on L2's output reads the new flags without error (0.10 d) — specs/488-scoring-delta-rules/test-results/live-L4.md
+- [X] T036 [P] (W2 · ADR · architect) Checkpoint P1, over PR 1's diff against the contract (0.15 d) — specs/488-scoring-delta-rules/test-results/checkpoint-pr1.md
+- [X] T037 [P] (W2 · REV · code-reviewer) Code review of PR 1's diff (0.15 d) — specs/488-scoring-delta-rules/test-results/review-pr1.md
+- [X] T038 [P] (W2 · SEC · security-analyst) Security scan of PR 1: the pinned-input reads and caps, `raised_by` validation, label escaping, and no regex built from input (FR-22) (0.10 d) — specs/488-scoring-delta-rules/test-results/security-pr1.md
+- [X] T039 (W2 · FX · senior-backend-engineer) Conditional: fix the findings of T031 to T038 in the files they name, then re-run the affected rows once (0.30 d, priced) — files named by the finding
+- [X] T040 (W2 · PM · product-manager) Publish the observed range from L1 and L2 in S-9's format, as the observed range and not a guarantee, covering scoring only. The guide isn't installed. Methodology 5.6 cites it by its repository URL (T024a, T026), so `INSTALL_MANIFEST.md` doesn't change (L-11) (0.10 d) — docs/guides/RISK_SCORE_VARIANCE.md
 
 ## Phase 1.8: PR 1 close-out (W3)
 
