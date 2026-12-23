@@ -639,14 +639,14 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 - [ ] T071 (W2′ · G · orchestrator) Integrate W2′'s lanes (D1, D4, O3, X) onto T071a's commit by cherry-pick, commit, and push once for W1′ and W2′ (H5) (0.15 d) — specs/488-scoring-delta-rules/test-results/gates.md
 **W3′ rule (L-10):** a HIGH from T072 to T075 is fixed by FX before T076 and T077 start, in the files it names, with one push. Other findings wait for T079.
 
-- [ ] T072 (W3′ · E2E · tester) Offline end-to-end in a scratch clone:
+- [X] T072 (W3′ · E2E · tester) Offline end-to-end in a scratch clone:
   - SC-4(a), SC-4(c), SC-5's code half, SC-6 and SC-7;
   - a PR 1-written baseline loads (S-17);
   - coverage of at least 80%;
   - pre-state failures unchanged (0.30 d) — specs/488-scoring-delta-rules/test-results/offline-pr2.md
-- [ ] T073 [P] (W3′ · ADR · architect) Checkpoint P1′, over PR 2's diff against the contract (0.15 d) — specs/488-scoring-delta-rules/test-results/checkpoint-pr2.md
-- [ ] T074 [P] (W3′ · REV · code-reviewer) Code review of PR 2's diff (0.15 d) — specs/488-scoring-delta-rules/test-results/review-pr2.md
-- [ ] T075 [P] (W3′ · SEC · security-analyst) Security scan of PR 2: the return files and verdicts as untrusted input, `carried_data` marking, path guards, caps, and forbidden characters (FR-22, RK-7) (0.15 d) — specs/488-scoring-delta-rules/test-results/security-pr2.md
+- [X] T073 [P] (W3′ · ADR · architect) Checkpoint P1′, over PR 2's diff against the contract (0.15 d) — specs/488-scoring-delta-rules/test-results/checkpoint-pr2.md
+- [X] T074 [P] (W3′ · REV · code-reviewer) Code review of PR 2's diff (0.15 d) — specs/488-scoring-delta-rules/test-results/review-pr2.md
+- [X] T075 [P] (W3′ · SEC · security-analyst) Security scan of PR 2: the return files and verdicts as untrusted input, `carried_data` marking, path guards, caps, and forbidden characters (FR-22, RK-7) (0.15 d) — specs/488-scoring-delta-rules/test-results/security-pr2.md
 - [ ] T076 [P] (W4′ · L′ · tester) [MANUAL-ONLY] L5, in a second tester session beside L6: two `/tachi.threat-model` runs on `examples/mermaid-agentic-app` with the release candidate. Compare the likelihood distribution with L0's (descriptive only, RK-8). Record:
   - the layers of components whose name decides them, which must be identical (SC-5);
   - the count of components whose layer differs between the two runs, among those decided by type or description;
@@ -664,6 +664,9 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 
   The PM writes its own record, not `gates.md` (L-9) (0.10 d) — specs/488-scoring-delta-rules/test-results/rulings-pr2.md
 - [ ] T079 (W4′ · FX · senior-backend-engineer) The priced fix wave: fix L5's and L6's findings (and T072 to T075's) in the files they name. Apply any `WATCH_SECONDS_REASSESS` re-amend that T078 rules on, in `scripts/tachi-stage.py`, so that T080 runs on it. Then push once, with T079a's text in the same commit (architect M-11, team-lead W-8) (0.40 d) — files named by the findings; scripts/tachi-stage.py
+  - from W3′ (T072 to T075; the records hold each fix and its files): EE-1 to EE-3 (`offline-pr2.md`), CK-1 to CK-7 (`checkpoint-pr2.md`), RV-1 to RV-8 (`review-pr2.md`) and SX-2 to SX-6 (`security-pr2.md`). SX-1, the one HIGH, was fixed in W3′ (`b94ebf5d`);
+  - from W3′'s FX lane: `parse_reference_set` is quadratic on an unclosed fence under Section 9 (an open fence and 20,000 blank lines take 1.4 s, so a few MB take hours). It is on `main` too. The fix, in `scripts/tachi_parsers.py`'s Section 9 fence pattern, needs its own equivalence test; `gates.md` (W3′) has the timings;
+  - the architect's proposed rulings 51 to 56 (`checkpoint-pr2.md`) go into the contract once T078 has the PM's word on 51, 52 and 56, which users see. CK-1 needs ruling 55, CK-3 ruling 56, and CK-2 and RV-7 ruling 54 (delete the V3 branch unless L6 fires V3)
 - [ ] T079a [P] (W4′ · ADR · architect) Beside T079: any `WATCH_SECONDS_REASSESS` re-amend in ADR-050 D6 and pr2 §5, landing in T079's commit (0.05 d) — docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md, specs/488-scoring-delta-rules/contracts/pr2-detection.md
 - [ ] T080 (W4′ · L · tester) [MANUAL-ONLY] Contingent: re-run L6 on the fix build. This is attempt 2, and TW-L holds (0.30 d) — specs/488-scoring-delta-rules/test-results/live-L6-a2.md
 

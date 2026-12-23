@@ -272,3 +272,49 @@ Memory peaked at 2.3 GB. The one thing not covered is a real x86_64 kernel and r
 - **D1 added one thing the contract didn't state:** a retry's Agent `description` is `<route> retry` (ruling 47).
 - **The main session added one commit beyond the task list,** `a54e731a`: TW-CI's diagnostic bounds on the 3.9 job. It is the debugger's patch, and it replaces an earlier `--timeout=120` that was never pushed.
 - **Lane worktrees** were named `d4v`, `d1v`, `o3v` and `xv`, because every earlier lane name already has a `refs/488/` ref. Their tips are pinned under those names.
+
+# W3′ (PR 2, 2026-12-23)
+
+| Gate | Task | Outcome | Evidence |
+|---|---|---|---|
+| TW-CI, step 0 | T071 | **Cause found locally, not yet confirmed in CI.** `a54e731a` and the records were pushed (`37fa103d`), the session's one push. `f374-py39-floor` was cancelled a third time with no log, although the step had its own `timeout` and a per-test timeout. The debugger then found the cause (below) and fixed it in `d1ff46fa`, which isn't pushed. T071 stays open until that job is green | CI job 158982177088; "TW-CI's cause", below |
+| G-3, offline end-to-end | T072 | **Passed** at `37fa103d`. SC-4(a), SC-4(c), SC-5's code half, SC-6 (22 to 0), SC-7 and S-17 meet their targets. Coverage 98.34%. No HIGH | `offline-pr2.md` |
+| Checkpoint P1′ | T073 | **APPROVED_WITH_CONCERNS.** All 50 rulings are in the code or the text they name. 0 HIGH, 1 MEDIUM (CK-1), 6 LOW. Six readings are proposed as rulings 51 to 56; 51, 52 and 56 touch what users see | `checkpoint-pr2.md` |
+| Code review | T074 | **APPROVED_WITH_CONCERNS.** 0 HIGH, 1 MEDIUM (RV-1), 7 LOW. 16 of 17 broken rules were caught by the tests | `review-pr2.md` |
+| Security review | T075 | **CHANGES_REQUESTED.** 1 HIGH (SX-1), 3 MEDIUM, 2 LOW | `security-pr2.md` |
+| L-10 | FX | **SX-1 fixed**, test-first, in `b94ebf5d` (`scripts/tachi_parsers.py` and its test). Gated with the TW-CI fix at `d1ff46fa`. Not pushed: step 0 used the push | Totals below |
+
+## TW-CI's cause
+
+- **One test ID of 1,048,683 characters.** A parameter of `test_tachi_stage.py`, added in W1′ (`dbe0177a`), held `b"x" * (1024 * 1024 + 1)`. `pytest -v` prints the ID on one line.
+- **The runner stalls on that line, not pytest.** GitHub's runner masks secrets in time quadratic in a line's length (actions/runner#4798, open). Its signature is this job's: the step's own timeout never fires, the job ends at its limit plus the five-minute cancel timeout, and no log is stored. The runner took 0.2 s on a 16,551-character line of letters in the last green job's log, which puts this line near 800 s, past the 600 s limit.
+- **Only 3.9 is hit.** That job gets pytest 8.4.2, which prints the whole value. The 3.11 job gets pytest 9.2.0, which prints `[copy2]`. The last green 3.9 job's longest line was 200,147 characters of `[`, which cost the runner 0.04 s.
+- **Not resources.** On Linux 3.9, the 25 modules as the job runs them peaked at 556 MB summed, 9 processes and 10 threads, with no kill signal.
+- **The fix (`d1ff46fa`):** short IDs for the two long parameters; `tests/conftest.py` refuses a test ID over 32,768 characters at collection, with a test written first; and `a54e731a`'s diagnostic bounds are removed, because they can't help here.
+
+## Totals at `d1ff46fa` (`b94ebf5d` and `d1ff46fa` on `37fa103d`)
+
+| Suite | Local scratch worktrees (macOS) |
+|---|---|
+| F-374 list, 3.11 | 12,905 passed, 0 failed, 1 skipped; coverage 98.34% |
+| F-374 list, 3.9 | 12,875 passed, 0 failed, 1 skipped |
+| `tachi-pytest.yml` gated list | 878 passed, 0 failed, 1 skipped |
+| The other CI jobs' modules | 476 passed, 0 failed, 2 skipped |
+
+- The module lists were derived again from the workflows, and are unchanged. Each run compared the tests it ran with pytest's own collected count, and they were equal.
+- Against W2′: three new tests, two of FX's and the debugger's one. The skips are the ones `prestate.md` names, and, in the other list, the two MAESTRO-table skips.
+- `b94ebf5d` alone ran the 3.11, 3.9 and other lists green before the debugger's commit landed (12,904, 12,874 and 476 passed).
+
+## What W3′ found, for W4′
+
+- **SX-1 (HIGH, fixed):** reading a carried `AGP-` pattern was quadratic in the baseline's `AGP-` rows. 20,000 rows took 50 s, and now take 0.2 s. The result is unchanged, as a test against the row-by-row rule over random baselines shows.
+- **One more quadratic path, found by FX, on `main` too:** `parse_reference_set` on an unclosed fence under Section 9. An open fence followed by 5,000, 10,000 and 20,000 blank lines took 0.09, 0.36 and 1.42 s, so a few MB of crafted baseline take hours. It is outside SX-1, so it goes to T079 with its own equivalence test.
+- **The MEDIUM findings for T079:** CK-1 (the check doesn't hold its `--baseline` to the pinned one), RV-1 (a comma in a component name makes a false trust-level candidate), EE-1 (an out-of-range baseline level fails the batch), SX-2 (name matching on a crafted baseline), SX-3 (baseline text outside `carried_data`) and SX-4 (an edited `plan.json` or `checked.json` passes).
+- **For L6 (T077):** the checkpoint lists five first-run things to log, among them whether the threat agents reply with verdicts. Only 2 of the `arch-change` fixture's 16 components get a layer; the rest are Unclassified, as the contract's word lists give.
+
+## Deviations in W3′
+
+- **The push came first,** at step 0, by the main session's choice, so that the CI job ran beside the reviews. FX's fix therefore waits for the next push.
+- **The debugger ran in W3′,** after the third cancellation, in its own worktree. Its fix (`d1ff46fa`) is outside L-10's files, under step 0's rule that a hang is fixed before T072's results count. T072's suites ran at `37fa103d`, and the gate repeated them at `d1ff46fa`.
+- **The four reviews ran beside one another** in worktrees of `37fa103d`, and each wrote only its record. Each tree was clean but for its record when it returned.
+- **`derive-mods.py`** (in the run directory) missed the 3.9 job after `a54e731a` wrote `python3 -u -m pytest`. Its pattern now allows `-u`.
