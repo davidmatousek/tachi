@@ -444,11 +444,8 @@ jobs:
         run: pip install 'pytest>=8' 'pytest-timeout>=2' 'pyyaml>=6'
 
       - name: Run the F-374 suite on the Python 3.9 floor (S-11)
-        # Diagnostic bounds: this job hit its 10-minute limit twice at 5a39ca8a with no log, and no local run hangs. Each test,
-        # and the step, now end in time to keep a log that names what hung.
         run: |
-          ulimit -v 6291456
-          timeout --signal=INT --kill-after=30 420 python3 -u -m pytest \
+          python3 -m pytest \
             tests/scripts/test_tachi_parts.py \
             tests/scripts/test_tachi_stage.py \
             tests/scripts/test_tachi_scoring_rules.py \
@@ -474,7 +471,7 @@ jobs:
             tests/scripts/test_contract_text_488.py \
             tests/scripts/test_reference_paths.py \
             tests/scripts/test_cvss_category_defaults.py \
-            -v --timeout=60 --timeout-method=thread
+            -v
 
   # F-374 (T022, T047, T039, T114, ADR-050 D16), W1 to W3 and PR 2's W2': the one module whose real
   # case-insensitive-volume case needs a macOS runner (D7, KB 24), because macOS is the platform most adopters use. The

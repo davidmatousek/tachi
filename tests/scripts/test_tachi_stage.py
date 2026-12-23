@@ -9283,7 +9283,7 @@ def test_layers_takes_exactly_one_of_its_two_baseline_flags(stage, cli, tmp_path
     assert cli("layers", "--out", h.out, *flags).code == 2
 
 
-@pytest.mark.parametrize("copy", [None, b"\xff\xfe", b"x" * (1024 * 1024 + 1)])
+@pytest.mark.parametrize("copy", [None, b"\xff\xfe", b"x" * (1024 * 1024 + 1)], ids=["missing", "not-utf-8", "over-1-mib"])
 def test_an_architecture_copy_that_cannot_be_read_gives_the_state_unknown(stage, cli, tmp_path, monkeypatch, copy):
     h = layers_run(stage, cli, tmp_path, monkeypatch, architecture="Orchestrator\n")
     path = put_run_baseline(tmp_path, agp_baseline([("S-1", "none", "Orchestrator")]))

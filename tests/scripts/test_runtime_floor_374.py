@@ -50,11 +50,12 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
-from ..conftest import load_references
+from ..conftest import MAX_TEST_ID, load_references, pytest_collection_modifyitems
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -1231,3 +1232,18 @@ def test_entry_scripts_refuse_python_below_39_before_importing_anything(name, sh
     assert "3.8.18" in proc.stderr, "the refusal must name the version it found: %r" % proc.stderr
     assert sorted(set(report["imports"]) - {"__future__", "sys"}) == [], "an import ran before the guard: %s" % report["imports"]
     assert sorted(set(report["new_modules"]) - {"__future__"}) == [], report["new_modules"]
+
+
+# ---- the floor job's own log. Its pytest is the last to support 3.9, and it prints a parameter's whole value in the test ID.
+
+
+def test_a_test_id_too_long_for_a_ci_log_line_stops_collection():
+    """GitHub's runner masks secrets in time quadratic in a line's length (actions/runner#4798), so one 1 MB ID hangs the job."""
+    short = types.SimpleNamespace(nodeid="m.py::test_short[ok]")
+    long = types.SimpleNamespace(nodeid="m.py::test_long[" + "x" * MAX_TEST_ID + "]")
+    pytest_collection_modifyitems([short])
+    with pytest.raises(pytest.UsageError) as refused:
+        pytest_collection_modifyitems([short, long])
+    message = str(refused.value)
+    assert "m.py::test_long[" in message and "test_short" not in message
+    assert len(message) < 1000, "the refusal must not print the long ID itself"

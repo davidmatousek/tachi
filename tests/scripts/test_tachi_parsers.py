@@ -2011,7 +2011,7 @@ def test_the_claim_rule_holds_in_the_fallback_with_the_groups_in_section_order()
 
 @pytest.mark.parametrize("text", [
     "", "   ", "not json", "{", '{"runs": [', "[1, 2", "{'runs': []}", '{"a": NaN}', '{"a": Infinity}', '{"a": -Infinity}',
-    '{"a": ' + "9" * 25 + "}", "[" * 200000, '{"a":' * 5000 + "1" + "}" * 5000, '{"a": 1e999999999999999999999999}',
+    '{"a": ' + "9" * 25 + "}", pytest.param("[" * 200000, id="200000-open-brackets"), '{"a":' * 5000 + "1" + "}" * 5000, '{"a": 1e999999999999999999999999}',
 ])
 def test_text_that_is_not_json_raises_value_error_and_never_echoes_it(text):
     with pytest.raises(ValueError) as raised:
