@@ -78,6 +78,7 @@ REQUIRED_NOW = (
     "attack-chains.py",  # lane OC: T115 to T117
     "assemble-report.py",  # lane T: T108 and T109
     "check-threat-model.py",  # lane OC (W3'): T095 and T096; T098 wires it
+    "tachi_maestro_rules.py",  # F-488 PR 2 (T045): a helper, so it takes no core-path driver
 )
 
 # Scripts a later wave adds, with the wave that lands each. While one is missing its checks skip with

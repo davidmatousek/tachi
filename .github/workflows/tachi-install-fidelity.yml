@@ -210,6 +210,10 @@ on:
       - tests/scripts/generate_large_arch_fixture.py  # F-374 (T020) — the fixture generator test_fixture_374.py drives
       - tests/scripts/fixtures/large_arch/**          # F-374 (T019) — the synthetic large-architecture fixture (S-4)
       - tests/scripts/coverage-f374.ini               # F-374 (D16) — the coverage gate's config
+      # --- Feature 488, PR 2 (T045): one new module for f374-offline and
+      #     f374-py39-floor. Its other inputs match entries above: scripts/*.py,
+      #     the skill references, the agents and the shipped examples ---
+      - tests/scripts/test_maestro_rules.py           # F-488 (T043) — the layer, pattern, AGP- and routing rules
   push:
     branches: [main]
     paths: *fidelity_paths
@@ -372,6 +376,7 @@ jobs:
             tests/scripts/test_tachi_scoring_rules.py \
             tests/scripts/test_trust_resolver.py \
             tests/scripts/test_scoring_rules_488.py \
+            tests/scripts/test_maestro_rules.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \
@@ -428,6 +433,7 @@ jobs:
             tests/scripts/test_tachi_scoring_rules.py \
             tests/scripts/test_trust_resolver.py \
             tests/scripts/test_scoring_rules_488.py \
+            tests/scripts/test_maestro_rules.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \
