@@ -1,51 +1,40 @@
-# Session continuation: Feature 488, from PR 1's release to PR 2's W0′
+# Session continuation: Feature 488, PR 2 from W0′ to W1′
 
-**Generated:** 2026-12-23, at the close of PR 1 (W3, T041 and T042).
-**PR 1 is released:** #489 merged as `dd9b0df4`, and v4.48.8 is published (#499, `1d31e508`). #488 stays open for PR 2.
-**Next:** PR 2's W0′, on a new branch, `488-detection`, cut from `main`.
-**Local only:** one records commit on `488-scoring-delta-rules`, with this file, T042's tick and W3's gates. It isn't pushed. T045 cherry-picks it onto `488-detection`.
+**Generated:** 2026-12-23, at the close of W0′ (T044a to T049a, T086, T088).
+**Branch:** `488-detection`, draft PR #500 ("Closes #488"). 58 of 99 tasks are done.
+**W1′'s base:** `752dff07`, the integration commit, or the records commit on top of it. It is green on every suite.
+**PR 1** is released as v4.48.8.
 
-## What W3 did
+## Next Actions (W1′)
 
-- **T041:** the PM signed off the release notes after eight wording changes. They are #489's body and the v4.48.8 release page.
-- **T042:** merged and released. #397 has N13's bound and N17 (b) and (c) ticked, and #414 is closed.
-- **Follow-ups filed:** #490 (CR-6), #491 (CR-8), #492 (CR-11), #493 (CR-12), #494 (CR-15), #495 (CR-18), #496 (SEC-3), #497 (SEC-6).
+1. **Check first:** #500's CI on W0′'s push. A red job goes to `debugger` before W1′'s push (TW-CI). W1′'s lanes don't wait for it.
+2. **Cut a worktree for each lane** from the branch tip: D1, D2, D3, D4, O3 (backend, at the cap of five) and F (tester).
+3. **Run the lanes** in `agent-assignments.md`'s order:
+   - D1: T049b → T059a → T059. Commit T049b as soon as it is done, for D4. T059a and T059 are one commit.
+   - D2: T055 → T056 → T057. Commit T056's `component_layers` first, for D3 and D4.
+   - D3: T052 → T050 → T051 → T054 → T053.
+   - D4: T058 → T062 → T063.
+   - O3: T060.
+   - F: T061 (commit it for D4's T062) → T088b.
+4. **T071a:** integrate them as one green commit, and don't push (H5). Evaluate TW-ESC, and record it in `gates.md`. If it fires, the PM rules on V3 before W2′.
 
-## Next Actions (W0′)
+**TW-ESC:** a lane more than 50% over, or more than 4.0 days left. D4 paces, with its line at 1.94 days. If T058 isn't committed by 0.75 days, give T062 to O3.
 
-1. **Check first:** `main`'s CI is green at `1d31e508`. It was still running when this was written; that commit changes only version strings and the changelog.
-2. **T046, not started.** The architect drafts PR 2's amendments in a new worktree off `origin/main`, with the points below. The PM confirms them, and the architect marks them Accepted.
-3. **T048:** TW-ADR, and TW-0 again on PR 1's actuals. No W0′ build task starts before it.
-4. **T045:** cut `488-detection` from `origin/main`. Cherry-pick the records commit, D2's module (`refs/488/d2`) and T046's accepted text. Wire the module in the same commit (H6), push, and open the draft PR.
-5. **Beside T045:** T049 (D1, from `main`), T086 (O3), T088 (F) and T047 (PM). T049a (D4) edits `test_runtime_floor_374.py` only on T045's commit.
-6. **T048a:** integrate them as one green commit, and push once.
+## What the lanes need to know
 
-**When PR 2 merges:** "Refs" is enough for release-please to close an issue. PR 2 does close #488, but don't name #397 in its squash body.
+- **The contract governs.** `contracts/pr2-detection.md` was amended on 2026-12-23. Its "W0′ rulings" come first, §11 has every key set and limit, and §12 the commands. Where `tasks.md` words an interface differently, the contract wins.
+- **D1:** T049b also builds `LAYER_NAMES`, `line_list` and `load_json_text`. `validate_layers` refuses duplicate names, and `validate_agp_plan` refuses an ID that repeats.
+- **D2, T055:** when the reference has the new words, remove the temporary word map from `test_maestro_rules.py` (`REFERENCE_WORDS`, `ADDED_WORDS`), or the drift test fails.
+- **D2, T056:** until `component_layers` lands, a finding with a blank Section 7 layer drops out of the chains, even if Section 1 has its component's layer. T056 restores it. A file with no layer column in Section 1 keeps its findings' own layers (ruling 13).
+- **D3, T052:** take the sets and expected results from `test-results/p12-thresholds.md`. L0's second run is 10 of 67.
+- **D3, T053:** it replaces `_component_layers` in `check-threat-model.py`, and its test moves with it. The advisory's `NOTE:` goes to stderr.
+- **D4, T058:** it also carries the rename match, `removed` and both architecture reads. It is the least certain estimate.
+- **O3, T060:** `threat-model-records.md` still shows inventory `/1` in "Persisted Phase 1 tables".
+- **F, T088b:** the generator still writes `maestro_layer` into the `threats-md` item forms. After T053, replace the six zero counts in the expected outcomes.
+- **W2′, T064:** `stage_record()` is unchanged, so `close_stage` sets `advisories` on the record that it returns.
 
-## For PR 2's T046 (architect)
+## Later
 
-D2 left ten readings of `contracts/pr2-detection.md` section 3 for a ruling. These change results:
-- Component tokens match a component's name and type, not its description. So `maestro-reference` gets no temporal `AGP-` finding, and a carried one there would resolve as `rule-change`.
-- An agent is a Process that a dispatch keyword names in its name **or description**, so a mere mention counts. In `maestro-reference`, two `AGP-` findings then target "Physician Clinical Portal".
-- Whole words are strict: "cascade" doesn't match "cascading".
-- `AGP-` impact is HIGH, from the contract (MEDIUM today), and the tokens ASI-07, ASI-06 and ASI-08 were assigned without a source text.
-- `GateResult` has one extra field, `persistent_state`.
-
-The other five, and the notes for lanes D1 and T055, are in `lanes/d2/report.md` under the run root.
-
-**From W2, also for T046:**
-- `architecture_change` no longer uses `difflib`. A moved line is reported with every line that it passed, so a long move makes more candidates. Weigh that against FR-15's cap.
-- When only a zone's heading changes, no changed line names its components. PR 1 keeps their level and counts them. FR-13 also compares the levels.
-
-## State
-
-- **Worktrees:** `~/.tachi/wt/488` (PR 1's branch, merged; it holds the unpushed records commit and the gitignored reviews) and `~/.tachi/wt/488-fx` (T039's lane, already integrated, safe to remove).
-- **The main checkout** is at `83b1cf2d`, two commits behind `origin/main`. Fast-forward it before H10's check.
-- **Run root:** `~/.tachi/runs/488`:
-  - `gate.py <off|py39|gated|mods> <tree> <new outdir> [module ...]` runs the suites sharded, checks that every collected test ran, and shares four process slots across callers.
-  - `run.sh <adopter> '<prompt>'` starts a live run in a clean environment with both effort settings at medium.
-  - `lanes/d2/report.md` has D2's readings and its notes for lanes D1 and T055.
-  - `w2/` holds PR 1's adopters (`ad/`), `row.py` (checks one live scoring run) and T031's scripts (`e2e-work/`).
-- **Reviews and rulings** (gitignored): PR 1's worktree, `.aod/results/`, `architect-488-*.md` and `product-manager-488-*.md`.
-- **Board:** #488 is at Build. Its cache is in PR 1's worktree, `.aod/memory/github-project.json`: copy it into any new worktree before a board command (#464).
-- **L5 later:** it must use L0's setup exactly, `--skip-report` included.
+- **T081 (release notes)** has the PM's additions from T046. PRD-488's FR-15 says that the warning names each finding; it now counts them, and Section 8 lists them.
+- **L5** must use L0's setup exactly, `--skip-report` included.
+- **When PR 2 merges:** don't name #397 in the squash body. release-please turns "Refs" into "closes".
