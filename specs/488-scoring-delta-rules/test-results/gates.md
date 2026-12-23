@@ -39,6 +39,7 @@ One row per gate or trip-wire, recorded when it is evaluated.
 | G-1, offline end-to-end | T031 | **Passed** at `5c219799`. SC-1, SC-2, SC-3 and SC-9 meet their targets, and SC-10 is reported. Repeated after T039, below | `offline-pr1.md` |
 | G-2, live PR 1 | T032 to T035 | **Passed**, each row on its first attempt. Main session `claude-opus-5-6`, agents `claude-sonnet-5-6`, medium effort on every response, no `max_tokens` stop | `live-L1.md` to `live-L4.md` |
 | TW-SC9 | T032 | **Not fired.** The fourth run moved 0 of 346 carried scores. Two added runs, one with all 408 findings carried and one after an upgrade, moved 0 too | `live-L2.md` |
+| TW-CI | T039 | Not fired: one push, `884052ae`, green on every job at the first attempt. CI runs 51213331046, 51213330928, 51213331304, 51213331027 and 51213331134 | "CI at `884052ae`", below |
 | TW-L | T032 to T035 | Not fired: no row needed a second attempt | the same |
 | Checkpoint P1 | T036 | **APPROVED_WITH_CONCERNS** after T039. The concerns are limits that contract section 6 states | `checkpoint-pr1.md` |
 | Code review | T037 | Changes requested. All must-fix items are closed in T039, and no further review is needed | `review-pr1.md` |
@@ -57,6 +58,16 @@ One row per gate or trip-wire, recorded when it is evaluated.
 - **T031's offline rows** were repeated on both commits. All 9,112 finding rows match the first pass, so no SC-10 number moved.
 - **The affected live rows** were run once more, on `36489ea5`, and no carried score moved. They weren't repeated on `ec3f06ae`: it changes only how a zone move is recognized, and no live input has one.
 - **One local environment error, on `36489ea5`.** Two tests in `test_extract_report_data.py` had setup errors: headless Chromium closed its connection while it drew a diagram, with the other suites and the live runs on the same machine. PR 1 changes neither that script nor its test. The module passed when it was run again on that commit, 54 of 54, and it passed on `ec3f06ae`.
+
+**CI at `884052ae`** (`ec3f06ae` and the records):
+
+| Job | Result |
+|---|---|
+| F-374 list, 3.11 | 11,501 passed, 5 skipped; coverage 98.21% |
+| F-374 list, 3.9 | 11,471 passed, 5 skipped |
+| Gated list | macOS: 878 passed, 1 skipped. Ubuntu: 874 passed, 5 skipped |
+| `test_sarif_identity.py` on macOS | 742 passed |
+| Parser coverage ratchet | 86.0% (floor 44.9%) |
 
 ## Points for W2's reviewers, settled
 

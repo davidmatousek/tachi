@@ -2,7 +2,8 @@
 
 **Generated:** 2026-12-22, at the close of PR 1's second session (W2, T031 to T040).
 **Branch:** `488-scoring-delta-rules`, draft PR #489 (`fix(488):`, "Refs #488").
-**Pushed code:** `ec3f06ae`, with W2's records on top. CI: pending when this was written; `test-results/gates.md` has the result.
+**Pushed:** `884052ae`: the code is `ec3f06ae`, with W2's records on top. CI: green on every job (`test-results/gates.md`).
+**Local only:** one records commit on top of it. A squash-merge doesn't need it on the branch, but push it before T042 if `main` should have it. That push reruns the matrix, so put T041's release notes in the same one.
 
 ## What this session did
 
