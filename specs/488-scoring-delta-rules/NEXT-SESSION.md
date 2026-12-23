@@ -3,7 +3,7 @@
 **Generated:** 2026-12-22, at the close of PR 1's second session (W2, T031 to T040).
 **Branch:** `488-scoring-delta-rules`, draft PR #489 (`fix(488):`, "Refs #488").
 **Pushed:** `884052ae`: the code is `ec3f06ae`, with W2's records on top. CI: green on every job (`test-results/gates.md`).
-**Local only:** one records commit on top of it. A squash-merge doesn't need it on the branch, but push it before T042 if `main` should have it. That push reruns the matrix, so put T041's release notes in the same one.
+**W3:** T041's push carries the notes and the W2 records. T042 merges it.
 
 ## What this session did
 
@@ -16,14 +16,12 @@
   - the printed `--rescore` command works when it is pasted;
   - "temperature 0" is gone, and the smaller text, input and test gaps are closed.
 - **After T039:** the suites, T031's rows and the affected live rows were run again (`test-results/gates.md`). The architect's checkpoint is APPROVED_WITH_CONCERNS. The concerns are limits that contract section 6 states, and follow-ups below.
-- **T040:** `docs/guides/RISK_SCORE_VARIANCE.md`. **T041 is drafted** in `release-notes-pr1.md`.
+- **T040:** `docs/guides/RISK_SCORE_VARIANCE.md`. **T041 is done:** `release-notes-pr1.md`.
 - **The points for W2's reviewers are settled** (`test-results/gates.md`).
 
 ## Next Actions (W3, after the maintainer's go-ahead)
 
-1. **T041:** finish the release notes.
-   - Check them against `ec3f06ae`, fill in the release number where they say "this release", and remove the draft block.
-   - Copy them into #489's body.
+1. **T041: done.** The PM signed the notes off, and they are #489's body.
 2. **File the follow-ups** below (H11: export `AOD_REPO`, dry-run the titles).
 3. **T042:** merge PR 1.
    - H10: the branch is current, and `main` equals `origin/main` by a full-tree diff.

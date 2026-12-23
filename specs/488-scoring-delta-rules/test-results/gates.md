@@ -85,3 +85,12 @@ One row per gate or trip-wire, recorded when it is evaluated.
 - **The reviews started beside T031,** not after it: they read the same commit, and the live rows waited for T031's result.
 - **Runs added to the plan:** L2's all-UNCHANGED run and upgrade pair, L3's `agentic-app` run (the planned input has no correlation group, so it can't show SC-2), L4 on the upgrade pair, and one `--rescore` run.
 - **T039 changed contract sections 1, 3 to 6, 4a and 8** by the architect's P1 rulings, and the PM confirmed what users see.
+
+# W3 (2026-12-22)
+
+| Gate | Task | Outcome | Evidence |
+|---|---|---|---|
+| G-5 (PR 1), release notes | T041 | **PM: approved.** The notes were checked against the contract, the code at `ec3f06ae` and T041's list, and no scoring rule, flag or figure differed. The PM asked for eight wording changes, with approval if they were applied exactly as worded. They were, and so were its two optional ones | `release-notes-pr1.md`, the text of #489's body |
+
+- **What the PM's changes fixed:** the upgrade steps (update the clone first; make a new run with the last one as the baseline), the cost when many groups cross categories, two limits on a moved component, and two claims that said more than the evidence.
+- **The version, v4.48.8,** is the next patch after v4.48.7. T042 checks it against the release PR.

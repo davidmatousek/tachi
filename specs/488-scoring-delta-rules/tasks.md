@@ -387,7 +387,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 
 ## Phase 1.8: PR 1 close-out (W3)
 
-- [ ] T041 (W3 · PM · product-manager) Drafted during W2. PR 1's binding release notes:
+- [X] T041 (W3 · PM · product-manager) Drafted during W2. PR 1's binding release notes:
   - the spec's per-PR table (FR-25 items 1 to 11);
   - the paragraph under the table. It says which `unchecked` flags from v4.48.5 are retired and what replaces each:
     - "`unchecked:reachability:compound-trust-label` is retired. It appeared only on findings carried from before v4.48.5. Those findings now carry `unchecked:reachability:rule-not-applied` and keep their reachability. To have one scored under the new trust rule, with its label shown, use `--rescore`.";

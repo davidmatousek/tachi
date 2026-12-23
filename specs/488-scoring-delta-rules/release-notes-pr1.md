@@ -1,13 +1,8 @@
-> **DRAFT (T041).** T042 finalizes it after the last fixes land, and then removes this block.
-> - Fill in the release number wherever the text says "this release".
-> - Check the moved-zone rule, the printed `--rescore` command and the report's reproducibility text against the merged code.
-> - Drop the "comma in a component's name" limit if it was fixed.
+# Release notes for v4.48.8: scoring rules (Feature 488, PR 1)
 
-# Release notes: scoring rules (Feature 488, PR 1)
+v4.48.8 changes how `/tachi.risk-score` scores. On your first run after the upgrade, **some findings that didn't change can get a different score, band or due date**. tachi makes each correction once and flags it with the reason. A difference that is only rounding is counted, not flagged.
 
-This release changes how `/tachi.risk-score` scores. On your first run after the upgrade, **some findings that didn't change will get a different score, band or due date**. tachi corrects each one once and flags it with the reason.
-
-It is the first of two releases. The second changes how findings are detected and labelled, so results can move again. If you want one round of changes, stay on v4.48.7 until the second release.
+It is the first of two releases. The second changes how findings are detected and labelled, so alerts, statuses and labels can move again. If you want one round of changes, stay on v4.48.7 until the second release.
 
 ## 1. What changes on your first run
 
@@ -28,15 +23,15 @@ In this table, agentic includes tool-abuse and trust-exploitation findings, and 
 
 They stay UNCHANGED. What tachi can do depends on what your baseline stores:
 
-| Your baseline holds | What this release does |
+| Your baseline holds | What v4.48.8 does |
 |---|---|
 | A CVSS vector | Recomputes the CVSS score from the vector, once |
 | No vector | Keeps the score, with the `unverifiable` flag, as before |
-| Stored barrier counts (scored by v4.48.5 or later) | Recomputes reachability from this run's trust level, once |
+| Stored barrier counts: how many authentication barriers and network boundaries were counted (scored by v4.48.5 or later) | Recomputes reachability from this run's trust level, once |
 | No barrier counts (scored before v4.48.5) | Keeps the reachability, and flags it on every run |
 | A score taken from a finding in another category, where tachi can tell | Keeps it, and flags it with the ID of the finding that it came from. The CVSS and trust corrections still apply |
 
-A second run on this release, with the same architecture file, moves no carried score.
+A second run on v4.48.8, with the first one as its baseline and the same architecture file, moves no carried score.
 
 ### What it does to alerts, gates and due dates
 
@@ -53,9 +48,9 @@ Patterns, layers, attack chains and the layer table stay as they are. So do the 
 1. **Keep your last run folder whole.** Its `threats.md` and `architecture.md` belong beside `risk-scores.md`.
    - Without that `threats.md`, tachi can't identify scores that were taken from another category. It can do that only on the first run after the upgrade.
    - Without that `architecture.md`, later architecture changes don't update carried trust levels.
-2. **Re-run `install.sh`** from your project's root.
+2. **Update your tachi clone, then re-run `install.sh`** from your project's root. With the clone in its default place: `git -C ~/Projects/tachi pull`, then `~/Projects/tachi/scripts/install.sh`.
 3. **Use the three standard trust labels** in your architecture file: `Trusted`, `Semi-Trusted` and `Untrusted`.
-4. **Score again with your baseline**, and read the summary. The `Corrections` line says how many values a tachi rule changed, how many an architecture change moved, and how many moved for other reasons.
+4. **Make a new run, with your last one as the baseline.** Run `/tachi.threat-model` on your architecture file, then `/tachi.risk-score <new run folder> --baseline <last run folder>`. Don't score the last run's folder in place: that replaces its `risk-scores.md`. Then read the summary that the command prints. The `Corrections` line says how many values a tachi rule changed, how many an architecture change moved, and how many moved for other reasons.
 5. **Check your gates and due dates** before you act on a finding that moved.
 6. **Re-run the later steps** that you use, such as `/tachi.compensating-controls` and `/tachi.security-report`, so that they use the new scores.
 
@@ -79,7 +74,7 @@ When new and carried findings on one component use different trust levels, the s
 
 ## 3. Flags
 
-A flag reads `kind:field:cause`. The report's Section 6 lists them. **A flag that disappears on a later run doesn't mean that the finding changed.**
+A flag reads `kind:field:cause`. Section 6 of `risk-scores.md` lists them. **A flag that disappears on a later run doesn't mean that the finding changed.**
 
 ### New flags
 
@@ -114,13 +109,13 @@ A flag reads `kind:field:cause`. The report's Section 6 lists them. **A flag tha
 
 **When your architecture changes.** On later runs, tachi compares your architecture file with the baseline's copy. It recomputes a carried finding's reachability only when a changed line names its component, or one that it exchanges data with, and the component's trust zone, trust level or flows differ. Otherwise the stored level stays, and the summary counts those findings.
 
-**When a component moves to another trust zone.** Its carried findings now follow it: they use the new zone's trust level, and the new zone is stored. If the score moves:
+**When a component moves to another trust zone.** Its carried findings that have barrier counts now follow it: they use the new zone's trust level, and the new zone is stored. Section 5 lists the exceptions. If the score moves:
 - on a later run, the flag is `corrected:reachability:trust-or-flows-differ`;
 - on the first run after the upgrade, the flag is `corrected:reachability:trust-rule`, even if the component really moved. That run needs no changed line, because it recomputes every carried finding that has barrier counts.
 
-A zone that you rename counts as a move, because the name can change the score as it does for a new finding. A component that is listed in two zones hasn't moved while its old zone still lists it.
+A zone that you rename counts as a move, because the name can change the score as it does for a new finding. A component that is listed in two zones hasn't moved while its old zone still lists it, so its carried findings keep the old zone's trust level.
 
-**Trust reasons in the report.** Section 3's Reachability block shows a label outside the three standard values, with the level that tachi chose. It does so only on a run that read the label: for a fresh finding, one that took its group's score, or a recomputed carried one. A finding that is only carried shows its level without the label.
+**Trust reasons in the report.** In `risk-scores.md`, Section 3's Reachability block shows a label outside the three standard values, with the level that tachi chose. It does so only on a run that read the label: for a fresh finding, one that took its group's score, or a recomputed carried one. A finding that is only carried shows its level without the label.
 
 **Two new warnings.** `flows-missing` means that no data flows were read. `flows-unmatched` counts the flows that name no known component. In both cases nothing is raised for those flows, and the run finishes with a warning.
 
@@ -132,7 +127,7 @@ A zone that you rename counts as a move, because the name can change the score a
 
 This is the observed range on those inputs, not a guarantee. It covers scoring only.
 
-**Cost.** Findings that used to take another category's score now go to the scorer. In one test on a shipped example with 81 findings, that was 7 more findings to score (81 instead of 74, or 9%). Carried findings cost nothing extra.
+**Cost.** Findings that used to take another category's score now go to the scorer, so scoring can cost more. How much depends on how many of your findings are grouped across categories. On a shipped example with 81 findings, 81 went to the scorer instead of 74 (9% more). On a 19-finding example with groups added for the test, 18 went instead of 5. Carried findings cost nothing extra.
 
 **If a run folder has only `threats.sarif`,** a grouped finding in a different category from its primary is now scored on its own threat text, not given its primary's score. If the file holds no threat text for it, `/tachi.risk-score` stops before any scoring and names it: restore `threats.md`, or regenerate it with `/tachi.threat-model`.
 
@@ -141,7 +136,7 @@ This is the observed range on those inputs, not a guarantee. It covers scoring o
 - A raised finding has a new optional input, `reachability.raised_by`. It names the source of the outside data.
 - `reachability.trust_level` holds the level that was used, after any raise.
 - `score_bounds` is no longer written. Older files that hold it are still read.
-- An older tachi that uses a baseline from this release reports one `unknown-field` input issue for each raised finding. It still loads the finding.
+- An older tachi that uses a baseline from v4.48.8 reports one `unknown-field` input issue for each raised finding. It still loads the finding.
 
 ## 5. Known limits
 
@@ -151,13 +146,15 @@ This is the observed range on those inputs, not a guarantee. It covers scoring o
 - **A missed raise can stay.** If the first run after the upgrade misses an outside data flow, the lower level is stored until the architecture changes. When new and carried findings on that component differ, the summary says so and prints the `--rescore` command.
 - **A change to a zone heading alone can be missed.** If no changed line names the component, its carried findings keep their old trust level, and may keep it on later runs. The summary counts them on its `Kept after architecture change` line. Use `--rescore`.
 - **A missed move stays missed.** If a component moves to another zone on a run that couldn't compare the architecture files, or whose changed lines don't name it, its carried findings keep the old zone on later runs too. Use `--rescore`.
+- **A second zone doesn't count.** If a component is now listed in a second zone as well, its carried findings keep the first zone's trust level, even if the second zone is less trusted. Use `--rescore`.
+- **Untrusted can stay after a move.** If a component leaves an Untrusted zone for one whose label tachi can't match to a trust level, its carried findings stay Untrusted, so their scores can be too high. Give the new zone a standard label before that run, or use `--rescore` afterwards.
 - **Close neighbours can differ.** A recomputed carried finding often lands on reachability 4.0, beside a new finding on the same component at 5.0 or 5.5. The stored barrier counts were judged when the component was read as Trusted.
 - **The category-default flag shows only on the run that assessed the finding, and only on the finding that the scorer assessed.** A same-category peer that takes its primary's assessment isn't flagged: look at the primary that its Correlation Group line names.
 - **A comma in a component's name** splits the name in the trust-zone table, so tachi may treat the component as being in no zone. That can add or miss a raise. Avoid commas in component names.
 
 ## 6. Band changes in our offline test
 
-We rendered the project's test fixtures twice, with v4.48.7's rules and with this release's. Both sides used the same threat models, baselines and judgments. The table counts the findings whose final band differs.
+We rendered the project's test fixtures twice, with v4.48.7's rules and with v4.48.8's. Both sides used the same threat models, baselines and judgments. The table counts the findings whose final band differs.
 
 **The judgments are made up, and no model ran.** The table shows what the code does on these fixtures. **It isn't a rate to expect on your project.** A finding that appears in two test runs counts twice.
 
@@ -175,4 +172,4 @@ We rendered the project's test fixtures twice, with v4.48.7's rules and with thi
 
 Most of these changes come from grouped findings that are now scored on their own judgment. That is why privilege escalation, agentic and LLM findings also go up here, though removing the limit can only lower them. The rest come from removing the limit. The outside-input rule changed 17 reachability values and moved no band.
 
-Refs #488. This release also covers [#414](https://github.com/davidmatousek/tachi/issues/414).
+Refs #488. v4.48.8 also covers [#414](https://github.com/davidmatousek/tachi/issues/414).
