@@ -202,3 +202,73 @@ Each run compared the tests it ran with pytest's own collected count, and they w
 - **Small additions beyond the task list:** D3 also edited `finding-format-shared.md`, which still listed likelihood factors (T068 owns that file in W2′), and the two agents of ruling 36.
 - **The main session made three small edits** in the lanes' trees: the layer-reader list (D2), and the switch to ruling 42's reader in `tachi-stage.py` (D4) and `join-threats-md.py` (D1), each with a test.
 - **The architect also amended ADR-031,** and `tasks.md` gained what W1′ left to T064, T065, T066, T068, T070, T081, T082 and T084.
+
+# W2′ (PR 2, 2026-12-23)
+
+| Gate | Task | Outcome | Evidence |
+|---|---|---|---|
+| W2′ integrated | T071 | **Green** at `5a39ca8a`, one commit from four lanes (D4, D1, O3, X), with no known-red set | Totals below |
+| One push for W1′ and W2′ | T071 | **Done.** `5a39ca8a` went up with W0′'s CI record and W1′'s two commits, the first push since W0′ | CI below |
+| TW-CI | T071 | **Fired, cause not found.** `f374-py39-floor` hit its 10-minute limit twice, with no log; every other job passed. T071 stays open until that job is green | CI below |
+| Contract rulings | T071 | **Accepted.** The architect ruled on eight readings (43 to 50): six accepted, one accepted with a change (48), one changed (50). Both changes landed before the commit | The contract's "W2′ rulings" |
+
+## Lanes
+
+| Lane | Tasks | Planned (effort-days) | Elapsed, start to last commit |
+|---|---|---|---|
+| D4 | T064, T067 | 0.80 | 26 minutes |
+| D1 | T065, T066, ruling 48 | 1.05 | 52 minutes |
+| O3 | T068, T069, T087, rulings 46 and 50 | 0.75 | 52 minutes |
+| X | T070 | 0.20 | 4 minutes |
+
+- The hand-offs ran as planned. D4 committed T064's pins 4 minutes in. D1 read them after the rest of T065. D1's T066 went to O3 for T087.
+- Integration took two passes. A provisional commit of the four lanes ran the whole gate while D1 and O3 made the architect's two changes. It was green on every suite. The commit that was pushed differs from it by those two changes and the contract only, and it ran the whole gate again.
+
+## Totals at `5a39ca8a`
+
+| Suite | Local scratch worktrees (macOS) |
+|---|---|
+| F-374 list, 3.11 | 12,902 passed, 0 failed, 1 skipped; coverage 98.34% |
+| F-374 list, 3.9 | 12,872 passed, 0 failed, 1 skipped |
+| `tachi-pytest.yml` gated list | 878 passed, 0 failed, 1 skipped |
+| The other CI jobs' modules | 476 passed, 0 failed, 2 skipped (see the note on the load flake) |
+
+- Each run compared the tests it ran with pytest's own collected count, and they were equal.
+- **The module lists were derived again from the workflows,** now by a script (`derive-mods.py` in the run directory) rather than by hand. T070 adds `test_likelihood_rubric.py` and `test_reassessment_pass.py` to both F-374 lists: 26 modules on 3.11 and 25 on 3.9. The gated and other lists are unchanged.
+- **Coverage went from 97.00% back to 98.34%,** because `test_reassessment_pass.py` now counts toward the F-374 gate.
+- **The load flake.** With the four suites at once, two image tests of `test_extract_report_data.py` failed at setup: the Mermaid renderer timed out on attack trees. The module alone, on the same commit, passed 56 of 56, and the whole module passed in the provisional run. The two count as passed above. O3 saw the same two time out under load.
+
+## CI at `5a39ca8a`
+
+Six of seven workflows passed at the first attempt: `tachi pytest`, catalog drift, MAESTRO coverage, mmdc preflight, permissions verify and gitleaks. In `tachi install fidelity`, five of six jobs passed: `f374-offline` (3.11, with the coverage gate), `f374-macos`, `extraction-fidelity`, `report-posture` and `manifest-completeness`. **`f374-py39-floor` was cancelled** at its 10-minute limit, inside the pytest step. GitHub kept no log for it. At W0′ the same job took 3.5 minutes, and `f374-offline` ran the same modules in 3.5 minutes this time. Locally, on macOS, 3.9 passes every test. CI runs 51407715627, 51407715441, 51407715518, 51407715334, 51407715384, 51407715337 and 51407715329.
+
+**A re-run of that job alone, on the same commit, was cancelled the same way** (attempt 2, 20:28 to 20:43 UTC). So it isn't a one-off bad runner.
+
+**The debugger's search (TW-CI) found no hanging test.** Nine serial Linux 3.9 runs of the 25 modules, in the workflow's order, each passed 12,868 and skipped 5, in 135 to 260 seconds. Between them they covered:
+- the user `runner`, its umask and ulimits;
+- stdin as an open pipe with no EOF;
+- the CI and GitHub variables;
+- 2 vCPUs;
+- the job's own Python build (3.9.25) on x86_64;
+- a depth-1 checkout on ext4.
+
+Memory peaked at 2.3 GB. The one thing not covered is a real x86_64 kernel and runner image: the x86_64 runs were emulated. Full report: `lanes/dbg/report.md` in the run directory.
+
+**The next step is diagnostic, in `a54e731a`, not pushed.** The 3.9 job gets a per-test timeout of 60 seconds, a step timeout of 420 seconds, a 6 GB memory cap and unbuffered output, so that the next run keeps a log that names what hung. The two test modules that read the workflow pass with it. It goes up with the next push, which this session doesn't make.
+
+## What W2′ found
+
+- **The check needs the `threats-md` plan (ruling 43).** It reads the pass files only at the plan's digests, so a run with no plan is a provenance error. Four F-374 provenance scenarios had no plan, and two drivers ran the check on them. They now carry the plan and what it pins.
+- **A full-form Section 4c item was accepted as written (ruling 48).** The orchestrator could have re-worded a resolved finding's component, threat or last risk level, and nothing would catch it. It is now held to a usable baseline row.
+- **Three texts still stated the old delta rule or the old layer source:** `schemas/finding.yaml` (twice) and `sarif-specification.md`. They now point to the rule, and say that code assigns the layer (ruling 50).
+
+## Deviations in W2′
+
+- **X also edited `docs/guides/ISOLATED_OPERATION_TACHI.md`.** Its §5 write table must hold the rows that T070 adds to `CLAUDE_PERMISSIONS.md`, or the privilege guard fails. No lane owned it, so it landed in X's commit (H6).
+- **O3 took three files beyond T068 and T069:** `test_fixture_374.py`, which no W2′ lane owned and whose input set the pins changed; and `schemas/finding.yaml` and `sarif-specification.md`, for the delta rule and ruling 50. It also regenerated the `threats-md`, `threats-md-legacy` and four provenance scenarios. FR-24: every moved byte is a new pass or plan file, or one note line in each `expected-outcomes.json`. No baseline or part byte moved.
+- **D1 also edited `test_runtime_floor_374.py`'s join world,** as in W1′, so that its baseline worlds pin the pass files.
+- **D4 also wired `reconcile`'s `_baseline_hold`** to the pinned `checked.json`. T065 names `reconcile`, but the code is in D4's file.
+- **The main session renamed one test parameter** in `test_reassessment_pass.py`, `a-duplicate-key` to `a-repeated-member`. Gitleaks read the next list item as a key's value.
+- **D1 added one thing the contract didn't state:** a retry's Agent `description` is `<route> retry` (ruling 47).
+- **The main session added one commit beyond the task list,** `a54e731a`: TW-CI's diagnostic bounds on the 3.9 job. It is the debugger's patch, and it replaces an earlier `--timeout=120` that was never pushed.
+- **Lane worktrees** were named `d4v`, `d1v`, `o3v` and `xv`, because every earlier lane name already has a `refs/488/` ref. Their tips are pinned under those names.

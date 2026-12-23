@@ -571,7 +571,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 
   (0.50 d) — scripts/tachi-stage.py, tests/scripts/test_tachi_stage.py
 - [X] T071a (W1′ · G · orchestrator) At W1′'s exit, integrate W1′'s lanes (D1, D2, D3, D4, O3, F) by cherry-pick, and commit without pushing (H5). This commit is W2′'s base, so D4's T067 builds on D3's `check-threat-model.py`. It must be green: T059a, T059, T060 and T088b land together here (R2-H1). Evaluate TW-ESC here: a W1′ lane more than 50% over, or more than 4.0 days left. If it fires, the PM rules on V3 before any W2′ lane starts (architect M-8, team-lead W-3) (0.10 d) — specs/488-scoring-delta-rules/test-results/gates.md
-- [ ] T064 [US5] (W2′ · D4 · senior-backend-engineer) In `tachi-stage.py`, with their tests (pr2 §5, §7a items 1 and 3, §8; architect M-5, PM W-4, team-lead W-4):
+- [X] T064 [US5] (W2′ · D4 · senior-backend-engineer) In `tachi-stage.py`, with their tests (pr2 §5, §7a items 1 and 3, §8; architect M-5, PM W-4, team-lead W-4):
   - `reassess-check`: per-verdict validation, and `checked.json` (`tachi.reassess-checked/1`) with one outcome per baseline finding;
   - `watch --pass reassess [--retry]`, with `WATCH_SECONDS_REASSESS = 1800` on its own line;
   - on a baseline run, `plan --stage threats-md` also pins `reassess/plan.json` and `reassess/checked.json` as digest-checked inputs, beside T058's three `phase1/` pins;
@@ -579,7 +579,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - from W1′ (T071a): `reassess-check` writes an unusable component cell as an em dash (ruling 30), and test_reassessment_pass.py gains pr2 §10's return, retry, timeout and watch cases, which T062 left to it.
 
   The pins bullet goes first and is committed on D4's branch by about 0.15 d, for D1's T065 (H4) (0.50 d) — scripts/tachi-stage.py, tests/scripts/test_tachi_stage.py, tests/scripts/test_reassessment_pass.py
-- [ ] T065 [US5] (W2′ · D1 · senior-backend-engineer) pr2 §7a in the joiner and `reconcile`:
+- [X] T065 [US5] (W2′ · D1 · senior-backend-engineer) pr2 §7a in the joiner and `reconcile`:
   - pinned pass inputs, read through T064's committed pins (H4), done after the other items;
   - the reference overlay (`updated` fields, `component`);
   - Section 4c fill;
@@ -590,7 +590,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - V3's fallback. With no `checked.json`, the 4c reason for `agp.json`'s `resolved` IDs is S-15's fixed text, chosen from `agp.json`'s `cause` (PM I-4);
   - from W1′ (T071a): the joiner refuses a reference-form Section 4c item today, accepts a reference-form UPDATED item without a check, and doesn't refuse a planned `AGP-` ID that `open` lacks. All three close here. The 4c fill of an `AGP-` row that no category table holds comes from `parse_reference_set` (ruling 33), and an em dash from `checked.json` never goes in a row (ruling 30);
   - extended tests (0.70 d) — scripts/join-threats-md.py, scripts/tachi_parts.py, tests/scripts/test_threats_md_join.py, tests/scripts/test_tachi_parts.py
-- [ ] T066 [US5] (W2′ · D1 · senior-backend-engineer) The pass steps in `orchestrator.md`:
+- [X] T066 [US5] (W2′ · D1 · senior-backend-engineer) The pass steps in `orchestrator.md`:
   - run `reassess-plan` after Phase 2's records;
   - one dispatch per route with the fixed prompt line;
   - start the watch in the background;
@@ -603,13 +603,13 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - Phase 1a states FR-12's rule only as a pointer to `baseline-correlation.md` (L-12).
 
   Hand the moved orchestrator lines to O3 for T087 (H4) (0.35 d) — .claude/agents/tachi/orchestrator.md
-- [ ] T067 [US5] (W2′ · D4 · senior-backend-engineer) In `check-threat-model.py`, with tests:
+- [X] T067 [US5] (W2′ · D4 · senior-backend-engineer) In `check-threat-model.py`, with tests:
   - the pass's warnings, naming a whole failed route;
   - the notes (`reassess:lowered`, `reassess:resolved`);
   - `trust-label:differs`;
   - the `AGP-` provenance rule;
   - reading the pass files at their pinned digests only (pr2 §9) (0.30 d) — scripts/check-threat-model.py, tests/scripts/test_threat_model_checks.py
-- [ ] T068 [US5] (W2′ · O3 · senior-backend-engineer) Text (no file here carries a check line, L-1):
+- [X] T068 [US5] (W2′ · O3 · senior-backend-engineer) Text (no file here carries a check line, L-1):
   - FR-12's rule, stated once in `baseline-correlation.md`;
   - `/tachi.threat-model`'s pass steps, its closing summary's "Notes", and `scripts/tachi_maestro_rules.py` in its helper preflight list (architect M-6);
   - the orchestrator's pass steps and file table in `dispatch-record-brief-shared.md`;
@@ -619,12 +619,12 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - the `threats` template's §8 descriptions and the "carried, not re-assessed" line;
   - `output-schemas.md`;
   - `dispatch-rules.md`'s routing note (0.45 d) — specs/374-large-architecture-pipeline-resilience/contracts/part-files.md, .claude/skills/tachi-orchestration/references/baseline-correlation.md, .claude/commands/tachi.threat-model.md, .claude/skills/tachi-shared/references/dispatch-record-brief-shared.md, .claude/skills/tachi-shared/references/finding-format-shared.md, templates/tachi/output-schemas/threats.md, .claude/skills/tachi-orchestration/references/output-schemas.md, .claude/skills/tachi-orchestration/references/dispatch-rules.md
-- [ ] T069 [US5] (W2′ · O3 · senior-backend-engineer) PR 2's drift checks: one statement of the delta rule; the six joiner surfaces absent from orchestrator text; the brief's data marking; the Notes channel; `REASSESS_FIXED_PROMPT` equals the reference's text (architect M-9); and pins the five pass key sets (reassess-plan, reassess-input, reassess-return, verdicts, reassess-checked) against contracts/pr2-detection.md (R2-M2). Also give `assemble-report.py`'s `LIFECYCLE` and the `threat-report.md` template pr2 §7's descriptions, as T068 gives the `threats.md` template, with one drift check over all of them (PM W-6) (0.20 d) — tests/scripts/test_contract_text_488.py, scripts/assemble-report.py, tests/scripts/test_report_assembly.py, templates/tachi/output-schemas/threat-report.md, tests/scripts/generate_large_arch_fixture.py
-- [ ] T087 (W2′ · O3 · senior-backend-engineer) Update `test_contract_text_374.py`'s orchestrator pins for any Phase 1 or Phase 3.6 pin that T066 moves, from D1's hand-off, beside T069. T060's pins moved in W1′ (architect H-1) (0.10 d) — tests/scripts/test_contract_text_374.py
+- [X] T069 [US5] (W2′ · O3 · senior-backend-engineer) PR 2's drift checks: one statement of the delta rule; the six joiner surfaces absent from orchestrator text; the brief's data marking; the Notes channel; `REASSESS_FIXED_PROMPT` equals the reference's text (architect M-9); and pins the five pass key sets (reassess-plan, reassess-input, reassess-return, verdicts, reassess-checked) against contracts/pr2-detection.md (R2-M2). Also give `assemble-report.py`'s `LIFECYCLE` and the `threat-report.md` template pr2 §7's descriptions, as T068 gives the `threats.md` template, with one drift check over all of them (PM W-6) (0.20 d) — tests/scripts/test_contract_text_488.py, scripts/assemble-report.py, tests/scripts/test_report_assembly.py, templates/tachi/output-schemas/threat-report.md, tests/scripts/generate_large_arch_fixture.py
+- [X] T087 (W2′ · O3 · senior-backend-engineer) Update `test_contract_text_374.py`'s orchestrator pins for any Phase 1 or Phase 3.6 pin that T066 moves, from D1's hand-off, beside T069. T060's pins moved in W1′ (architect H-1) (0.10 d) — tests/scripts/test_contract_text_374.py
 
 ## Phase 2.6: PR 2 wiring and validation (W2′ exit to W4′)
 
-- [ ] T070 (W2′ · X · devops) Wire PR 2 in one commit (H6). The module itself was wired in T045:
+- [X] T070 (W2′ · X · devops) Wire PR 2 in one commit (H6). The module itself was wired in T045:
   - `INSTALL_MANIFEST.md`'s row for `tachi_maestro_rules.py`, which says that no shipped script imports it yet: name its importers (found at T048a);
   - the helper preflight list in `.claude/commands/tachi.compensating-controls.md` (O3 makes the `tachi.threat-model.md` one in T068);
   - the new test modules in both F-374 lists, with `paths:`, including ADR-018, which PR 2's drift checks read (architect M-7);
