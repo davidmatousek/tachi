@@ -30,7 +30,7 @@ The composite score must be a value between 0.0 and 10.0, rounded to one decimal
 
 ## Reachability Scoring
 
-The renderer produces reachability scores with the Section 6 pipeline (trust-zone-derived scoring), from the zone, trust level, authentication barrier count and network boundary count the agent wrote:
+The renderer produces reachability scores with the Section 6 pipeline (trust-zone-derived scoring), from the zone, trust level, authentication barrier count and network boundary count the agent wrote. It first resolves the trust level from the zone's Section 2 label (`trust-zones.md` 2c) and applies the entry-point raise (`reachability-analysis.md`):
 
 1. **Zone baseline** (6a): Map the finding's component to a baseline score via its trust level (Untrusted 9.0, Semi-Trusted 5.5, Trusted 2.5)
 2. **Per-finding refinement** (6b): Adjust the baseline using zone name keyword matching, clamped to the trust level's range
@@ -80,11 +80,12 @@ Groups come from Section 4a of the source `threats.md`, read through `tachi_pars
 
 1. **Identify primary finding**: The first finding ID listed in the correlation group is the primary
 2. **Score the primary**: The agent assesses the primary with the full four-dimensional model, as it does any finding that needs judgment
-3. **NEW and UPDATED peers take their primary's assessment**: A NEW or UPDATED peer takes its primary's assessed vector, `score_bounds`, sub-scores (a legacy-carried primary's stored exploitability, scalability and reachability) and reachability inputs, and the renderer scores it with its own asset tags. A peer whose tags equal its primary's shows its primary's scores exactly. A peer whose own tags move its composite keeps that score and is flagged `divergent:composite_score:primary=<ID>` from the run that scores it. Where the primary's assessed score isn't recorded, the peer keeps its primary's score, flagged `unchecked:cvss_base:assessed-unrecorded`. An UPDATED peer keeps its own owner (ADR-050 D9; PM W3 ruling 1)
-4. **An UNCHANGED peer keeps its own score**: When its composite differs from its primary's, the renderer flags it `divergent:composite_score:primary=<ID>` and leaves the score alone
+3. **A NEW or UPDATED peer takes its primary's assessment only within one scoring category**, and only from a primary that the agent assessed in this run. The scoring category is the one the ID prefix gives (`S`, `T`, `R`, `I`, `D` and `E` each have their own; `AG`, `AGP` and `TE` are `agentic`; `LLM`, `OI` and `MI` are `llm`). Every other NEW or UPDATED peer goes to the agent, and a carried primary never passes its assessment on. A copied peer takes its primary's assessed vector, sub-scores and reachability inputs, and the renderer scores it with its own asset tags. A peer whose tags equal its primary's shows its primary's scores exactly. A peer whose own tags move its composite keeps that score and is flagged `divergent:composite_score:primary=<ID>` from the run that scores it. An UPDATED peer keeps its own owner (ADR-050 D9; PM W3 ruling 1)
+4. **An UNCHANGED peer keeps its own score**: When it is in its primary's scoring category and its composite differs from its primary's, the renderer flags it `divergent:composite_score:primary=<ID>` and leaves the score alone. A peer in another category isn't compared
 5. **A regroup changes no carried value**: A new primary, or a finding that moves to another group, never changes a carried score, band or SLA by itself
-6. **Rationale**: Correlated findings represent the same underlying issue from different perspectives. One assessment per group, and one score where the members share asset tags, keeps a NEW group a coherent risk unit, while each member's own tags still set its elevation. The divergence flag keeps every difference visible
-7. **SC-001 exemption**: Correlated peer groups are excluded from the score differentiation metric (SC-001). Peers whose tags match their primary's receive identical scores on purpose; this is correct behavior, not a differentiation failure
+6. **Rationale**: A group collects related threats to one component. Its members are separate findings, not one issue, so only members of one scoring category share an assessment, and each member's own tags still set its elevation. The divergence flag keeps every difference within a category visible
+7. **SC-001 exemption**: Peers that take their primary's assessment are excluded from the score differentiation metric (SC-001). Those whose tags match their primary's receive identical scores on purpose; this is correct behavior, not a differentiation failure
+8. **Two limits**: Peers of one category still share a score although their threats may differ. The report's remediation roadmap still lists a group's peers under its primary
 
 ---
 
@@ -92,12 +93,12 @@ Groups come from Section 4a of the source `threats.md`, read through `tachi_pars
 
 The renderer takes each finding through these steps, in order (ADR-050 D2, D9, D10):
 
-1. **Route** the finding. A NEW or UPDATED non-peer, or a finding with no usable baseline row, has its judgment fields from the agent's part. An UNCHANGED finding with a baseline row inherits its inputs from that row (the assessed vector, the sub-scores, the reachability inputs, the tags used and the scored-on date). A NEW or UPDATED peer takes its primary's assessment and is scored with its own asset tags
-2. Look up the finding's category from its ID prefix (`tachi_scoring.category_for_prefix`) to get the default CVSS vector and its bound
-3. Compute the CVSS base score from the assessed vector (Section 3), clamp it to the category bound for a NEW finding in a baseline-aware run, then apply the asset-sensitivity pass (Section 3.5) -> produces `cvss_base`
+1. **Route** the finding. An UNCHANGED finding with a baseline row inherits its inputs from that row (the assessed vector, the sub-scores, the reachability inputs, the tags used and the scored-on date). A NEW or UPDATED peer of a primary in its own scoring category that the agent assesses in this run takes that assessment and is scored with its own asset tags. Every other finding, an UNCHANGED one listed in `--rescore` included, has its judgment fields from the agent's part
+2. Look up the finding's category from its ID prefix (`tachi_scoring.category_for_prefix`) to get the default CVSS vector
+3. Compute the CVSS base score from the assessed vector (Section 3), then apply the asset-sensitivity pass (Section 3.5) -> produces `cvss_base`. No score is bounded to the category default: a freshly assessed base score more than 1.0 from it is flagged `divergent:cvss_base:category-default`
 4. Compute exploitability as the mean of the four sub-scores (Section 4), rounded half up -> produces `exploitability`
 5. Compute scalability as the mean of the four sub-scores (Section 5), rounded half up -> produces `scalability`
-6. Compute reachability from the zone, trust level and counts via the Section 6 pipeline (zone baseline -> keyword refinement -> architecture adjustments -> zone clamp; it falls back to 5.0 per Section 6e when a component has no zone data) -> produces `reachability`
+6. Compute reachability from the zone, trust level and counts via the Section 6 pipeline (trust-level resolution and entry-point raise -> zone baseline -> keyword refinement -> architecture adjustments -> zone clamp; it falls back to 5.0 per Section 6e when a component has no zone data) -> produces `reachability`
 7. Calculate composite: `(0.35 x cvss_base) + (0.30 x exploitability) + (0.15 x scalability) + (0.20 x reachability)`, rounded half up
 8. Map composite to severity band
 9. Compare each recomputed value of an inherited finding with the value the baseline stored. A rounding-only difference is normalized and counted. Any other difference is flagged, with its cause (Section 6 of `risk-scores.md`)
@@ -200,7 +201,7 @@ Governance fields for correlation groups follow the same rule as scoring fields 
 2. **NEW and UPDATED peers** take the governance of their own band, as any NEW or UPDATED finding does (fresh when NEW, the UPDATED rule otherwise), and an UPDATED peer keeps its own owner
 3. An **UNCHANGED peer** keeps its own governance fields, which follow its own band
 
-This ensures a correlation group -- which represents a single underlying risk from multiple perspectives -- receives consistent remediation tracking.
+Each member's governance follows its own band, so related findings are tracked separately.
 
 ### Carry-Forward by Delta Status
 
@@ -214,6 +215,8 @@ A baseline's human-assigned governance data survives across runs. The renderer r
 | `RESOLVED` | Carried verbatim | Carried verbatim | Carried verbatim, outside the SLA clock (R-30) |
 
 **The original scoring date** of a carried finding is the scored-on date its baseline stored, or the stored review date minus the stored SLA for a legacy baseline. Where either value is missing or unparseable, the renderer takes the baseline file's frontmatter `date` (flagged `corrected:review_date:baseline-date`). Without that, it keeps the stored review date (flagged `unchecked:review_date:scoring-date-unknown`), and without that, it uses this run's date plus the SLA (flagged `corrected:review_date:clock-restarted`). No step is silent.
+
+**A band that a tachi rule change or an architecture change moved** is a corrected band, so the review date counts from the original scoring date and the finding can be overdue at once. When the tags moved it too, the same treatment applies. A finding re-scored with `--rescore` follows it as well, and its review date doesn't change while its band holds.
 
 **A band change that the asset tags alone explain** is not a correction, and is flagged `retagged`. When the band goes up, the review date becomes this run's scoring date plus the new SLA, unless the stored review date is earlier, in which case it is kept: tagging never makes a finding overdue on the day, and a higher band never gets more time. When the band goes down, the original scoring date is kept, so removing a tag never clears a deadline that was already missed under the lower band's SLA. An SLA override still keeps its review date. A legacy row records no tags, so there a band change that comes only from the elevation this run's tags apply follows the same rule.
 

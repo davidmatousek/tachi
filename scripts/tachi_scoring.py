@@ -124,6 +124,10 @@ TAG_FORCES = {
 }
 MODIFIER_CEILING = Decimal("9.2")
 
+# F-488 (pr1 §1): a freshly assessed CVSS base score further than this from its category's default
+# is flagged ``divergent:cvss_base:category-default``. The flag changes no score.
+CATEGORY_DEFAULT_LIMIT = Decimal("1.0")
+
 # schemas/compensating-controls.yaml -> reduction_factor_p0, keyed by control status.
 # AOD-SIMPLIFICATION: P0 factors only, as D5 lists — upgrade: add reduction_factor_p1 + drift test
 REDUCTION_FACTOR_P0 = {
@@ -331,14 +335,14 @@ def default_score(category: str) -> Decimal:
     return base_score(vector)
 
 
-def bounds(default: Decimal | int) -> tuple[Decimal, Decimal]:
-    """The +/-1.0 score bounds around a category default: ``max(0, d - 1)`` to ``min(10, d + 1)``.
+def category_default_gap(category: str, base: Decimal | int) -> Decimal:
+    """How far a CVSS base score is from its category's default: ``abs(base - default_score(category))``.
 
-    A NEW finding in a baseline-aware run is clamped to these (stored as ``score_bounds``).
+    The caller flags a gap that is strictly greater than ``CATEGORY_DEFAULT_LIMIT``.
     """
-    centre = _stored(default, "category default")
+    number = _stored(base, "CVSS base score")
     with localcontext(_CTX):
-        return q1(max(_ZERO, centre - _ONE)), q1(min(_TEN, centre + _ONE))
+        return abs(number - default_score(category))
 
 
 def self_test() -> None:
@@ -468,7 +472,7 @@ def largest_remainder(counts: Mapping[str, int]) -> dict[str, int]:
 def category_for_prefix(prefix: str) -> str:
     """The scoring category of a finding-ID prefix, for all 12 prefixes (``PREFIX_CATEGORY``).
 
-    One resolver serves the CVSS defaults and bounds, the controls' STRIDE-to-control mapping
+    One resolver serves the CVSS defaults, the controls' STRIDE-to-control mapping
     and the SARIF rule IDs. ``category_for_prefix("AGP")`` is ``"agentic"``. An unknown prefix
     raises ``ValueError``. The caller passes the prefix of an ID it has already validated.
     """

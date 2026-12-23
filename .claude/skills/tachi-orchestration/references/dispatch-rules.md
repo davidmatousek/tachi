@@ -228,7 +228,7 @@ After the file is written, plan the dispatches, write the briefs and invoke the 
 
 ## Correlation Detection
 
-Correlation detection runs after all findings have been collected and assembled into the STRIDE tables (Section 3) and AI tables (Section 4), but before Phase 4. Its purpose is to identify cross-category finding pairs that indicate a related underlying threat when they target the same component.
+Correlation detection runs after all findings have been collected and assembled into the STRIDE tables (Section 3) and AI tables (Section 4), but before Phase 4. Its purpose is to identify cross-category finding pairs that indicate related threats when they target the same component.
 
 The 5 correlation rules below define which STRIDE-to-AI category pairings constitute a correlated threat. Matching is deterministic and rule-based — no semantic similarity or probabilistic scoring is involved. Each rule identifies a shared threat basis between one STRIDE category and one AI category.
 
@@ -266,7 +266,8 @@ After running the detection algorithm, assemble the resulting correlation groups
 1. Assign sequential IDs: CG-1, CG-2, CG-3, etc., numbered in the order the correlated components appear in the Phase 1 inventory. If the first component in the inventory with a correlation is "LLM Agent Orchestrator" and the second is "MCP Tool Server", their groups are CG-1 and CG-2 respectively.
 2. For each group, set the risk level to the highest risk level among its member findings. Use the severity order: Critical > High > Medium > Low > Note. If a group contains one "High" finding and one "Medium" finding, the group risk level is "High".
 3. For each group, build the threat summary by listing each member finding's perspective, prefixed by its category name. Format: "{Category}: {threat description}; {Category}: {threat description}". List STRIDE findings before AI findings. Within each domain, list findings in the order of their IDs.
-4. Store the assembled correlation groups. They will be consumed by:
+4. A group shows related threats to one component. Its members stay separate findings, so never describe a group as one issue. Two limits apply downstream: in risk scoring, a NEW or UPDATED peer takes its primary's assessment only when both are in the same scoring category, so such peers share a score although their threats may differ; and the report's remediation roadmap still lists a group's peers under its primary.
+5. Store the assembled correlation groups. They will be consumed by:
    - Section 4a (Correlated Findings table) — written immediately after this phase.
    - Phase 4 Coverage Matrix generation — for deduplicated cell counts.
    - Phase 4 Risk Summary computation — for deduplicated totals.

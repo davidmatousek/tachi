@@ -38,6 +38,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -2845,20 +2846,23 @@ def agent_ids(h):
     return [fid for entry in h.plan_json()["batches"] for fid in entry["finding_ids"]]
 
 
-ROUTED = {"S-1": "NEW", "T-2": "UNCHANGED", "I-3": "NEW", "D-1": "UNCHANGED", "D-2": "UNCHANGED", "R-1": "UPDATED", "E-1": "UNCHANGED"}
-ROUTED_GROUPS = [("CG-1", ["S-1", "T-2", "I-3"])]
+ROUTED = {"S-1": "NEW", "T-2": "UNCHANGED", "I-3": "NEW", "S-4": "NEW", "D-1": "UNCHANGED", "D-2": "UNCHANGED", "R-1": "UPDATED",
+          "E-1": "UNCHANGED"}
+ROUTED_GROUPS = [("CG-1", ["S-1", "T-2", "I-3", "S-4"])]  # S-4 is of S-1's scoring category; T-2 and I-3 are not (pr1 §7)
+FRESH = ["S-1", "T-2", "R-1", "I-3", "D-1", "D-2", "E-1"]  # with nothing to carry: every finding but S-4, which copies S-1
 
 
 def test_the_scorer_plan_sends_only_the_findings_that_need_judgment_to_the_agent(stage, cli, tmp_path, monkeypatch):
-    """Non-peers that are NEW or UPDATED, or lack a usable baseline row. S-1 is a primary, T-2 an UNCHANGED peer with a
-    row (carried), I-3 a NEW peer (copies S-1), D-1 and E-1 are UNCHANGED with rows, and D-2 has none."""
+    """Every finding that is neither carried nor a peer that copies. S-1 is a primary, T-2 an UNCHANGED peer with a row
+    (carried), I-3 a NEW peer of another category (scored, pr1 §7), S-4 a NEW peer of S-1's (copies it), D-1 and E-1 are
+    UNCHANGED with rows, and D-2 has none."""
     h = routed(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS, baseline_ids=["T-2", "D-1", "R-1", "E-1"])
     res = h.plan_cli()
     assert res.code == 0, res.describe()
-    assert agent_ids(h) == ["S-1", "R-1", "D-2"], "in S-2 order"
-    assert h.plan_json()["unit_count"] == 3
-    assert [unit["finding_id"] for unit in h.batch_input("B001")["units"]] == ["S-1", "R-1", "D-2"]
-    assert "T-2" not in agent_ids(h) and "I-3" not in agent_ids(h) and "D-1" not in agent_ids(h)
+    assert agent_ids(h) == ["S-1", "R-1", "I-3", "D-2"], "in S-2 order"
+    assert h.plan_json()["unit_count"] == 4
+    assert [unit["finding_id"] for unit in h.batch_input("B001")["units"]] == ["S-1", "R-1", "I-3", "D-2"]
+    assert "T-2" not in agent_ids(h) and "S-4" not in agent_ids(h) and "D-1" not in agent_ids(h)
 
 
 def test_the_plan_carries_the_baseline_the_architecture_and_the_command_date(stage, cli, tmp_path, monkeypatch):
@@ -2870,7 +2874,7 @@ def test_the_plan_carries_the_baseline_the_architecture_and_the_command_date(sta
     refs = h.batch_input("B001")["refs"]
     assert refs == {"threats": str(h.threats), "baseline_dir": str(tmp_path / "baseline-runs" / "prev"), "architecture": str(architecture)}
     assert h.plan_json()["params"] == {"scoring_date": DATE} == h.batch_input("B001")["params"]
-    assert set(h.plan_json()["inputs"]) == {"threats", "baseline_risk_scores"}
+    assert set(h.plan_json()["inputs"]) == {"threats", "baseline_risk_scores", "baseline_threats"}
     assert h.plan_json()["inputs"]["baseline_risk_scores"]["sha256"] == sha256_of(tmp_path / "baseline-runs" / "prev" / "risk-scores.md")
 
 
@@ -2886,14 +2890,14 @@ def test_the_baseline_sarif_is_a_digest_checked_input_when_there_is_one(stage, c
     h = routed(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS, baseline_ids=["T-2"])
     (tmp_path / "baseline-runs" / "prev" / "risk-scores.sarif").write_text('{"runs": []}\n', encoding="utf-8")
     assert h.plan_cli().code == 0
-    assert set(h.plan_json()["inputs"]) == {"threats", "baseline_risk_scores", "baseline_risk_scores_sarif"}
+    assert set(h.plan_json()["inputs"]) == {"threats", "baseline_risk_scores", "baseline_risk_scores_sarif", "baseline_threats"}
 
 
 def test_with_no_baseline_every_non_peer_goes_to_the_agent_and_the_peers_copy_their_primary(stage, cli, tmp_path, monkeypatch):
     h = routed(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS)
     res = h.plan_cli()
     assert res.code == 0 and "WARNING" not in res.err, "a first run names no baseline, and warns of none"
-    assert agent_ids(h) == ["S-1", "R-1", "D-1", "D-2", "E-1"]
+    assert agent_ids(h) == FRESH, "the peers T-2 and I-3 are of another category than S-1, so only S-4 copies it (pr1 §7)"
     assert "baseline_dir" not in h.batch_input("B001")["refs"] and set(h.plan_json()["inputs"]) == {"threats"}
 
 
@@ -2923,7 +2927,7 @@ def test_a_baseline_source_that_does_not_resolve_means_a_fresh_score_and_a_state
     res = h.plan_cli()
     assert res.code == 0, res.describe()
     assert "WARNING" in res.err and reason in res.err and "scored fresh" in res.err
-    assert agent_ids(h) == ["S-1", "R-1", "D-1", "D-2", "E-1"] and "baseline_dir" not in h.batch_input("B001")["refs"]
+    assert agent_ids(h) == FRESH and "baseline_dir" not in h.batch_input("B001")["refs"]
 
 
 def test_a_baseline_flag_outside_the_working_directory_is_refused_with_its_reason(stage, cli, tmp_path, monkeypatch):
@@ -2953,7 +2957,7 @@ def test_an_unreadable_baseline_counts_as_missing_and_warns_that_its_overrides_w
     res = h.plan_cli()
     assert res.code == 0, res.describe()
     assert "owners, SLAs and dispositions are not carried" in res.err and reason in res.err
-    assert agent_ids(h) == ["S-1", "R-1", "D-1", "D-2", "E-1"] and "baseline_risk_scores" not in h.plan_json()["inputs"]
+    assert agent_ids(h) == FRESH and "baseline_risk_scores" not in h.plan_json()["inputs"]
 
 
 def test_a_plan_with_nothing_for_an_agent_has_no_batches_and_reconciles_as_complete(stage, cli, tmp_path, monkeypatch):
@@ -3024,18 +3028,19 @@ def test_a_form_without_a_status_column_carries_a_finding_the_baseline_has_a_usa
         stage, cli, tmp_path, monkeypatch):
     """The baseline decides, in ``route_scorer_units``: UNCHANGED when it holds an open row for the ID, NEW otherwise.
     R-1 would be UPDATED in the table form and go to the agent. Without a status it is carried like the rest (ruled at W2:
-    deriving UPDATED would re-score every drift-form finding). I-3 is a peer with no row, so it copies its primary."""
+    deriving UPDATED would re-score every drift-form finding). I-3 and S-4 are peers with no row: I-3 is of another category
+    than its primary, so it is scored, and S-4 is of the same one, so it copies it (pr1 §7)."""
     h = drifted(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS, baseline_ids=["T-2", "D-1", "R-1", "E-1"])
     res = h.plan_cli()
     assert res.code == 0, res.describe()
-    assert agent_ids(h) == ["S-1", "D-2"], "S-1 and D-2 have no row: NEW, and scored fresh"
-    assert h.plan_json()["unit_count"] == 2
+    assert agent_ids(h) == ["S-1", "I-3", "D-2"], "S-1, I-3 and D-2 have no row: NEW, and scored fresh"
+    assert h.plan_json()["unit_count"] == 3
 
 
 def test_a_form_without_a_status_column_and_with_no_baseline_scores_every_non_peer_fresh(stage, cli, tmp_path, monkeypatch):
     h = drifted(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS)
     assert h.plan_cli().code == 0
-    assert agent_ids(h) == ["S-1", "R-1", "D-1", "D-2", "E-1"], "every status is NEW, and the peers T-2 and I-3 copy S-1"
+    assert agent_ids(h) == FRESH, "every status is NEW, and only S-4, of S-1's category, copies it (pr1 §7)"
 
 
 def test_an_id_that_only_the_baselines_resolved_section_lists_is_new_in_a_form_without_a_status(stage, cli, tmp_path, monkeypatch):
@@ -3064,8 +3069,18 @@ def test_a_form_without_a_status_column_is_routed_as_the_routing_function_routes
     groups = tachi_parsers.parse_correlation_groups(h.threats.read_text(encoding="utf-8"), member_ids=[row["id"] for row in reference["open"]])["groups"]
     baseline = rules.read_baseline_scores(tmp_path / "baseline-runs" / "prev" / "risk-scores.md")
     routing = rules.route_scorer_units(reference["open"], groups=groups, baseline=baseline, lacking=reference["lacking"])
-    assert set(agent_ids(h)) == set(routing.to_agent) == {"S-1", "D-2"}
-    assert routing.status == {"S-1": "NEW", "T-2": "UNCHANGED", "I-3": "NEW", "D-1": "UNCHANGED", "D-2": "NEW", "R-1": "UNCHANGED", "E-1": "UNCHANGED"}
+    assert set(agent_ids(h)) == set(routing.to_agent) == {"S-1", "I-3", "D-2"}
+    assert routing.status == {"S-1": "NEW", "T-2": "UNCHANGED", "I-3": "NEW", "S-4": "NEW", "D-1": "UNCHANGED", "D-2": "NEW", "R-1": "UNCHANGED",
+                              "E-1": "UNCHANGED"}
+
+
+def test_a_peer_of_a_carried_primary_goes_to_the_agent(stage, cli, tmp_path, monkeypatch):
+    """pr1 §7: a peer takes an assessment only from a primary that the agent scores in this run. With S-1 carried, S-2 (NEW) and S-3
+    (no row) are scored on their own. ``--rescore S-1`` sends the primary to the agent, and both copy it."""
+    statuses = {"S-1": "UNCHANGED", "S-2": "NEW", "S-3": "UNCHANGED"}
+    h = routed(stage, cli, tmp_path, monkeypatch, statuses, [("CG-1", ["S-1", "S-2", "S-3"])], baseline_ids=["S-1"])
+    assert h.plan_cli().code == 0 and agent_ids(h) == ["S-2", "S-3"]
+    assert h.plan_cli("--rescore", "S-1").code == 0 and agent_ids(h) == ["S-1"]
 
 
 # ---- the architecture pointer goes through the shared resolver (D7)
@@ -3298,16 +3313,17 @@ def sarif_only(stage, cli, tmp_path, monkeypatch, sarif, name="risk-score"):
 
 
 def test_plan_falls_back_to_threats_sarif_when_threats_md_is_absent(stage, cli, tmp_path, monkeypatch):
-    h = sarif_only(stage, cli, tmp_path, monkeypatch, make_threats_sarif(["T-2", "S-1", "AGP-01", "I-3"], peers={"I-3": "S-1"}))
+    sarif_text = make_threats_sarif(["T-2", "S-1", "AGP-01", "I-3", "S-4"], peers={"I-3": "S-1", "S-4": "S-1"})
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, sarif_text)
     res = h.plan_cli()
     assert res.code == 0, res.describe()
     assert "threats.sarif" in res.err and "WARNING" in res.err
-    assert agent_ids(h) == ["S-1", "T-2", "AGP-1"], "S-2 order, canonical IDs, and the peer I-3 copies its primary"
+    assert agent_ids(h) == ["S-1", "T-2", "I-3", "AGP-1"], "S-2 order, canonical IDs: S-4 copies its primary, I-3 is of another category"
     sarif = h.out / "threats.sarif"
     assert h.batch_input("B001")["refs"]["threats"] == str(sarif)
     assert h.plan_json()["inputs"]["threats"]["sha256"] == sha256_of(sarif)
     assert h.batch_input("B001")["units"] == [{"finding_id": "S-1", "threat": "a finding"}, {"finding_id": "T-2", "threat": "a finding"},
-                                              {"finding_id": "AGP-1", "threat": "a finding"}], (
+                                              {"finding_id": "I-3", "threat": "a finding"}, {"finding_id": "AGP-1", "threat": "a finding"}], (
         "each row holds the text of its own result and no more: the agent reads the rest from refs.threats (P0-3)")
 
 
@@ -3344,8 +3360,9 @@ def test_the_sarif_fallback_has_no_status_for_any_member_so_the_baseline_decides
 
 
 def test_the_sarif_fallback_with_no_baseline_scores_every_non_peer_fresh(stage, cli, tmp_path, monkeypatch):
-    h = sarif_only(stage, cli, tmp_path, monkeypatch, make_threats_sarif(["S-1", "T-2", "D-1"], peers={"T-2": "S-1"}))
-    assert h.plan_cli().code == 0 and agent_ids(h) == ["S-1", "D-1"]
+    sarif_text = make_threats_sarif(["S-1", "T-2", "S-4", "D-1"], peers={"T-2": "S-1", "S-4": "S-1"})
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, sarif_text)
+    assert h.plan_cli().code == 0 and agent_ids(h) == ["S-1", "T-2", "D-1"], "S-4 copies S-1; T-2 is of another category (pr1 §7)"
 
 
 def test_threats_md_wins_when_both_exist_and_the_fallback_is_the_scorers_alone(stage, cli, tmp_path, monkeypatch):
@@ -3458,12 +3475,14 @@ def expected_rows(sarif_text):
     return rows
 
 
-def peers_of(sarif_text):
-    """The members that the file's groups make peers (each group's members but its primary), whether or not a group has an ID."""
+def copying_peers_of(sarif_text):
+    """The peers that take their primary's assessment when nothing is carried: each group's members but its primary, whether or not
+    the group has an ID, when they are of the primary's scoring category (pr1 §7)."""
     sys.path.insert(0, str(SCRIPTS_DIR))
     import tachi_parsers
 
-    return {member for group in tachi_parsers.parse_sarif_member_set(sarif_text)["groups"] for member in group["members"][1:]}
+    return {member for group in tachi_parsers.parse_sarif_member_set(sarif_text)["groups"] for member in group["members"][1:]
+            if _CATEGORY[member.partition("-")[0]] == _CATEGORY[group["primary"].partition("-")[0]]}
 
 
 def test_the_shipped_shapes_still_show_the_forms_they_stand_for():
@@ -3483,13 +3502,13 @@ def test_the_shipped_shapes_still_show_the_forms_they_stand_for():
 @pytest.mark.parametrize("shape", sorted(SARIF_SHAPES))
 def test_each_fallback_row_equals_its_results_own_text_whichever_id_form_it_uses(stage, cli, tmp_path, monkeypatch, shape, name):
     """P0-3 (b): the legacy form's rows used to hold the ID alone. Each row is the file's own values for that member. The scorer's agent
-    set is every member but the peers of the file's groups (a group with no ID included), and the controls stage plans every member."""
+    set is every member but the peers that copy their primary (``copying_peers_of``), and the controls stage plans every member."""
     text = shipped_sarif(shape)
     expected = expected_rows(text)
     h = fallback_only(stage, cli, tmp_path, monkeypatch, text, name)
     res = h.plan_cli()
     assert res.code == 0, res.describe()
-    planned = set(expected) - (peers_of(text) if name == "risk-score" else set())
+    planned = set(expected) - (copying_peers_of(text) if name == "risk-score" else set())
     rows = unit_rows(h)
     assert len(planned) > 20 and rows == {finding_id: expected[finding_id] for finding_id in planned}
     assert all(set(row) > {"finding_id"} for row in rows.values()), "every row holds some of its result's text"
@@ -3516,25 +3535,31 @@ def test_either_id_form_gives_the_same_row(stage, cli, tmp_path, monkeypatch):
 
 def test_groups_the_sarif_gives_no_id_still_route_their_peers_with_no_baseline(stage, cli, tmp_path, monkeypatch):
     """P0-3 (a), the planner's half. maestro-reference's threats.sarif gives correlation groups and no group ID. They are passed to the
-    routing as the reader gives them, so a peer is never sent to the agent: its primary is, and the peer copies it."""
-    text = shipped_sarif("unnamed-groups")
+    routing as the reader gives them, so a peer of its primary's category is never sent to the agent: its primary is, and the peer
+    copies it. The shipped peers are all of other categories, so they are scored (pr1 §7), and one is renamed into its primary's."""
+    shipped = shipped_sarif("unnamed-groups")
+    assert copying_peers_of(shipped) == set() and shipped.count("AG-7") == 2
+    text = shipped.replace("AG-7", "T-99")  # T-7's peer
     h = sarif_only(stage, cli, tmp_path, monkeypatch, text)
     assert h.plan_cli().code == 0
     members = set(expected_rows(text))
-    peers = peers_of(text)
-    assert len(peers) >= 3 and set(agent_ids(h)) == members - peers
-    assert h.plan_json()["unit_count"] == len(members) - len(peers)
+    assert copying_peers_of(text) == {"T-99"} and set(agent_ids(h)) == members - {"T-99"}
+    assert {"AG-1", "LLM-1"} <= set(agent_ids(h)), "the peers of other categories are scored"
+    assert h.plan_json()["unit_count"] == len(members) - 1
 
 
 def test_groups_the_sarif_gives_no_id_split_unchanged_from_new_as_the_renderer_splits_them(stage, cli, tmp_path, monkeypatch):
     """With a baseline, the renderer's call is ``route_scorer_units`` over the reader's groups, with no status for any member. The plan's
     agent set is its ``to_agent``. One group has both members in the baseline (both carried), one only its peer (the peer is carried and
-    its primary is scored fresh) and one neither (the peer copies its primary, which is scored fresh)."""
+    its primary is scored fresh) and one neither (the peer copies its primary, which is scored fresh). The shipped peers are of other
+    categories than their primaries, so the last group's is renamed into its primary's, or it would be scored (pr1 §7)."""
     sys.path.insert(0, str(SCRIPTS_DIR))
     import tachi_parsers
     import tachi_scoring_rules as rules
 
-    text = shipped_sarif("unnamed-groups")
+    shipped = shipped_sarif("unnamed-groups")
+    assert shipped.count("LLM-1") == 2
+    text = shipped.replace("LLM-1", "I-99")  # I-7's peer
     found = tachi_parsers.parse_sarif_member_set(text)
     (both, peer_only, neither) = [group["members"] for group in found["groups"][:3]]
     assert all(group["group_id"] is None for group in found["groups"][:3])
@@ -3551,6 +3576,7 @@ def test_groups_the_sarif_gives_no_id_split_unchanged_from_new_as_the_renderer_s
     agent = set(agent_ids(h))
     assert not agent & set(both) and not agent & set(loners), "carried: UNCHANGED, with a usable baseline row"
     assert peer_only[0] in agent and peer_only[1] not in agent, "the peer is carried, and its primary has no row, so it is NEW"
+    assert neither == ["I-7", "I-99"]
     assert neither[0] in agent and neither[1] not in agent, "the peer has no row and copies its primary"
     assert set(routing.carried) == set(both) | {peer_only[1]} | set(loners)
     assert unit_rows(h)[neither[0]] == expected_rows(text)[neither[0]], "and the primary's row holds its own text"
@@ -3695,14 +3721,58 @@ def test_a_lone_surrogate_in_a_peers_text_stops_the_scorer_too(stage, cli, tmp_p
     assert res.code == 2 and "the threat of E-1" in res.err, res.describe()
 
 
-def test_a_member_that_only_a_legacy_peer_reference_names_is_never_planned_by_the_scorer(stage, cli, tmp_path, monkeypatch):
-    """It has no result of its own, so it has no text, and a peer copies its primary, so the scorer never plans it. (The controls stage
-    would plan it, and its renderer could not score it: ``test_the_controls_plan_refuses_a_member_...`` below.)"""
+def legacy_peers(*texts, component="Ledger"):
+    """A primary's result, S-1, whose only other members are legacy peer references: each text, at ``component``."""
     primary = detail_result("S-1", name="Gateway", text="the primary's threat")
-    primary["relatedLocations"] = [{"message": {"text": "E-1: a legacy peer reference"}}]
-    h = sarif_only(stage, cli, tmp_path, monkeypatch, sarif_of(primary))
+    location = [{"name": component, "kind": "process"}] if component is not None else []
+    primary["relatedLocations"] = [{"message": {"text": text}, "logicalLocations": location} for text in texts]
+    return sarif_of(primary)
+
+
+PRIMARY_ROW = {"finding_id": "S-1", "component": "Gateway", "threat": "the primary's threat"}
+NO_TEXT = "threats.sarif names E-1 only as a peer reference with no threat text, so there is nothing to score it on"
+
+
+def test_a_member_that_only_a_legacy_peer_reference_names_is_never_planned_by_the_scorer(stage, cli, tmp_path, monkeypatch):
+    """A peer of its primary's category copies it, so it is never planned, with or without text of its own. (The controls stage
+    would plan it, and its renderer could not score it: ``test_the_controls_plan_refuses_a_member_...`` below.)"""
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, legacy_peers("S-2: a legacy peer reference", "S-3: "))
     assert h.plan_cli().code == 0
-    assert unit_rows(h) == {"S-1": {"finding_id": "S-1", "component": "Gateway", "threat": "the primary's threat"}}
+    assert unit_rows(h) == {"S-1": PRIMARY_ROW}
+
+
+@pytest.mark.parametrize("component", ["Ledger", None], ids=["with-a-component", "with-none"])
+def test_a_reference_only_peer_of_another_category_is_scored_on_its_references_text(stage, cli, tmp_path, monkeypatch, component):
+    """pr1 §7: it takes no assessment from its primary, and its row holds what its reference says. A missing component alone isn't refused."""
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, legacy_peers("E-1: the ledger can be taken over", component=component))
+    res = h.plan_cli()
+    assert res.code == 0, res.describe()
+    row = {"finding_id": "E-1", "threat": "the ledger can be taken over"}
+    assert unit_rows(h) == {"S-1": PRIMARY_ROW, "E-1": row if component is None else dict(row, component=component)}
+
+
+def assert_no_text_refused(h, res):
+    assert res.code == 2, res.describe()
+    assert NO_TEXT in res.err and "Remedy: restore threats.md, or regenerate it with /tachi.threat-model" in res.err
+    assert not (h.build / "current.json").exists() and not list(h.out.glob(".tachi-build/risk-score/*"))
+
+
+@pytest.mark.parametrize("text", ["E-1: ", "E-1:    "], ids=["empty", "blank"])
+def test_a_reference_only_peer_with_no_threat_text_stops_the_plan_before_it_writes(stage, cli, tmp_path, monkeypatch, text):
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, legacy_peers(text))
+    assert_no_text_refused(h, h.plan_cli())
+
+
+def test_a_reference_only_peer_with_no_text_is_refused_only_when_it_would_go_to_the_agent(stage, cli, tmp_path, monkeypatch):
+    """With a baseline row it is carried, and nothing is refused. ``--rescore`` sends it to the agent, which has nothing to score."""
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, legacy_peers("E-1: "))
+    write_baseline(tmp_path, ["E-1"])
+    res = h.plan_cli("--baseline-dir", "baseline-runs/prev")
+    assert res.code == 0, res.describe()
+    assert unit_rows(h) == {"S-1": PRIMARY_ROW}
+    res = h.plan_cli("--baseline-dir", "baseline-runs/prev", "--rescore", "E-1")
+    assert res.code == 2, res.describe()
+    assert NO_TEXT in res.err
 
 
 # ---- the controls fallback plans only a member that its renderer can score (ADR-050 D8; KB 22)
@@ -8586,3 +8656,244 @@ def test_a_baseline_over_the_input_cap_is_not_used_and_the_plan_says_why(stage, 
     plan = h.plan_json()
     assert plan["refs"] == {} and "baseline_threats" not in plan["inputs"] and plan["params"]["full_form"] is True
     assert "is not used (" in res.err and "over 20000 bytes" in res.err
+
+
+# =========================================================================== PR 1's pinned inputs and --rescore (Feature 488 T023; pr1 §5, §10)
+
+PINNED = ("architecture_copy", "baseline_architecture_copy", "baseline_threats")
+MIB = 1024 * 1024
+CAPS = {"architecture_copy": MIB, "baseline_architecture_copy": MIB, "baseline_threats": 16 * MIB}  # pr1 §5
+
+
+def pin_project(stage, cli, tmp_path, monkeypatch, name="risk-score"):
+    """A project with a baseline and the three files that the scorer's plan pins; returns the harness and each file by input name."""
+    h = routed(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS, baseline_ids=["T-2", "D-1", "R-1", "E-1"], name=name)
+    previous = tmp_path / "baseline-runs" / "prev"
+    files = {"architecture_copy": h.out / "architecture.md", "baseline_architecture_copy": previous / "architecture.md",
+             "baseline_threats": previous / "threats.md"}
+    files["architecture_copy"].write_bytes(b"# the architecture now\n")
+    files["baseline_architecture_copy"].write_bytes(b"# the architecture then\n")
+    return h, files
+
+
+def pins(h):
+    """The names of PR 1's inputs that the plan holds."""
+    return set(h.plan_json()["inputs"]) & set(PINNED)
+
+
+def test_the_scorer_plan_pins_both_architecture_copies_and_the_baseline_threats(stage, cli, tmp_path, monkeypatch):
+    h, files = pin_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli()
+    assert res.code == 0, res.describe()
+    inputs = h.plan_json()["inputs"]
+    assert set(inputs) == {"threats", "baseline_risk_scores"} | set(PINNED)
+    for name, path in files.items():
+        assert inputs[name] == {"path": str(path), "sha256": sha256_of(path), "bytes": path.stat().st_size}
+    assert set(h.plan_json()["refs"]) == {"threats", "baseline_dir"}, "the pins are inputs: no agent is pointed at them"
+
+
+def test_with_no_baseline_only_the_current_architecture_copy_is_pinned(stage, cli, tmp_path, monkeypatch):
+    h = routed(stage, cli, tmp_path, monkeypatch, ROUTED, ROUTED_GROUPS)
+    (h.out / "architecture.md").write_bytes(b"# now\n")
+    assert h.plan_cli().code == 0
+    assert pins(h) == {"architecture_copy"}
+
+
+def test_the_sarif_fallback_pins_the_copy_in_the_sarifs_folder(stage, cli, tmp_path, monkeypatch):
+    h = sarif_only(stage, cli, tmp_path, monkeypatch, make_threats_sarif(["S-1", "T-2"]))
+    (h.out / "architecture.md").write_bytes(b"# now\n")
+    assert h.plan_cli().code == 0
+    assert h.plan_json()["inputs"]["architecture_copy"]["path"] == str(h.out / "architecture.md")
+
+
+@pytest.mark.parametrize("kind", ["absent", "symlink", "directory"])
+@pytest.mark.parametrize("name", PINNED)
+def test_a_copy_that_is_absent_or_refused_is_left_out_and_the_plan_goes_on(stage, cli, tmp_path, monkeypatch, name, kind):
+    """``check_run_file`` decides, and no refusal stops the run (pr1 §5). The flag names the baseline, so it resolves with no ``threats.md``."""
+    h, files = pin_project(stage, cli, tmp_path, monkeypatch)
+    files[name].unlink()
+    if kind == "symlink":
+        real = tmp_path / "real.md"
+        real.write_bytes(b"# elsewhere\n")
+        files[name].symlink_to(real)
+    elif kind == "directory":
+        files[name].mkdir()
+    res = h.plan_cli("--baseline-dir", "baseline-runs/prev")
+    assert res.code == 0, res.describe()
+    assert pins(h) == set(PINNED) - {name}
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo"])
+def test_a_file_swapped_for_a_link_or_a_pipe_after_the_check_is_not_pinned(stage, tmp_path, kind):
+    """``_pin`` runs after ``check_run_file``, so its own read follows no link and never blocks on a pipe."""
+    path = tmp_path / "architecture.md"
+    if kind == "symlink":
+        (tmp_path / "real.md").write_bytes(b"# elsewhere\n")
+        path.symlink_to(tmp_path / "real.md")
+    else:
+        os.mkfifo(path)
+
+    def blocked(*_args):
+        raise AssertionError("the read blocked on the pipe")
+
+    previous = signal.signal(signal.SIGALRM, blocked)
+    signal.alarm(10)
+    try:
+        inputs = {}
+        stage._pin("risk-score", inputs, "architecture_copy", path, MIB)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+    assert inputs == {}
+
+
+def test_a_copy_outside_the_working_directory_is_not_pinned(stage, cli, tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    h = Harness(stage, cli, tmp_path / "elsewhere", ids=["S-1"])
+    (h.out / "architecture.md").write_bytes(b"# now\n")
+    res = h.plan_cli()
+    assert res.code == 0, res.describe()
+    assert pins(h) == set()
+
+
+@pytest.mark.parametrize("over", [0, 1], ids=["at-the-cap", "over-the-cap"])
+@pytest.mark.parametrize("name", PINNED)
+def test_each_pinned_input_has_its_cap(stage, cli, tmp_path, monkeypatch, name, over):
+    """An architecture copy is compared line by line, so 1 MiB. The baseline ``threats.md`` is only parsed, so it has the input's 16 MiB."""
+    h, files = pin_project(stage, cli, tmp_path, monkeypatch)
+    files[name].write_bytes(b"x" * (CAPS[name] + over))
+    res = h.plan_cli()
+    assert res.code == 0, res.describe()
+    assert pins(h) == (set(PINNED) - {name} if over else set(PINNED))
+
+
+@pytest.mark.parametrize("name", PINNED)
+def test_a_pinned_input_that_changes_after_plan_is_caught(stage, cli, tmp_path, monkeypatch, name):
+    h, files = pin_project(stage, cli, tmp_path, monkeypatch)
+    assert h.plan_cli().code == 0
+    files[name].write_bytes(b"# edited since plan\n")
+    assert h.reconcile().code == 2
+
+
+def test_the_controls_plan_pins_none_of_them(stage, cli, tmp_path, monkeypatch):
+    h, _ = pin_project(stage, cli, tmp_path, monkeypatch, name="compensating-controls")
+    res = h.plan_cli()
+    assert res.code == 0, res.describe()
+    assert pins(h) == set()
+
+
+RESCORE_STATUSES = {"S-1": "NEW", "T-2": "UNCHANGED", "T-3": "UNCHANGED", "R-1": "UPDATED", "D-1": "UNCHANGED", "D-2": "UNCHANGED",
+                    "D-10": "UNCHANGED", "E-1": "UNCHANGED"}
+RESCORE_BASELINE = ["T-2", "T-3", "R-1", "I-9", "D-1", "D-10", "E-1"]  # D-2 has no row, and I-9 is resolved in this run
+
+
+def rescore_project(stage, cli, tmp_path, monkeypatch, baseline_ids=RESCORE_BASELINE):
+    h = routed(stage, cli, tmp_path, monkeypatch, RESCORE_STATUSES, [("CG-1", ["S-1", "T-2"])], baseline_ids=baseline_ids)
+    source = None if baseline_ids is None else "baseline-runs/prev/threats.md"
+    h.threats.write_text(make_threats_md(list(RESCORE_STATUSES), resolved_ids=["I-9"], statuses=RESCORE_STATUSES,
+                                         groups=[("CG-1", ["S-1", "T-2"])], baseline_source=source), encoding="utf-8")
+    return h
+
+
+def assert_rescore_refused(h, res):
+    assert res.code == 2, res.describe()
+    assert "TACHI RISK-SCORE FAILED" in res.err and "--rescore" in res.err
+    assert not (h.build / "current.json").exists()
+
+
+def test_rescored_findings_go_to_the_agent_and_the_sorted_ids_are_in_params(stage, cli, tmp_path, monkeypatch):
+    """T-2 is a carried peer, and D-10 sorts after D-2 by number. Two spellings of one ID are one (pr1 §10)."""
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", "D-10,T-2,D-1,T-02")
+    assert res.code == 0, res.describe()
+    params = {"scoring_date": DATE, "rescore": ["T-2", "D-1", "D-10"]}
+    assert h.plan_json()["params"] == params == h.batch_input("B001")["params"]
+    assert agent_ids(h) == ["S-1", "T-2", "R-1", "D-1", "D-2", "D-10"]
+    assert "already scored fresh" not in res.err
+
+
+def test_the_plan_digest_covers_the_rescore_list(stage, cli, tmp_path, monkeypatch):
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    assert h.plan_cli("--rescore", "T-3").code == 0
+    path = h.plan_dir / "plan.json"
+    text = path.read_text(encoding="utf-8")
+    assert '"T-3"' in text
+    path.write_text(json.dumps(dict(json.loads(text), params={"scoring_date": DATE, "rescore": ["T-2"]})), encoding="utf-8")
+    assert h.reconcile().code == 2
+
+
+def test_an_id_that_is_already_scored_fresh_is_accepted_with_a_note_and_left_out(stage, cli, tmp_path, monkeypatch):
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", "R-1,T-3,S-1")
+    assert res.code == 0, res.describe()
+    for finding_id in ("S-1", "R-1"):
+        assert "%s is already scored fresh in this run" % finding_id in res.err
+    assert "T-3 is already" not in res.err
+    assert h.plan_json()["params"] == {"scoring_date": DATE, "rescore": ["T-3"]}
+
+
+def test_when_every_id_is_already_fresh_the_params_hold_no_rescore(stage, cli, tmp_path, monkeypatch):
+    """# reading: an empty list is left out, so the params are those of a plan with no ``--rescore``."""
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", "S-1")
+    assert res.code == 0, res.describe()
+    assert h.plan_json()["params"] == {"scoring_date": DATE}
+
+
+@pytest.mark.parametrize("value,named", [
+    ("T-9", "T-9"), ("I-9", "I-9"), ("D-2", "D-2"), ("T-3,T-9", "T-9"), ("t-3", "t-3"), ("T3", "T3"), ("CG-1", "CG-1"),
+], ids=["unknown", "resolved", "no-baseline-row", "one-of-two", "lower-case", "no-hyphen", "group-id"])
+def test_an_id_that_cannot_be_rescored_exits_2_naming_it(stage, cli, tmp_path, monkeypatch, value, named):
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", value)
+    assert_rescore_refused(h, res)
+    assert named in res.err
+
+
+@pytest.mark.parametrize("value", ["", ",", "T-3,", "T-3,,D-1", "T-" + chr(0x663), "T-3" + chr(0x1B) + "[31m", "T-3" + chr(0x0A) + "D-1"],
+                         ids=["empty", "comma", "trailing-comma", "empty-item", "non-ascii-digit", "escape", "newline"])
+def test_a_malformed_rescore_list_exits_2_and_echoes_no_control_character(stage, cli, tmp_path, monkeypatch, value):
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", value)
+    assert_rescore_refused(h, res)
+    assert chr(0x1B) not in res.err
+
+
+def test_with_no_baseline_no_finding_can_be_rescored(stage, cli, tmp_path, monkeypatch):
+    h = rescore_project(stage, cli, tmp_path, monkeypatch, baseline_ids=None)
+    res = h.plan_cli("--rescore", "T-3")
+    assert_rescore_refused(h, res)
+    assert "T-3" in res.err
+
+
+@pytest.mark.parametrize("long,short,code", [(453, 5, 0), (450, 12, 2)], ids=["4096-characters", "4097-characters"])
+def test_the_rescore_list_is_at_most_4096_characters(stage, cli, tmp_path, monkeypatch, long, short, code):
+    value = ",".join(["T-000003"] * long + ["T-3"] * short)  # two spellings of one finding, under 500 IDs
+    assert len(value) == (4097 if code else 4096)
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", value)
+    assert res.code == code, res.describe()
+    if code:
+        assert_rescore_refused(h, res)
+        assert "4096 characters" in res.err
+
+
+@pytest.mark.parametrize("count,code", [(500, 0), (501, 2)], ids=["500-ids", "501-ids"])
+def test_the_rescore_list_is_at_most_500_ids(stage, cli, tmp_path, monkeypatch, count, code):
+    h = rescore_project(stage, cli, tmp_path, monkeypatch)
+    res = h.plan_cli("--rescore", ",".join(["T-3"] * count))
+    assert res.code == code, res.describe()
+    if code:
+        assert_rescore_refused(h, res)
+        assert "500 IDs" in res.err
+
+
+def test_rescore_is_the_scorers_alone(stage, cli, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    h = Harness(stage, cli, tmp_path, "compensating-controls")
+    res = h.plan_cli("--rescore", "S-1")
+    assert res.code == 2, res.describe()
+    assert "--rescore" in res.err and "compensating-controls" in res.err
+    assert not (h.build / "current.json").exists()

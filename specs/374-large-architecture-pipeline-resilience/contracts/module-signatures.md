@@ -34,6 +34,11 @@
   - additive: `trusted_plan(..., unpinned=(), banner=None, pinned_by=None)`, three keywords added last, so that `assemble-report.py`'s `_guard` becomes one call (S1P-A90, the section below); and `chain-outcome:earlier-file-moved` in `HANDOFF_WARNING_CODES_BY_CHECK["attack-chains"]`, after `chain-outcome:rewritten` (S1P-A91; `part-files.md`, R3). R3b writes both in its `tachi_parts` slice;
   - one removal, as `sarif-result.md` ruled at W1: `sarif_common.PREFIX_TO_RULE`, which this file never listed, goes with its last user (S1P-A84).
 - **Recorded at W3′ (lane P′, T120; 2026-12-04), additive:** `tachi_parsers.read_chain_outcome` and `tachi_parsers.chain_outcome_text`, the readers' two helpers over `parse_chain_outcome` (the section after `parse_chain_outcome`'s). No name is renamed or removed.
+- **Amended for Feature 488 PR 1 (2026-12-22, T004).** The source of record is `specs/488-scoring-delta-rules/contracts/pr1-scoring.md` ("pr1" below), which governs where this file and pr1 disagree on PR 1's rules. Each change is marked "Feature 488 PR 1" where it applies:
+  - additive: `route_scorer_units(..., rescore=...)`; `BaselineRow.persisted_flags` and `.raised_by`; `VectorCheck.also`; the field `reachability.raised_by`; `"architecture.md"` in `BASELINE_FILE_NAMES`; and nine count keys on the `risk-score` stage only;
+  - changed: the scorer's flag vocabulary gains eleven strings and retires two; `VectorCheck.step` takes the new table's values; `score_bounds` becomes legacy and read-only; `reachability.trust_level` holds the effective level; and a peer is copied only within its own scoring category.
+  - removed, by the architect's W0 rulings (2026-12-22): `cvss_chain`'s `score_bounds` keyword and `CvssChain.score_bounds`. No fresh score can be bounded, and the old rule's value comes from `asset_outcome` over a clamped base.
+  - The new functions and types are specified in pr1 §0 to §8, with their signatures, and aren't restated here. The W0 rulings at the head of pr1 settle the four interfaces that this amendment first listed as open.
 
 **Shared conventions.**
 - Every module has `from __future__ import annotations` and runs on Python 3.9 (S-11). Annotations use `typing` forms, so nothing here needs 3.10.
@@ -57,6 +62,7 @@ from typing import Callable, Mapping, Optional, Sequence, Tuple
 BASELINE_FILE_NAMES: Tuple[str, ...] = (
     "threats.md", "risk-scores.md", "risk-scores.sarif",
     "compensating-controls.md", "compensating-controls.sarif",
+    "architecture.md",   # Feature 488 PR 1 (pr1 §5), added last
 )
 ```
 
@@ -102,7 +108,7 @@ class BaselineRow:
     form: str                                        # "renderer" | "legacy"
     cvss_vector: Optional[str]
     vector_source: Optional[str]                     # "md" | "sarif"
-    score_bounds: Optional[Tuple[Decimal, Decimal]]  # renderer form only
+    score_bounds: Optional[Tuple[Decimal, Decimal]]  # renderer form only; legacy and read-only from Feature 488 PR 1
     subscores: Optional[Mapping[str, int]]           # by the eight bare sub-score names; renderer form only
     zone: Optional[str]
     trust_level: Optional[str]
@@ -122,6 +128,8 @@ class BaselineRow:
     component: Optional[str] = None                  # W2: the row's component, for S-12(b)'s supply (D9)
     threat: Optional[str] = None                     # W2: the row's threat text, for S-12(b)'s supply
     risk_level: Optional[str] = None                 # W2: the row's original risk level, for S-12(b)'s supply
+    persisted_flags: Tuple[str, ...] = ()            # Feature 488 PR 1 (pr1 §8): the two persistent flags of the baseline's Score Flags
+    raised_by: Optional[str] = None                  # Feature 488 PR 1 (pr1 §4, §8): the stored reachability.raised_by
 
 @dataclass(frozen=True)
 class BaselineScores:
@@ -151,6 +159,7 @@ def read_baseline_scores(md_path: Optional[Path], *, sarif_path: Optional[Path] 
   - **The SLA and the disposition** keep today's reading, without `**`. The disposition is an enum and the SLA a duration, and the override test compares each with the band's default, so the emphasis is formatting, not value. A bolded legacy `**Accept**` or `**7d**` then reads as the value the test compares.
   - **The band and the review date** are parsed as before.
   - These rules hold for §2, §2a and §4 in every form.
+- **`persisted_flags` (Feature 488 PR 1, 2026-12-22; pr1 §8).** It is read from §6's Score Flags table, and holds only `unchecked:cvss_base:borrowed-primary=<ID>`, with a valid ID other than the row's own, one for a row, and `unchecked:reachability:rule-not-applied`. Every other flag is dropped, the retired ones included, because each is recomputed. It is separate from `flags`, which holds what this read raised.
 
 ### S-13: the one tag source (T042)
 
@@ -190,16 +199,15 @@ def select_tag_source(*, open_ids: Sequence[str], block: Mapping[str, Sequence[s
 @dataclass(frozen=True)
 class CvssChain:
     base: Decimal                                    # base(v), FIRST's equations (tachi_scoring)
-    score_bounds: Optional[Tuple[Decimal, Decimal]]
-    assessed: Decimal                                # base, clamped to score_bounds when they're given
+    assessed: Decimal                                # equals base (Feature 488 PR 1: score_bounds is gone, and with it the clamp)
     forced: bool                                     # a tag forces a bit (asset-modifiers.md:13-22)
     elevated_vector: Optional[str]                   # elevate(v), when forced
     elevated_base: Optional[Decimal]                 # base(elevate(v)), when forced
     cvss_base: Decimal                               # the final score
-    clamp_cause: Optional[str]                       # "bound" | "ceiling": the clamp that set cvss_base
+    clamp_cause: Optional[str]                       # "ceiling" or None (Feature 488 PR 1: "bound" is gone)
 
 def asset_outcome(assessed: Decimal, vector: str, tags: Sequence[str]) -> Decimal: ...
-def cvss_chain(vector: str, *, tags: Sequence[str], score_bounds: Optional[Tuple[Decimal, Decimal]]) -> CvssChain: ...
+def cvss_chain(vector: str, *, tags: Sequence[str]) -> CvssChain: ...   # Feature 488 PR 1: score_bounds removed
 ```
 
 - **`asset_outcome`** is R-25's t(a): `max(a, min(base(elevate(v)), 9.2))` when a tag forces a bit, otherwise `a`.
@@ -207,6 +215,7 @@ def cvss_chain(vector: str, *, tags: Sequence[str], score_bounds: Optional[Tuple
   - The caller passes `score_bounds` in two cases only: for a NEW finding in a baseline-aware run, where `tachi_scoring` gives the finding's own category ±1.0, and for a carried renderer-form row, which passes its stored bounds.
     - **"Baseline-aware" (ruled at the P0 checkpoint, 2026-11-23, P0-9)** means that a usable baseline `risk-scores.md` was read: `read_baseline_scores` returned `readable=True` for the file R-6 resolved, which is when the renderer holds a baseline. Only then is a NEW finding bounded, S-12(b)'s derived-NEW findings included. A missing or unreadable baseline bounds nothing (ADR-050 D10), and R1t pins this.
   - R1 calls it for every fresh item, and `check_carried_vector` calls it for renderer-form rows.
+  - **Amended (Feature 488 PR 1, 2026-12-22; pr1 §1).** The `score_bounds` keyword is removed, so the two cases above, P0-9's included, no longer exist, and no score is bounded. Only `check_carried_vector` works out what an older baseline's rule gave, as `asset_outcome` over the base clamped to the row's stored `score_bounds` (renderer form) or to a `_LEGACY_BOUNDS` entry (legacy form).
 
 ### D10: the vector check on a carried finding (T043)
 
@@ -215,8 +224,9 @@ def cvss_chain(vector: str, *, tags: Sequence[str], score_bounds: Optional[Tuple
 class VectorCheck:
     cvss_base: Optional[Decimal]   # the value to render: the stored one kept, or the corrected or retagged one
     flag: Optional[str]            # one kind:field:cause, or None when the carried value passes
-    step: str                      # "renderer", or "1" to "6" or "3a" (P0-2): D10's legacy step that decided
+    step: str                      # Feature 488 PR 1: "1", "missing" or "2" to "6", pr1 §1's step, in both forms
     assessed: Optional[Decimal] = None   # W3 (P0-6): the a whose R-25 outcome is cvss_base, or None when none is known
+    also: Tuple[str, ...] = ()     # Feature 488 PR 1: step 4's second flag, retagged:cvss_base:asset-tags, or empty
 
 def check_carried_vector(row: BaselineRow, *, tags: Sequence[str]) -> VectorCheck: ...
 ```
@@ -230,12 +240,17 @@ def check_carried_vector(row: BaselineRow, *, tags: Sequence[str]) -> VectorChec
 - **Renderer form.** It recomputes `cvss_chain` from the stored vector, `score_bounds` and this run's `tags`. A difference is `corrected:cvss_base:vector`, unless recomputing with `row.tags_used` gives the stored value, in which case it is `retagged:cvss_base:asset-tags` (ruling A).
 - **Legacy form.** It runs D10's steps 1–6 in order, testing this run's tags first (PM plan review, finding 2). The candidates are `base(v)` and its own-category bound clamp.
   - **Step 3a (ruled at the P0 checkpoint, 2026-11-23, P0-2)** runs after step 3, only when `row.tags_used` is not `None`. If the stored score is R-25's outcome under `row.tags_used` for either candidate, or the recorded tags give step 3's ceiling case, the result is `retagged:cvss_base:asset-tags` at `asset_outcome(a, vector, tags)` for that same candidate, with step `"3a"`. Candidates are tried in order, `base(v)` first, and the ceiling case takes `base(v)` (ADR-050 D10).
+- **Amended (Feature 488 PR 1, 2026-12-22; pr1 §1).** pr1 §1's decision table, "The carried CVSS check under the new rule", replaces the two bullets above for both forms. The function's signature stays.
+  - A stored score that only the old bounds explain renders as its vector's score, flagged `corrected:cvss_base:bound-removed`. If the tags moved the score too, `also` holds `retagged:cvss_base:asset-tags`.
+  - `unchecked:cvss_base:bound-n17c` is never returned.
+  - `assessed` is `base(v)`, and `None` at steps 1 and 5. This replaces the `assessed` list above.
+  - `_LEGACY_BOUNDS` holds each category's ±1.0 bounds as literals. It is legacy, read-only data, never applied to a fresh row, and `tachi_scoring.bounds()` is removed.
 - **Flag names (ratified at W1, from T043).** A flag's `<field>` is the value whose status the flag describes, by its `schemas/risk-scoring.yaml` name, and its `<cause>` is kebab-case. So a missing vector is `unverifiable:cvss_base:no-vector`, like `unchecked:cvss_base:assessed-unrecorded`. The governance flags name `remediation_sla` and `risk_disposition`, beside `severity_band`, `composite_score` and `review_date`, for example `override:remediation_sla:human`.
   - **Two more sources of names (ruled at W2).**
     - A value of the reference set takes its `schemas/finding.yaml` name: `component`, `threat`, `delta_status` and `risk_level`.
     - `trust_level` is ADR-050 D2's name for the payload's `reachability.trust_level`, which the risk-scoring schema doesn't name, and the flag keeps D2's text.
     - The prose fields keep their dotted payload names (`part-files.md`).
-- **The scorer's flag vocabulary, closed** (ruled at W1 from T040 and T043). The renderer (T045, T046), the goldens (T041) and the fixture's expected outcomes (T040) use exactly these strings. A finding carries at most one flag per kind and field.
+- **The scorer's flag vocabulary, closed** (ruled at W1 from T040 and T043; amended for Feature 488 PR 1, 2026-12-22, in the table before R-31's section, which adds eleven strings and retires two). The renderer (T045, T046), the goldens (T041) and the fixture's expected outcomes (T040) use exactly these strings. A finding carries at most one flag per kind and field.
   - **`corrected:<field>:<cause>`.** The cause names the derivation step that produced the field's new value (D9's four words):
     - `cvss_base:vector`;
     - `composite_score:arithmetic`, and `exploitability`, `scalability` or `reachability` with `:arithmetic`;
@@ -247,7 +262,7 @@ def check_carried_vector(row: BaselineRow, *, tags: Sequence[str]) -> VectorChec
   - **Ruling A.** `retagged:<field>:asset-tags` goes on every field that the tags alone moved, the values that follow the band included. None of those fields is also flagged `corrected`.
   - **The rest:**
     - `unverifiable:cvss_base:no-vector`;
-    - `unchecked:cvss_base:assessed-unrecorded`, `unchecked:cvss_base:bound-n17c`, `unchecked:reachability:compound-trust-label` and `unchecked:review_date:scoring-date-unknown`;
+    - `unchecked:cvss_base:assessed-unrecorded`, `unchecked:cvss_base:bound-n17c` (retired), `unchecked:reachability:compound-trust-label` (retired) and `unchecked:review_date:scoring-date-unknown`;
     - `divergent:composite_score:primary=<ID>`;
     - `override:remediation_sla:human` and `override:risk_disposition:human`;
     - `reused-id:finding_id:baseline`, verbatim from D7;
@@ -272,19 +287,49 @@ def check_carried_vector(row: BaselineRow, *, tags: Sequence[str]) -> VectorChec
 
   A new string needs an amendment here.
 
+#### The scorer's flag vocabulary, amended (Feature 488 PR 1, 2026-12-22)
+
+pr1 §1 is the source of record, and this table repeats it. The strings listed above stay, except the two retired ones. Together they are the closed vocabulary.
+
+| Flag | Fires on | On later runs | Counted on | Stage-record count key |
+|---|---|---|---|---|
+| `divergent:cvss_base:category-default` | Freshly assessed rows whose CVSS base score before the asset modifier (`chain.base`) is more than 1.0 from the category default (strictly greater) | Not carried | Its own summary line; never `run.warn` | `category_default` |
+| `corrected:cvss_base:bound-removed` | A carried row whose stored CVSS equals the bounded value of its vector and not the base (pr1 §1's decision table) | Once | Corrections | `rule_changes` |
+| `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7, or because its component is in another zone in this run | Once | Corrections | `rule_changes` |
+| `corrected:reachability:trust-or-flows-differ` | A marker-era carried row whose reachability moves when it is recomputed under S-1's narrowing | On the run whose change caused it | Corrections | `recomputed_after_change` |
+| `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | `rule_changes` |
+| `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | `recomputed_after_change` |
+| `unchecked:reachability:rule-not-applied` | A carried row with no stored counts (pre-v4.48.5) | Every run | One line | `rule_not_applied` |
+| `unchecked:cvss_base:borrowed-primary=<ID>` | A carried cross-category peer identified as borrowed (S-8) | Every run (read back) | Its own line | `borrowed` |
+| `override:cvss_base:rescored` | A row listed in `--rescore` whose values the scorer re-assessed (pr1 §10). Stored and Rendered hold the old and new CVSS | Once, on the run that re-scored it | Its own summary line, `Re-scored on request: <n> (<IDs>)` | `rescored` |
+
+**Retired.** Neither string is written again. A baseline that carries one is read without error, and the flag is dropped.
+
+| Retired flag | What replaces it |
+|---|---|
+| `unchecked:reachability:compound-trust-label` | `unchecked:reachability:rule-not-applied`. Only findings carried from before v4.48.5 had the old flag, and they have no stored barrier counts, so they keep their reachability and their label isn't resolved. `--rescore` scores one under the new rule, with its label shown (pr1 §6, §10) |
+| `unchecked:cvss_base:bound-n17c` | `corrected:cvss_base:bound-removed`, and `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified |
+
+- **Precedence, one flag per kind and field.** An error beats a rule change, which beats an architecture difference. `borrowed-primary=<ID>` beats `assessed-unrecorded`. `rule-not-applied` suppresses `input:reachability:out-of-range` on the same row, so the renderer never raises that string now. It stays in the list for files from v4.48.5 to v4.48.7.
+- **Derived values.** `corrected:<field>:arithmetic` and `corrected:severity_band:band-mapping` stay for error causes. When the only upstream cause is a rule change, the composite and the band take `rule-change`, and when it is an architecture difference, `trust-or-flows-differ`. When the tags moved the value too, it still takes that one flag (pr1 §1, `derived_cause`). `remediation_sla`, `risk_disposition` and `review_date` keep `follows-band`.
+- **Ruling A has one exception.** `cvss_base` carries both `corrected` and `retagged` when the bound's removal and a tag change both moved it (pr1 §1, step 4, `VectorCheck.also`). The kinds differ, so the one-flag rule holds.
+- **`trust_level:trust-label`** now fires on the resolver's reading. Its level wins under the rules `canonical`, `keywords`, `qualifier` and `least-trusted`. Under `no-match`, a scorer's Untrusted stands and anything else becomes Semi-Trusted. It isn't raised when the scorer already stated the effective level (pr1 §3).
+- **`divergent` has two meanings, told apart by field.** On `cvss_base`, the score is far from its category's default. On `composite_score`, a same-category peer differs from its primary.
+- **Grammar.** `kind:field:cause`, split at the last `:`. No cause holds a `:`. No kind is new, so the list of kinds doesn't change.
+
 ### R-31: routing, peers, dates and governance (T043, T044)
 
 ```python
 @dataclass(frozen=True)
 class ScorerRouting:
-    to_agent: Tuple[str, ...]         # non-peers that are NEW or UPDATED, or have no usable baseline row
-    carried: Tuple[str, ...]          # UNCHANGED findings with a usable row, peers included
-    copy_primary: Mapping[str, str]   # every other peer -> its group's primary
-    carried_peers: Mapping[str, str]  # each carried peer -> its primary, for the divergence check
+    to_agent: Tuple[str, ...]         # every open finding that is neither carried nor copied, those in `rescore` included (Feature 488 PR 1)
+    carried: Tuple[str, ...]          # UNCHANGED findings with a usable row that aren't in `rescore`, peers included
+    copy_primary: Mapping[str, str]   # a non-carried peer -> its primary: same category, and the primary is in to_agent (Feature 488 PR 1)
+    carried_peers: Mapping[str, str]  # each carried peer in its primary's category -> its primary (Feature 488 PR 1), for the divergence check
     status: Mapping[str, str] = field(default_factory=dict)  # W2: each open ID -> the status it was routed under
 
 def route_scorer_units(open_rows: Sequence[Mapping[str, str]], *, groups: Sequence[Mapping[str, object]], baseline: Optional[BaselineScores],
-                       lacking: Optional[Mapping[str, Sequence[str]]] = None) -> ScorerRouting: ...
+                       lacking: Optional[Mapping[str, Sequence[str]]] = None, rescore: frozenset = frozenset()) -> ScorerRouting: ...
 
 def peer_divergence(*, peer_composite: Decimal, primary_id: str, primary_composite: Decimal) -> Optional[str]: ...
 
@@ -315,6 +360,9 @@ def governance_for(status: str, *, rendered_band: str, run_date: date, row: Opti
   - A usable row is an entry of `baseline.rows`. A NEW finding whose ID is in `baseline.ids_in_any_row` goes to the agent, never to `carried` (ruling B).
   - **S-12(b)'s derivation (ruled at W2; ADR-050 D9).** `lacking` is the reference set's `lacking` map, canonical ID to the names of the values its form lacks. For D8's SARIF fallback it is `{id: ["delta_status"]}` for every member. When `lacking` names `delta_status` for an ID, its status is UNCHANGED if `baseline.rows` holds the ID, so it is carried, and NEW otherwise, so it goes to the agent under ruling B as any NEW finding does. A status is derived here and nowhere else.
   - **`status`** maps every open ID to the status it was routed under, the Section 7 value or the derived one. The renderer takes each row's status from it, for governance, ruling B's test and the bounds of a NEW finding. So the planner (T044) and the renderer (T045) can't disagree. Both pass the same `lacking`: the planner gets it from the reference set it read, or builds the SARIF fallback's.
+  - **`rescore` and the category test (Feature 488 PR 1, 2026-12-22; pr1 §7, §10).** `rescore` is a keyword, last, with a default that changes no caller.
+    - An ID in `rescore` that is carried goes to `to_agent`, and its `status` entry stays `UNCHANGED`. The planner records the sorted IDs in `params.rescore`, and the renderer passes them back, so the two agree.
+    - A non-carried peer goes to `copy_primary` only when `PREFIX_CATEGORY[prefix(peer)] == PREFIX_CATEGORY[prefix(primary)]` and the primary is in `to_agent` in this routing. Any other non-carried peer goes to `to_agent`. `PREFIX_CATEGORY` is `tachi_scoring`'s. TE and AG are one category (`agentic`), and so are OI, MI and LLM (`llm`).
   - **The renderer's supply (T045).** For each carried ID, each of `component`, `threat` and `risk_level` that `lacking` names takes the `BaselineRow`'s value, when the row records one. It happens before S-13's tag join, so the join, the zone lookup and §1's type lookup use the supplied component. A fresh ID is never supplied. Each lacking value keeps `input:<field>:not-in-form`, supplied or not, and the stage record's `value-not-in-form` warning lists the IDs.
     - **The placeholders (recorded at W4, 2026-11-24, for PM W4 ruling R-E's ninth class).** A component or threat that is still empty after the supply is written as a fixed placeholder: `Unspecified` for the component, and `No threat description.`, with its period, for the threat.
       - **Where.** Both renderers write the same two strings. The scorer writes them in `_identity`. The controls renderer writes them after asking the threat model's Section 7 row and then its scored input, which is the `risk-scores.md` row, or under D8's fallback the member's own result. The planner's controls unit row looks up a row with no component under `Unspecified` too, as the scorer writes it, so its §1 layer lookup matches the renderer's.
@@ -322,6 +370,7 @@ def governance_for(status: str, *, rendered_band: str, run_date: date, row: Opti
       - **What follows from them:** the §2 Threat and Component cells, §3's `**Threat**:` line, `message.text` and the controls files' threat text, and the primary location's `name`. A placeholder is looked up like any component name, so where no Section 1 or Section 2 row lists it, its `kind` and `fullyQualifiedName` follow `sarif-result.md`'s rules for such a component: `process`, and the zone fallbacks.
 - **`peer_divergence`** gives `divergent:composite_score:primary=<ID>` when the two composites differ, and otherwise `None`.
   - **Its callers (ruled at W3, 2026-11-23, PM W3 ruling 1).** The renderer calls it for every peer: each of `carried_peers` (R-4), and each of `copy_primary` once the peer is scored with its own tags. So a peer whose tags move its composite is flagged on the run that scores it, and a peer with equal tags has its primary's composite and no flag (ADR-050 D9, "Peers").
+  - **Amended (Feature 488 PR 1, 2026-12-22; pr1 §7).** It runs over `carried_peers`, which the router now limits to same-category pairs, and over `copy_primary`.
 - **`original_scoring_date`** returns the stored scored-on date (whenever §6 records one, P0-2), or the stored review date minus the stored SLA (legacy). If neither exists, D9's fallbacks apply in order:
   1. the baseline file's frontmatter date, flagged `corrected:review_date:baseline-date`;
   2. `None`, flagged `unchecked:review_date:scoring-date-unknown`, which tells `governance_for` to keep the stored review date.
@@ -421,6 +470,7 @@ def match_heading(pattern: str, text: str, *, outside_fences: bool = False) -> O
     - An absent mitigation is `None`. The renderer writes `""` for it as `message.markdown`, which is always written (P0-8).
     - The planner's fallback units (R1b, R3a) and the renderer's fallback reference set (R1) both read it, so neither reads a result a second way. So does the controls renderer (R2, ruled at W3). It reads itself only what an entry lacks: the zone, from the same logical location's `fullyQualifiedName`, and `reused-id`, from `score-flags`. A unit row takes `component`, `threat`, `risk_level` and `mitigation`, and leaves out one that is `None`, as `_unit_row` leaves out what a finding lacks.
     - **The risk label (confirmed at W3).** Every reader of `details` turns `risk_level` into the finding's label the same way, so a planner's unit and the renderer's row agree. A string that `tachi_parsers.parse_score` doesn't read as a finite number is kept as written, such as the band word `High` or `Note`. A score is clamped to 0.0–10.0, rounded with `tachi_scoring.q1` and banded with `tachi_scoring.band`, as the renderer's `_risk_level` and `_grid` do. Its four bands make a score under 1.0 `Low`, never `Note`, while a `Note` word is kept as written (confirmed at W3, FX0-3's decision 1). `None` gives no label: the unit leaves the key out, and the renderer writes `—`. `tachi-stage.py` keeps one local copy for both stages' fallbacks, and a test runs the planner's and the renderer's labels over the shipped samples and the edges `8.95`, `6.95`, `-1`, `10.5`, `NaN` and `High`.
+  - **`reference_details` (Feature 488 PR 1, 2026-12-22; pr1 §7), additive.** Present only with `with_details=True`, last. It is `{id: {...}}` with `details`' six keys, one entry per member that only a legacy peer reference names: the component, threat and kind come from the first reference to it, and the other three are `None`. `details` doesn't change.
   - **A group whose `group_id` is `None` (ruled at the P0 checkpoint, P0-3)** still routes its peers (D9), but carries no `correlation-*` property and no ruling-C sentence: the renderer passes only named groups to `sarif_common.correlation_assignments`, and its stage record warns `correlation-group-unnamed`, with the count (ADR-050 D8).
   - Results whose `baselineState` or `baseline-state` property is `absent` are dropped, and no hash is ever read.
   - It raises `ValueError` on JSON that doesn't parse and on an empty extraction, so the stage stops before dispatch (KB 22).
@@ -604,6 +654,11 @@ def forbidden_character(text: str) -> Optional[str]: ...
   - The test that checks the set over the whole Basic Multilingual Plane adds category `Cs`, which is 2,048 code points.
   - `tachi-stage.py plan` keeps its own codec test, for the values it copies from a JSON input.
 - **`COUNT_KEYS` gains `cell_overwrites`** (ruled at W3, 2026-11-23, from T056 and T059), the eighth base count (`part-files.md`). One commit adds it in four places: here, in `test_tachi_parts.py`'s key set, in the shared reference's §5 `counts` row and in `test_contract_text_374.py`'s key count (15 to 16).
+- **The `risk-score` stage has its own count keys (Feature 488 PR 1, 2026-12-22; pr1 §1).** `STAGE_COUNT_KEYS["risk-score"]` is split out of the shared `_PR1_COUNT_KEYS`. It keeps those 16 keys and gains nine, for 25:
+  - from the flag table: `category_default`, `rule_changes`, `recomputed_after_change`, `rule_not_applied`, `borrowed` and `rescored`;
+  - from pr1 §4, §4a and §6: `flows_unmatched`, `level_differences` and `kept_after_change`.
+
+  `STAGE_COUNT_KEYS["compensating-controls"]` keeps the 16 and gains none, and `COUNT_KEYS` stays the union. The counts per flag kind stay as they are, except that `divergent` no longer counts `divergent:cvss_base:category-default`. One commit lands the split in `tachi_parts`, `test_tachi_parts.py`'s key sets, the shared reference's §5 `counts` row (one set per stage) and `test_contract_text_374.py`, whose test that the two stages hold one set becomes one comparison per stage (T012, T085).
 - **Who calls it (P0-4, ADR-050 D3).** Step 10 itself, on every string of a part. A renderer, at the point it takes a value from an input that isn't a part, refusing the value with exit 2. `_check_staged`'s whole-file backstop, on the staged markdown and every decoded SARIF string, with exit 4. The controls renderer and PR 2's writers call it too, so the set has one definition.
 
 **The controls item's structural checks (recorded at W3's closing sweep, 2026-11-23, from FX0c, `c6ee943`).** They carry out ADR-050 D2's cell table, where a structural mismatch rejects the item and its batch is re-dispatched. They run at `read_part` time, so `reconcile` retries the batch (exit 3) instead of the render failing after the agents have run.
@@ -819,6 +874,10 @@ Both sections use one table, so the writers (R1, R2), the readers (R1b, P) and t
 - **Field names** are value addresses, as `part-files.md`'s "Readings ruled at W1" defines them: dotted, with a list entry as a numeric segment indexed from 0, ending at the string. Examples are `rationale.cvss`, `exploitability.known_techniques`, `subscore_rationale.skill_level`, `evidence.1.summary` and `evidence.0.assessment.coverage.rationale`. A flag's `<field>` drops the indexes (`evidence.summary`, `evidence.assessment.coverage`), because it names a field, not one value.
   - §6 adds the renderer's other step-1 inputs: `score_bounds` (low and high, joined by `,`), `tags` (sorted, joined by `,`, and empty for none) and `scored_on` (`YYYY-MM-DD`).
   - **`tags` is always written for an open finding,** with an empty value when there are none. It is the exception to "a null field or an empty list writes no row", because its absence means that no tags were recorded, ruling A's legacy case (D9). `score_bounds` is written only when the finding has bounds. Confirmed from T027.
+  - **Amended (Feature 488 PR 1, 2026-12-22; pr1 §1, §3, §4).** The format changes in three ways, and `risk-scores.md` stays schema 1.1:
+    - **`score_bounds` is legacy and read-only.** No row is written with it, carried rows included. It is still read from an older baseline, with today's check, only to recognize a score that the old bounds produced.
+    - **`reachability.trust_level` holds the effective level:** the level used, after the trust resolver and the entry-point raise. It is one bare level, as the reader checks it. The label is shown in Section 3 only.
+    - **`reachability.raised_by` is new and optional.** It holds the raising flow's source, as text of 1 to 200 characters, the component-name limit, checked for forbidden characters as `reachability.zone` is. It is written on one line, with its whitespace collapsed, and a value with a newline or tab is refused on read. It is written only for a raised row. It isn't a payload key, so it goes with §6's extra fields, first among them. An older tachi reports it as an `unknown-field` Input Issue and still loads the finding.
   - §7 holds the whole controls item (D2, AR-T3's reading).
 - **Values** are escaped on write by D3's table-cell rule, and decoded on read with `decode_references`. Narrative values keep their slot tokens. Booleans are `true` or `false`, and integers are written in decimal. No value has edge whitespace, because `tachi_parts` removes it at intake (`part-files.md`), so the readers' cell strip loses nothing.
 - **Reading.**

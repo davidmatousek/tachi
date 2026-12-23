@@ -19,8 +19,9 @@ canonical files untouched.
 
 Which findings the agent scored is the planner's partition, ``tachi_scoring_rules.route_scorer_units``, and this
 script calls the same function: an UNCHANGED finding with a usable baseline row is carried (its inputs, owner and
-SLA come from the baseline, and everything derived is recomputed), any other peer takes its group's primary's
-assessment and is scored with its own asset tags (D9), and the rest come from the parts. The reference set is
+SLA come from the baseline, and everything derived is recomputed under the current rules, each move flagged with its
+cause), a peer whose primary the agent assessed in the same scoring category takes that assessment and is scored with
+its own asset tags (D9), and the rest come from the parts. The reference set is
 ``threats.md``; when the plan reads ``threats.sarif`` instead (D8's fallback) the member set and each finding's text
 come from that file.
 
@@ -48,6 +49,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Context, Decimal
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -69,6 +71,13 @@ TOOL = sc.TOOL_NAMES[SARIF]
 SCHEMA_VERSION = "1.1"
 DASH = "—"
 WEIGHTS_TEXT = "0.35/0.30/0.15/0.20"
+
+CATEGORY_DEFAULT = "divergent:cvss_base:category-default"   # a request to look, not an integrity finding (pr1 §1, §4a)
+# The causes a tachi rule change gives a corrected flag, and the fields that follow the band whatever their own cause (pr1 §4a).
+_RULE_CAUSES, _GOVERNED = ("bound-removed", "trust-rule", "rule-change"), ("remediation_sla", "risk_disposition", "review_date")
+_BORROWED = "unchecked:cvss_base:borrowed-primary=%s"   # pr1 §8
+_UNUSABLE = {"run": "this run's folder has no usable", "baseline": "the baseline run folder has no usable",
+             "both": "neither this run's folder nor the baseline run folder has a usable"}
 
 # Section 2 and 2a: the widths at which output-formatting.md shortens a name and a threat (before escaping).
 COMPONENT_WIDTH, THREAT_WIDTH = 30, 60
@@ -108,14 +117,6 @@ KIND_OF_DFD_TYPE = {"External Entity": "external-entity", "Process": "process", 
 # ``threats.sarif`` writes ``data-store`` where this file writes ``data``, so both name a Data Store.
 DFD_TYPE_OF_KIND = dict({kind: dfd_type for dfd_type, kind in KIND_OF_DFD_TYPE.items()}, **{"data-store": "Data Store"})
 
-# ``trust-zones.md`` section 2c: a §2 label names a trust level when it matches a canonical value, or when its
-# keywords all point to one level. The words are matched after any ``untrusted`` or ``semi-trusted`` is taken out of
-# the text for the Trusted level, so the "trust" inside them doesn't count there.
-_TRUST_CANONICAL = {"untrusted": "Untrusted", "semi-trusted": "Semi-Trusted", "semi trusted": "Semi-Trusted", "trusted": "Trusted"}
-_TRUST_WORDS = (("Untrusted", ("untrust", "external", "public", "internet", "unauth")),
-                ("Semi-Trusted", ("semi", "dmz", "perimeter", "gateway", "partial")),
-                ("Trusted", ("trust", "internal", "private", "backend", "core")))
-_TRUST_PREFIXED = re.compile(r"un-?trust\w*|semi[- ]?trust\w*")
 _LAYER = re.compile(r"L[1-7](?![0-9])", re.ASCII)
 
 _populator: Any = None
@@ -229,7 +230,9 @@ class Row(object):
         self.auth: Optional[int] = None
         self.net: Optional[int] = None
         self.tags: Tuple[str, ...] = ()
-        self.bounds: Optional[Tuple[Decimal, Decimal]] = None
+        self.label_note: Optional[str] = None          # pr1 §3's reason line, when this run resolved a label that isn't canonical
+        self.raised_by: Optional[str] = None           # pr1 §4: the Untrusted source that raised the row
+        self.raised_data = ""                          # that flow's data cell, which isn't persisted (L-8)
         self.assessed: Optional[Decimal] = None   # the a whose R-25 outcome is ``cvss``; a peer with other tags is scored on its primary's (P0-6)
         self.scored_on: Optional[datetime.date] = None
         self.owner, self.sla, self.disposition, self.review_date = "Unassigned", "", "", ""
@@ -267,6 +270,20 @@ class Run(tp.RunCore):
         self.spelling: Dict[str, str] = {}
         self.threats_path = ""
         self.normalized = 0
+        self.flows: List[Dict[str, str]] = []                 # §1's data flows
+        self.raised: Dict[str, Tuple[str, str]] = {}          # name_key of a raised component -> (source, data cell)
+        self.unmatched = 0                                    # flows that name no known component
+        self.rescore: frozenset = frozenset()                 # params.rescore: carried findings that the agent assessed again
+        self.marker: Optional[int] = None                     # the baseline's rules marker (pr1 §2)
+        self.facts: Optional[rules.ArchitectureChange] = None  # pr1 §5, when a baseline is in use
+        self.kept = 0                                         # carried rows kept after an architecture change (pr1 §6)
+        self.neighbours: Mapping[str, frozenset] = {}         # flow_neighbours of this run's §1 flows
+        self.baseline_neighbours: Optional[Mapping[str, frozenset]] = None  # and of the baseline's, when its threats.md was read
+        self.named: frozenset = frozenset()                   # name_key of each component that a changed line names
+        self.zones_of: Dict[str, List[str]] = {}              # name_key of a component -> each §2 zone that lists it, in table order
+        self.baseline_zones_of: Dict[str, List[str]] = {}     # and in the baseline's §2, when its threats.md was read
+        self.borrowed: Dict[str, str] = {}                    # canonical peer -> the primary whose scores it holds (pr1 §8)
+        self.out = self.baseline_dir = ""                     # as §4a's --rescore command names them
 
 
 # =============================================================================
@@ -276,10 +293,11 @@ class Run(tp.RunCore):
 _first_forbidden = tp.first_forbidden   # the one walker: text, mapping keys, list and tuple items and the fields of a plain object (a ``BaselineRow``)
 
 
-# The two tables of ``threats.md`` whose cells belong to no finding, as ``(what a message calls the table, its heading,
-# the columns whose text the renderer takes)``: Section 1's components (name, type, layer) and Section 2's trust zones.
+# The tables of ``threats.md`` whose cells belong to no finding, as ``(what a message calls the table, its heading,
+# the columns whose text the renderer takes)``: Section 1's components (name, type, layer) and data flows, and Section 2's trust zones.
 _SCOPE_TABLES = (
     ("Section 1's component table", "### Components", ("Component", "Type", "MAESTRO Layer")),
+    ("Section 1's data-flow table", "### Data Flows", ("Source", "Destination", "Data")),
     ("Section 2's trust-zone table", "### Trust Zones", ("Zone", "Trust Level", "Components")),
 )
 
@@ -287,7 +305,7 @@ _SCOPE_TABLES = (
 def _scope_place(text: Optional[str], source: str, char: str) -> Optional[str]:
     """Where in ``threats.md`` a Section 1 or 2 cell holds ``char``, such as ``Section 1's component table, threats.md line 42``.
 
-    It is the first row of those two tables, read the way ``_prepare`` reads them with ``row_lines`` for each row's line, that
+    It is the first row of those tables, read the way ``_prepare`` reads them with ``row_lines`` for each row's line, that
     holds ``char`` in a column that the renderer takes. It names the table and the line and never the text (ruled at W3).
     ``None`` when there is no markdown to look in (the ``threats.sarif`` fallback) or no such row.
     """
@@ -322,8 +340,8 @@ def _refuse_forbidden(source: str, finding_id: Optional[str], value: Any, remedy
 def _refuse_forbidden_inputs(run: Run, reference: Mapping[str, Any], source: str, kept: str) -> None:
     """The refusal for what ``threats.md`` gives the renderer, or ``threats.sarif`` in D8's fallback.
 
-    That is every finding's fields (open and RESOLVED), each finding's MAESTRO layer, and the names and labels of
-    Sections 1 and 2. It runs once those are read and before any of them is used. The reader strips a cell's edges
+    That is every finding's fields (open and RESOLVED), each finding's MAESTRO layer, and the names, labels and data
+    flows of Sections 1 and 2. It runs once those are read and before any of them is used. The reader strips a cell's edges
     first, so a character that ``str.strip`` removes there never reaches this check, as it never reaches an output.
     A Section 1 or 2 cell is named by its table and its line in ``threats.md``, never by its text (``_scope_place``).
     """
@@ -332,7 +350,8 @@ def _refuse_forbidden_inputs(run: Run, reference: Mapping[str, Any], source: str
         _refuse_forbidden(source, finding["id"], finding, remedy, kept)
     for canonical, layer in run.finding_layer.items():
         _refuse_forbidden(source, canonical, {"layer": layer}, remedy, kept)
-    _refuse_forbidden(source, None, (run.component_info, run.zones, run.component_zone), remedy, kept,
+    flows = [(flow["source"], flow["destination"], flow["data"]) for flow in run.flows]
+    _refuse_forbidden(source, None, (run.component_info, run.zones, run.component_zone, flows), remedy, kept,
                       place=lambda char: _scope_place(run.threats_text, source, char))
 
 
@@ -368,16 +387,6 @@ def _loaded_populator() -> Any:
         spec.loader.exec_module(module)
         _populator = module
     return _populator
-
-
-def _label_level(label: str) -> Optional[str]:
-    """The trust level a §2 label names, or ``None`` when it names none or more than one (``trust-zones.md`` 2c)."""
-    text = " ".join(label.casefold().split())
-    if text in _TRUST_CANONICAL:
-        return _TRUST_CANONICAL[text]
-    bare = _TRUST_PREFIXED.sub(" ", text)
-    hits = [level for level, words in _TRUST_WORDS if any(word in (bare if level == "Trusted" else text) for word in words)]
-    return hits[0] if len(hits) == 1 else None
 
 
 _relative = tp.relative_path
@@ -419,15 +428,17 @@ def _sarif_reference(text: str) -> Dict[str, Any]:
     reader that the planner uses too, so both sides see the same findings and the same groups. A result gives its
     component, threat, mitigation, risk level, layer and DFD kind whichever ID form it uses (``findingId/v1``, else
     ``properties.id``), and a value it lacks is empty (the risk level is a dash). An ID that only a legacy peer reference
-    names has no result, so its text is empty. A group the file names no ID for stays in ``groups`` with a ``None`` ID,
-    because its peers still route (``_prepare`` passes only the named ones to the emitter). There are no RESOLVED
-    findings: a result that is ``absent`` is dropped, and nothing here lists a resolved one. Nothing is stripped or
-    escaped here, so that ``_refuse_forbidden_inputs`` sees each value as the file wrote it (P0-4).
+    names has no result, so its component and threat are its reference's. A group the file names no ID for stays in
+    ``groups`` with a ``None`` ID, because its peers still route (``_prepare`` passes only the named ones to the
+    emitter). There are no RESOLVED findings: a result that is ``absent`` is dropped, and nothing here lists a resolved
+    one. Nothing is stripped or escaped here, so that ``_refuse_forbidden_inputs`` sees each value as the file wrote it
+    (P0-4).
     """
     found = tachi_parsers.parse_sarif_member_set(text, with_details=True)
     rows = []
     for member in sorted(found["members"], key=tp.finding_sort_key):
-        own = found["details"].get(member, {})
+        # pr1 §7: a member that only a legacy peer reference names has no result, so it takes the text its reference holds
+        own = found["details"].get(member) or found.get("reference_details", {}).get(member) or {}
         rows.append({"id": member, "component": own.get("component") or "", "type": DFD_TYPE_OF_KIND.get(own.get("kind"), ""),
                      "threat": own.get("threat") or "", "mitigation": own.get("mitigation") or "",
                      "risk_level": _risk_level(own.get("risk_level")), "layer": own.get("layer") or "", "agentic_pattern": "none"})
@@ -492,7 +503,10 @@ def _prepare(run: Run, plan: Mapping[str, Any], inputs: Mapping[str, bytes], ref
                 run.component_info[name] = (row.get("Type", "").strip(), row.get("MAESTRO Layer", "").strip())
         for canonical, layer in tachi_parsers.parse_finding_layers(text).items():   # D2's chain, steps 1 and 2: Section 7's cell, else the finding's own row in §3 or §4
             run.finding_layer.setdefault(canonical, layer)
-        for zone_row in tachi_parsers.parse_scope_data(text)["trust_boundaries"]:
+        scope = tachi_parsers.parse_scope_data(text)
+        run.flows = scope["data_flows"]
+        run.zones_of = _zones_of(scope)
+        for zone_row in scope["trust_boundaries"]:
             zone, label = zone_row["zone"], zone_row["trust-level"]
             if not zone:
                 continue
@@ -517,16 +531,18 @@ def _prepare(run: Run, plan: Mapping[str, Any], inputs: Mapping[str, bytes], ref
     named = [(group["group_id"], group["members"]) for group in run.groups if group["group_id"] is not None]
     if len(named) != len(run.groups):
         run.warn("correlation-group-unnamed", "%s gives no group ID to %d of its %d correlation groups, so their members carry no correlation "
-                 "properties and no correlation sentence. Their peers are still peers: a new or updated one takes its primary's assessment "
-                 "and is scored with its own tags, and a carried one is compared with it"
+                 "properties and no correlation sentence. Their peers are still peers: within one scoring category, a new or updated one "
+                 "takes its primary's assessment and is scored with its own tags, and a carried one is compared with it"
                  % (os.path.basename(run.threats_path), len(run.groups) - len(named), len(run.groups)))
     run.assignments = sc.correlation_assignments(named, open_ids)
+    _entry_points(run)
 
     # The baseline first: S-12(b) needs it to route and to supply a carried finding's component before the tag join.
     run.lacking = {finding_id: list(names) for finding_id, names in reference.get("lacking", {}).items()}
     _prepare_baseline(run, plan, refs, text if run.threats_text is not None else None, inputs)
     if run.baseline is not None:
         _refuse_forbidden_baseline(run, reference, kept)
+        _baseline_facts(run, inputs)
     run.routing = _route(run, reference)
     _supply(run, reference)
 
@@ -563,6 +579,62 @@ def _prepare(run: Run, plan: Mapping[str, Any], inputs: Mapping[str, bytes], ref
     return reference
 
 
+def _entry_points(run: Run) -> None:
+    """The Trusted components that take data straight from an Untrusted source (pr1 §4), and the flow data's warnings (FR-8)."""
+    found = rules.entry_points({name: info[0] for name, info in run.component_info.items()},
+                               {zone: rules.resolve_trust_label(label) for zone, label in run.zones.values()},
+                               run.component_zone, run.flows)
+    run.raised = {rules.name_key(name): source for name, source in found.raised.items()}
+    run.unmatched = found.unmatched
+    if not run.flows:
+        run.warn("flows-missing", "no data flows were read, so no component is raised as an entry point")
+    elif run.unmatched:
+        run.warn("flows-unmatched", "%d data flows name no known component, so they raise nothing" % run.unmatched)
+
+
+def _baseline_facts(run: Run, inputs: Mapping[str, bytes]) -> None:
+    """What a carried row is checked against, from the plan's pinned copies (pr1 §5, §8).
+
+    What changed between the two architecture copies, naming this run's components and the baseline's; each component's
+    flow neighbours in both runs; and, for a baseline written before these rules, the borrowed scores.
+    """
+    def text(name: str) -> Optional[str]:
+        try:
+            return inputs[name].decode("utf-8") if name in inputs else None
+        except UnicodeDecodeError:
+            return None
+
+    components = list(run.component_info)
+    run.neighbours = rules.flow_neighbours(run.flows)
+    threats = text("baseline_threats")
+    if threats is None:
+        run.issues.append("The baseline threats.md was not read, so borrowed scores and the baseline's data flows were not checked")
+    else:
+        scope = tachi_parsers.parse_scope_data(threats)
+        components += [entry["name"] for entry in scope["components"] if entry["name"]]
+        run.baseline_neighbours = rules.flow_neighbours(scope["data_flows"])
+        run.baseline_zones_of = _zones_of(scope)
+        if run.marker is None or run.marker < rules.SCORING_RULES:
+            run.borrowed = _borrowed_scores(run.baseline.rows, threats)
+    run.facts = rules.architecture_change(text("architecture_copy"), text("baseline_architecture_copy"), list(dict.fromkeys(components)))
+    run.named = frozenset(rules.name_key(name) for names in run.facts.named.values() for name in names)
+
+
+def _borrowed_scores(rows: Mapping[str, Any], threats: str) -> Dict[str, str]:
+    """pr1 §8: each peer of the baseline's own Section 4a groups that holds the scores of a primary in another scoring category.
+
+    ``rows`` are the baseline's open rows, which were its run's member set, so each group's primary is the one that run had.
+    """
+    found: Dict[str, str] = {}
+    for group in tachi_parsers.parse_correlation_groups(threats, member_ids=list(rows))["groups"]:
+        primary = group["primary"]
+        for peer in group["members"]:
+            if (peer != primary and ts.category_for_prefix(peer.partition("-")[0]) != ts.category_for_prefix(primary.partition("-")[0])
+                    and rules.borrowed_from(rows[peer], rows[primary])):
+                found[peer] = rows[primary].finding_id
+    return found
+
+
 def _sarif_vectors(raw: bytes) -> Dict[str, str]:
     """The baseline SARIF's ``cvss-vector`` of each result by canonical ID: R-26's second source of a vector, which
     Section 6 shows as the stored value when it and the markdown's disagree. A file that doesn't read gives none.
@@ -590,7 +662,8 @@ def _route(run: Run, reference: Mapping[str, Any]) -> Any:
     when there is something lacking, and the router's default leaves every other caller as it was."""
     rows = [{"id": tp.canonical_finding_id(finding["id"]), "component": finding["component"], "delta_status": finding.get("delta_status")}
             for finding in reference["open"]]
-    return rules.route_scorer_units(rows, groups=run.groups, baseline=run.baseline, **({"lacking": run.lacking} if run.lacking else {}))
+    return rules.route_scorer_units(rows, groups=run.groups, baseline=run.baseline, rescore=run.rescore,
+                                    **({"lacking": run.lacking} if run.lacking else {}))
 
 
 def _supply(run: Run, reference: Mapping[str, Any]) -> None:
@@ -620,6 +693,8 @@ def _prepare_baseline(run: Run, plan: Mapping[str, Any], refs: Mapping[str, str]
             run.issues.append("Baseline %s: %s" % (MD, issue.detail))
         if scores.readable:
             run.baseline, run.baseline_path = scores, _relative(entry["path"], run.cwd)
+            run.baseline_dir = os.path.dirname(run.baseline_path or entry["path"]) or "."
+            run.marker = rules.read_rules_marker(inputs["baseline_risk_scores"].decode("utf-8", "replace"))
             run.baseline_note = run.baseline_path or "a baseline file"
             if "baseline_risk_scores_sarif" in inputs:
                 run.baseline_vectors = _sarif_vectors(inputs["baseline_risk_scores_sarif"])
@@ -649,24 +724,8 @@ def _prepare_baseline(run: Run, plan: Mapping[str, Any], refs: Mapping[str, str]
 
 
 # =============================================================================
-# Scoring: reachability, and the three ways a row is made
+# Scoring: the three ways a row is made
 # =============================================================================
-
-def _reachability(trust: Optional[str], zone: Optional[str], auth: int, net: int) -> Decimal:
-    """``reachability-analysis.md``: the trust level's baseline, the zone-name keywords, the barrier and boundary
-    adjustments with their caps, each step clamped to the level's range, or the flat 5.0 when there is no zone data."""
-    if trust is None or zone is None:
-        score, (low, high) = ts.REACHABILITY_DEFAULT, ts.REACHABILITY_DEFAULT_RANGE
-    else:
-        score = ts.REACHABILITY_BASELINES[trust]
-        low, high = ts.REACHABILITY_RANGES[trust]
-        lowered = zone.lower()
-        for keywords, adjustment in ts.REACHABILITY_KEYWORDS:
-            score += adjustment * sum(1 for keyword in keywords if keyword in lowered)
-        score = max(low, min(high, score))
-    score += ts.AUTH_BARRIER_ADJUSTMENT * min(auth, ts.AUTH_BARRIER_CAP) + ts.NETWORK_BOUNDARY_ADJUSTMENT * min(net, ts.NETWORK_BOUNDARY_CAP)
-    return ts.q1(max(low, min(high, score)))
-
 
 def _identity(run: Run, finding: Mapping[str, Any]) -> Row:
     """A row's identity, from the reference set and §1 of threats.md.
@@ -687,32 +746,81 @@ def _identity(run: Run, finding: Mapping[str, Any]) -> Row:
                layer, KIND_OF_DFD_TYPE.get(finding.get("type") or info[0], "process"), _delta_status(finding), attribution)
 
 
+def _named_zone(run: Run, zone: str) -> Optional[Tuple[str, str]]:
+    """The §2 row ``(zone, label)`` that ``zone`` names, or ``None``."""
+    entry = run.zones.get(zone)
+    if entry is None:
+        key = rules.name_key(zone)
+        entry = next((found for name, found in run.zones.items() if rules.name_key(name) == key), None)
+    return entry
+
+
+def _own_zone(run: Run, component: str) -> Optional[Tuple[str, str]]:
+    """The §2 row of the first zone that lists ``component``, or ``None``."""
+    own = run.zones_of.get(rules.name_key(component))
+    return run.zones.get(own[0]) if own else None
+
+
+def _zones_of(scope: Mapping[str, Any]) -> Dict[str, List[str]]:
+    """Each component's ``name_key`` -> the §2 zones that list it, in table order, from ``parse_scope_data``'s result."""
+    found: Dict[str, List[str]] = {}
+    for zone in scope["trust_boundaries"]:
+        for member in zone["components"].split(","):
+            if zone["zone"] and member.strip():
+                found.setdefault(rules.name_key(member), []).append(zone["zone"])
+    return found
+
+
+def _moved_zone(run: Run, row: Row) -> Optional[Tuple[str, str]]:
+    """The §2 row of the component's zone in this run, when it left the stored zone: the baseline listed it there, and this
+    run lists it, but not there (pr1 §6). A component in two zones hasn't moved while the stored one still lists it."""
+    if row.zone is None:
+        return None
+    key, stored = rules.name_key(row.component), rules.name_key(row.zone)
+    now = run.zones_of.get(key, [])
+    if not now or stored in map(rules.name_key, now) or stored not in map(rules.name_key, run.baseline_zones_of.get(key, [])):
+        return None
+    return run.zones.get(now[0])
+
+
+def _label_note(label: str, level: str, resolution: Any) -> Optional[str]:
+    """pr1 §3's reason line, for a label that isn't a canonical value. ``level`` is the level before the raise. It prints
+    the part of the label that is matched, on one line."""
+    if resolution.rule == "canonical":
+        return None
+    return '**Trust**: %s (label "%s": %s)' % (
+        level, tp.escape_prose(" ".join(label[:200].split())), ", ".join((resolution.rule,) + tuple(tp.escape_prose(word) for word in resolution.matched)))
+
+
 def _effective_zone(run: Run, row: Row, zone: Optional[str], trust: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
     """The zone and trust level the reachability uses for an agent-assessed finding.
 
     The zone must name a §2 row (D2). One that doesn't is an Input Issue (no flag: the vocabulary is closed), and the
-    component's own §2 zone stands in for it, or the default reachability when the component has none. A trust level
-    that contradicts an unambiguous §2 label is corrected to the label's (``corrected:trust_level:trust-label``).
+    component's own §2 zone stands in for it, or the default reachability when the component has none. The level is
+    the zone label's (``tachi_scoring_rules.resolve_trust_label``; a label that names none keeps a scorer's Untrusted,
+    W-6), and an entry point's Trusted is raised to Semi-Trusted (pr1 §4). A scorer's level that is neither of the two
+    is ``corrected:trust_level:trust-label``.
     """
     if zone is None or trust is None:
         return None, None
-    entry = run.zones.get(zone)
+    entry = _named_zone(run, zone)
     if entry is None:
-        folded = zone.casefold()
-        entry = next((found for name, found in run.zones.items() if name.casefold() == folded), None)
-    if entry is None:
-        own = run.component_zone.get(row.component.casefold())
-        entry = run.zones.get(own) if own is not None else None
+        entry = _own_zone(run, row.component)
         run.issues.append("%s: the scorer named the zone %s, which is not a Section 2 zone, so %s" % (
             row.finding_id, repr(zone[:60]), "the component's own zone %s was used" % repr(entry[0]) if entry is not None
             else "its reachability is the default %s" % ts.REACHABILITY_DEFAULT))
         if entry is None:
             return None, None
-    level = _label_level(entry[1])
-    if level is not None and level != trust:
+    resolution = rules.resolve_trust_label(entry[1])
+    raised = run.raised.get(rules.name_key(row.component))
+    before = rules.effective_trust_level(resolution, trust, raised=False)
+    level = rules.effective_trust_level(resolution, trust, raised=raised is not None)
+    if trust not in (before, level):
         row.flags.append(Flag("corrected", "trust_level", "trust-label", stored=trust, rendered=level))
-        trust = level
-    return entry[0], trust
+    row.label_note = _label_note(entry[1], before, resolution)
+    if level != before:
+        row.raised_by, row.raised_data = raised
+    return entry[0], level
 
 
 def _lookup_for(run: Run, row: Row) -> Any:
@@ -817,18 +925,22 @@ def _score_fresh(run: Run, row: Row, item: Mapping[str, Any], stored: Any, scori
     row.zone, row.trust = _effective_zone(run, row, reach["zone"], reach["trust_level"])
     row.auth, row.net = reach["auth_barriers"], reach["network_boundaries"]
     row.tags = tuple(run.tag_source.tags.get(row.canon, ()))
-    if run.baseline is not None and row.status == "NEW":
-        row.bounds = ts.bounds(ts.default_score(row.category))
-    chain = rules.cvss_chain(row.vector, tags=row.tags, score_bounds=row.bounds)
+    chain = rules.cvss_chain(row.vector, tags=row.tags)
     row.cvss, row.assessed = chain.cvss_base, chain.assessed
+    if ts.category_default_gap(row.category, chain.base) > ts.CATEGORY_DEFAULT_LIMIT:
+        row.flags.append(_flag_from_text(CATEGORY_DEFAULT))
+        row.flags[-1].rendered = _one(row.cvss)
     row.exploit = ts.sub_score_mean([row.subs[name] for name in tp.SUBSCORE_NAMES[:4]])
     row.scale = ts.sub_score_mean([row.subs[name] for name in tp.SUBSCORE_NAMES[4:]])
-    row.reach = _reachability(row.trust, row.zone, row.auth, row.net)
+    row.reach = rules.reachability_score(row.trust, row.zone, auth_barriers=row.auth, network_boundaries=row.net)
     row.defaulted_reach = row.trust is None
     _finish_numbers(row)
+    requested = row.canon in run.rescore   # pr1 §10: stays UNCHANGED, and a moved band takes a rule change's clock, not a retag's
     change = "none"
-    if stored is not None and row.status == "UPDATED":
+    if stored is not None and (row.status == "UPDATED" or requested):
         change = rules.classify_band_change(stored_band=stored.band, rendered_band=row.band, band_with_baseline_tags=None)
+    if requested:
+        row.flags.append(Flag("override", "cvss_base", "rescored", _shown(stored.stored.get("cvss_base")), _one(row.cvss)))
     _govern(run, row, stored, change, scoring_date)
     texts = dict(("rationale." + key, item["rationale"][key]) for key in RATIONALE_KEYS)
     for group in ("metric_rationale", "subscore_rationale"):
@@ -865,52 +977,36 @@ def _stored_grid(run: Run, row: Row, name: str, value: Optional[Decimal]) -> Dec
     return grid
 
 
-def _reach_flag(run: Run, row: Row, stored: Decimal) -> Optional[Flag]:
-    """D10's range check of a legacy finding's reachability (R-10). The component's Section 2 label gives the trust level,
-    and only when it names one (``trust-zones.md`` 2c). A value out of that level's range is kept and flagged ``input``,
-    and an ambiguous label is ``unchecked``, never a violation. A component with no label has nothing to check against."""
-    zone = run.component_zone.get(row.component.casefold())
-    entry = run.zones.get(zone) if zone is not None else None
-    if entry is None:
-        return None
-    level = _label_level(entry[1])
-    if level is None:
-        return Flag("unchecked", "reachability", "compound-trust-label", stored=_shown(stored))
-    low, high = ts.REACHABILITY_RANGES[level]
-    return None if low <= stored <= high else Flag("input", "reachability", "out-of-range", stored=_shown(stored))
-
-
 def _carry(run: Run, row: Row, stored: Any, scoring_date: datetime.date) -> None:
     """An UNCHANGED finding with a usable baseline row (D9 steps 1 to 4, D10).
 
-    **Inherited verbatim** (step 1): from a renderer-form row the vector, bounds, sub-scores, zone, trust level, barrier
-    counts and tags used; from a legacy row the vector and the stored C, E, S and R; from either the owner, SLA,
+    **Inherited verbatim** (step 1): from a renderer-form row the vector, sub-scores, zone, barrier counts and tags
+    used; from a legacy row the vector and the stored C, E, S and R; from either the owner, SLA,
     disposition, review date and, whenever §6 records them, the tags used and the scored-on date (P0-2: a legacy
     finding that an earlier run carried records both). **Recomputed** (step 2): the CVSS chain through
-    ``check_carried_vector``, then E, S and R (a legacy R is only range-checked), then the composite and the band.
+    ``check_carried_vector``, then E and S, then R with its trust level and raising source
+    (``rule_change_corrections``: a row with no stored counts keeps R), then the composite and the band.
     **Compared** (steps 3 and 4): a difference that is only rounding is normalized and counted when the band holds; one
     that the asset tags alone explain is ``retagged`` (ruling A: recomputing with the baseline's recorded tags gives the
-    stored value); anything else is ``corrected``, and a missing vector is ``unverifiable``. The governance and its flags
-    are ``governance_for``'s, unioned, never re-derived.
+    stored value); one that a tachi rule or architecture change explains takes that cause (``derived_cause``); anything
+    else is ``corrected``, and a missing vector is ``unverifiable``. The governance and its flags are
+    ``governance_for``'s, unioned, never re-derived. A borrowed score is flagged, or read back once flagged (pr1 §8).
     """
     row.source = "inherited"
     row.tags = tuple(run.tag_source.tags.get(row.canon, ()))
     renderer_form = stored.form == "renderer"
     baseline_tags = tuple(stored.tags_used or ())   # ruling A's recorded tags, whatever the form: a pre-1.1 row has none (P0-2)
     held = stored.stored
-    row.vector, row.bounds, row.zone, row.trust = stored.cvss_vector, stored.score_bounds, stored.zone, stored.trust_level
+    row.vector, row.zone, row.trust = stored.cvss_vector, stored.zone, stored.trust_level
     check = rules.check_carried_vector(stored, tags=row.tags)
     row.cvss, row.assessed = _grid(check.cvss_base), check.assessed
     rounded = False   # some difference was only rounding (R-11)
     if renderer_form:
         row.subs = dict(stored.subscores)
-        row.auth, row.net = stored.auth_barriers or 0, stored.network_boundaries or 0
-        row.defaulted_reach = row.trust is None
+        row.auth, row.net = stored.auth_barriers, stored.network_boundaries
         row.exploit, exact_exploit = _mean([row.subs[name] for name in tp.SUBSCORE_NAMES[:4]])
         row.scale, exact_scale = _mean([row.subs[name] for name in tp.SUBSCORE_NAMES[4:]])
-        row.reach = _reachability(row.trust, row.zone, row.auth, row.net)
-        for name, value, exact in (("exploitability", row.exploit, exact_exploit), ("scalability", row.scale, exact_scale),
-                                   ("reachability", row.reach, row.reach)):
+        for name, value, exact in (("exploitability", row.exploit, exact_exploit), ("scalability", row.scale, exact_scale)):
             was = held.get(name)
             if was is not None and was != value:
                 if _rounding_only(was, exact):
@@ -918,13 +1014,42 @@ def _carry(run: Run, row: Row, stored: Any, scoring_date: datetime.date) -> None
                 else:
                     row.flags.append(Flag("corrected", name, "arithmetic", _shown(was), _shown(value)))
     else:
-        row.exploit, row.scale, row.reach = (_stored_grid(run, row, name, held.get(name)) for name in ("exploitability", "scalability", "reachability"))
-        flag = _reach_flag(run, row, row.reach)
-        if flag is not None:
-            row.flags.append(flag)
+        row.exploit, row.scale = (_stored_grid(run, row, name, held.get(name)) for name in ("exploitability", "scalability"))
+
+    # pr1 §6: the level is this run's label of the stored zone, or of the component's own zone once it moved there or that one is gone.
+    moved = _moved_zone(run, row)
+    entry = moved or (_named_zone(run, row.zone) or _own_zone(run, row.component)) if row.zone is not None else None
+    run_level = None if entry is None else rules.resolve_trust_label(entry[1])
+    key = rules.name_key(row.component)
+    before = run.baseline_neighbours
+    around = {key} | run.neighbours.get(key, frozenset()) | (before or {}).get(key, frozenset())
+    raised = run.raised.get(key)
+    fix = rules.rule_change_corrections(
+        stored, marker=run.marker, facts=run.facts, run_level=run_level, raised_by=None if raised is None else raised[0],
+        named=not run.named.isdisjoint(around), moved_to=None if moved is None else moved[0],
+        flows_differ=before is not None and run.neighbours.get(key, frozenset()) != before.get(key, frozenset()))
+    row.zone, row.trust, row.raised_by = fix.zone, fix.trust_level, fix.raised_by   # a carried row's data cell isn't stored (L-8)
+    if fix.recomputed:
+        row.label_note = _label_note(entry[1], rules.effective_trust_level(run_level, stored.trust_level, raised=False), run_level)
+    counted = stored.auth_barriers is not None and stored.network_boundaries is not None
+    row.reach = fix.reachability if counted else _stored_grid(run, row, "reachability", fix.reachability)
+    row.defaulted_reach = renderer_form and row.trust is None
+    run.kept += fix.kept
     _finish_numbers(row)
-    if check.flag is not None:
-        row.flags.append(_flag_with_values(check.flag, stored, row))
+
+    # pr1 §8: a borrowed score names where it came from, so it takes the place of assessed-unrecorded on the same value.
+    borrowed = [text for text in stored.persisted_flags if text.startswith(_BORROWED % "")]
+    if row.canon in run.borrowed:
+        borrowed.append(_BORROWED % run.borrowed[row.canon])
+    for text in ((check.flag,) if check.flag is not None else ()) + check.also:
+        if not (borrowed and text == "unchecked:cvss_base:assessed-unrecorded"):
+            row.flags.append(_flag_with_values(text, stored, row))
+    for text in borrowed + list(fix.flags):   # an unchecked flag shows the stored value alone
+        flag = _flag_from_text(text)
+        flag.stored = _shown(held.get(flag.field))
+        if flag.kind == "corrected":
+            flag.rendered = _shown(row.reach)
+        row.flags.append(flag)
     for text in stored.flags:   # raised while the baseline was read: the markdown's vector was used over the SARIF's
         flag = _flag_from_text(text)
         if text == "input:cvss_vector:sources-disagree":
@@ -933,20 +1058,39 @@ def _carry(run: Run, row: Row, stored: Any, scoring_date: datetime.date) -> None
 
     # The composite and the band, against what the baseline stored. "The tags alone" means that recomputing with the
     # baseline's own tags gives the stored value (ruling A); a pre-1.1 legacy row records none, so baseline_tags is empty for it.
+    # A rule or an architecture change explains one only when no input of the composite is in error (pr1 §1).
+    causes = {flag.cause for flag in row.flags if flag.kind == "corrected"}
+    upstream = None
+    if not causes & {"vector", "arithmetic"}:
+        if causes & {"bound-removed", "trust-rule"}:
+            upstream = "rule-change"
+        elif "trust-or-flows-differ" in causes:
+            upstream = "trust-or-flows-differ"
     then_cvss = _grid(rules.check_carried_vector(stored, tags=baseline_tags).cvss_base)
     then_composite = ts.composite(then_cvss, row.exploit, row.scale, row.reach)
     was = held.get("composite")
+    # What the row's own stored CVSS and reachability give: with no error upstream, the composite that the old rule gave.
+    own = (row.cvss if held.get("cvss_base") is None else _grid(held["cvss_base"]), row.exploit, row.scale,
+           row.reach if held.get("reachability") is None else _grid(held["reachability"]))
+    old_composite = ts.composite(*own)
+    if _rounding_only(was, _exact_composite(*own)):   # only rounding away from it: passed as equal, and counted
+        old_composite, rounded = was, True
     rounding_composite = False
-    if was is not None and was != row.composite:
-        if was == then_composite:
-            row.flags.append(Flag("retagged", "composite_score", "asset-tags", _shown(was), _shown(row.composite)))
-        elif _rounding_only(was, _exact_composite(row.cvss, row.exploit, row.scale, row.reach)):
-            rounded = rounding_composite = True
-        else:
-            row.flags.append(Flag("corrected", "composite_score", "arithmetic", _shown(was), _shown(row.composite)))
+    cause = rules.derived_cause(stored=was, rendered=row.composite, under_baseline_tags=then_composite,
+                                under_stored_inputs=old_composite, upstream=upstream)
+    if cause == "error" and _rounding_only(was, _exact_composite(row.cvss, row.exploit, row.scale, row.reach)):
+        rounded = rounding_composite = True
+    elif cause is not None:
+        kind = "retagged" if cause == "asset-tags" else "corrected"
+        row.flags.append(Flag(kind, "composite_score", "arithmetic" if cause == "error" else cause, _shown(was), _shown(row.composite)))
     change = rules.classify_band_change(stored_band=stored.band, rendered_band=row.band, band_with_baseline_tags=ts.band(then_composite))
     if change == "corrected":   # only rounding moved the band when the composite is a tie that the stored band follows
-        cause = "rounding" if rounding_composite and ts.band(was) == stored.band else "band-mapping"
+        cause = rules.derived_cause(stored=stored.band, rendered=row.band, under_baseline_tags=ts.band(then_composite),
+                                    under_stored_inputs=ts.band(old_composite), upstream=upstream)
+        if rounding_composite and ts.band(was) == stored.band:
+            cause = "rounding"
+        elif cause == "error":
+            cause = "band-mapping"
         row.flags.append(Flag("corrected", "severity_band", cause, stored.band, row.band))
     elif change != "none":
         row.flags.append(Flag("retagged", "severity_band", "asset-tags", stored.band, row.band))
@@ -960,35 +1104,28 @@ def _carry(run: Run, row: Row, stored: Any, scoring_date: datetime.date) -> None
 def _copy_peer(run: Run, row: Row, primary: Row, stored: Any, scoring_date: datetime.date) -> None:
     """A NEW or UPDATED peer takes its primary's assessment and is scored with its own asset tags (R-31; PM W3 ruling 1, P0-6).
 
-    The assessment is the vector, the bounds, the sub-scores, the reachability inputs and, from a legacy-carried primary, its stored
-    exploitability, scalability and reachability. The tags are the peer's own, from S-13's one source as ``_carry`` and ``_score_fresh``
-    read it, so its ``affected_assets`` and Section 6's tags are its own and the run that carries it moves nothing. With tags equal to its
-    primary's it takes the primary's scores exactly and no chain runs. With other tags its CVSS score is R-25's outcome on the primary's
-    assessed score (D10), its composite and band follow, and ``_score`` flags a composite that moves ``divergent``. Where no assessed
-    score is recorded (a legacy primary that D10 decided at step 2 or 5, or passed by step 3's ceiling clause alone) it keeps the
-    primary's score, never a guess, flagged ``unchecked``, or ``unverifiable`` when the primary has no vector. It keeps its own
-    identity and its own governance, on its own band. Its prose is its primary's slotted text, resolved against the peer's own values,
-    so the text reads true for the peer now and again on the run that carries it."""
+    The router gives a primary only when it is in the peer's scoring category and the agent assessed it in this run (pr1
+    §7). The assessment is the vector, the sub-scores and the reachability inputs. The tags are the peer's own, from S-13's
+    one source as ``_carry`` and ``_score_fresh`` read it, so its ``affected_assets`` and Section 6's tags are its own and the
+    run that carries it moves nothing. With tags equal to its primary's it takes the primary's scores exactly and no chain
+    runs. With other tags its CVSS score is R-25's outcome on the primary's assessed score (D10), its composite and band
+    follow, and ``_score`` flags a composite that moves ``divergent``. It keeps its own identity and its own governance, on
+    its own band. Its prose is its primary's slotted text, resolved against the peer's own values, so the text reads true
+    for the peer now and again on the run that carries it."""
     for name in ("source", "vector", "cvss", "exploit", "scale", "reach", "composite", "band", "subs", "zone", "trust", "auth", "net",
-                 "bounds", "defaulted_reach", "assessed"):
+                 "label_note", "raised_by", "raised_data", "defaulted_reach", "assessed"):
         setattr(row, name, getattr(primary, name))
     row.tags = tuple(run.tag_source.tags.get(row.canon, ()))
     row.copied = True
-    if row.tags != primary.tags:
-        if primary.assessed is not None:   # R-25 on the primary's assessment, under the peer's own tags
-            row.cvss = rules.asset_outcome(primary.assessed, primary.vector, row.tags)
-            _finish_numbers(row)
-        else:                              # no assessed score is known, so the peer keeps its primary's score and says so
-            text = "unverifiable:cvss_base:no-vector" if primary.vector is None else "unchecked:cvss_base:assessed-unrecorded"
-            own = stored if row.status == "UPDATED" else None   # a NEW peer's baseline row is a reused ID's, another finding's (ruling B)
-            row.flags.append(_flag_with_values(text, own, row))
+    if row.tags != primary.tags:   # R-25 on the primary's assessment, under the peer's own tags
+        row.cvss = rules.asset_outcome(primary.assessed, primary.vector, row.tags)
+        _finish_numbers(row)
     row.rescored = row.cvss != primary.cvss   # Section 3's correlation line says which: the primary's scores inherited, or the assessment scored under other tags
     change = "none"
     if stored is not None and row.status == "UPDATED":
         change = rules.classify_band_change(stored_band=stored.band, rendered_band=row.band, band_with_baseline_tags=None)
     _govern(run, row, stored, change, scoring_date)
-    row.legacy_prose = dict(primary.legacy_prose)
-    _narrate(run, row, primary.persisted, row.legacy_prose)
+    _narrate(run, row, primary.persisted, {})
 
 
 def _score(run: Run, reference: Mapping[str, Any], items: Mapping[str, Mapping[str, Any]], part_flags: Mapping[str, List[str]],
@@ -1061,7 +1198,7 @@ def _sorted_flags(flags: Sequence[Flag]) -> List[Flag]:
 
 def _inputs_rows(row: Row) -> List[Tuple[str, str]]:
     """One row's ``### Scoring Inputs`` (contracts/module-signatures.md): one per value, in the part's key order, with
-    ``score_bounds``, ``tags`` and ``scored_on`` last. ``tags`` is always written; a null field writes no row."""
+    ``reachability.raised_by``, ``tags`` and ``scored_on`` last. ``tags`` is always written; a null field writes no row."""
     found: List[Tuple[str, str]] = []
     if row.vector is not None:
         found.append(("cvss_vector", row.vector))
@@ -1072,15 +1209,15 @@ def _inputs_rows(row: Row) -> List[Tuple[str, str]]:
             found.append(("reachability.zone", row.zone))
         if row.trust is not None:
             found.append(("reachability.trust_level", row.trust))
-        found.append(("reachability.auth_barriers", str(row.auth)))
-        found.append(("reachability.network_boundaries", str(row.net)))
+        found += [("reachability." + name, str(count)) for name, count in (("auth_barriers", row.auth), ("network_boundaries", row.net))
+                  if count is not None]
     found += [("rationale." + key, row.persisted["rationale." + key]) for key in RATIONALE_KEYS if "rationale." + key in row.persisted]
     found += [("metric_rationale." + name, row.persisted["metric_rationale." + name]) for name in tp.METRIC_NAMES
               if "metric_rationale." + name in row.persisted]
     found += [("subscore_rationale." + name, row.persisted["subscore_rationale." + name]) for name in tp.SUBSCORE_NAMES
               if "subscore_rationale." + name in row.persisted]
-    if row.bounds is not None:
-        found.append(("score_bounds", "%s,%s" % (row.bounds[0], row.bounds[1])))
+    if row.raised_by is not None:
+        found.append(("reachability.raised_by", " ".join(row.raised_by.split())[:200].rstrip()))   # one line, the reader's limit
     found.append(("tags", ",".join(sorted(row.tags))))
     if row.scored_on is not None:
         found.append(("scored_on", row.scored_on.isoformat()))
@@ -1176,7 +1313,9 @@ def _correlation_line(run: Run, row: Row) -> Optional[str]:
             return ("**Correlation Group**: Assessment inherited from primary finding %s (%s); scored with its own asset tags"
                     % (name(found.primary), found.group))
         return "**Correlation Group**: Scores inherited from primary finding %s (%s)" % (name(found.primary), found.group)
-    return "**Correlation Group**: %s, peer of primary %s (this finding keeps its own score)" % (found.group, name(found.primary))
+    same = ts.category_for_prefix(found.primary.partition("-")[0]) == row.category
+    return "**Correlation Group**: %s, peer of primary %s (this finding keeps its own %s)" % (
+        found.group, name(found.primary), "score" if same else "category")
 
 
 def _md_finding(run: Run, row: Row, out: List[str]) -> None:
@@ -1218,6 +1357,12 @@ def _md_finding(run: Run, row: Row, out: List[str]) -> None:
     zone = ("%s (%s)" % (tp.escape_prose(row.zone), row.trust) if row.zone is not None
             else "%s (no trust zone data; default %s)" % (DASH, ts.REACHABILITY_DEFAULT))
     out += ["#### Reachability", "", "**Score**: %s | **Trust Zone**: %s" % (_one(row.reach), zone), ""]
+    if row.label_note:
+        out += [row.label_note, ""]
+    if row.raised_by:
+        cell, source = (" ".join(value.split()) for value in (row.raised_data, row.raised_by))   # one line each
+        data = '"%s"' % tp.escape_prose(cell) if cell else "data"
+        out += ["**Trust**: Raised to Semi-Trusted: receives %s from %s (Untrusted)" % (data, tp.escape_prose(source)), ""]
     if "rationale.reachability" in row.prose_text:
         out += [row.prose_text["rationale.reachability"], ""]
     out += ["---", ""]
@@ -1289,7 +1434,7 @@ Boundary values map to the higher band (e.g., a composite score of exactly 7.0 m
 Scoring draws on the following inputs:
 
 - **Threat findings**: Parsed from `threats.md` (markdown table format) or `threats.sarif` (SARIF 2.1.0 JSON). All original threat metadata (ID, component, category, description, likelihood, impact) is preserved through the scoring pipeline.
-- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0.
+- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0. A `Trusted` component that receives data from an Untrusted source in the Section 1 Data Flows is scored as `Semi-Trusted`.
 - **Architecture documentation**: When `architecture.md` is available, it provides supplementary context such as authentication barriers and network exposure details that refine the baseline reachability score derived from trust zones.
 - **Category default vectors**: CVSS 3.1 baseline vectors are defined per STRIDE threat category in `schemas/risk-scoring.yaml`. This includes tachi-specific defaults for AI threat categories (agentic and LLM) that lack standard CVSS mappings. Per-threat analysis may refine these baselines based on the specific threat description.
 - **The baseline**: When a baseline `risk-scores.md` is available, a carried finding's inputs (its vector, sub-scores, reachability inputs and human governance fields) come from it, and Section 6 records which baseline was used.
@@ -1298,7 +1443,7 @@ When trust zone data is unavailable (no Section 2 in `threats.md` and no `archit
 
 ### 5.6 Reproducibility
 
-The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM at temperature 0. For the same threat model input, each of them is expected to be reproducible within a **+/- 0.5 tolerance** across runs. This tolerance reflects the inherent variability in LLM-based analysis and is considered acceptable for risk prioritization purposes.
+The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
 
 Everything the renderer computes from those assessments is deterministic: the averages, the CVSS base score, the composite, the severity band, the SLA and the review date. The renderer uses exact decimal arithmetic and takes the date as an input, so the same parts and the same date give the same file, byte for byte. The composite formula, weights, and severity band mappings carry no tolerance.
 """
@@ -1312,7 +1457,7 @@ def _md_section_6(run: Run, out: List[str]) -> None:
         summary[(flag.kind, flag.cause)] = summary.get((flag.kind, flag.cause), 0) + 1
     out += ["---", "", "## 6. Score Integrity", "",
             "What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has "
-            "nothing to correct, so its Score Flags table is empty.", "",
+            "nothing to correct, so its Score Flags table holds no `corrected` baseline value.", "",
             "### Integrity Summary", "", "| Kind | Cause | Count |", "|------|-------|-------|"]
     out += ["| %s | %s | %d |" % (kind, tp.escape_cell(cause), summary[(kind, cause)])
             for kind, cause in sorted(summary, key=lambda key: (FLAG_KINDS.index(key[0]) if key[0] in FLAG_KINDS else len(FLAG_KINDS), key[1]))]
@@ -1356,7 +1501,7 @@ def _render_md(run: Run, scoring: str, digest: str) -> str:
     _md_section_4(run, out)
     out += METHODOLOGY.split("\n")
     _md_section_6(run, out)
-    out += [tp.stamp_comment(RENDERER, digest), ""]
+    out += [rules.RULES_MARKER % rules.SCORING_RULES, tp.stamp_comment(RENDERER, digest), ""]
     return "\n".join(out)
 
 
@@ -1591,8 +1736,112 @@ def _write_record(run: Run, out: str, plan: Mapping[str, Any], digest: str, kept
                               "truncations": run.counts["truncations"]}
     for row in run.rows:
         for flag in row.flags:
-            counts[flag.kind] = counts.get(flag.kind, 0) + 1
+            if flag.text() != CATEGORY_DEFAULT:   # it has its own count key, and is no ``divergent`` peer
+                counts[flag.kind] = counts.get(flag.kind, 0) + 1
+    found, changes = _noted(run), _corrections(run)
+    noted = dict({key: len(ids) for key, ids in found.items()}, rule_changes=changes[1], recomputed_after_change=changes[2],
+                 kept_after_change=run.kept, flows_unmatched=run.unmatched, level_differences=len(_level_differences(run)))
+    counts.update((key, count) for key, count in noted.items() if count)
     return tp.write_stage_record(STAGE, RENDERER, out, plan, digest, counts, tp.output_entries(out, (MD, SARIF)), run.warnings + extra, undeclared, kept)
+
+
+def _noted(run: Run) -> Dict[str, List[str]]:
+    """The findings behind each of §4a's lines that lists or counts them, by stage-record count key, in finding-ID order."""
+    found: Dict[str, List[str]] = {"category_default": [], "rule_not_applied": [], "borrowed": [], "rescored": []}
+    for row in sorted(run.rows, key=lambda row: tp.finding_sort_key(row.canon)):
+        for flag in row.flags:
+            if flag.text() == CATEGORY_DEFAULT:
+                found["category_default"].append(row.finding_id)
+            elif flag.text() == "unchecked:reachability:rule-not-applied":
+                found["rule_not_applied"].append(row.finding_id)
+            elif flag.kind == "unchecked" and flag.cause.startswith("borrowed-primary="):
+                found["borrowed"].append(row.finding_id)
+            elif flag.text() == "override:cvss_base:rescored":
+                found["rescored"].append(row.finding_id)
+    return found
+
+
+def _corrections(run: Run) -> Tuple[int, int, int]:
+    """Every ``corrected`` flag, those of a tachi rule change and those of an architecture change (§4a).
+
+    A governance field follows the band, so it takes the cause of the same finding's ``severity_band`` correction.
+    """
+    total = by_rule = by_architecture = 0
+    for row in run.rows:
+        band = next((flag.cause for flag in row.flags if flag.kind == "corrected" and flag.field == "severity_band"), "")
+        for flag in row.flags:
+            if flag.kind != "corrected":
+                continue
+            cause = band if flag.field in _GOVERNED else flag.cause
+            total += 1
+            by_rule += cause in _RULE_CAUSES
+            by_architecture += cause == "trust-or-flows-differ"
+    return total, by_rule, by_architecture
+
+
+def _level_differences(run: Run) -> List[Tuple[str, List[str], List[str], List[str]]]:
+    """§4a: ``(component, the fresh and copied rows' levels, the carried rows' other levels, those rows' IDs)`` (FR-8.1).
+
+    A component has a line when a carried row uses a trust level that none of its fresh or copied rows uses.
+    """
+    groups: Dict[str, List[Row]] = {}
+    for row in sorted(run.rows, key=lambda row: tp.finding_sort_key(row.canon)):
+        if row.trust is not None:
+            groups.setdefault(rules.name_key(row.component), []).append(row)
+
+    def levels(rows: Sequence[Row]) -> List[str]:
+        return [level for level in tp.TRUST_LEVELS if any(row.trust == level for row in rows)]
+
+    lines = []
+    for members in groups.values():
+        new = [row for row in members if row.source != "inherited"]
+        kept = [row for row in members if row.source == "inherited" and row.trust not in levels(new)]
+        if new and kept:
+            lines.append((members[0].component, levels(new), levels(kept), [row.finding_id for row in kept]))
+    return lines
+
+
+def _rescore_command(run: Run, ids: Sequence[str]) -> str:
+    """§4a's command, with the IDs up to the first of ``tp.MAX_IDS`` IDs or 4,096 characters, the planner's two limits (§10)."""
+    listed = list(ids[:tp.MAX_IDS])
+    while len(",".join(listed)) > 4096:
+        listed.pop()
+    source = os.path.dirname(run.threats_path)
+    apart = "" if os.path.realpath(source) == os.path.realpath(run.out) else " --output-dir %s" % shlex.quote(run.out)
+    text = "`/tachi.risk-score %s%s --baseline %s --rescore %s`." % (
+        shlex.quote(_relative(source, run.cwd) or source), apart, shlex.quote(run.baseline_dir), ",".join(listed))
+    return text if len(listed) == len(ids) else "%s %d more don't fit in one command." % (text, len(ids) - len(listed))
+
+
+def _notes(run: Run) -> List[str]:
+    """§4a's lines, in its order and in its words. Each is a note: none warns, or changes the status or the exit code."""
+    found, (total, by_rule, by_architecture) = _noted(run), _corrections(run)
+    state = run.facts.state if run.facts is not None else None
+    lines = []
+    if found["category_default"]:
+        lines.append("Far from category default: %d findings assessed in this run have a CVSS score, before any asset-tag elevation, more than 1.0 from their category's "
+                     "default (Section 6 lists them)." % len(found["category_default"]))
+    if total:
+        lines.append("Corrections: %d corrected values (%d by a tachi rule change, %d by an architecture change, %d for other reasons)."
+                     % (total, by_rule, by_architecture, total - by_rule - by_architecture))
+    if found["rule_not_applied"]:
+        lines.append("Reachability rule not applied: %d carried findings have no stored barrier counts, so they kept their reachability."
+                     % len(found["rule_not_applied"]))
+    if found["borrowed"]:
+        lines.append("Borrowed scores: %d carried findings keep a score taken from a primary in another category (%s)."
+                     % (len(found["borrowed"]), _named(found["borrowed"])))
+    if found["rescored"]:
+        lines.append("Re-scored on request: %d (%s)" % (len(found["rescored"]), _named(found["rescored"])))
+    if state == "changed" and run.kept:
+        lines.append("Kept after architecture change: %d carried findings kept their stored trust level (their component's level and flows "
+                     "didn't change, or the changed lines don't name it)." % run.kept)
+    if state == "unknown":
+        lines.append("Architecture not compared: %s architecture.md (missing, unreadable, or over 1 MiB or 20,000 lines), so carried "
+                     "trust levels weren't updated for architecture changes." % _UNUSABLE[run.facts.unusable])
+    for component, new, kept, ids in _level_differences(run):
+        lines.append("Trust levels differ on %s: NEW findings use %s, carried findings keep %s (%s). To score the carried ones again: %s"
+                     % (" ".join(component.split()), " and ".join(new), " and ".join(kept), _named(ids), _rescore_command(run, ids)))
+    return lines
 
 
 def _summary(run: Run, record: Mapping[str, Any]) -> List[str]:
@@ -1604,9 +1853,10 @@ def _summary(run: Run, record: Mapping[str, Any]) -> List[str]:
         inherited = sum(1 for row in run.rows if row.source == "inherited")
         # ``inherited`` is where a finding's inputs came from, so a copied peer of a carried primary counts too (P1-5): "carried" would be false of it.
         lines.append("%d findings scored from baseline inputs, %d scored fresh" % (inherited, len(run.rows) - inherited))
-    flagged = sum(1 for row in run.rows if row.flags)
+    flagged = sum(1 for row in run.rows if any(flag.text() != CATEGORY_DEFAULT for flag in row.flags))
     if flagged:
         lines.append("%d findings carry integrity flags (Section 6 lists them)" % flagged)
+    lines += _notes(run)
     lines += ["Warning: %s: %s" % (warning["code"], warning["detail"]) for warning in record["warnings"]]
     if record["undeclared_paths"]:
         lines.append("Warning: %d paths under --out are not declared by the stage: %s" % (
@@ -1640,6 +1890,8 @@ def _run(args: argparse.Namespace) -> int:
 
     run = Run()
     run.counts.update(part_counts)
+    run.out = _relative(out, run.cwd) or out
+    run.rescore = frozenset(plan["params"].get("rescore") or ())
     reference = _prepare(run, plan, inputs, refs, kept)
     _score(run, reference, items, part_flags, scoring_date, kept)
     accepted = [items[key] for key in sorted(items, key=tp.finding_sort_key)]

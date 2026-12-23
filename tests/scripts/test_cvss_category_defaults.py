@@ -14,10 +14,12 @@ resolver. This module imports it and asserts that:
     (baselines, ranges, keyword adjustments, caps), so a hand-typed number that drifts from its
     source fails CI (R-32, KB 26);
   * the documented tables agree with the calculator, as Patch A pinned: each table's vector
-    equals the schema's vector, each printed base score equals the computed score, each bounded
-    range equals [max(0, d - 1), min(10, d + 1)], and the AI guidance's "Default vector:" lines
-    equal the schema's. The agentic row drifted exactly this way: documented 9.1 and 9.0,
-    computed 9.9.
+    equals the schema's vector, each printed base score equals the computed score, and the AI
+    guidance's "Default vector:" lines equal the schema's. The agentic row drifted exactly this
+    way: documented 9.1 and 9.0, computed 9.9;
+  * no fresh score is bounded (Feature 488, PR 1): the module has no bound function, the
+    reference has no bounded-range table, and the old bounds are literal legacy data in
+    `scripts/tachi_scoring_rules.py`, read only to recognize an older release's score.
 
 The shipped module is stdlib-only and imports no local module. PyYAML is test-only, here and in
 the suite's conftest. Gated in `.github/workflows/tachi-pytest.yml`, whose `paths:` must carry
@@ -53,6 +55,7 @@ sys.dont_write_bytecode = True  # a .pyc under scripts/ would dirty the tree und
 sys.path.insert(0, str(ROOT / "scripts"))
 try:
     import tachi_scoring as ts  # noqa: E402  -- after the path change, by design
+    import tachi_scoring_rules as rules  # noqa: E402
 finally:
     sys.dont_write_bytecode = _keep_bytecode_flag
 
@@ -272,8 +275,6 @@ def test_the_private_context_ignores_the_callers_decimal_context() -> None:
         assert ts.residual_score(D("9.1"), D("0.50")) == D("4.6")
         assert ts.reduction_percentage(D("234.5"), D("178.2")) == D("24.0")
         assert ts.reduction_percentage(D("0.3"), D("0.1")) == D("66.7")
-        assert ts.bounds(D("8.2")) == (D("7.2"), D("9.2"))
-        assert ts.bounds(D("0.5")) == (D("0.0"), D("1.5"))
 
 
 @pytest.mark.parametrize(("score", "expected"), [
@@ -571,8 +572,7 @@ def test_a_prefix_not_folded_into_llm_or_ag_scores_like_the_prefix_it_would_fold
     # finding must score the same either way, so the category and its default agree.
     for folded, home in (("OI", "LLM"), ("MI", "LLM"), ("TE", "AG"), ("AGP", "AG")):
         assert ts.category_for_prefix(folded) == ts.category_for_prefix(home)
-        assert ts.bounds(ts.default_score(ts.category_for_prefix(folded))) == ts.bounds(
-            ts.default_score(ts.category_for_prefix(home)))
+        assert ts.default_score(ts.category_for_prefix(folded)) == ts.default_score(ts.category_for_prefix(home))
 
 
 # =============================================================================
@@ -635,7 +635,7 @@ def test_parse_date_returns_a_date_and_review_date_refuses_what_it_cannot_add() 
 
 
 # =============================================================================
-# elevate(), the category defaults and their bounds
+# elevate(), the category defaults and the legacy bounds
 # =============================================================================
 
 
@@ -724,26 +724,12 @@ def test_default_scores_match_cvss_vectors_md() -> None:
         ts.default_score("Spoofing")
 
 
-def test_bounds_clamp_at_zero_and_ten() -> None:
-    # cvss-vectors.md, "Edge cases at extremes"
-    assert ts.bounds(D("9.5")) == (D("8.5"), D("10.0"))
-    assert ts.bounds(D("1.0")) == (D("0.0"), D("2.0"))
-    assert ts.bounds(D("0.5")) == (D("0.0"), D("1.5"))
-    assert ts.bounds(D("9.9")) == (D("8.9"), D("10.0"))
-    assert ts.bounds(D("8.2")) == (D("7.2"), D("9.2"))
-    assert ts.bounds(D("0.0")) == (D("0.0"), D("1.0"))
-    assert ts.bounds(D("10.0")) == (D("9.0"), D("10.0"))
-    low, high = ts.bounds(D("9"))
-    assert (str(low), str(high)) == ("8.0", "10.0")  # an int-like default still gives one decimal
-
-
-def test_bounds_refuse_an_unquantized_float_or_out_of_range_default() -> None:
-    with pytest.raises(ValueError, match="not quantized to 0.1"):
-        ts.bounds(D("8.25"))
-    with pytest.raises(TypeError):
-        ts.bounds(8.2)  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="outside 0.0 to 10.0"):
-        ts.bounds(D("10.5"))
+def test_the_legacy_bounds_are_what_older_releases_clamped_to() -> None:
+    # Literals: a later change of a category default must not change what an old release did.
+    assert {category: (str(low), str(high)) for category, (low, high) in rules._LEGACY_BOUNDS.items()} == {
+        "spoofing": ("7.2", "9.2"), "tampering": ("6.1", "8.1"), "repudiation": ("3.3", "5.3"),
+        "info-disclosure": ("5.5", "7.5"), "denial-of-service": ("6.5", "8.5"),
+        "privilege-escalation": ("8.9", "10.0"), "agentic": ("8.9", "10.0"), "llm": ("8.3", "10.0")}
 
 
 # =============================================================================
@@ -897,20 +883,18 @@ def test_vector_reference_table_matches_schema_and_computed_scores(path: Path) -
         )
 
 
-def test_bounded_range_table_matches_the_computed_defaults() -> None:
+def test_no_fresh_score_is_bounded() -> None:
+    assert not hasattr(ts, "bounds") and not hasattr(ts, "_BOUNDS_BY_CATEGORY")
+    for path in (REFERENCE, ADAPTER):
+        assert "bounded range" not in path.read_text(encoding="utf-8").lower(), path.name
+
+
+def test_the_prefix_table_s_default_scores_are_the_computed_ones() -> None:
     defaults = _schema_defaults()
-    rows = _table_rows(REFERENCE.read_text(encoding="utf-8"),
-                       "**Category defaults with bounded ranges**")
+    rows = _table_rows(REFERENCE.read_text(encoding="utf-8"), "**Category defaults by ID prefix**")
     assert {row[0] for row in rows} == set(defaults)
-    for category, _prefix, default, bounded in rows:
-        computed = ts.base_score(defaults[category])
-        assert D(default) == computed, f"{category}: documents {default}, computed {computed}"
-        assert D(default) == ts.default_score(category)
-        low, high = (D(x) for x in re.split(r"\s*[–-]\s*", bounded))
-        assert (low, high) == (max(D("0.0"), computed - 1), min(D("10.0"), computed + 1)), (
-            f"{category}: bounded range {bounded} does not equal default +/-1.0 clamped to [0, 10]"
-        )
-        assert (low, high) == ts.bounds(computed) == ts.bounds(ts.default_score(category))
+    for category, _prefix, default in rows:
+        assert D(default) == ts.base_score(defaults[category]) == ts.default_score(category), category
 
 
 @pytest.mark.parametrize("path", [REFERENCE, ADAPTER], ids=["reference", "adapter"])

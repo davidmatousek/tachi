@@ -1,11 +1,12 @@
 # PRD Index
 
-**Last Updated**: 2026-12-21 (PRD-374 Large-Architecture Pipeline Resilience DELIVERED in two `fix(374)` patch PRs: PR 1 #423 (Track R) → `d03ee9a`, v4.48.5; PR 2 #425 (Track O) → `491b291b`, v4.48.6. #374 closed; 179/179 tasks. Known limitations shipped, not claimed: R-28 max-effort overflow (#469), SC-3 and US-4 #6 (#471), report summaries on large runs (#474). Follow-ups #468–#480; tail #482.)
+**Last Updated**: 2026-12-21 (PRD-488 Scoring and Delta Rules APPROVED at v1.3: two `fix(488)` patch PRs, Scoring then Detection; planning estimate 6.5 eng-days. The maintainer confirmed M-1 to M-4 the same day.)
 **Legend**: ✓=APPROVED, ⚠=APPROVED_WITH_CONCERNS, 🔄=CHANGES_REQUESTED, ⛔=BLOCKED, ⚠⚡=OVERRIDDEN
 
 
 | # | Feature | PM | Architect | Team-Lead | Status | Date |
 |---|---------|----|-----------|-----------| -------|------|
+| 488 | [Scoring and Delta Rules — #397 N9, N10, N11, N13's bound, N17(b)/(c), and #414 (patch, `fix(488)`, two PRs)](488-scoring-delta-rules-2026-12-21.md) ([Issue #488](https://github.com/davidmatousek/tachi/issues/488)) · [feasibility](../../../specs/488-scoring-delta-rules/feasibility-check.md) | ⚠ | ⚠ | ⚠ | Approved | 2026-12-21 |
 | 374 | [Large-Architecture Pipeline Resilience — K4–K8 + #397 N4, N12, N14, N15, N16 (patch, `fix(374)`)](374-large-architecture-pipeline-resilience-2026-11-21.md) ([PR #423](https://github.com/davidmatousek/tachi/pull/423), [PR #425](https://github.com/davidmatousek/tachi/pull/425)) · [spec](../../../specs/374-large-architecture-pipeline-resilience/spec.md) · [feasibility](../../../specs/374-large-architecture-pipeline-resilience/feasibility-check.md) | ⚠ | ⚠ | ⚠ | Delivered | 2026-12-21 |
 | 391 | [Isolated and Auditable Operation — egress disclosure, agent permission matrix, run provenance (CVP mapping; P1)](391-isolated-auditable-operation-2026-11-16.md) ([PR #392](https://github.com/davidmatousek/tachi/pull/392)) · [spec](../../../specs/391-isolated-auditable-operation/spec.md) · [feasibility](../../../specs/391-isolated-auditable-operation/feasibility-check.md) | ✓ | ⚠ | ⚠ | Delivered (Part A) | 2026-11-21 |
 | 373 | [Adopter Install + Output Fidelity Fixes — K1–K3, K9–K15 bundle (patch, `fix(373)`)](373-adopter-install-output-fidelity-2026-09-27.md) ([PR #375](https://github.com/davidmatousek/tachi/pull/375)) · [spec](../../../specs/373-adopter-install-output-fidelity/spec.md) · [feasibility](../../../specs/373-adopter-install-output-fidelity/feasibility-check.md) | ✓ | ⚠ | ⚠ | Delivered | 2026-10-10 |

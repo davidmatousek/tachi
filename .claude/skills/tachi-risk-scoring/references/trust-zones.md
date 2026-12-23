@@ -51,26 +51,52 @@ For each data row (after the header and separator rows), extract:
 
 ## 2c. Trust Level Normalization
 
-The Trust Level column value MUST be normalized to one of exactly three canonical values: `Untrusted`, `Semi-Trusted`, or `Trusted`. Real-world `threats.md` files exhibit capitalization and phrasing variations. Apply the following normalization rules in order:
+The Trust Level column holds a label, and a label resolves to exactly one of three levels: `Untrusted`, `Semi-Trusted` or `Trusted`. The renderer applies the rule below to every label (`resolve_trust_label` in `scripts/tachi_scoring_rules.py`), and the agent writes the level that the same rule gives.
 
-**Step 1 -- Case-insensitive match against canonical values**:
-- `untrusted` (any case) → `Untrusted`
-- `semi-trusted` or `semi trusted` (any case, with or without hyphen) → `Semi-Trusted`
-- `trusted` (any case, but NOT matching "untrusted" or "semi-trusted") → `Trusted`
+| Level | Whole words | Stems |
+|---|---|---|
+| Untrusted | `internet` | `untrust`, `distrust`, `mistrust`, `external`, `public`, `unauth` |
+| Semi-Trusted | `semi`, `dmz`, `perimeter` | `semitrust`, `partial`, `gateway` |
+| Trusted | `trusted`, `core` | `internal`, `private`, `backend` |
 
-**Step 2 -- Keyword-based classification for non-standard phrasing**:
+**Qualifier stems** (`TRUST_QUALIFIERS`): `sandbox`, `isolat`, `restrict`, `nontrust`
 
-If Step 1 does not produce a match, classify by scanning for keywords (case-insensitive):
+**Negation words** (`TRUST_NEGATIONS`): `no`, `not`, `non`, `without`, `never`
 
-| Keywords Present | Normalized Trust Level |
-|------------------|----------------------|
-| "untrust", "external", "public", "internet", "unauth" | `Untrusted` |
-| "semi", "dmz", "perimeter", "gateway", "partial" | `Semi-Trusted` |
-| "trust", "internal", "private", "backend", "core" | `Trusted` |
+**Lowering words** (`TRUST_LOWERING`): `zero`, `low`, `lower`, `lowest`, `less`, `least`, `limited`, `minimal`, `none`
 
-**Keyword precedence**: If multiple keywords match across categories, apply the most restrictive (lowest trust) level. "Semi" keywords take precedence over "Trusted" keywords; "Untrusted" keywords take precedence over all others.
+Apply these steps in order:
 
-**Step 3 -- Unresolvable trust level**: If neither Step 1 nor Step 2 produces a classification, default to `Semi-Trusted` and emit a warning: `"Trust level '{original_value}' for zone '{zone_name}' could not be classified; defaulting to Semi-Trusted"`.
+1. **Truncate and casefold.** A label over 200 characters is cut to 200, for matching only.
+2. **Canonical.** With `-` and `_` read as spaces and whitespace collapsed, the whole label equals `trusted`, `semi trusted`, `semitrusted`, `untrusted` or `un trusted` → that level, rule `canonical`, `matched` empty.
+3. **Clauses, then words.** Split the casefolded label into clauses at `( ) , ; / :` and at a hyphen, en dash or em dash with whitespace on both sides. Only then split each clause into words, the runs of letters and digits. A word `un` is joined to the word after it in its clause, and a word `dis` or `mis` is joined to it when that word starts with `trust`, so `un-trusted zone` reads as `untrusted zone` and `mis trusted` as `mistrusted`, while `MIS internal network` keeps its words.
+4. **Keywords.** A word matches a whole word it equals, or a stem it starts with. The bare word `trust` is no keyword, because `zero trust`, `low trust` and `trust level: low` don't state trust.
+5. **Negation.** An Untrusted or Semi-Trusted keyword is ignored when a word of `TRUST_NEGATIONS` is among the two words before it in the same clause. A Trusted keyword, or the word `trust`, is negated when one is anywhere before it in the same clause. Every Trusted keyword in the label is negated when some clause ends with a word of `TRUST_NEGATIONS` or with `false`, as in `Trusted: no`. A negated Trusted keyword or `trust` counts as a qualifier, not as a keyword.
+6. **Qualifiers.** These are a word that starts with a stem of `TRUST_QUALIFIERS`, a word negated under step 5's Trusted rule, and a word of `TRUST_LOWERING` when the label holds the word `trust` or when `trusted` is one of the next two words in its clause. That `trusted` is then no keyword. When every keyword left is Trusted and there is a qualifier → Semi-Trusted, rule `qualifier`, and `matched` holds the qualifiers only. Negation doesn't remove a qualifier. A qualifier with no keyword left, such as `Isolated`, is step 9's `no-match`.
+7. **Several levels** → the least trusted wins, rule `least-trusted`. `matched` holds every keyword left.
+8. **One level** → that level, rule `keywords`. `matched` holds every keyword left.
+9. **No keyword left** → Semi-Trusted, rule `no-match`, `matched` empty. An empty label is one.
+
+`matched` holds the label's words, casefolded, in label order.
+
+**No label that denies or lowers trust reads as Trusted.** Outcomes that the table test pins:
+
+| Label | Level | Rule |
+|---|---|---|
+| `Un-trusted zone`, `un trusted network`, `Distrusted internal zone` | Untrusted | `keywords` or `least-trusted` |
+| `Dis-trusted zone`, `mis trusted network` | Untrusted | `keywords` |
+| `un_trusted` | Untrusted | `canonical` |
+| `Not-trusted`, `Nontrusted`, `Not a trusted internal zone`, `Trusted: no` | Semi-Trusted | `no-match` |
+| `Zero trust`, `Least trusted`, `Low trust`, `Trust level: low`, `Trustless` | Semi-Trusted | `no-match` |
+| `Nontrusted internal`, `Zero-trust internal network`, `Least trusted internal zone`, `Trust level: low (internal)` | Semi-Trusted | `qualifier` |
+| `High trust zone` | Semi-Trusted | `no-match` (the safe reading; the label is shown) |
+| `Trusted (least privilege)`, `Internal, low latency`, `Internal trust zone` | Trusted | `keywords` |
+
+Under `no-match`, a scorer's Untrusted stands. Other wordings, such as `formerly trusted`, aren't recognized; the label and its reading are shown so a person can see them.
+
+**The effective level.** The level that is scored and stored starts from the resolution. It starts from `Untrusted` instead when the rule is `no-match` and the stated level is `Untrusted`. The stated level is the agent's for a fresh finding, and the stored one for a carried finding. When the entry-point rule raises the component (`reachability-analysis.md`) and this level is `Trusted`, the effective level is `Semi-Trusted`.
+
+**What the report shows.** For a label that isn't canonical, the Reachability block in Section 3 of `risk-scores.md` shows `**Trust**: <level> (label "<label>": <rule>[, <matched words>])`, with the level before the raise. For example, `**Trust**: Semi-Trusted (label "Trusted (sandboxed)": qualifier, sandboxed)`. The label is never written into Scoring Inputs.
 
 ## 2d. Zone Name Normalization
 
@@ -172,4 +198,4 @@ In all fallback cases, the Reachability Analysis phase (Section 6) applies a def
 
 **Non-table content in Section 2**: The `### Boundary Crossings` subsection also appears in Section 2 and contains a different table (5 columns: Crossing, From Zone, To Zone, Components, Controls). Do NOT parse the Boundary Crossings table as trust zone data. Only parse the table directly under the `### Trust Zones` subheading.
 
-<!-- tachi-reference-check: af63cddf -->
+<!-- tachi-reference-check: 3798f247 -->

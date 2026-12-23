@@ -382,7 +382,9 @@ Threats targeting the LLM itself, including prompt injection, training data pois
 
 ## 4a. Correlated Findings
 
-Cross-agent correlation groups linking findings from different agent categories that target the same component for related threats. Each group represents a single underlying issue identified from multiple security perspectives. Original findings remain unchanged in their respective tables (Sections 3 and 4) — correlation groups are additive, not replacements.
+Cross-agent correlation groups linking findings from different agent categories that target the same component for related threats. Each group collects related threats to one component, seen from several security perspectives. Its members are separate findings, not one issue. Original findings remain unchanged in their respective tables (Sections 3 and 4) — correlation groups are additive, not replacements.
+
+Two limits apply downstream. In risk scoring, a NEW or UPDATED peer in its primary's scoring category takes its primary's assessment, so it can share a score although its threat differs. The report's remediation roadmap still lists a group's peers under its primary.
 
 | Group | Findings | Component | Threat Summary | Risk Level |
 |-------|----------|-----------|----------------|------------|

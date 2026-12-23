@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-21T22:01:27Z.
+> Auto-generated from GitHub Issues on 2026-12-22T14:45:23Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -78,7 +78,7 @@
 | #401 | enhancement: check the Gemini infographic request against its documented field list before sending | — | — | 2026-11-21 |
 | #400 | F-391 Part B landing: ship #396 (B2) after #364 merges | — | — | 2026-11-23 |
 | #399 | Run archive and provenance manifest: denial detection on Claude Code 2.1.330 transcripts (F-391 B1 follow-up) | — | — | 2026-11-21 |
-| #397 | Tracking: defects found in a large real-world adopter run on v4.48.1 | — | — | 2026-12-21 |
+| #397 | Tracking: defects found in a large real-world adopter run on v4.48.1 | — | — | 2026-12-22 |
 | #388 | enhancement: parse scores and section facts once at the parser boundary (incl. an uncaught ValueError on a malformed Section 1 total) | — | — | 2026-10-12 |
 | #387 | defect(extractors): threats.md Section 7 read through several paths gives a spurious tier-3 ID warning, an inconsistent empty delta_status key and repeated row warnings | — | — | 2026-10-12 |
 | #385 | defect(security-log): scan-log.jsonl chain hash breaks at entry 34 after a behind-main branch merge | — | — | 2026-10-10 |
@@ -91,8 +91,6 @@
 | #378 | defect(extractors): headings in the Section N: Title form are not recognized, silently dropping section data | — | — | 2026-10-10 |
 | #377 | defect(install.sh): --version passes a dash-leading value to git checkout instead of refusing it | — | — | 2026-10-10 |
 | #364 | F-362b: re-key examples/** and sample-report baselines to the OWASP LLM 2026 σ (BLOCKING before next minor release) | — | — | 2026-11-25 |
-| #361 | Extend tachi detection coverage for GhostCommit primitives (encoded exfil, convention-file trust, committed-file dormancy) | Impact: 7, Confidence: 7, Effort: 6 = **20** | Team Observation: coverage mapping of tachi's detection-p... | 2026-07-13 |
-| #360 | Harden tachi's own agents against ingested-repo-text prompt injection (GhostCommit self-exposure) | Impact: 8, Confidence: 8, Effort: 8 = **24** | Team Observation: grounded file:line code analysis of tac... | 2026-11-22 |
 
 ## Define
 
@@ -130,6 +128,8 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
+| #488 | defect bundle: scoring and delta rules that leave a run to guess (likelihood, UNCHANGED/UPDATED, patterns and layers, trust labels, the ±1.0 bound, cross-category peers) | OPEN | 2026-12-22 |
+| #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |
 | #370 | Covering test for the FR-012b form-drift guard in extract-report-data.py | CLOSED | 2026-10-10 |
 | #369 | CI manifest-integrity check for adapter VERSION attestations (+ copilot-aware generator) | OPEN | 2026-11-21 |

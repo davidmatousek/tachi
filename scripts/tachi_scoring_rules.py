@@ -20,13 +20,21 @@ pure over its arguments and reads only the paths its caller passes (D5). It impo
 **Part 2 (T043)** is what the renderer's recompute-and-flag step (T045, T046) and the scorer's planner (T044) share:
 
 * ``asset_outcome`` and ``cvss_chain`` (R-25, D10): the CVSS chain of a fresh finding, with the asset modifier.
-* ``check_carried_vector`` (D10): the vector check on a carried finding, whose legacy list tests this run's tags first
-  and then, as step 3a, the tags that a legacy row recorded when an earlier run carried it (P0-2).
+* ``check_carried_vector`` (D10): the vector check on a carried finding, by the decision table of F-488's pr1 §1.
 * ``route_scorer_units``, ``peer_divergence`` (R-31, D2, D9): who goes to the scorer agent, who is carried, and who
-  takes a primary's assessment. The groups are the result of ``tachi_parsers.parse_correlation_groups``, the one
-  authority for D8's rules, and none of those rules is restated here.
+  takes a primary's assessment, which only a peer of the primary's scoring category does (F-488). The groups are the
+  result of ``tachi_parsers.parse_correlation_groups``, the one authority for D8's rules, and none of those rules is
+  restated here.
 * ``original_scoring_date``, ``classify_band_change`` and ``governance_for`` (R-5, R-31, ruling A): the owner, SLA,
   disposition, review date and scored-on date of a finding, and the flag of each value that moves.
+
+**Part 3 (F-488)** holds the PR 1 scoring rules (``specs/488-scoring-delta-rules/contracts/pr1-scoring.md``):
+
+* ``read_rules_marker``: whether a baseline was written before the current scoring rules (§2).
+* ``resolve_trust_label``, ``effective_trust_level``, ``entry_points``, ``reachability_score``: exposure that
+  follows a zone's label and the data flows (§3, §4).
+* ``architecture_change``, ``flow_neighbours``: what changed since the baseline's architecture copy (§5).
+* ``derived_cause``, ``rule_change_corrections``, ``borrowed_from``: why a carried value moves (§1, §6, §8).
 
 Rules this module holds:
 
@@ -67,6 +75,7 @@ import tachi_scoring  # noqa: E402
 BASELINE_FILE_NAMES: Tuple[str, ...] = (
     "threats.md", "risk-scores.md", "risk-scores.sarif",
     "compensating-controls.md", "compensating-controls.sarif",
+    "architecture.md",
 )
 
 
@@ -252,6 +261,8 @@ class BaselineRow:
     component: Optional[str] = None                  # W2: the row's component, for S-12(b)'s supply (D9)
     threat: Optional[str] = None                     # W2: the row's threat text, for S-12(b)'s supply
     risk_level: Optional[str] = None                 # W2: the row's original risk level, for S-12(b)'s supply
+    persisted_flags: Tuple[str, ...] = ()            # pr1 §8: the baseline's persistent Score Flags, as kind:field:cause
+    raised_by: Optional[str] = None                  # pr1 §4: reachability.raised_by
 
 
 @dataclass(frozen=True)
@@ -297,7 +308,7 @@ _SUBSCORE_FIELDS = {
     for position, name in enumerate(tachi_parts.SUBSCORE_NAMES)
 }
 _COUNT_FIELDS = ("reachability.auth_barriers", "reachability.network_boundaries")
-_TEXT_FIELDS = ("reachability.zone", "reachability.trust_level")
+_TEXT_FIELDS = ("reachability.zone", "reachability.trust_level", "reachability.raised_by")
 _NARRATIVE_FIELDS = frozenset(name for name in tachi_parts.NARRATIVE_FIELDS if not name.startswith("evidence."))
 _INPUT_FIELDS = (frozenset(("cvss_vector", "score_bounds", "tags", "scored_on")) | frozenset(_SUBSCORE_FIELDS)
                  | frozenset(_COUNT_FIELDS) | frozenset(_TEXT_FIELDS) | _NARRATIVE_FIELDS)
@@ -619,11 +630,14 @@ def _parse_input(name: str, value: str) -> Any:
         if _SMALL_INT.fullmatch(value) is None:
             raise ValueError("not an integer from 0 to 10")
         return int(value)
-    if name == "reachability.zone":
+    if name in ("reachability.zone", "reachability.raised_by"):
+        limit = 120 if name == "reachability.zone" else 200   # a zone name's limit, and a component name's
+        if name == "reachability.raised_by" and ("\n" in value or "\t" in value):
+            raise ValueError("not one line of text")
         try:
-            return tachi_parts.closed_string(value, name, 1, 120)
+            return tachi_parts.closed_string(value, name, 1, limit)
         except tachi_parts.PartError:
-            raise ValueError("not text of 1 to 120 characters") from None
+            raise ValueError("not text of 1 to %d characters" % limit) from None
     if name == "reachability.trust_level":
         if value not in tachi_parts.TRUST_LEVELS:
             raise ValueError("not a trust level")
@@ -685,6 +699,36 @@ def _scoring_inputs(lines: List[str], outline: List[Tuple[int, int, str, int]], 
         except ValueError as exc:
             issues.append(InputIssue(finding_id, name, "invalid-value", "Scoring Inputs, line %d: the value %s is %s" % (number, _quote(value), exc)))
     return inputs
+
+
+# ---------------------------------------------------------------------------- §6's Score Flags
+
+_RULE_NOT_APPLIED = "unchecked:reachability:rule-not-applied"
+_BORROWED = "unchecked:cvss_base:borrowed-primary"   # =<the primary's finding ID>
+
+
+def _persisted_flags(lines: List[str], outline: List[Tuple[int, int, str, int]]) -> Dict[str, Tuple[str, ...]]:
+    """The two flags that outlive a run, by canonical ID, from the ``### Score Flags`` table (pr1 §8).
+
+    Every other flag is dropped without an issue, the retired ones included, because each is recomputed.
+    """
+    heading = next((entry for entry in outline if entry[1] >= 3 and entry[2].strip().lower() == "score flags"), None)
+    table = None if heading is None else _first_table(lines, heading[0] + 1, heading[3])
+    if table is None:
+        return {}
+    header, rows, _ = table
+    names = [tachi_parsers.normalize_header(tachi_parsers.strip_bold(cell)) for cell in header]
+    if not {"id", "flag", "field", "cause"} <= set(names):
+        return {}
+    found: Dict[str, Dict[str, str]] = {}
+    for _, cells in rows:
+        finding_id = _finding_id(cells[names.index("id")])
+        flag = ":".join(_decode(cells[names.index(name)]) for name in ("flag", "field", "cause"))
+        head, _, primary = flag.partition("=")
+        if finding_id is not None and (flag == _RULE_NOT_APPLIED or (head == _BORROWED and tachi_parts.id_matches("finding", primary)
+                                                                     and tachi_parts.canonical_finding_id(primary) != finding_id)):
+            found.setdefault(finding_id, {}).setdefault(head, flag)
+    return {finding_id: tuple(flags.values()) for finding_id, flags in found.items()}
 
 
 # ---------------------------------------------------------------------------- §3
@@ -838,7 +882,8 @@ def _frontmatter_date(text: str) -> Optional[date]:
 
 
 def _build_row(finding_id: str, scored: Dict[str, Any], governance: Dict[str, Any], inputs: Optional[_Inputs],
-               subsection: Optional[Dict[str, Any]], sarif_vector: Optional[str], issues: List[InputIssue]) -> Optional[BaselineRow]:
+               subsection: Optional[Dict[str, Any]], sarif_vector: Optional[str], issues: List[InputIssue],
+               persisted: Tuple[str, ...] = ()) -> Optional[BaselineRow]:
     """One open row, or ``None`` (with an issue) when the file leaves it unreadable: it is scored fresh.
 
     A row is carried only when it holds the exploitability, scalability and reachability values and either a
@@ -903,6 +948,8 @@ def _build_row(finding_id: str, scored: Dict[str, Any], governance: Dict[str, An
         component=_verbatim_text(section.get("component") or "") or scored["component"],
         threat=_verbatim_text(section.get("threat") or "") or scored["threat"],
         risk_level=_verbatim_text(section.get("risk_level") or ""),
+        persisted_flags=persisted,
+        raised_by=values.get("reachability.raised_by"),
     )
 
 
@@ -958,11 +1005,12 @@ def read_baseline_scores(md_path: Optional[Path], *, sarif_path: Optional[Path] 
     inputs = _scoring_inputs(lines, outline, issues, seen)
     subsections = _finding_sections(lines, outline, sections.get((3, "")), seen, open_scored)
     sarif = _sarif_vectors(sarif_path, issues) if sarif_path is not None else {}
+    persisted = _persisted_flags(lines, outline)
 
     rows: Dict[str, BaselineRow] = {}
     for finding_id in sorted(open_scored, key=tachi_parts.finding_sort_key):
         row = _build_row(finding_id, open_scored[finding_id], governance.get(finding_id, {}), inputs.get(finding_id),
-                         subsections.get(finding_id), sarif.get(finding_id), issues)
+                         subsections.get(finding_id), sarif.get(finding_id), issues, persisted.get(finding_id, ()))
         if row is not None:
             rows[finding_id] = row
     resolved = {finding_id: _resolved_row(finding_id, resolved_scored[finding_id])
@@ -1087,19 +1135,335 @@ def select_tag_source(*, open_ids: Sequence[str], block: Mapping[str, Sequence[s
 
 
 # =============================================================================
+# The rules marker (pr1 §2)
+# =============================================================================
+
+# The renderer writes the marker; a baseline without it, or with a lower number, was written before these rules.
+SCORING_RULES: int = 2
+RULES_MARKER: str = "<!-- tachi-scoring-rules: %d -->"
+_RULES_PREFIX = "<!-- tachi-scoring-rules:"
+_RULES_LINE = re.compile(r"<!-- tachi-scoring-rules: ([0-9]{1,4}) -->")
+
+
+def read_rules_marker(text: str) -> Optional[int]:
+    """The number of the last rules marker in ``text``, or ``None`` when there is none or it is malformed.
+
+    The last line that starts with the marker's opening decides: an earlier, valid one never takes its place.
+    """
+    line = next((line for line in reversed(text.split("\n")) if line.startswith(_RULES_PREFIX)), None)
+    match = _RULES_LINE.fullmatch(line.rstrip(" \t\r")) if line is not None else None
+    return int(match.group(1)) if match else None
+
+
+# =============================================================================
+# The trust resolver (pr1 §3)
+# =============================================================================
+
+# (level, whole words, stems), least trusted first. ``trust-zones.md`` 2c states the same table.
+TRUST_KEYWORDS: Tuple[Tuple[str, Tuple[str, ...], Tuple[str, ...]], ...] = (
+    ("Untrusted", ("internet",), ("untrust", "distrust", "mistrust", "external", "public", "unauth")),
+    ("Semi-Trusted", ("semi", "dmz", "perimeter"), ("semitrust", "partial", "gateway")),
+    ("Trusted", ("trusted", "core"), ("internal", "private", "backend")),
+)
+TRUST_QUALIFIERS: Tuple[str, ...] = ("sandbox", "isolat", "restrict", "nontrust")   # stems
+TRUST_NEGATIONS: Tuple[str, ...] = ("no", "not", "non", "without", "never")
+# Whole words. One qualifies a label that says ``trust``, or a ``trusted`` that follows it closely.
+TRUST_LOWERING: Tuple[str, ...] = ("zero", "low", "lower", "lowest", "less", "least", "limited", "minimal", "none")
+
+_TRUST_CANONICAL = {"trusted": "Trusted", "semi trusted": "Semi-Trusted", "semitrusted": "Semi-Trusted",
+                    "untrusted": "Untrusted", "un trusted": "Untrusted"}
+_TRUST_LABEL_LIMIT = 200
+_CLAUSE_BREAK = re.compile(r"[(),;/:]|(?<=\s)[-\u2013\u2014](?=\s)")
+_WORD = re.compile(r"[^\W_]+")   # a run of letters and digits
+
+
+@dataclass(frozen=True)
+class TrustResolution:
+    level: str                  # "Trusted" | "Semi-Trusted" | "Untrusted"
+    matched: Tuple[str, ...]    # the keywords or qualifiers that counted, casefolded, in label order
+    rule: str                   # "canonical" | "keywords" | "qualifier" | "least-trusted" | "no-match"
+
+
+def _clause_words(clause: str) -> List[str]:
+    """A clause's words, with ``un`` joined to the word after it, and ``dis`` or ``mis`` to a word that starts with
+    ``trust``: ``un-trusted`` reads as ``untrusted``, and ``MIS internal`` keeps its words."""
+    words: List[str] = []
+    for word in reversed(_WORD.findall(clause)):
+        if words and (word == "un" or (word in ("dis", "mis") and words[-1].startswith("trust"))):
+            words[-1] = word + words[-1]
+        else:
+            words.append(word)
+    return words[::-1]
+
+
+def resolve_trust_label(label: str) -> TrustResolution:
+    """The trust level a Section 2 label names. Only its first 200 characters are matched (pr1 §3).
+
+    A canonical value is taken as it is. Otherwise the least trusted of the keywords' levels wins, and a label
+    with no keyword is Semi-Trusted (``no-match``). No label that denies or lowers trust reads as Trusted: an
+    Untrusted or Semi-Trusted keyword is ignored when a negation is among the two words before it, but a Trusted
+    one (or ``trust``) is negated by a negation anywhere before it in its clause, and every Trusted keyword by a
+    clause that ends in one or in ``false``. A negated word, like a qualifier or a lowering word, turns a label
+    that is only Trusted into Semi-Trusted.
+    """
+    text = label[:_TRUST_LABEL_LIMIT].casefold()
+    canonical = _TRUST_CANONICAL.get(" ".join(text.replace("-", " ").replace("_", " ").split()))
+    if canonical is not None:
+        return TrustResolution(canonical, (), "canonical")
+    clauses = [_clause_words(clause) for clause in _CLAUSE_BREAK.split(text)]
+    says_trust = any("trust" in words for words in clauses)
+    denied = any(words and (words[-1] in TRUST_NEGATIONS or words[-1] == "false") for words in clauses)
+    negations = set(TRUST_NEGATIONS)
+    keywords: List[Tuple[str, str]] = []
+    qualifiers: List[str] = []
+    for words in clauses:
+        lowered: set = set()   # the positions of each ``trusted`` that a lowering word takes
+        for position, word in enumerate(words):
+            if word.startswith(TRUST_QUALIFIERS):
+                qualifiers.append(word)
+                continue
+            if word in TRUST_LOWERING:
+                taken = [at for at in (position + 1, position + 2) if words[at:at + 1] == ["trusted"]]
+                lowered.update(taken)
+                if says_trust or taken:
+                    qualifiers.append(word)
+                continue
+            level = next((name for name, whole, stems in TRUST_KEYWORDS if word in whole or word.startswith(stems)), None)
+            if level == "Trusted" or word == "trust":
+                if negations.intersection(words[:position]) or (denied and level == "Trusted"):
+                    qualifiers.append(word)
+                elif level is not None and position not in lowered:
+                    keywords.append((word, level))
+            elif level is not None and not negations.intersection(words[max(0, position - 2):position]):
+                keywords.append((word, level))
+    levels = {level for _, level in keywords}
+    if not levels:
+        return TrustResolution("Semi-Trusted", (), "no-match")
+    if levels == {"Trusted"} and qualifiers:
+        return TrustResolution("Semi-Trusted", tuple(qualifiers), "qualifier")
+    least = next(name for name, _, _ in TRUST_KEYWORDS if name in levels)
+    return TrustResolution(least, tuple(word for word, _ in keywords), "least-trusted" if len(levels) > 1 else "keywords")
+
+
+def effective_trust_level(resolution: TrustResolution, stated: Optional[str], *, raised: bool) -> str:
+    """The one level that is scored and stored, for a fresh row and a carried one alike.
+
+    ``stated`` is the scorer's level for a fresh row and the stored level for a carried one. It counts only when
+    the label matched nothing and it says Untrusted (W-6). ``raised`` lifts Trusted to Semi-Trusted (pr1 §4).
+    """
+    level = "Untrusted" if resolution.rule == "no-match" and stated == "Untrusted" else resolution.level
+    return "Semi-Trusted" if raised and level == "Trusted" else level
+
+
+# =============================================================================
+# Entry points and reachability (pr1 §4)
+# =============================================================================
+
+def name_key(name: str) -> str:
+    """How PR 1 compares component and zone names: casefolded, with whitespace collapsed."""
+    return " ".join(name.casefold().split())
+
+
+@dataclass(frozen=True)
+class EntryPoints:
+    raised: Mapping[str, Tuple[str, str]]   # component -> (source, the flow's data cell), names as ``components`` spells them
+    unmatched: int                          # flows with at least one endpoint that matches no component
+
+
+def entry_points(components: Mapping[str, str], zones: Mapping[str, TrustResolution], membership: Mapping[str, str],
+                 flows: Sequence[Mapping[str, str]]) -> EntryPoints:
+    """The components of Trusted zones that take data straight from an Untrusted source.
+
+    ``components`` maps a name to its DFD type, ``zones`` a zone name to its label's resolution, ``membership`` a
+    component to its zone, and ``flows`` is ``parse_scope_data``'s ``data_flows``. A source is Untrusted when its
+    zone resolves to it, or when it is an External Entity in no known zone. The first such flow in table order
+    names the reason. A flow with an empty or unknown endpoint raises nothing and is counted once.
+    """
+    levels = {name_key(zone): resolution.level for zone, resolution in zones.items()}
+    zone_of = {name_key(component): name_key(zone) for component, zone in membership.items()}
+    known: Dict[str, Tuple[str, str]] = {}
+    for name, dfd_type in components.items():
+        if name_key(name):
+            known.setdefault(name_key(name), (name, dfd_type))
+    raised: Dict[str, Tuple[str, str]] = {}
+    unmatched = 0
+    for flow in flows:
+        source_key, destination_key = name_key(flow.get("source", "")), name_key(flow.get("destination", ""))
+        if source_key not in known or destination_key not in known:
+            unmatched += 1
+            continue
+        source, dfd_type = known[source_key]
+        level = levels.get(zone_of.get(source_key))
+        untrusted = level == "Untrusted" or (level is None and name_key(dfd_type) == "external entity")
+        if untrusted and levels.get(zone_of.get(destination_key)) == "Trusted":
+            raised.setdefault(known[destination_key][0], (source, flow.get("data", "")))
+    return EntryPoints(raised, unmatched)
+
+
+def reachability_score(trust_level: Optional[str], zone: Optional[str], *, auth_barriers: int,
+                       network_boundaries: int) -> Decimal:
+    """``reachability-analysis.md``: the trust level's baseline, the zone-name keywords, the barrier and boundary
+    adjustments with their caps, each step clamped to the level's range, or the flat 5.0 when there is no zone data."""
+    if trust_level is None or zone is None:
+        score, (low, high) = tachi_scoring.REACHABILITY_DEFAULT, tachi_scoring.REACHABILITY_DEFAULT_RANGE
+    else:
+        score = tachi_scoring.REACHABILITY_BASELINES[trust_level]
+        low, high = tachi_scoring.REACHABILITY_RANGES[trust_level]
+        lowered = zone.lower()
+        for keywords, adjustment in tachi_scoring.REACHABILITY_KEYWORDS:
+            score += adjustment * sum(1 for keyword in keywords if keyword in lowered)
+        score = max(low, min(high, score))
+    score += (tachi_scoring.AUTH_BARRIER_ADJUSTMENT * min(auth_barriers, tachi_scoring.AUTH_BARRIER_CAP)
+              + tachi_scoring.NETWORK_BOUNDARY_ADJUSTMENT * min(network_boundaries, tachi_scoring.NETWORK_BOUNDARY_CAP))
+    return tachi_scoring.q1(max(low, min(high, score)))
+
+
+# =============================================================================
+# Architecture-change facts (pr1 §5)
+# =============================================================================
+
+MAX_COMPARED_BYTES: int = 1024 * 1024   # each text, as UTF-8; the planner's cap on the two architecture copies too
+MAX_COMPARED_LINES: int = 20_000        # each text, before any line is dropped
+
+
+@dataclass(frozen=True)
+class ArchitectureChange:
+    state: str                                  # "unchanged" | "changed" | "unknown"
+    changed_lines: Tuple[int, ...]              # 1-based in the current copy; a line only the baseline has is its number there, negated
+    named: Mapping[int, Tuple[str, ...]]        # changed line -> the known component names it contains
+    unusable: str = ""                          # which text made it unknown: "run" | "baseline" | "both"
+
+
+def _compared_lines(text: Optional[str]) -> Optional[List[Tuple[int, str]]]:
+    """``(line number, line)`` of each line that is compared, or ``None`` when the text can't be compared.
+
+    A line loses its ``\\r`` and trailing whitespace, and one with no letter or digit is dropped.
+    """
+    if text is None:
+        return None
+    try:
+        size = len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        return None
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    if size > MAX_COMPARED_BYTES or len(lines) > MAX_COMPARED_LINES:
+        return None
+    cleaned = ((number, line.replace("\r", "").rstrip()) for number, line in enumerate(lines, 1))
+    return [(number, line) for number, line in cleaned if any(char.isalnum() for char in line)]
+
+
+def _changed_lines(before: List[Tuple[int, str]], after: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
+    """The lines of ``after`` that changed, then those of ``before`` with their numbers negated, in near-linear time.
+
+    A line that stands once in each text is an anchor when no other such line changed sides with it. Between two
+    anchors, the lines that are equal from the top or from the bottom are unchanged, and every other line is changed.
+    So a line that moved is reported with each line it passed: a component that passes a zone's heading is named,
+    whichever of the two was moved.
+    """
+    def once(lines: List[Tuple[int, str]]) -> Dict[str, int]:
+        found: Dict[str, int] = {}
+        for index, (_, line) in enumerate(lines):
+            found[line] = -1 if line in found else index
+        return {line: index for line, index in found.items() if index >= 0}
+
+    old, new = once(before), once(after)
+    pairs = [(index, new[line]) for line, index in old.items() if line in new]   # in ``before``'s order
+    anchors, highest = [], -1
+    for (index, place), rank in zip(pairs, sorted(place for _, place in pairs)):
+        highest = max(highest, place)
+        if place == highest == rank:   # every pair before it stays before it, and every later one after it
+            anchors.append((index, place))
+    added: List[Tuple[int, str]] = []
+    removed: List[Tuple[int, str]] = []
+    top, new_top = 0, 0
+    for index, place in anchors + [(len(before), len(after))]:
+        end, new_end = index, place
+        while top < end and new_top < new_end and before[top][1] == after[new_top][1]:
+            top, new_top = top + 1, new_top + 1
+        while top < end and new_top < new_end and before[end - 1][1] == after[new_end - 1][1]:
+            end, new_end = end - 1, new_end - 1
+        added += after[new_top:new_end]
+        removed += [(-number, line) for number, line in before[top:end]]
+        top, new_top = index + 1, place + 1
+    return added + removed
+
+
+def _holds_word(text: str, word: str) -> bool:
+    """True when ``word`` is in ``text`` with no letter or digit on either side. Found by scanning, not by a pattern."""
+    start = text.find(word)
+    while start >= 0:
+        end = start + len(word)
+        if not (start and text[start - 1].isalnum()) and not (end < len(text) and text[end].isalnum()):
+            return True
+        start = text.find(word, start + 1)
+    return False
+
+
+def architecture_change(current: Optional[str], baseline: Optional[str], components: Sequence[str]) -> ArchitectureChange:
+    """What changed between the baseline's copy of the architecture file and this run's.
+
+    ``changed_lines`` holds the current copy's changed lines, then the lines that only the baseline has, negated:
+    an edited line is in both. ``named`` lists the ``components`` each of them contains as whole words; a name of
+    two characters or fewer is ignored. The state is ``unknown`` when either text is absent, too large or not
+    valid UTF-8, and ``unusable`` says which.
+    """
+    before, after = _compared_lines(baseline), _compared_lines(current)
+    if before is None or after is None:
+        unusable = "both" if before is None and after is None else "run" if after is None else "baseline"
+        return ArchitectureChange("unknown", (), {}, unusable)
+    changed = _changed_lines(before, after)
+    names: Dict[str, str] = {}
+    for name in components:
+        if 2 < len(name_key(name)) <= 200:   # the component-name limit
+            names.setdefault(name_key(name), name)
+    named: Dict[int, Tuple[str, ...]] = {}
+    for number, line in changed:
+        text = name_key(line)
+        found = tuple(name for key, name in names.items() if _holds_word(text, key))
+        if found:
+            named[number] = found
+    return ArchitectureChange("changed" if changed else "unchanged", tuple(number for number, _ in changed), named)
+
+
+def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozenset]:
+    """Each flow endpoint's ``name_key`` -> the keys at the other end of its flows, either direction, itself excluded."""
+    found: Dict[str, set] = {}
+    for flow in flows:
+        source, destination = name_key(flow.get("source", "")), name_key(flow.get("destination", ""))
+        if source and destination and source != destination:
+            found.setdefault(source, set()).add(destination)
+            found.setdefault(destination, set()).add(source)
+    return {key: frozenset(others) for key, others in found.items()}
+
+
+# =============================================================================
 # R-25 and the CVSS chain (D10)
 # =============================================================================
+
+# pr1 §1: the +/-1.0 bounds that releases up to v4.48.7 applied, by category. Read-only, to recognise a baseline's
+# bounded score. They are literals, so a later change of a default can't change what an old release did.
+_LEGACY_BOUNDS: Mapping[str, Tuple[Decimal, Decimal]] = {
+    "spoofing": (Decimal("7.2"), Decimal("9.2")),
+    "tampering": (Decimal("6.1"), Decimal("8.1")),
+    "repudiation": (Decimal("3.3"), Decimal("5.3")),
+    "info-disclosure": (Decimal("5.5"), Decimal("7.5")),
+    "denial-of-service": (Decimal("6.5"), Decimal("8.5")),
+    "privilege-escalation": (Decimal("8.9"), Decimal("10.0")),
+    "agentic": (Decimal("8.9"), Decimal("10.0")),
+    "llm": (Decimal("8.3"), Decimal("10.0")),
+}
 
 @dataclass(frozen=True)
 class CvssChain:
     base: Decimal                                    # base(v), FIRST's equations (tachi_scoring)
-    score_bounds: Optional[Tuple[Decimal, Decimal]]
-    assessed: Decimal                                # base, clamped to score_bounds when they're given
+    assessed: Decimal                                # equals base
     forced: bool                                     # a tag forces a bit (asset-modifiers.md:13-22)
     elevated_vector: Optional[str]                   # elevate(v), when forced
     elevated_base: Optional[Decimal]                 # base(elevate(v)), when forced
     cvss_base: Decimal                               # the final score
-    clamp_cause: Optional[str]                       # "bound" | "ceiling": the clamp that set cvss_base
+    clamp_cause: Optional[str]                       # "ceiling" when the 9.2 ceiling set cvss_base
 
 
 def _decimal_score(value: Any, what: str) -> Decimal:
@@ -1125,29 +1489,22 @@ def asset_outcome(assessed: Decimal, vector: str, tags: Sequence[str]) -> Decima
     return max(score, min(elevated, tachi_scoring.MODIFIER_CEILING))
 
 
-def cvss_chain(vector: str, *, tags: Sequence[str], score_bounds: Optional[Tuple[Decimal, Decimal]]) -> CvssChain:
-    """D10's fresh-scoring chain, step by step: the base, the bound clamp, the elevation and the ceiling.
+def cvss_chain(vector: str, *, tags: Sequence[str]) -> CvssChain:
+    """D10's fresh-scoring chain, step by step: the base, the elevation and the ceiling.
 
-    ``assessed`` is ``base(v)`` clamped to ``score_bounds`` when they are given: a NEW finding in a baseline-aware run
-    passes its own category's bounds (``tachi_scoring.bounds``), and a carried renderer-form row passes its stored
-    ones. With a tag, ``cvss_base`` is :func:`asset_outcome`, so the elevated score lifts a bound-clamped one
-    (the clamp comes first, and the modifier is meant to exceed it). ``clamp_cause`` names the clamp that set
-    ``cvss_base``: ``bound`` when the bounds did, ``ceiling`` when the 9.2 ceiling cut the elevated score, otherwise
-    ``None``. A vector that is not a full CVSS 3.1 base vector raises ``ValueError``.
+    With a tag, ``cvss_base`` is :func:`asset_outcome` of the base score. ``clamp_cause`` is ``ceiling`` when the
+    9.2 ceiling cut the elevated score, otherwise ``None``. A vector that is not a full CVSS 3.1 base vector
+    raises ``ValueError``.
     """
     tags = tuple(tags)
     base = tachi_scoring.base_score(vector)
-    assessed = base if score_bounds is None else max(score_bounds[0], min(base, score_bounds[1]))
     if not tags:
-        return CvssChain(base, score_bounds, assessed, False, None, None, assessed, "bound" if assessed != base else None)
+        return CvssChain(base, base, False, None, None, base, None)
     elevated_vector = tachi_scoring.elevate(vector, tags)
     elevated_base = tachi_scoring.base_score(elevated_vector)
     capped = min(elevated_base, tachi_scoring.MODIFIER_CEILING)
-    if capped > assessed:
-        cvss_base, cause = capped, "ceiling" if elevated_base > tachi_scoring.MODIFIER_CEILING else None
-    else:
-        cvss_base, cause = assessed, "bound" if assessed != base else None
-    return CvssChain(base, score_bounds, assessed, True, elevated_vector, elevated_base, cvss_base, cause)
+    cause = "ceiling" if capped > base and elevated_base > tachi_scoring.MODIFIER_CEILING else None
+    return CvssChain(base, base, True, elevated_vector, elevated_base, max(base, capped), cause)
 
 
 # =============================================================================
@@ -1156,17 +1513,14 @@ def cvss_chain(vector: str, *, tags: Sequence[str], score_bounds: Optional[Tuple
 
 @dataclass(frozen=True)
 class VectorCheck:
-    cvss_base: Optional[Decimal]   # the value to render: the stored one kept, or the corrected or retagged one
-    flag: Optional[str]            # one kind:field:cause, or None when the carried value passes
-    step: str                      # "renderer", or "1" to "6" or "3a" (P0-2): D10's legacy step that decided
-    assessed: Optional[Decimal] = None   # W3 (P0-6): the a whose R-25 outcome under this run's tags is cvss_base, or None when none is known
+    cvss_base: Optional[Decimal]         # the value to render
+    flag: Optional[str]                  # the deciding kind:field:cause, or None when the carried value passes
+    step: str                            # "1" | "missing" | "2" | "3" | "4" | "5" | "6", the row of pr1 §1's table
+    assessed: Optional[Decimal] = None   # base(v), which a peer takes; None at steps 1 and 5
+    also: Tuple[str, ...] = ()           # step 4's second flag, when the tags moved the score too
 
 
-# Each category's ±1.0 bounds around its default score, for the N17c test of another category's clamp.
-_BOUNDS_BY_CATEGORY = {
-    category: tachi_scoring.bounds(tachi_scoring.default_score(category))
-    for category in tachi_scoring.CATEGORY_DEFAULT_VECTORS
-}
+_RETAGGED = "retagged:cvss_base:asset-tags"
 
 
 def _clamp(score: Decimal, bounds: Tuple[Decimal, Decimal]) -> Decimal:
@@ -1174,95 +1528,69 @@ def _clamp(score: Decimal, bounds: Tuple[Decimal, Decimal]) -> Decimal:
 
 
 def check_carried_vector(row: BaselineRow, *, tags: Sequence[str]) -> VectorCheck:
-    """D10's check of a carried finding's CVSS base score against its vector, under this run's ``tags`` (R-9, R-25).
+    """The check of a carried finding's CVSS base score against its vector, under this run's ``tags`` (pr1 §1).
 
-    **Renderer form.** The chain is recomputed from the stored vector, ``score_bounds`` and ``tags``. A different
-    value is ``corrected:cvss_base:vector``, unless recomputing with the baseline's ``tags_used`` gives the stored
-    value: then the tags alone moved it, and it is ``retagged:cvss_base:asset-tags`` (ruling A).
+    ``new(v, t)`` is R-25's outcome of the vector's base score under the tags ``t``. ``old(v, t)`` is the same
+    after the bound clamp that releases up to v4.48.7 applied: the row's stored ``score_bounds`` in renderer form,
+    or any category's ``_LEGACY_BOUNDS`` entry in legacy form. ``recorded`` is ``row.tags_used``, where an empty
+    tuple counts as recorded. With ``s`` the stored score, the first match decides:
 
-    **Legacy form.** The first matching step of D10's list decides, and this run's tags are part of every test (PM
-    plan review, finding 2). With ``v`` the vector, ``s`` the stored score, ``a`` a candidate assessed score (``base(v)``
-    or its own category's bound clamp) and ``t(a)`` R-25's outcome under ``tags``:
+    1. no vector: ``s`` kept, ``unverifiable:cvss_base:no-vector``; a vector and no ``s`` (step ``missing``):
+       ``new(v, tags)``, ``input:cvss_base:missing``;
+    2. ``s`` = ``new(v, tags)``: passes;
+    3. ``s`` = ``new(v, recorded)``, with no tags for a row that records none: ``retagged:cvss_base:asset-tags``;
+    4. ``s`` = ``old(v, recorded)``, or for a row that records no tags ``old`` under ``tags`` and then under none:
+       ``corrected:cvss_base:bound-removed``, and ``also`` the retag when the tags moved the score too;
+    5. legacy form, a tag, and 9.2 < ``s`` < ``base(elevate(v, tags))``: ``s`` kept,
+       ``unchecked:cvss_base:assessed-unrecorded``;
+    6. otherwise ``corrected:cvss_base:vector``.
 
-    1. no vector: ``unverifiable:cvss_base:no-vector``, ``s`` kept;
-    2. a tag, ``v`` already carries its forced bits, and 9.2 < ``s`` <= ``base(v)``: ``unchecked:cvss_base:assessed-unrecorded``;
-    3. ``s`` = ``t(a)`` for either ``a``, or a tag with ``s`` = 9.2 and ``base(elevate(v))`` above 9.2: passes;
-    3a. only for a row that records the tags it was scored with (``row.tags_used``, which a legacy finding that a renderer
-        run carried does), and ``t'(a)`` R-25's outcome under those tags: ``s`` = ``t'(a)`` for either ``a``, or a
-        recorded tag with ``s`` = 9.2 and ``base(elevate(v))`` under the recorded tags above 9.2. The tags alone moved
-        the score, so it is ``retagged:cvss_base:asset-tags``, to ``t(a)`` under this run's tags for that same ``a``.
-        The candidates are tried in step 3's order, ``base(v)`` first, and the ceiling case takes ``base(v)``;
-    4. a tag, and ``s`` = ``a`` < ``t(a)``: ``retagged:cvss_base:asset-tags``, to ``t(a)``;
-    5. ``s`` equals another category's bound clamp of ``base(v)`` (``unchecked:cvss_base:bound-n17c``), or a tag
-       with 9.2 < ``s`` < ``base(elevate(v))`` (``unchecked:cvss_base:assessed-unrecorded``), ``s`` kept;
-    6. otherwise ``corrected:cvss_base:vector``, to ``t(base(v))``.
-
-    A stored score that is missing, where a vector can give one, is rendered from the chain and flagged
-    ``input:cvss_base:missing`` (step ``renderer`` or ``6``). The stored score is compared as written and never
-    rounded, so an off-grid or out-of-range one is simply corrected. ``tags`` must be in the closed six.
-
-    ``assessed`` (W3, P0-6) is the assessed score ``a``, before R-25's elevation, whose outcome under ``tags`` is the
-    returned ``cvss_base``: a NEW or UPDATED peer of this finding takes it and is scored on it under its own tags.
-    The renderer form gives the chain's own. The legacy form gives the candidate that decided: at step 3 the first
-    whose outcome is the stored score, at 3a the one it used (``base(v)`` in its ceiling case), at 4 the one it
-    retagged from, and at 6, and for a missing stored score, ``base(v)``. It is ``None`` where no ``a`` is known:
-    steps 1, 2 and 5, and step 3 when only its ceiling clause passed the score.
+    Every step that doesn't keep ``s`` renders ``new(v, tags)``. ``s`` is compared as written and never rounded,
+    so an off-grid or out-of-range one is corrected. ``tags`` must be in the closed six.
     """
     tags = tuple(tags)
     vector, stored = row.cvss_vector, row.stored.get("cvss_base")
     if vector is None:
         return VectorCheck(stored, "unverifiable:cvss_base:no-vector", "1")
-    if row.form == _RENDERER:
-        return _check_renderer_vector(row, vector, stored, tags)
-    return _check_legacy_vector(row, vector, stored, tags)
-
-
-def _check_renderer_vector(row: BaselineRow, vector: str, stored: Optional[Decimal], tags: Tuple[str, ...]) -> VectorCheck:
-    chain = cvss_chain(vector, tags=tags, score_bounds=row.score_bounds)
-    now = chain.cvss_base
-    if stored is None:
-        return VectorCheck(now, "input:cvss_base:missing", "renderer", chain.assessed)
-    if stored == now:
-        return VectorCheck(stored, None, "renderer", chain.assessed)
-    then = cvss_chain(vector, tags=row.tags_used or (), score_bounds=row.score_bounds).cvss_base
-    if stored == then:
-        return VectorCheck(now, "retagged:cvss_base:asset-tags", "renderer", chain.assessed)
-    return VectorCheck(now, "corrected:cvss_base:vector", "renderer", chain.assessed)
-
-
-def _check_legacy_vector(row: BaselineRow, vector: str, stored: Optional[Decimal], tags: Tuple[str, ...]) -> VectorCheck:
     base = tachi_scoring.base_score(vector)
-    own = tachi_scoring.category_for_prefix(row.finding_id.partition("-")[0])
-    candidates = [base]
-    if _clamp(base, _BOUNDS_BY_CATEGORY[own]) != base:
-        candidates.append(_clamp(base, _BOUNDS_BY_CATEGORY[own]))
-    outcomes = [asset_outcome(candidate, vector, tags) for candidate in candidates]
+    now = asset_outcome(base, vector, tags)
     if stored is None:
-        return VectorCheck(outcomes[0], "input:cvss_base:missing", "6", candidates[0])
-    ceiling = tachi_scoring.MODIFIER_CEILING
-    elevated = tachi_scoring.elevate(vector, tags) if tags else vector
-    elevated_base = tachi_scoring.base_score(elevated)
-    if tags and elevated == vector and ceiling < stored <= base:   # step 2: R-25's legacy case, and no a is known
-        return VectorCheck(stored, "unchecked:cvss_base:assessed-unrecorded", "2")
-    if stored in outcomes or (tags and stored == ceiling and elevated_base > ceiling):   # step 3
-        # a is the first candidate whose outcome is the stored score, and none when only the ceiling clause passed it (W3, P0-6)
-        return VectorCheck(stored, None, "3", next((a for a, outcome in zip(candidates, outcomes) if stored == outcome), None))
-    if row.tags_used is not None:                                  # step 3a: the tags the row was scored with moved it (P0-2)
-        was = tuple(row.tags_used)
-        for candidate, outcome in zip(candidates, outcomes):       # base(v) first, then its clamp
-            if stored == asset_outcome(candidate, vector, was):
-                return VectorCheck(outcome, "retagged:cvss_base:asset-tags", "3a", candidate)
-        if was and stored == ceiling and tachi_scoring.base_score(tachi_scoring.elevate(vector, was)) > ceiling:
-            return VectorCheck(outcomes[0], "retagged:cvss_base:asset-tags", "3a", candidates[0])   # a is unrecorded: the ceiling case takes base(v)
-    if tags:                                                       # step 4: the stored score lacks the elevation
-        for candidate, outcome in zip(candidates, outcomes):
-            if stored == candidate < outcome:
-                return VectorCheck(outcome, "retagged:cvss_base:asset-tags", "4", candidate)
-    if any(stored == _clamp(base, bounds) for category, bounds in _BOUNDS_BY_CATEGORY.items() if category != own):
-        return VectorCheck(stored, "unchecked:cvss_base:bound-n17c", "5")   # step 5: a possible cross-category peer, and no a is known
-    if tags and ceiling < stored < elevated_base:
+        return VectorCheck(now, "input:cvss_base:missing", "missing", base)
+    if stored == now:
+        return VectorCheck(stored, None, "2", base)
+    recorded = None if row.tags_used is None else tuple(row.tags_used)
+    if stored == asset_outcome(base, vector, recorded or ()):
+        return VectorCheck(now, _RETAGGED, "3", base)
+    if row.form == _LEGACY:
+        bounds = tuple(_LEGACY_BOUNDS.values())
+    else:
+        bounds = () if row.score_bounds is None else (row.score_bounds,)
+    for tag_set in (tags, ()) if recorded is None else (recorded,):
+        if any(stored == asset_outcome(_clamp(base, bound), vector, tag_set) for bound in bounds):
+            also = (_RETAGGED,) if asset_outcome(base, vector, tag_set) != now else ()
+            return VectorCheck(now, "corrected:cvss_base:bound-removed", "4", base, also)
+    if (row.form == _LEGACY and tags
+            and tachi_scoring.MODIFIER_CEILING < stored < tachi_scoring.base_score(tachi_scoring.elevate(vector, tags))):
         return VectorCheck(stored, "unchecked:cvss_base:assessed-unrecorded", "5")
-    return VectorCheck(outcomes[0], "corrected:cvss_base:vector", "6", candidates[0])   # step 6, to t(base(v))
+    return VectorCheck(now, "corrected:cvss_base:vector", "6", base)
+
+
+def derived_cause(*, stored: Any, rendered: Any, under_baseline_tags: Any, under_stored_inputs: Any,
+                  upstream: Optional[str]) -> Optional[str]:
+    """Why a derived value, the composite or the band, moved from the ``stored`` one: ``None`` when it didn't, or
+    ``asset-tags``, ``upstream`` (``rule-change`` or ``trust-or-flows-differ``) or ``error`` (pr1 §1).
+
+    ``under_baseline_tags`` is the value the rules give with the row's recorded tags, and ``under_stored_inputs``
+    the value its own stored CVSS and reachability give. The tags are tried first, so ``error`` is what is left,
+    and the caller then tells rounding from arithmetic.
+    """
+    if stored is None or stored == rendered:
+        return None
+    if stored == under_baseline_tags:
+        return "asset-tags"
+    if upstream is not None and stored == under_stored_inputs:
+        return upstream
+    return "error"
 
 
 # =============================================================================
@@ -1279,13 +1607,16 @@ class ScorerRouting:
 
 
 def route_scorer_units(open_rows: Sequence[Mapping[str, str]], *, groups: Sequence[Mapping[str, object]],
-                       baseline: Optional[BaselineScores], lacking: Optional[Mapping[str, Sequence[str]]] = None) -> ScorerRouting:
+                       baseline: Optional[BaselineScores], lacking: Optional[Mapping[str, Sequence[str]]] = None,
+                       rescore: frozenset = frozenset()) -> ScorerRouting:
     """The one partition of a scorer run's open findings, for the planner (T044) and the renderer (T028, T045) alike.
 
     ``open_rows`` are the reference set's open rows (at least ``id`` and ``delta_status``, in S-2 order), and
     ``groups`` is ``tachi_parsers.parse_correlation_groups(...)["groups"]`` filtered to the open IDs: its result is used
     as it comes, because D8's rules (order, the claim, the primary, the two-member minimum) are applied there and
-    nowhere else. A peer is a member that is not its group's primary. A row without a usable ``delta_status`` counts as
+    nowhere else. A peer is a member that is not its group's primary, and it shares with that primary only when
+    ``category_for_prefix`` gives both the same category (pr1 §7): TE with AG, and OI, MI and LLM with each other.
+    A row without a usable ``delta_status`` counts as
     NEW, unless ``lacking`` says its form has none (below). A usable baseline row is an entry of ``baseline.rows`` (an
     unreadable baseline has none).
 
@@ -1296,9 +1627,13 @@ def route_scorer_units(open_rows: Sequence[Mapping[str, str]], *, groups: Sequen
     the agent scores it fresh and ruling B's test applies to it as to any NEW finding. The default, ``None``, changes no
     caller.
 
-    * ``carried``: an UNCHANGED finding with a usable row, a peer or not. Its inputs are inherited (D9);
-    * ``carried_peers``: each carried peer and its primary, whose composites ``peer_divergence`` compares;
-    * ``copy_primary``: every other peer (NEW, UPDATED, or with no usable row) and its primary, whose assessment it takes (D9);
+    ``rescore`` holds the canonical IDs of ``--rescore`` (pr1 §10). A listed finding that would be carried goes to
+    ``to_agent`` instead, and keeps the status UNCHANGED. Any other listed ID changes nothing.
+
+    * ``carried``: an UNCHANGED finding with a usable row, a peer or not, that ``rescore`` doesn't list (D9);
+    * ``carried_peers``: each carried peer of its primary's category and that primary, whose composites ``peer_divergence`` compares;
+    * ``copy_primary``: a peer of its primary's category that has no usable baseline row to carry (NEW, UPDATED or unmatched),
+      when its primary is in ``to_agent``: it takes that assessment (D9);
     * ``to_agent``: every other finding. A NEW finding is never carried, however its ID sits in the baseline (ruling B);
     * ``status``: every open ID and the status it was routed under, the Section 7 value or the derived one. The renderer
       takes each row's status from it, so it can't disagree with the planner.
@@ -1319,21 +1654,29 @@ def route_scorer_units(open_rows: Sequence[Mapping[str, str]], *, groups: Sequen
         for member in group["members"]:
             if member != primary and member in status and primary in status:
                 primary_of.setdefault(member, primary)
+    held = {finding_id for finding_id, state in status.items() if state == "UNCHANGED" and finding_id in usable}
+    inherited = held - set(rescore)   # the carried findings: a primary outside it goes to the agent
     to_agent: List[str] = []
     carried: List[str] = []
     copy_primary: Dict[str, str] = {}
     carried_peers: Dict[str, str] = {}
-    for finding_id, state in status.items():
+    for finding_id in status:
         primary = primary_of.get(finding_id)
-        if state == "UNCHANGED" and finding_id in usable:
+        if primary is not None and _category(primary) != _category(finding_id):
+            primary = None
+        if finding_id in inherited:
             carried.append(finding_id)
             if primary is not None:
                 carried_peers[finding_id] = primary
-        elif primary is not None:
+        elif primary is not None and finding_id not in held and primary not in inherited:
             copy_primary[finding_id] = primary
         else:
             to_agent.append(finding_id)
     return ScorerRouting(tuple(to_agent), tuple(carried), copy_primary, carried_peers, status)
+
+
+def _category(finding_id: str) -> str:
+    return tachi_scoring.category_for_prefix(finding_id.partition("-")[0])
 
 
 def _delta_status(value: Any) -> str:
@@ -1547,3 +1890,73 @@ def _from_original(row: BaselineRow, sla: str, stored_review: Optional[date], ru
         return _before(stored_review, sla) or run_date, stored_review
     flags.append("corrected:review_date:clock-restarted")   # rung 3
     return run_date, _after(run_date, sla)
+
+
+# =============================================================================
+# Carried rows under the new rules (pr1 §6, §8)
+# =============================================================================
+
+@dataclass(frozen=True)
+class Corrections:
+    reachability: Optional[Decimal]   # the value to render; the stored one, as stored, when the row has no counts
+    trust_level: Optional[str]        # the effective level to use and store
+    raised_by: Optional[str]          # the source to store, and to name in the reason line
+    flags: Tuple[str, ...]            # at most one, on reachability
+    recomputed: bool                  # the level was resolved in this run
+    kept: bool                        # counted as kept_after_change
+    zone: Optional[str] = None        # the zone to use and store: the component's new one when it moved and the row was recomputed
+
+
+def rule_change_corrections(row: BaselineRow, *, marker: Optional[int], facts: ArchitectureChange,
+                            run_level: Optional[TrustResolution], raised_by: Optional[str],
+                            named: bool, flows_differ: bool, moved_to: Optional[str] = None) -> Corrections:
+    """A carried row's reachability under the new rules (pr1 §6). The CVSS score is ``check_carried_vector``'s.
+
+    A row with no stored counts keeps its score. Otherwise the score is recomputed from the stored counts: with
+    this run's level for a baseline written before these rules, or, for a later one, only when the architecture
+    changed in lines that are ``named`` for the component and its level or flows differ; else with the stored
+    level. ``moved_to`` is the component's zone in this run when it left ``row.zone``: it then replaces that zone, and
+    counts as a level that differs. A move that the stored level and counts never explained is ``arithmetic``.
+    """
+    stored = row.stored.get("reachability")
+    if row.auth_barriers is None or row.network_boundaries is None:
+        return Corrections(stored, row.trust_level, row.raised_by, (_RULE_NOT_APPLIED,), False, False, row.zone)
+
+    def score(level: Optional[str], zone: Optional[str]) -> Decimal:
+        return reachability_score(level, zone, auth_barriers=row.auth_barriers,
+                                  network_boundaries=row.network_boundaries)
+
+    level = None if run_level is None else effective_trust_level(run_level, row.trust_level, raised=raised_by is not None)
+    if marker is None or marker < SCORING_RULES:
+        cause, recompute = "trust-rule", level is not None
+    else:
+        cause = "trust-or-flows-differ"
+        recompute = (facts.state == "changed" and named and level is not None
+                     and (level != row.trust_level or flows_differ or moved_to is not None))
+    old, zone = score(row.trust_level, row.zone), row.zone
+    if recompute:
+        zone = moved_to or row.zone
+        value = score(level, zone)
+        raise_counted = level != effective_trust_level(run_level, row.trust_level, raised=False)
+        source = raised_by if raise_counted else None
+    else:
+        value, level, source = old, row.trust_level, row.raised_by
+    flags: Tuple[str, ...] = ()
+    if stored is not None and value != stored:
+        flags = ("corrected:reachability:%s" % (cause if stored == old else "arithmetic"),)
+    return Corrections(value, level, source, flags, recompute, facts.state == "changed" and not recompute, zone)
+
+
+def borrowed_from(peer: BaselineRow, primary: BaselineRow) -> bool:
+    """True when a carried peer's stored assessment is its primary's (pr1 §8). The caller asks only for a baseline with
+    no rules marker, and only of a pair in different scoring categories.
+
+    Two renderer-form rows compare their inputs, and any other pair the four stored scores. A row with no vector
+    is never borrowed.
+    """
+    if peer.cvss_vector is None or peer.cvss_vector != primary.cvss_vector:
+        return False
+    if peer.form == primary.form == _RENDERER:
+        return all(getattr(peer, name) == getattr(primary, name)
+                   for name in ("subscores", "zone", "trust_level", "auth_barriers", "network_boundaries"))
+    return all(peer.stored.get(key) == primary.stored.get(key) for key in _STORED_KEYS[:4])

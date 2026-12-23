@@ -26,12 +26,15 @@ FAILED``, the batch or agent, ``Remedy:``, ``Kept for diagnosis:``). The exit co
     3 batches pending (``reconcile``), or a wave's deadline passed (``watch``)
     4 a cap or the retry budget is exhausted                  5 done, with a warning (``architecture-source`` and ``close``)
 
-The scorer's plan sends the agent only the findings that need judgment (ADR-050 D2): the non-peers that are NEW or
-UPDATED, or have no usable row in the baseline. The renderer inherits the rest, through the same
+The scorer's plan sends the agent only the findings that need judgment (ADR-050 D2): every finding that is neither
+carried from the baseline (UNCHANGED, with a usable row) nor a peer that copies its primary's assessment (of the primary's
+scoring category, with the primary scored in this run; contracts/pr1-scoring.md section 7). The renderer inherits the rest, through the same
 ``tachi_scoring_rules.route_scorer_units``, so the planner and the renderer always agree. When ``threats.md`` is absent
 the member set is read from the ``threats.sarif`` beside it (D8's fallback), and each member's unit row holds the text
 of its own result (component, threat, mitigation, risk level and layer), in either ID form, from the reader that the
-renderer takes the same text from (``parse_sarif_member_set(..., with_details=True)``, P0-3).
+renderer takes the same text from (``parse_sarif_member_set(..., with_details=True)``, P0-3). It also pins, for the renderer alone, this run's
+``architecture.md`` and the baseline run folder's ``architecture.md`` and ``threats.md``, and ``--rescore`` sends the agent the carried findings that it
+names, recorded as ``params.rescore`` (contracts/pr1-scoring.md sections 5 and 10).
 
 The controls plan sends the agent every scored open finding (ADR-050 D2, D8, D9), because the agent copies an UNCHANGED
 result from its batch input. The units are the open rows of ``--risk-scores``, read through the tolerant reader that the
@@ -136,7 +139,7 @@ LARGE_RUN = 30  # part-files.md, "Narrated or summarized": over this many open f
 
 # The pointers that each PR 2 plan takes (S1P-A63): any other pointer flag is exit 2, so a stale pointer in a command line is refused and never ignored.
 PLAN_POINTERS = {THREAT_MODEL: (), THREATS_MD: (), TREES: ("threats", "baseline_dir"), REPORT: ("threats", "trees_plan", "trees_plan_digest"),
-                 "risk-score": ("threats", "risk_scores", "baseline_dir", "architecture", "target"),
+                 "risk-score": ("threats", "risk_scores", "baseline_dir", "architecture", "target", "rescore"),
                  CONTROLS: ("threats", "risk_scores", "baseline_dir", "architecture", "target")}
 
 # What an UNCHANGED controls unit's row takes from its baseline's persisted result (ADR-050 D2, AR-T3): the controls payload's
@@ -146,6 +149,7 @@ CARRIED_KEYS = ("control_status", "control_category", "confidence", "evidence", 
 WAVE_SIZE = 16          # S-8: at most 16 in flight per wave, which leaves margin under Claude Code's 20
 MAX_ATTEMPT = 3         # P-8: the original and at most two retries per lineage
 MAX_BATCHES = 999       # the batch ID is B followed by three digits
+MAX_RESCORE_CHARS = 4096  # pr1 §10: --rescore's list, which holds at most tp.MAX_IDS IDs
 
 # --reason -> (what failed, the remedy). The first is the message's reason, and the second its `Remedy:` line.
 REASONS = {
@@ -355,10 +359,11 @@ def _sarif_risk_level(level: str) -> str:
 def _sarif_unit_row(finding_id: str, details: Dict[str, Optional[str]]) -> Dict[str, Any]:
     """The unit row of a member of D8's SARIF fallback: its canonical ID, and each detail that its own result gives (P0-3).
 
-    ``details`` is the member's entry of ``parse_sarif_member_set(..., with_details=True)``, the one reader that the renderer takes the
-    same text from, so a result gives its component, threat, mitigation, risk level and layer here as it gives them there, in either
-    ID form. A detail the result lacks is left out, as ``_unit_row`` leaves out a value the finding lacks. A member that only a legacy
-    peer reference names has no result, so it has no entry (``{}``) and its row holds the ID alone. A result records no status, so
+    ``details`` is the member's entry of ``parse_sarif_member_set(..., with_details=True)`` (or, for the scorer, of its
+    ``reference_details``), the one reader that the renderer takes the same text from, so a result gives its component, threat,
+    mitigation, risk level and layer here as it gives them there, in either ID form. A detail the result lacks is left out, as
+    ``_unit_row`` leaves out a value the finding lacks. A member that only a legacy peer reference names has no result: the scorer's
+    row holds what the reference says, and the controls stage refuses such a member. A result records no status, so
     there is none here: the routing derives it from the baseline (S-12(b)). Each string is verbatim data, as in ``_unit_row``, with
     one refusal: JSON can spell a lone surrogate (``\\ud800``), which no markdown input can, and ``tachi_parts.load_json`` refuses a
     document with one, so a batch input that held it would plan and then fail its first retry. It raises ``ValueError`` instead, and
@@ -480,6 +485,18 @@ def _pointer_refs(stage: str, risk_scores: Any, baseline_dir: Any, architecture:
         if kind == "file":
             inputs[name] = _input_entry(stage, path)
     return inputs, refs, baseline, architecture_warning
+
+
+def _pin(stage: str, inputs: Dict[str, Dict[str, Any]], name: str, path: Optional[Path], cap: int) -> None:
+    """Pins one optional input of the scorer's plan (pr1 §5). ``path`` passed ``check_run_file``, or is ``None``.
+
+    A file that isn't named, can't be read or is over ``cap`` is left out and never stops the run: the renderer says what it couldn't check.
+    """
+    if path is None:
+        return
+    raw, _ = tp.read_capped(path, cap)   # through no link, so a file swapped since the check is left out too
+    if raw is not None:
+        inputs[name] = _input_entry(stage, os.fspath(path), raw)
 
 
 def _input_entry(stage: str, path: str, raw: Optional[bytes] = None) -> Dict[str, Any]:
@@ -665,14 +682,16 @@ def _write_batch_input(stage: str, out: str, plan: Dict[str, Any], entry: Dict[s
 
 
 def _read_member_set(stage: str, threats: Any, threats_path: str) -> tuple:
-    """The open findings of the run, as ``(raw bytes, [(finding row, unit row)], threats.md text, path read, SARIF groups, lacking)``.
+    """The open findings of the run, as ``(raw bytes, [(finding row, unit row)], threats.md text, path read, SARIF groups, lacking,
+    textless)``.
 
     They come from the reference set of ``threats.md`` (S-12). The scorer falls back to the ``threats.sarif`` beside it
     when ``threats.md`` is absent, and that file is a regular file and no link (``_derived_sibling``, SA-10). It is read through
     ``parse_sarif_member_set`` (ADR-050 D8, AR-T2): each unit row holds the
     text of that member's own result, in either ID form (``_sarif_unit_row``, P0-3), and the agent reads the rest from
-    ``refs.threats``. An empty extraction is an error, never a pass (KB 22), and it ends the run here, before anything is
-    written or dispatched.
+    ``refs.threats``. A member that only a legacy peer reference names takes the text that its reference holds, and ``textless`` names
+    those whose reference holds no threat: the plan refuses one that would go to the agent (contracts/pr1-scoring.md section 7). An empty
+    extraction is an error, never a pass (KB 22), and it ends the run here, before anything is written or dispatched.
 
     ``lacking`` maps each canonical ID to the names of the values its form lacks (S-12(b)): the reference set's own
     map, or, for the SARIF fallback, ``{id: ["delta_status"]}`` for every member, since a SARIF result records no
@@ -684,21 +703,59 @@ def _read_member_set(stage: str, threats: Any, threats_path: str) -> tuple:
     if not (stage == "risk-score" and os.path.basename(threats_path) == "threats.md"
             and not os.path.lexists(threats_path) and _derived_sibling(beside)):
         raw, text, reference = _read_reference(stage, threats, threats_path)
-        return raw, [(finding, _unit_row(finding)) for finding in reference["open"]], text, threats_path, [], reference["lacking"]
+        return raw, [(finding, _unit_row(finding)) for finding in reference["open"]], text, threats_path, [], reference["lacking"], frozenset()
     sys.stderr.write("WARNING: %s is absent, so the findings are read from %s (the SARIF fallback)\n" % (threats_path, beside))
     raw, text = _read_threats(stage, beside)
     try:
         member_set = parse_sarif_member_set(text, with_details=True)
         members = sorted(member_set["members"], key=tp.finding_sort_key)
-        units = [({"id": member}, _sarif_unit_row(member, member_set["details"].get(member, {}))) for member in members]
+        said = dict(member_set["reference_details"], **member_set["details"])  # a member's own result, else its reference
+        units = [({"id": member}, _sarif_unit_row(member, said.get(member, {}))) for member in members]
     except ValueError as exc:
         raise StageError(2, stage, "%s: %s" % (beside, str(exc)[:200]), "restore threats.md, or regenerate it with /tachi.threat-model") from None
-    return raw, units, None, beside, member_set["groups"], {member: ["delta_status"] for member in members}
+    textless = frozenset(member for member, detail in member_set["reference_details"].items() if detail["threat"] is None)
+    return raw, units, None, beside, member_set["groups"], {member: ["delta_status"] for member in members}, textless
+
+
+def _rescore_ids(stage: str, value: str) -> List[str]:
+    """``--rescore``'s list as canonical IDs, unique and in S-2 order, or exit 2: over a limit, or an item that isn't a finding ID (pr1 §10)."""
+    if len(value) > MAX_RESCORE_CHARS:
+        raise StageError(2, stage, "--rescore is over %d characters" % MAX_RESCORE_CHARS, "name fewer findings, and re-run for the rest")
+    items = value.split(",")
+    if len(items) > tp.MAX_IDS:
+        raise StageError(2, stage, "--rescore is over %d IDs" % tp.MAX_IDS, "name fewer findings, and re-run for the rest")
+    for item in items:
+        if not tp.id_matches("finding", item):
+            raise StageError(2, stage, "--rescore names %r, which is not a finding ID" % item[:32], "name finding IDs with commas, as in S-1,T-2")
+    return sorted({tp.canonical_finding_id(item) for item in items}, key=tp.finding_sort_key)
+
+
+def _rescored(stage: str, requested: List[str], status: Dict[str, str], usable: Dict[str, Any]) -> List[str]:
+    """The IDs of ``requested`` that are re-scored: each open UNCHANGED finding with a baseline row (pr1 §10).
+
+    A NEW or UPDATED finding is scored fresh already, so it gets a note and is left out. Any other ID is exit 2.
+    """
+    accepted = []
+    for finding_id in requested:
+        state = status.get(finding_id)
+        if state in ("NEW", "UPDATED"):
+            sys.stderr.write("NOTE: %s is already scored fresh in this run\n" % finding_id)
+            continue
+        problem = ("is not an open finding of this run" if state is None else
+                   "has no usable row in a baseline risk-scores.md" if finding_id not in usable else None)
+        if problem is not None:
+            raise StageError(2, stage, "--rescore names %s, which %s" % (finding_id, problem), "remove it from --rescore")
+        accepted.append(finding_id)
+    return accepted
 
 
 def _scorer_routing(stage: str, members: list, text: Optional[str], sarif_groups: list, lacking: Dict[str, List[str]],
-                    baseline_flag: Optional[str], extra_inputs: Dict[str, Dict[str, Any]], refs: Dict[str, str]) -> "rules.ScorerRouting":
+                    baseline_flag: Optional[str], extra_inputs: Dict[str, Dict[str, Any]], refs: Dict[str, str],
+                    requested: List[str]) -> tuple:
     """Who the scorer agent scores (ADR-050 D2, D9): the baseline is resolved, read, and the units are partitioned.
+
+    Returns ``(routing, rescored)``: ``requested`` is ``--rescore``'s IDs, and ``rescored`` those that this run re-scores (``_rescored``).
+    The baseline run folder's ``threats.md`` and ``architecture.md`` are pinned too (pr1 §5).
 
     The baseline is the ``--baseline-dir`` pointer, else ``baseline.source`` of the input ``threats.md`` (R-6). A
     baseline that does not resolve, or whose ``risk-scores.md`` is missing or unreadable, means every finding is
@@ -712,6 +769,8 @@ def _scorer_routing(stage: str, members: list, text: Optional[str], sarif_groups
     scores = None
     if resolution.run_dir is not None:
         refs["baseline_dir"] = os.fspath(resolution.run_dir)
+        _pin(stage, extra_inputs, "baseline_threats", resolution.files.get("threats.md"), tp.MAX_AGENT_INPUT_BYTES)
+        _pin(stage, extra_inputs, "baseline_architecture_copy", resolution.files.get("architecture.md"), rules.MAX_COMPARED_BYTES)
         scored, sarif = resolution.files.get("risk-scores.md"), resolution.files.get("risk-scores.sarif")
         if scored is None:
             sys.stderr.write("WARNING: the baseline run directory has no usable risk-scores.md (%s), so every finding is scored fresh\n"
@@ -729,7 +788,8 @@ def _scorer_routing(stage: str, members: list, text: Optional[str], sarif_groups
         sys.stderr.write("WARNING: no baseline is used (%s: %s), so every finding is scored fresh\n" % (resolution.origin, resolution.reason))
     rows = [row for row, _ in members]
     groups = parse_correlation_groups(text, member_ids=[row["id"] for row in rows])["groups"] if text is not None else sarif_groups
-    return rules.route_scorer_units(rows, groups=groups, baseline=scores, lacking=lacking)
+    routing = rules.route_scorer_units(rows, groups=groups, baseline=scores, lacking=lacking, rescore=frozenset(requested))
+    return routing, _rescored(stage, requested, routing.status, scores.rows if scores is not None else {})
 
 
 # =============================================================================
@@ -935,7 +995,7 @@ def _controls_units(stage: str, risk_scores: Any, threats: Any, baseline_flag: O
         if threats is not None and not _same_file(threats, threats_path):
             raise StageError(2, stage, "--threats %s is not the threat model that risk-scores.md names as its source (%s)" % (os.fspath(threats), source),
                              "drop --threats: this stage reaches threats.md through risk-scores.md's source_file")
-        raw, pairs, threats_text, _, _, lacking = _read_member_set(stage, threats_path, threats_path)
+        raw, pairs, threats_text, _, _, lacking, _ = _read_member_set(stage, threats_path, threats_path)
         reference = {tp.canonical_finding_id(finding["id"]): (finding, unit) for finding, unit in pairs}
         layers = _finding_layers(threats_text, {finding_id: pair[0] for finding_id, pair in reference.items()})
         refs["threats"] = threats_path
@@ -1021,7 +1081,7 @@ def _write_plan(stage: str, out: str, inputs: Dict[str, Dict[str, Any]], refs: D
 
 def _refuse_other_pointers(stage: str, given: Dict[str, Any]) -> None:
     """S1P-A63: a plan takes only its own pointers, so a pointer flag that the stage doesn't take is exit 2 with nothing written (a stale pointer in a
-    command line is refused, never ignored). PR 1's two stages keep every pointer they had, and refuse PR 2's two."""
+    command line is refused, never ignored). PR 1's two stages keep every pointer they had, and refuse PR 2's two. ``--rescore`` is the scorer's alone."""
     for name, value in given.items():
         if value is not None and name not in PLAN_POINTERS[stage]:
             raise StageError(2, stage, "--%s is not a pointer of the %s stage" % (name.replace("_", "-"), stage),
@@ -1030,7 +1090,7 @@ def _refuse_other_pointers(stage: str, given: Dict[str, Any]) -> None:
 
 def plan_stage(stage: str, out: Any, date: str, threats: Any = None, risk_scores: Any = None, baseline_dir: Any = None,
                architecture: Any = None, target: Any = None, batch_size: Optional[int] = None, trees_plan: Any = None,
-               trees_plan_digest: Any = None) -> Dict[str, Any]:
+               trees_plan_digest: Any = None, rescore: Optional[str] = None) -> Dict[str, Any]:
     """Plan one stage and return ``{plan_id, plan_digest, waves}``, the object ``plan`` prints.
 
     Reads the reference finding set from ``threats`` through the shared wrapper, so an unreadable Section 7 ends the
@@ -1044,6 +1104,9 @@ def plan_stage(stage: str, out: Any, date: str, threats: Any = None, risk_scores
     finding carried or copied) has no batches and a null ``batch_size``, and reconciles as complete. A value that a batch
     input would carry, and that D3's step 10 forbids, ends the plan before anything is written (exit 2,
     ``_refuse_forbidden_units``; P0-4, SA-1).
+
+    ``rescore`` is ``--rescore``'s comma-separated IDs, for the scorer alone. The carried findings that it names go to the agent, and ``params.rescore``
+    holds them in S-2 order, under the plan digest; the key is left out when there are none (contracts/pr1-scoring.md section 10).
 
     The plan holds the stage's pointers as ``refs``, built once after the routing (which adds ``baseline_dir``), and each
     batch input copies them for its agent, so a plan with no units keeps them for the renderer's URI. It also holds
@@ -1064,7 +1127,7 @@ def plan_stage(stage: str, out: Any, date: str, threats: Any = None, risk_scores
     except ValueError:
         raise StageError(2, stage, "--date is not a calendar date", "pass the scoring date as YYYY-MM-DD") from None
     _refuse_other_pointers(stage, {"threats": threats, "risk_scores": risk_scores, "baseline_dir": baseline_dir, "architecture": architecture,
-                                   "target": target, "trees_plan": trees_plan, "trees_plan_digest": trees_plan_digest})
+                                   "target": target, "trees_plan": trees_plan, "trees_plan_digest": trees_plan_digest, "rescore": rescore})
     if stage == CONTROLS:  # the agent scans a codebase, and the renderer resolves each evidence file under it (D7)
         if risk_scores is None:
             raise StageError(2, stage, "--risk-scores is required for the %s stage" % stage, "pass the risk-scores.md to plan from")
@@ -1083,17 +1146,29 @@ def plan_stage(stage: str, out: Any, date: str, threats: Any = None, risk_scores
     if stage in PR2_STAGES:
         return _plan_pr2(stage, out, date, batch_size, threats, baseline_dir, trees_plan, trees_plan_digest)
 
+    params: Dict[str, Any] = {"scoring_date": date}
     if stage == CONTROLS:
         # refs.architecture is the --architecture flag alone, on both stages: with no flag the agents read the run's snapshot and the renderer resolves D7's chain (ADR-050 D7, ruled at W3)
         plan_inputs, refs, baseline_flag, architecture_warning = _pointer_refs(stage, None, baseline_dir, architecture, target)
         units = _controls_units(stage, risk_scores, threats, baseline_flag, plan_inputs, refs)
     else:
         threats_path = _threats_argument(stage, threats)
-        raw, members, text, threats_path, sarif_groups, lacking = _read_member_set(stage, threats, threats_path)
+        raw, members, text, threats_path, sarif_groups, lacking, textless = _read_member_set(stage, threats, threats_path)
         extra_inputs, refs, baseline_flag, architecture_warning = _pointer_refs(stage, risk_scores, baseline_dir, architecture, target)
         refs = dict(refs, threats=threats_path)
         if stage == "risk-score":  # D2: only the findings that need judgment go to the agent
-            to_agent = set(_scorer_routing(stage, members, text, sarif_groups, lacking, baseline_flag, extra_inputs, refs).to_agent)
+            requested = [] if rescore is None else _rescore_ids(stage, rescore)
+            copy = rules.check_run_file(os.path.join(os.path.dirname(threats_path), "architecture.md"), cwd=Path(os.getcwd()),
+                                        expected_name="architecture.md")
+            _pin(stage, extra_inputs, "architecture_copy", copy.path, rules.MAX_COMPARED_BYTES)
+            routing, rescored = _scorer_routing(stage, members, text, sarif_groups, lacking, baseline_flag, extra_inputs, refs, requested)
+            if rescored:
+                params["rescore"] = rescored
+            unscorable = next((finding_id for finding_id in routing.to_agent if finding_id in textless), None)
+            if unscorable is not None:
+                raise StageError(2, stage, "threats.sarif names %s only as a peer reference with no threat text, so there is nothing to score it on"
+                                 % unscorable, "restore threats.md, or regenerate it with /tachi.threat-model")
+            to_agent = set(routing.to_agent)
             members = [pair for pair in members if tp.canonical_finding_id(pair[0]["id"]) in to_agent]
         units = [unit for _, unit in members]
         plan_inputs = dict(extra_inputs, threats=_input_entry(stage, threats_path, raw))
@@ -1105,7 +1180,7 @@ def plan_stage(stage: str, out: Any, date: str, threats: Any = None, risk_scores
         raise StageError(2, stage, "%d findings at %d a batch need %d batches, and a batch ID allows %d" % (count, size, planned, MAX_BATCHES),
                          "reduce the findings, or report this as a bug")
     batches = [([row["finding_id"] for row in units[start:stop]], units[start:stop]) for start, stop in _runs(count, size)]
-    return _write_plan(stage, out, plan_inputs, refs, architecture_warning, {"scoring_date": date}, size if count else None, batches, snapshot=True)
+    return _write_plan(stage, out, plan_inputs, refs, architecture_warning, params, size if count else None, batches, snapshot=True)
 
 
 # =============================================================================
@@ -2361,7 +2436,7 @@ def _emit(obj: Dict[str, Any]) -> None:
 def _run_plan(args: argparse.Namespace) -> int:
     _emit(plan_stage(args.stage, args.out, args.date, threats=args.threats, risk_scores=args.risk_scores,
                      baseline_dir=args.baseline_dir, architecture=args.architecture, target=args.target,
-                     trees_plan=args.trees_plan, trees_plan_digest=args.trees_plan_digest))
+                     trees_plan=args.trees_plan, trees_plan_digest=args.trees_plan_digest, rescore=args.rescore))
     return 0
 
 
@@ -2428,7 +2503,7 @@ def _build_parser() -> argparse.ArgumentParser:
                                epilog="Each stage takes only its own pointers, and any other is refused: " + "; ".join(
                                    "%s: %s" % (name, ", ".join("--" + pointer.replace("_", "-") for pointer in PLAN_POINTERS[name]) or "none")
                                    for name in (THREAT_MODEL, THREATS_MD, TREES, REPORT)) + "; risk-score and compensating-controls: every pointer but "
-                               "--trees-plan and --trees-plan-digest.")
+                               "--trees-plan and --trees-plan-digest; --rescore is risk-score's alone.")
     plan.add_argument("--stage", required=True, choices=stages)
     plan.add_argument("--out", required=True, help="the run's output directory; everything is written under it")
     plan.add_argument("--date", required=True, help="the scoring date, YYYY-MM-DD")
@@ -2442,6 +2517,8 @@ def _build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--target", help="the codebase directory a stage reads (required for compensating-controls)")
     plan.add_argument("--trees-plan", help="the trees plan's ID, for the report stage (required there): the plan that its last reconcile finished")
     plan.add_argument("--trees-plan-digest", help="the digest that the trees plan's last reconcile printed (required for the report stage)")
+    plan.add_argument("--rescore", help="finding IDs, comma-separated, for the scorer to assess again (risk-score only): open UNCHANGED findings "
+                                       "with a baseline row")
     plan.set_defaults(run=_run_plan)
 
     for name, run, text, choices in (("reconcile", _run_reconcile, "work out what is done, and what to dispatch next", stages),

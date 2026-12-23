@@ -87,16 +87,17 @@ scored_finding:
     default: "fresh"
     description: >
       Indicates whether scores were inherited from baseline or freshly computed.
-      inherited: UNCHANGED findings — all scoring fields copied verbatim from baseline.
-      fresh: NEW and UPDATED findings — scored using full 4-dimensional model.
+      inherited: UNCHANGED findings — scoring inputs come from the baseline.
+      fresh: NEW and UPDATED findings, and UNCHANGED findings re-scored with
+      --rescore — scored using full 4-dimensional model.
 
   score_bounds:
     type: object
     nullable: true
     description: >
-      CVSS base score bounds for NEW findings from Phase 2 discovery.
-      Enforces bounded scoring within +/-1.0 of category default.
-      Null for inherited scores and UPDATED findings (re-scored without bounds).
+      Legacy and read-only. Releases v4.48.5 to v4.48.7 stored these CVSS base
+      score bounds for NEW findings. No score is bounded now and nothing writes
+      this field; a reader uses it only to recognize a score that they produced.
     properties:
       min:
         type: number
@@ -120,8 +121,8 @@ category_defaults:
 
 # Asset-Sensitivity Modifiers (Issue #260 prototype, additive, opt-in)
 #
-# Applied during risk-scorer Section 3 (CVSS base scoring) AFTER the
-# score_bounds +/-1.0 clamp. Each tag forces the named CVSS impact bit(s) to
+# Applied during Section 3 (CVSS base scoring) to the assessed vector.
+# Each tag forces the named CVSS impact bit(s) to
 # `H` when the finding's target component carries the tag in its
 # component_asset_map entry. Modifiers are floor-only — they raise impact
 # bits but never lower a category default. Components with no tag preserve

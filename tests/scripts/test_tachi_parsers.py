@@ -2193,6 +2193,47 @@ def _at(name, kind=None):
     return [{"physicalLocation": {"artifactLocation": {"uri": "architecture.md"}, "region": {"startLine": 1}}, "logicalLocations": [logical]}]
 
 
+def _referring(result, *references):
+    """``result`` with legacy peer references: each ``(text, logicalLocations or None)``."""
+    result["relatedLocations"] = [dict({"message": {"text": text}}, **({} if logical is None else {"logicalLocations": logical}))
+                                  for text, logical in references]
+    return result
+
+
+def _says(component=None, threat=None, kind=None):
+    return {"component": component, "threat": threat, "mitigation": None, "risk_level": None, "layer": None, "kind": kind}
+
+
+def test_a_member_with_no_result_of_its_own_takes_what_the_first_reference_to_it_says():
+    """pr1 §7: ``details`` keeps its meaning, a member's own result, and ``reference_details`` is the last key, for the rest."""
+    text = _sarif(
+        _referring(_result("S-1"), ("E-1: the ledger can be taken over", [{"name": "Ledger", "kind": "process"}, {"name": "Other"}]),
+                   ("AGP-01: a canonical ID", None), ("T-2: it has a result of its own", [{"name": "Gateway"}]),
+                   ("I-9: it is resolved", None), ("E-1: a second entry", [{"name": "Elsewhere"}])),
+        _referring(_result("T-2"), ("E-1: a later result's entry", None), ("D-1: told by the second result", [{"name": "Queue"}])),
+        _result("I-9", baselineState="absent"))
+    got = parse_sarif_member_set(text, with_details=True)
+    assert list(got) == ["members", "groups", "scores", "details", "reference_details"]
+    assert got["reference_details"] == {"E-1": _says("Ledger", "the ledger can be taken over", "process"),
+                                        "AGP-1": _says(threat="a canonical ID"),
+                                        "D-1": _says("Queue", "told by the second result")}
+    assert set(got["details"]) == {"S-1", "T-2"} and set(got["members"]) == set(got["details"]) | set(got["reference_details"])
+    assert all(set(entry) == _DETAIL_KEYS for entry in got["reference_details"].values())
+    assert "reference_details" not in parse_sarif_member_set(text), "only with details, as `details` is"
+
+
+@pytest.mark.parametrize("logical", [None, [], {}, "Ledger", [None], ["Ledger"], [{}], [{"name": "  ", "kind": ""}], [{"name": 7, "kind": []}]],
+                         ids=["absent", "empty", "object", "text", "null-entry", "text-entry", "no-keys", "blank", "not-text"])
+def test_a_reference_with_no_usable_location_or_text_holds_none(logical):
+    got = parse_sarif_member_set(_sarif(_referring(_result("S-1"), ("E-1:   ", logical))), with_details=True)
+    assert got["reference_details"] == {"E-1": _says()}
+
+
+def test_the_shipped_samples_name_no_member_by_reference_alone():
+    for relative, _, _ in _DETAIL_SAMPLES:
+        assert parse_sarif_member_set(_shipped_sarif(relative), with_details=True)["reference_details"] == {}, relative
+
+
 def _details_of(*results, **kwargs):
     return parse_sarif_member_set(_sarif(*results), with_details=True, **kwargs)["details"]
 
@@ -2318,8 +2359,9 @@ def test_the_default_call_returns_what_it_always_did_and_the_flag_only_adds_the_
     assert set(default) == {"members", "groups", "scores"}
     assert parse_sarif_member_set(text, with_scores=scored, with_details=False) == default
     asked = parse_sarif_member_set(text, with_scores=scored, with_details=True)
-    assert set(asked) == {"members", "groups", "scores", "details"}
-    assert {key: value for key, value in asked.items() if key != "details"} == default, "members, groups and scores are not touched"
+    assert set(asked) == {"members", "groups", "scores", "details", "reference_details"}
+    added = ("details", "reference_details")
+    assert {key: value for key, value in asked.items() if key not in added} == default, "members, groups and scores are not touched"
 
 
 def test_the_unnamed_groups_of_a_shipped_sample_keep_their_shape_and_every_member_has_details():

@@ -66,10 +66,12 @@
   },
   "counts": {
     "findings": 8,
-    "findings_with_flags": 2,
+    "findings_with_flags": 7,
     "flags_by_kind": {
+      "divergent": 1,
       "resolved": 1,
-      "reused-id": 1
+      "reused-id": 1,
+      "unchecked": 5
     },
     "normalized": 0
   },
@@ -127,8 +129,18 @@
     "S-1": {
       "case": "clean",
       "component": "edge-gateway",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "5.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "S",
@@ -167,8 +179,18 @@
     "S-2": {
       "case": "clean",
       "component": "auth-broker",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "7.0"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "S",
@@ -207,8 +229,18 @@
     "T-1": {
       "case": "clean",
       "component": "edge-gateway",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "5.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "T",
@@ -247,8 +279,18 @@
     "T-2": {
       "case": "clean",
       "component": "auth-broker",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "6.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "T",
@@ -287,8 +329,18 @@
     "T-3": {
       "case": "clean",
       "component": "intake-agent",
-      "d10_step": 3,
-      "flags": [],
+      "d10_step": "2",
+      "flags": [
+        {
+          "basis": "pinned",
+          "cause": "rule-not-applied",
+          "field": "reachability",
+          "flag": "unchecked:reachability:rule-not-applied",
+          "kind": "unchecked",
+          "rendered": null,
+          "stored": "1.5"
+        }
+      ],
       "form": "legacy",
       "normalized": false,
       "prefix": "T",
@@ -350,29 +402,34 @@
           "kind": "reused-id",
           "rendered": null,
           "stored": "T-4"
+        },
+        {
+          "basis": "pinned",
+          "cause": "category-default",
+          "field": "cvss_base",
+          "flag": "divergent:cvss_base:category-default",
+          "kind": "divergent",
+          "rendered": "9.9",
+          "stored": null
         }
       ],
       "form": "fresh",
       "normalized": false,
       "prefix": "T",
       "rendered": {
-        "composite_score": "6.6",
-        "cvss_base": "8.1",
+        "composite_score": "7.3",
+        "cvss_base": "9.9",
         "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:H/A:L",
         "exploitability": "7.0",
         "reachability": "2.5",
-        "remediation_sla": "30d",
-        "review_date": "2026-12-23",
-        "risk_disposition": "Review",
+        "remediation_sla": "7d",
+        "review_date": "2026-11-30",
+        "risk_disposition": "Mitigate",
         "risk_owner": "Unassigned",
         "scalability": "8.0",
-        "score_bounds": [
-          "6.1",
-          "8.1"
-        ],
         "score_source": "fresh",
         "scored_on": "2026-11-23",
-        "severity_band": "Medium"
+        "severity_band": "High"
       },
       "stored": null,
       "treatment": "agent"
@@ -396,10 +453,6 @@
         "risk_disposition": "Review",
         "risk_owner": "Unassigned",
         "scalability": "8.8",
-        "score_bounds": [
-          "6.1",
-          "8.1"
-        ],
         "score_source": "fresh",
         "scored_on": "2026-11-23",
         "severity_band": "Medium"
@@ -410,7 +463,7 @@
   },
   "flag_reading": [
     "A flag is kind:field:cause, and the field is the value whose status the flag describes, by its schemas/risk-scoring.yaml name: cvss_base, composite_score, severity_band, remediation_sla, risk_disposition, review_date, reachability.",
-    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
+    "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is 'vector', a changed composite_score is 'arithmetic', a changed severity_band is 'band-mapping' (or 'rounding' when only rounding moved the band), and a changed remediation_sla, risk_disposition or review_date is 'follows-band'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' replaces 'follows-band'. A score that a release up to v4.48.7 held to a bound takes 'bound-removed', a reachability that the new trust rules move takes 'trust-rule', and a composite or band that only those causes moved takes 'rule-change'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves (ruling A). A finding carries at most one flag per kind and field.",
     "A rounding-only composite difference is normalized and counted and never flagged: only a band that it moves is flagged, as severity_band:rounding.",
     "basis 'pinned': the string is in the closed vocabulary of contracts/module-signatures.md, and a test requires it. 'optional': the renderer may add the flag or not, and a test accepts both. Only the flags on a value that the input's form lacks are optional, because the cause for those is open (S-12(b), named by T032).",
     "A flag that the renderer adds and that is not listed is a defect of one side: the list is complete for the cases here."
@@ -418,7 +471,8 @@
   "notes": [
     "Ruling B, PR 1: T-4 is a NEW finding whose ID the baseline's risk-scores.md already used for another finding (a tampering finding on vector-store-a, scored High, with a human owner and an Accept disposition). A NEW finding whose ID is in any baseline row goes to the agent, never to the carried set, and is flagged reused-id. Nothing of the old row may reach the new finding.",
     "T-5 is a NEW finding with a number the baseline never used: scored fresh, and not flagged. It is the control.",
-    "agent_inputs holds the judgment that a scorer agent returns for T-4 and T-5 (the part payload's keys, with prose that has no digit). A test builds a tachi.part/1 from it for the planned batch. The expected values follow from it: a NEW finding in a baseline-aware run is held to its own category's bound (score_bounds, 6.1 to 8.1 for tampering), the owner is Unassigned, and the review date is this run's date plus the new SLA.",
+    "No bound holds a fresh score. T-4's is more than 1.0 from tampering's default, so it is also flagged divergent:cvss_base:category-default.",
+    "agent_inputs holds the judgment that a scorer agent returns for T-4 and T-5 (the part payload's keys, with prose that has no digit). A test builds a tachi.part/1 from it for the planned batch. The expected values follow from it: the score is the vector's own, the owner is Unassigned, and the review date is this run's date plus the new SLA.",
     "I-1 is in Section 4c as RESOLVED and has a baseline row, which R-30 carries verbatim and marks resolved. It is not a reuse: its ID is not in Section 7.",
     "The PR 2 half of this variant (a baseline whose high-water mark sits above its live IDs) is T148's, in id-reuse/pr2/."
   ],
@@ -456,12 +510,6 @@
     "tags": {},
     "warning": false
   },
-  "unflagged": [
-    "S-1",
-    "S-2",
-    "T-1",
-    "T-2",
-    "T-3"
-  ],
+  "unflagged": [],
   "variant": "id-reuse"
 }

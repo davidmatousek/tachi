@@ -1216,6 +1216,16 @@ def _id_token_pattern(ids: Iterable[str]) -> "re.Pattern[str]":
     return re.compile(r"(?<![A-Za-z0-9-])(?:%s)(?![A-Za-z0-9-])" % "|".join(spellings))
 
 
+_BORROWED_FLAG = "unchecked:cvss_base:borrowed-primary="
+
+
+def _is_borrowed_flag(where: str, text: str) -> bool:
+    """True for the one reference to a RESOLVED finding that a result may hold (Feature 488 pr1 §8): the score flag that names where a
+    carried peer's score came from, as a whole ``score-flags`` entry."""
+    return (where.startswith("properties.score-flags[") and text.startswith(_BORROWED_FLAG)
+            and tachi_parts.id_matches("finding", text[len(_BORROWED_FLAG):]))
+
+
 def self_check(
     results: Sequence[Mapping[str, Any]],
     *,
@@ -1244,7 +1254,8 @@ def self_check(
       the scan skips ``message.text`` and ``message.markdown`` (ruling C's sentence keeps its own
       exact check, below), the ``relatedLocations`` messages, and the properties that
       ``COPIED_TEXT_PROPERTIES`` lists for ``tool``: the scorer's ``risk-owner``, and the
-      controls file's ``control-evidence`` and ``recommendation``;
+      controls file's ``control-evidence`` and ``recommendation``. One composed string may name one: the
+      scorer's ``borrowed-primary`` score flag (``_is_borrowed_flag``);
     * no ``relatedLocations`` entry names a finding or sits outside the controls file, and every
       ``relatedLocations`` uri passes the same rule, as written and as percent-decoded (the error
       names the finding and the failed check);
@@ -1324,6 +1335,8 @@ def self_check(
         copied = COPIED_TEXT_PROPERTIES.get(tool, ())
         for finding_id, result in by_id.items():
             for where, text in _strings_that_name_findings(result, copied):
+                if tool == TOOL_NAMES["risk-scores.sarif"] and _is_borrowed_flag(where, text):
+                    continue
                 hit = pattern.search(text)
                 if hit:
                     problems.append(

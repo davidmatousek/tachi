@@ -548,14 +548,17 @@ THREATS_MD_REFERENCE_KEYS: Dict[str, Tuple[str, ...]] = {
 # kept dispositions, and FR-E.19's reissued IDs, beside the reference set's two counts (part-files.md sections 5 and 6).
 THREAT_MODEL_COUNTS = ("open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id")
 
-# The stage record's closed `counts` keys, per stage: the base counts and the flag kinds (ADR-050 D2, D9) for PR 1's two stages, and PR 2's own for each
-# of its four (part-files.md section 5). `cell_overwrites` is the eighth base count, the controls renderer's: the computed §2 cells that held anything
-# but their own slot token. The record's counts are a subset of the stage's set: a failed record may hold fewer.
+# The stage record's closed `counts` keys, per stage: the base counts and the flag kinds (ADR-050 D2, D9) for PR 1's two stages, the scorer's own (Feature
+# 488, pr1 §1), and PR 2's own for each of its four (part-files.md section 5). `cell_overwrites` is the eighth base count, the controls renderer's: the
+# computed §2 cells that held anything but their own slot token. The record's counts are a subset of the stage's set: a failed record may hold fewer.
 _PR1_COUNT_KEYS = frozenset((
     "units", "open", "resolved", "rendered", "parse_errors", "narrative_fallbacks", "truncations", "cell_overwrites",
     "corrected", "unverifiable", "unchecked", "divergent", "override", "retagged", "reused-id", "input"))
+_SCORER_COUNTS = frozenset((
+    "category_default", "rule_changes", "recomputed_after_change", "rule_not_applied", "borrowed", "rescored", "kept_after_change",
+    "flows_unmatched", "level_differences"))
 STAGE_COUNT_KEYS: Dict[str, frozenset] = {
-    "risk-score": _PR1_COUNT_KEYS,
+    "risk-score": _PR1_COUNT_KEYS.union(_SCORER_COUNTS),
     "compensating-controls": _PR1_COUNT_KEYS,
     "threat-model": frozenset(THREAT_MODEL_COUNTS),
     "threats-md": frozenset(("units", "open", "resolved", "rendered")),
@@ -2158,13 +2161,17 @@ def _path_text(value: Any, what: str, absolute: bool = False) -> str:
 
 
 def _params(value: Any) -> None:
-    """The closed parameters of a stage: a small object of scalars, and ``scoring_date`` as a real ``YYYY-MM-DD``."""
+    """The closed parameters of a stage: a small object of scalars, with ``scoring_date`` a real ``YYYY-MM-DD``, and ``rescore``, the one list:
+    allow-listed finding IDs, unique and in S-2 order (pr1 §10)."""
     if not isinstance(value, dict) or len(value) > 20:
         _fail("params is not a small object")
     for key, item in value.items():
         _stamp(key, _NAME, "a params key")
         if key == "scoring_date":
             _calendar_date(item, "params.scoring_date")
+        elif key == "rescore":
+            if _id_list(item, "params.rescore", minimum=0) != sorted(item, key=finding_sort_key):
+                _fail("params.rescore is not in finding-ID order")
         elif isinstance(item, str):
             closed_string(item, "params." + key, 0, 1024)
         elif item is not None and type(item) not in (bool, int):

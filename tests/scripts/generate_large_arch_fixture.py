@@ -39,13 +39,15 @@ scorer run: baseline/ (the baseline run directory the renderer reads), run/threa
 expected-outcomes.json (format tachi.fixture-expected/1, described at the variants' code below). The base set's tree digest
 (W1's digest_tree.py over the five base directories) is d35f160950e1c8459c3d4bca, and a test pins it.
   seeded-error/main                a pre-fix baseline with, for each of the 12 prefixes, a wrong composite, a wrong band, an out-of-clamp
-                                   CVSS score, an out-of-range reachability and a missing vector; clamp, N17, rounding, override,
+                                   CVSS score, an out-of-range reachability and a missing vector; old bounded, rounding, override,
                                    compound-label and RESOLVED controls (S-4, SC-4, R-9, R-10, R-11, R-30, R-31)
   legacy-format/main               the compact form with no sub-score tables, vectors on only some rows, full vectors in the SARIF, one
                                    disagreement and seeded errors; legacy-format/no-baseline-date holds the review-date fallback rungs (R-26)
   tagged/renderer-form, legacy-form ruling A in both directions, PM-T7's band that holds, and R-25's outcomes, on a baseline that records its
                                    tags and on one that does not
   tagged/s13-*                     S-13's five branches: block equal, stale block, no architecture file, neither source, a drift form
+  rules-upgrade/legacy-form,       Feature 488: baselines with no rules marker and no architecture.md, in the legacy and v4.48.7 forms;
+  rules-upgrade/renderer-form      a bounded score, a borrowed cross-category peer, and a Trusted component that an entry point raises
   id-reuse/pr1                     a NEW finding whose ID the baseline risk-scores.md used (ruling B); id-reuse/pr2 is T148's
   ties/scorer, ties/controls       band-moving and rounding-only composite ties, boundary composites, and residual ties (R-11)
   regroup-pair/main                correlation regroups carried findings and changes a primary, with a NEW and an UPDATED peer, and a re-run
@@ -89,6 +91,7 @@ from typing import Optional
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
 import tachi_parts  # noqa: E402  -- the shipped fixed prompt (S1P-A141), so the records can't drift from it
 import tachi_parsers  # noqa: E402  -- the shipped tree reader (S1P-A163), so a report unit's tree_source is what the planner reads
+import tachi_scoring_rules  # noqa: E402  -- the resolver, entry points and reachability of pr1 sections 3 and 4, which are the oracle's too
 
 SEED = 374  # Fixed. Changing it changes every committed byte.
 
@@ -948,6 +951,7 @@ CORRELATION_RULES = (  # (STRIDE prefix, AI sub-agent, rule name): ADR dispatch-
     ("R", "AG:autonomy", "CR-4"), ("D", "AG:tool", "CR-5"),
 )
 GROUP_LABEL = {
+    "OI": "Output integrity",
     "S": "Spoofing", "T": "Tampering", "R": "Repudiation", "I": "Info-Disclosure", "D": "Denial-of-Service",
     "E": "Privilege-Escalation", "AG:autonomy": "Agent-Autonomy", "AG:tool": "Tool-Abuse",
     "LLM:inject": "Prompt-Injection", "LLM:poison": "Data-Poisoning",
@@ -1047,7 +1051,7 @@ def build_world(profile_name: str) -> dict:
         comps.append({"name": name, "dfd": dfd, "layer": layer, "zone": zone, "ai": ai, "traits": traits,
                       "desc": desc, "asset": asset, "tok": tok, "index": len(comps)})
     by_name = {comp["name"]: comp for comp in comps}
-    flows = [flow for flow in FLOW_ROWS if flow[0] in by_name and flow[1] in by_name]
+    flows = [flow for flow in FLOW_ROWS if flow[0] in by_name and flow[1] in by_name] + list(profile.get("extra_flows", ()))
     for comp in comps:
         inbound = [flow for flow in flows if flow[1] == comp["name"]]
         outbound = [flow for flow in flows if flow[0] == comp["name"]]
@@ -2598,11 +2602,6 @@ TAG_FORCES = {  # schemas/risk-scoring.yaml, asset_modifiers.tags
 LEVEL_RANK = {"N": 0, "L": 1, "H": 2}
 CEILING = 92  # the asset-modifier ceiling, in tenths
 BAND_ORDER = ("Low", "Medium", "High", "Critical")  # ascending
-REACH_BASELINE = {"Untrusted": 90, "Semi-trusted": 55, "Trusted": 25}  # reachability-analysis.md, in tenths
-REACH_KEYWORDS = (  # zone-name substrings and their adjustments, in tenths; every matching keyword counts
-    (("internet", "public", "external"), 5), (("user", "client"), 5), (("dmz", "perimeter", "gateway"), 5),
-    (("internal", "backend", "core"), -5), (("database", "storage", "data store"), -5),
-)
 PART_TRUST = {"Untrusted": "Untrusted", "Semi-trusted": "Semi-Trusted", "Trusted": "Trusted"}  # the part contract's spelling
 
 # D9's four causes name the step that produced a field's new value. The architect ruled them at W1 and closed the scorer's flag
@@ -2618,7 +2617,9 @@ FLAG_READING = (
     "The cause of a 'corrected' flag names the step that produced the field's new value: a changed cvss_base is '%s', a changed "
     "composite_score is '%s', a changed severity_band is '%s' (or 'rounding' when only rounding moved the band), and a changed "
     "remediation_sla, risk_disposition or review_date is '%s'. Where a fallback set the review date, 'baseline-date' or 'clock-restarted' "
-    "replaces '%s'. A change that the asset tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves "
+    "replaces '%s'. A score that a release up to v4.48.7 held to a bound takes 'bound-removed', a reachability that the new trust "
+    "rules move takes 'trust-rule', and a composite or band that only those causes moved takes 'rule-change'. A change that the asset "
+    "tags alone explain takes 'retagged' and the cause 'asset-tags' on every field it moves "
     "(ruling A). A finding carries at most one flag per kind and field." % (
         CAUSE_VECTOR, CAUSE_ARITHMETIC, CAUSE_BAND_MAPPING, CAUSE_FOLLOWS_BAND, CAUSE_FOLLOWS_BAND),
     "A rounding-only composite difference is normalized and counted and never flagged: only a band that it moves is flagged, "
@@ -2678,54 +2679,84 @@ def clamp(value: int, bounds: tuple) -> int:
     return max(bounds[0], min(bounds[1], value))
 
 
-def chain_tenths(vector: str, tags: Sequence, bounds) -> int:
-    """D10's chain for a fresh finding or a renderer-form row: base(v), clamped to the stored bounds when there are some,
-    then R-25: when a tag forces a bit, the larger of that and the elevated score capped at 9.2."""
-    assessed = cvss_of(vector)
-    if bounds is not None:
-        assessed = clamp(assessed, bounds)
-    if tags:
-        assessed = max(assessed, min(cvss_of(elevate_vector(vector, tags)), CEILING))
-    return assessed
+def asset_tenths(assessed: int, vector: str, tags: Sequence) -> int:
+    """R-25: a tag raises an assessed score to the elevated vector's, held under the ceiling, and never lowers it."""
+    return max(assessed, min(cvss_of(elevate_vector(vector, tags)), CEILING)) if tags else assessed
 
 
-def legacy_check(stored: int, vector, category: str, tags: Sequence) -> tuple:
-    """D10's legacy list, in order, the first matching step deciding. Returns (rendered tenths, (kind, field, cause) or None, step)."""
+def chain_tenths(vector: str, tags: Sequence) -> int:
+    """The CVSS chain (pr1 section 1): base(v), then the asset tags. Nothing bounds it."""
+    return asset_tenths(cvss_of(vector), vector, tags)
+
+
+def old_tenths(vector: str, tags: Sequence, bounds) -> int:
+    """What a release up to v4.48.7 stored: base(v) held to a category's bounds, then the asset tags. It writes those
+    baselines, and it is the decision table's old()."""
+    return asset_tenths(clamp(cvss_of(vector), bounds), vector, tags)
+
+
+OLD_BOUNDS = tuple(category_bounds(category) for category in sorted(_CATEGORY_DEFAULT_TENTHS))  # a legacy row may hold any one
+RETAGGED_CVSS = ("retagged", "cvss_base", "asset-tags")
+
+
+def carried_cvss(stored, vector, tags: Sequence, form: str = "legacy", recorded=None, bounds=None) -> tuple:
+    """pr1 section 1's decision table for a carried score: (value to render, flags as (kind, field, cause), step)."""
     if vector is None:
-        return stored, ("unverifiable", "cvss_base", "no-vector"), 1
-    base = cvss_of(vector)
-    candidates = (base, clamp(base, category_bounds(category)))
-    forcing = bool(tags)
-    elevated = elevate_vector(vector, tags) if forcing else vector
-    elevated_base = cvss_of(elevated)
-
-    def outcome(assessed: int) -> int:
-        return max(assessed, min(elevated_base, CEILING)) if forcing else assessed
-
-    if forcing and elevated == vector and CEILING < stored <= base:
-        return stored, ("unchecked", "cvss_base", "assessed-unrecorded"), 2
-    if any(stored == outcome(a) for a in candidates) or (forcing and stored == CEILING and elevated_base > CEILING):
-        return stored, None, 3
-    if forcing:
-        for a in candidates:
-            if stored == a and a < outcome(a):
-                return outcome(a), ("retagged", "cvss_base", "asset-tags"), 4
-    others = [clamp(base, category_bounds(other)) for other in sorted(_CATEGORY_DEFAULT_TENTHS) if other != category]
-    if stored in others:
-        return stored, ("unchecked", "cvss_base", "bound-n17c"), 5
-    if forcing and CEILING < stored < elevated_base:
-        return stored, ("unchecked", "cvss_base", "assessed-unrecorded"), 5
-    return outcome(base), ("corrected", "cvss_base", CAUSE_VECTOR), 6
+        return stored, (("unverifiable", "cvss_base", "no-vector"),), "1"
+    new = chain_tenths(vector, tags)
+    if stored is None:
+        return new, (("input", "cvss_base", "missing"),), "missing"
+    if stored == new:
+        return stored, (), "2"
+    if stored == chain_tenths(vector, recorded or ()):
+        return new, (RETAGGED_CVSS,), "3"
+    boxes = OLD_BOUNDS if form == "legacy" else (() if bounds is None else (bounds,))
+    for then in ((recorded,) if recorded is not None else (tags, ())):
+        if any(stored == old_tenths(vector, then, box) for box in boxes):
+            retag = (RETAGGED_CVSS,) if chain_tenths(vector, then) != new else ()
+            return new, (("corrected", "cvss_base", "bound-removed"),) + retag, "4"
+    if form == "legacy" and tags and CEILING < stored < cvss_of(elevate_vector(vector, tags)):
+        return stored, (("unchecked", "cvss_base", "assessed-unrecorded"),), "5"
+    return new, (("corrected", "cvss_base", CAUSE_VECTOR),), "6"
 
 
-def reach_value(zone_name: str, level: str, auth: int, net: int) -> int:
-    """Reachability in tenths: the trust level's baseline, the zone-name keywords, then the barrier counts, clamped to the level's range."""
-    value = REACH_BASELINE[level]
-    lowered = zone_name.lower()
-    for words, adjustment in REACH_KEYWORDS:
-        value += adjustment * sum(1 for word in words if word in lowered)
-    rng = REACH_RANGE[level]
-    return clamp(clamp(value, rng) - 15 * min(auth, 3) - 10 * min(net, 3), rng)
+def reach_tenths(trust_level: str, zone: str, auth: int, net: int) -> int:
+    return int(tachi_scoring_rules.reachability_score(trust_level, zone, auth_barriers=auth, network_boundaries=net) * 10)
+
+
+def entry_facts(world: dict) -> tuple:
+    """(zone name -> the resolution of its Section 2 label, component -> (source, data) for each one FR-7 raises)."""
+    zones = {z["name"]: tachi_scoring_rules.resolve_trust_label(z.get("label", z["level"])) for z in world["zones"]}
+    raised = tachi_scoring_rules.entry_points(
+        {c["name"]: c["dfd"] for c in world["components"]}, zones,
+        {name: z["name"] for z in world["zones"] for name in z["members"]},
+        [{"source": source, "destination": dest, "data": data} for source, dest, data, _ in world["flows"]]).raised
+    return zones, raised
+
+
+def scored_level(facts: tuple, zone: str, component: str, stated: str) -> str:
+    zones, raised = facts
+    return tachi_scoring_rules.effective_trust_level(zones[zone], stated, raised=component in raised)
+
+
+def same_category(first: str, second: str) -> bool:
+    """pr1 section 7: a peer may copy its primary only inside one scoring category."""
+    return PREFIX_CATEGORY[first.rpartition("-")[0]] == PREFIX_CATEGORY[second.rpartition("-")[0]]
+
+
+def carried_peers(groups: Sequence, carried: Sequence) -> dict:
+    return {member: ids[0] for ids in groups for member in ids[1:] if member in carried and same_category(member, ids[0])}
+
+
+def derived_cause(stored, rendered, under_tags, under_stored, upstream):
+    """pr1 section 1: what moved a composite or a band."""
+    if stored == rendered:
+        return None
+    if stored == under_tags:
+        return "asset-tags"
+    if upstream is not None and stored == under_stored:
+        return upstream
+    return "error"
 
 
 def sla_day_count(sla: str) -> int:
@@ -2753,64 +2784,75 @@ def stored_values(row: dict) -> dict:
 
 
 def carried_expectation(row: dict, ctx: dict) -> dict:
-    """What the renderer does with one carried finding (ADR-050 D9 steps 1 to 4, D10, ruling A), from its stored row.
+    """What the renderer does with one carried finding of a baseline written before the rules marker (pr1 sections 1, 6 and 9),
+    from its stored row.
 
-    ctx: tags (this run's tags on the finding's component), baseline_date (the baseline file's front-matter date or None),
-    compound_zones (zones whose Section 2 label is ambiguous). Returns {rendered, flags, normalized, step, band_change}."""
+    ctx: tags (this run's tags on the finding's component), run_date, baseline_date (the baseline file's front-matter date or
+    None), facts (entry_facts, read only for a row that stores barrier counts) and borrowed (finding ID -> primary ID).
+    Returns {rendered, flags, normalized, step, band_change, raised_by}."""
     tags = tuple(ctx.get("tags", ()))
-    category = PREFIX_CATEGORY[row["prefix"]]
     flags = []
     stored = stored_values(row)
 
-    # The CVSS chain. cvss_baseline is the value that the baseline's own tags give, to tell a retag from a correction.
-    cvss_retagged = False
-    if row["form"] == "renderer":
-        cvss = chain_tenths(row["vector"], tags, row.get("bounds"))
-        cvss_baseline = chain_tenths(row["vector"], row["tags_used"], row.get("bounds"))
-        step = "renderer"
-        if cvss != row["cvss"]:
-            cvss_retagged = cvss_baseline == row["cvss"]
-            flags.append(make_flag("retagged" if cvss_retagged else "corrected", "cvss_base", "asset-tags" if cvss_retagged else CAUSE_VECTOR,
-                                   fmt1(row["cvss"]), fmt1(cvss)))
-    else:
-        cvss, found, step = legacy_check(row["cvss"], row["vector"], category, tags)
-        cvss_baseline = row["cvss"]
-        if found is not None:
-            cvss_retagged = found[0] == "retagged"
-            flags.append(make_flag(found[0], found[1], found[2], fmt1(row["cvss"]), fmt1(cvss)))  # an unchecked or unverifiable score is kept
-        if row.get("md_vector") is not None and row.get("sarif_vector") not in (None, row.get("md_vector")):
-            flags.append(make_flag("input", "cvss_vector", "sources-disagree", row["sarif_vector"], row["md_vector"]))
+    # The CVSS chain. cvss_baseline is the value that the baseline's own tags give.
+    renderer = row["form"] == "renderer"
+    recorded = row["tags_used"] if renderer else row.get("tags_used")
+    cvss, found, step = carried_cvss(row["cvss"], row["vector"], tags, row["form"], recorded, row.get("bounds"))
+    cvss_baseline = carried_cvss(row["cvss"], row["vector"], recorded or (), row["form"], recorded, row.get("bounds"))[0]
+    primary = ctx.get("borrowed", {}).get(row["id"])
+    if primary is not None:  # it names where the score came from, so it wins over assessed-unrecorded
+        found = tuple(f for f in found if f[0] != "unchecked") + (("unchecked", "cvss_base", "borrowed-primary=" + primary),)
+    for kind, field, cause in found:
+        flags.append(make_flag(kind, field, cause, fmt1(row["cvss"]),  # a borrowed score is only reported: nothing is rendered beside it
+                               None if cause.startswith("borrowed-primary=") else fmt1(cvss)))
+    if not renderer and row.get("md_vector") is not None and row.get("sarif_vector") not in (None, row.get("md_vector")):
+        flags.append(make_flag("input", "cvss_vector", "sources-disagree", row["sarif_vector"], row["md_vector"]))
 
-    # Reachability (a legacy row's only range check, R-10).
-    if row["form"] == "legacy":
-        level = ZONE_LEVEL[row["zone"]]
-        if row["zone"] in ctx.get("compound_zones", ()):
-            flags.append(make_flag("unchecked", "reachability", "compound-trust-label", fmt1(row["reach"]), None))
-        elif not REACH_RANGE[level][0] <= row["reach"] <= REACH_RANGE[level][1]:
-            flags.append(make_flag("input", "reachability", "out-of-range", fmt1(row["reach"]), None))
+    # Reachability: recomputed from the stored counts, and kept when the row has none (pr1 section 6).
+    reach, raised_by = row["reach"], None
+    if row.get("auth") is None:
+        flags.append(make_flag("unchecked", "reachability", "rule-not-applied", fmt1(row["reach"]), None))
+    else:
+        stated = PART_TRUST[ZONE_LEVEL[row["zone"]]]
+        level = scored_level(ctx["facts"], row["zone"], row["comp"], stated)
+        reach = reach_tenths(level, row["zone"], row["auth"], row["net"])
+        if level != stated:
+            raised_by = ctx["facts"][1].get(row["comp"], (None,))[0]
+        if reach != row["reach"]:
+            old_rule = row["reach"] == reach_tenths(stated, row["zone"], row["auth"], row["net"])
+            flags.append(make_flag("corrected", "reachability", "trust-rule" if old_rule else CAUSE_ARITHMETIC,
+                                   fmt1(row["reach"]), fmt1(reach)))
+    causes = {flag["cause"] for flag in flags if flag["kind"] == "corrected"}
+    upstream = "rule-change" if causes & {"bound-removed", "trust-rule"} and not causes - {"bound-removed", "trust-rule"} else None
 
     # The composite and the band.
-    total = 35 * cvss + 30 * row["expl"] + 15 * row["scale"] + 20 * row["reach"]
+    total = 35 * cvss + 30 * row["expl"] + 15 * row["scale"] + 20 * reach
     composite = half_up(total, 100)
     rounding_only = total % 100 == 50 and row["composite"] == composite - 1
-    baseline_composite = composite_tenths(cvss_baseline, row["expl"], row["scale"], row["reach"])
+    under_tags = composite_tenths(cvss_baseline, row["expl"], row["scale"], reach)
+    kept_cvss = cvss if row["cvss"] is None else row["cvss"]
+    stored_total = 35 * kept_cvss + 30 * row["expl"] + 15 * row["scale"] + 20 * row["reach"]
+    under_stored = half_up(stored_total, 100)
+    if stored_total % 100 == 50 and row["composite"] == under_stored - 1:
+        under_stored = row["composite"]
     new_band = band_of(composite)
     normalized = False
     if composite != row["composite"] and not rounding_only:
-        tags_explain = cvss_retagged and row["composite"] == baseline_composite
-        flags.append(make_flag("retagged" if tags_explain else "corrected", "composite_score", "asset-tags" if tags_explain else CAUSE_ARITHMETIC,
-                               fmt1(row["composite"]), fmt1(composite)))
+        cause = derived_cause(row["composite"], composite, under_tags, under_stored, upstream)
+        flags.append(make_flag("retagged" if cause == "asset-tags" else "corrected", "composite_score",
+                               CAUSE_ARITHMETIC if cause == "error" else cause, fmt1(row["composite"]), fmt1(composite)))
     band_change = "none"
     if new_band != row["band"]:
+        cause = derived_cause(row["band"], new_band, band_of(under_tags), band_of(under_stored), upstream)
         if rounding_only:
             band_change = "rounding"
             flags.append(make_flag("corrected", "severity_band", "rounding", row["band"], new_band))  # the composite's own change is normalized
-        elif cvss_retagged and band_of(baseline_composite) == row["band"]:
+        elif cause == "asset-tags":
             band_change = "retagged-up" if BAND_ORDER.index(new_band) > BAND_ORDER.index(row["band"]) else "retagged-down"
-            flags.append(make_flag("retagged", "severity_band", "asset-tags", row["band"], new_band))
+            flags.append(make_flag("retagged", "severity_band", cause, row["band"], new_band))
         else:
             band_change = "corrected"
-            flags.append(make_flag("corrected", "severity_band", CAUSE_BAND_MAPPING, row["band"], new_band))
+            flags.append(make_flag("corrected", "severity_band", CAUSE_BAND_MAPPING if cause == "error" else cause, row["band"], new_band))
     elif rounding_only:
         normalized = True
 
@@ -2835,7 +2877,7 @@ def carried_expectation(row: dict, ctx: dict) -> dict:
             candidate = add_days(ctx["run_date"], days)
             review = row["review"] if row["review"] is not None and row["review"] < candidate else candidate
         else:  # a correction, a rounding move or a lowering: the original scoring date plus the new SLA (R-5)
-            if row["form"] == "renderer":
+            if renderer:
                 original = row["scored_on"]
             elif row["review"] is not None and row["sla"] is not None and re.fullmatch(r"[0-9]+[hd]", row["sla"]):
                 original = add_days(row["review"], -sla_day_count(row["sla"]))
@@ -2860,9 +2902,10 @@ def carried_expectation(row: dict, ctx: dict) -> dict:
         flags.append(make_flag(kind, "review_date", follows, row["review"], review))
 
     rendered = dict(stored)
-    rendered.update({"cvss_base": fmt1(cvss), "composite_score": fmt1(composite), "severity_band": new_band,
+    rendered.update({"cvss_base": fmt1(cvss), "reachability": fmt1(reach), "composite_score": fmt1(composite), "severity_band": new_band,
                      "remediation_sla": sla, "risk_disposition": disposition, "review_date": review})
-    return {"rendered": rendered, "flags": flags, "normalized": normalized, "step": step, "band_change": band_change}
+    return {"rendered": rendered, "flags": flags, "normalized": normalized, "step": step, "band_change": band_change,
+            "raised_by": raised_by}
 
 
 # --- worlds and rows -------------------------------------------------------------------------------------------------
@@ -2996,8 +3039,7 @@ def role_bad_vector(row: dict, label: str, cascade: str = "") -> dict:
         wrong = row["cvss"] + deltas[(start + i) % len(deltas)]
         if not 0 <= wrong <= 100:
             continue
-        _, _, step = legacy_check(wrong, row["vector"], category, ())
-        if step != 6:
+        if carried_cvss(wrong, row["vector"], ())[2] != "6":
             continue
         out = dict(row, cvss=wrong)
         if cascade:
@@ -3101,7 +3143,7 @@ def role_override_disposition(row: dict, label: str) -> dict:
 
 
 # --- the files of a scenario ----------------------------------------------------------------------------------------------
-def baseline_threats_stub(world: dict) -> str:
+def baseline_threats_stub(world: dict, with_groups: bool = False) -> str:
     """The baseline run's threats.md, cut to what the baseline resolver and a reference-set reader use: the trust zones, Section 4c,
     Section 7 and the Affected Assets block. The scorer reads nothing else from it (ADR-050 D9, R-6)."""
     cfg = world["cfg"]
@@ -3110,11 +3152,16 @@ def baseline_threats_stub(world: dict) -> str:
     rows = [(f["id"], f["status"], CATEGORY_TITLE[f["prefix"]], EM if f["pattern"] == "none" else f["pattern"], f["comp"],
              layer_label(f["layer"]), f["short"], f["risk"], f["mit_short"]) for f in ranked]
     zones = [(z["name"], z.get("label", z["level"]), ", ".join(z["members"])) for z in world["zones"]]
+    groups = []
+    if with_groups and world["groups"]:  # Section 4a: what a borrowed score is identified from
+        groups = ["## 4a. Correlated Findings", "", table(("Group", "Findings", "Component", "Threat Summary", "Risk Level"),
+                  [(g["id"], ", ".join(m["id"] for m in g["members"]), g["component"], "Correlated in the baseline run", g["risk"])
+                   for g in world["groups"]]), "", "---", ""]
     out = ["---", 'schema_version: "1.4"', 'date: "%s"' % dates["baseline"], 'input_format: "free-text"', 'classification: "confidential"',
            'run_id: "%s"' % runs["baseline"], "baseline:", "  source: null", "  date: null", "  finding_count: null", "  run_id: null",
            "coverage_gate:", '  status: "pass"', "  gaps: []", "---", "", "# Threat Model Report", "",
            "This file is the baseline run's threats.md, cut down to the sections that a baseline reader uses.", "",
-           "## 2. Trust Boundaries", "", "### Trust Zones", "", table(("Zone", "Trust Level", "Components"), zones), "", "---", "",
+           "## 2. Trust Boundaries", "", "### Trust Zones", "", table(("Zone", "Trust Level", "Components"), zones), "", "---", ""] + groups + [
            "## 4c. Resolved Findings", "", table(("ID", "Component", "Threat", "Last Risk Level", "Resolution Reason"), []), "", "---", "",
            "## 7. Recommended Actions", "",
            table(("Finding ID", "Status", "Category", "Pattern", "Component", "MAESTRO Layer", "Threat", "Risk Level", "Mitigation"), rows),
@@ -3144,6 +3191,8 @@ def finding_record(row: dict, case: str, ctx: dict, treatment: str = "carried") 
     if row["form"] == "renderer":
         record["stored_inputs"] = {"tags_used": list(row["tags_used"]), "scored_on": row["scored_on"],
                                    "score_bounds": None if row.get("bounds") is None else [fmt1(row["bounds"][0]), fmt1(row["bounds"][1])]}
+    if result["raised_by"] is not None:
+        record["raised_by"] = result["raised_by"]
     return record
 
 
@@ -3270,7 +3319,7 @@ def seeded_error_files() -> dict:
     for row in all_rows.values():
         row["sarif_vector"] = None  # this baseline has no SARIF, so a vector has one source only
 
-    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ("Partner Exchange",)}
+    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON}
     findings = {}
     for fid, row in stored.items():
         findings[fid] = finding_record(row, roles[fid], ctx)
@@ -3293,7 +3342,7 @@ def seeded_error_files() -> dict:
     }
     summary = ("S-4's seeded-error variant. A baseline written by the pre-fix scorer holds, for each of the 12 prefixes, a wrong composite, a "
                "wrong band, a CVSS score that its vector does not give, an out-of-range reachability under an unambiguous label and a "
-               "missing vector, plus the documented exceptions as controls and the N17 cases. Every finding is UNCHANGED, so every one is "
+               "missing vector, plus clean controls and scores that the retired bounds held. Every finding is UNCHANGED, so every one is "
                "carried and recomputed.")
     notes = [
         "Every finding of run/threats.md is UNCHANGED and has a row in the baseline: the renderer carries all of them. Nothing is routed to the agent.",
@@ -3307,8 +3356,11 @@ def seeded_error_files() -> dict:
         "counted, never flagged (R-11).",
         "Case 'resolved-wrong-composite': these two baseline rows belong to findings that Section 4c of the run lists as RESOLVED. R-30 "
         "keeps their last-known values verbatim, so the wrong composite is neither recomputed nor flagged; the row is marked resolved.",
-        "Case 'compound-label': Section 2 labels the zone 'Semi-trusted / Trusted', so the reachability range check is N17-dependent and "
-        "is reported as unchecked, never as a violation (R-10).",
+        "Every row is in legacy form and stores no barrier counts, so the reachability rule is not applied: each keeps its value and is "
+        "flagged unchecked. That includes 'reach-out-of-range' and 'compound-label' (Section 2 labels its zone 'Semi-trusted / Trusted'), "
+        "whose v4.48.x flags are retired.",
+        "Cases 'clamp-control' and 'n17-bound' store what a release up to v4.48.7 held the vector to, by its own category's bound or "
+        "another's: each is corrected to the vector's score, bound-removed.",
         "Overrides: 'override-sla' and 'override-disposition' carry a human owner and a value that differs from the stored band's default; they are "
         "carried verbatim and flagged, and the review date is kept.",
     ]
@@ -3404,7 +3456,7 @@ def apply_legacy_role(role: str, row: dict, label: str) -> dict:
     if role == "disagree-md-wins":  # the stored score follows the SARIF's vector, but the markdown's is the one that counts
         category = PREFIX_CATEGORY[row["prefix"]]
         for v in vector_choice(label + "/sarif", lambda vec: abs(cvss_of(vec) - row["cvss"]) >= 12):
-            if legacy_check(cvss_of(v), row["vector"], category, ())[2] == 6:
+            if carried_cvss(cvss_of(v), row["vector"], ())[2] == "6":
                 return dict(row, sarif_vector=v, cvss=cvss_of(v))
         raise ValueError("no disagreement for %s" % row["id"])
     if role == "neither":
@@ -3434,7 +3486,7 @@ def legacy_worlds(profile: str):
 
 def legacy_scenario(variant_dir: str, scenario: str, master: dict, rows: dict, roles: dict, style: dict, ctx_date, summary: str,
                     notes: Sequence) -> dict:
-    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": ctx_date, "compound_zones": ()}
+    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": ctx_date}
     findings = {fid: finding_record(rows[fid], roles[fid], ctx) for fid in rows}
     base = baseline_world(master, rows)
     root = "%s/%s/" % (variant_dir, scenario)
@@ -3530,10 +3582,10 @@ def clean_composite(cvss: int, expl: int, scale: int, reach: int) -> bool:
 
 
 def tag_search(label: str, reach: int, before: Sequence, after: Sequence, band_before=None, band_after=None, same_band: bool = False,
-               vector_ok=None, bounds=None, must_change: bool = True) -> tuple:
+               vector_ok=None, must_change: bool = True) -> tuple:
     """Scores for a row that a change of tags from `before` to `after` moves (or leaves) as asked, with no tie or boundary on either side."""
     def accept(v, expl, scale):
-        old, new = chain_tenths(v, before, bounds), chain_tenths(v, after, bounds)
+        old, new = chain_tenths(v, before), chain_tenths(v, after)
         if must_change and old == new:
             return False
         if not (clean_composite(old, expl, scale, reach) and clean_composite(new, expl, scale, reach)):
@@ -3624,7 +3676,7 @@ Boundary values map to the higher band (e.g., a composite score of exactly 7.0 m
 Scoring draws on the following inputs:
 
 - **Threat findings**: Parsed from `threats.md` (markdown table format) or `threats.sarif` (SARIF 2.1.0 JSON). All original threat metadata (ID, component, category, description, likelihood, impact) is preserved through the scoring pipeline.
-- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0.
+- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0. A `Trusted` component that receives data from an Untrusted source in the Section 1 Data Flows is scored as `Semi-Trusted`.
 - **Architecture documentation**: When `architecture.md` is available, it provides supplementary context such as authentication barriers and network exposure details that refine the baseline reachability score derived from trust zones.
 - **Category default vectors**: CVSS 3.1 baseline vectors are defined per STRIDE threat category in `schemas/risk-scoring.yaml`. This includes tachi-specific defaults for AI threat categories (agentic and LLM) that lack standard CVSS mappings. Per-threat analysis may refine these baselines based on the specific threat description.
 - **The baseline**: When a baseline `risk-scores.md` is available, a carried finding's inputs (its vector, sub-scores, reachability inputs and human governance fields) come from it, and Section 6 records which baseline was used.
@@ -3633,7 +3685,7 @@ When trust zone data is unavailable (no Section 2 in `threats.md` and no `archit
 
 ### 5.6 Reproducibility
 
-The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM at temperature 0. For the same threat model input, each of them is expected to be reproducible within a **+/- 0.5 tolerance** across runs. This tolerance reflects the inherent variability in LLM-based analysis and is considered acceptable for risk prioritization purposes.
+The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
 
 Everything the renderer computes from those assessments is deterministic: the averages, the CVSS base score, the composite, the severity band, the SLA and the review date. The renderer uses exact decimal arithmetic and takes the date as an input, so the same parts and the same date give the same file, byte for byte. The composite formula, weights, and severity band mappings carry no tolerance."""
 
@@ -3647,6 +3699,7 @@ RENDERER_NARRATIVE = (
 )
 FLAG_KIND_ORDER = ("corrected", "unverifiable", "unchecked", "divergent", "override", "retagged", "reused-id", "input")  # Section 2's Flags cell
 STAMP_VERSION = "4.48.4"  # a synthetic stamp: the version that wrote the baseline, in the form that tachi_parts reads
+BOUNDED_STAMP_VERSION = "4.48.7"  # the last release that bounded a new finding and wrote no rules marker
 
 
 def whole_percentages(counts: dict) -> dict:
@@ -3661,7 +3714,7 @@ def whole_percentages(counts: dict) -> dict:
     return share
 
 
-def renderer_form_md(world: dict, rows: dict, tag_source: str = "block") -> str:
+def renderer_form_md(world: dict, rows: dict, tag_source: str = "block", version: str = STAMP_VERSION) -> str:
     """risk-scores.md in schema 1.1 as the renderer writes it, laid out by templates/tachi/output-schemas/risk-scores.md: the templated
     Executive Summary, a Flags column in Section 2, no Section 2a when nothing is resolved, the scorer's rationale prose in Section 3
     beside per-metric cells that read the dash (and each finding's MAESTRO Layer field and weighted table), Section 5 as the template
@@ -3707,9 +3760,11 @@ def renderer_form_md(world: dict, rows: dict, tag_source: str = "block") -> str:
                  [(f["id"], rows[f["id"]].get("source", "fresh"), f["comp"], clip(f["short"], 64), fmt1(rows[f["id"]]["cvss"]),
                    fmt1(rows[f["id"]]["expl"]), fmt1(rows[f["id"]]["scale"]), fmt1(rows[f["id"]]["reach"]), fmt1(rows[f["id"]]["composite"]),
                    rows[f["id"]]["band"], dash(rows[f["id"]]["sla"]), rows[f["id"]]["disposition"], flags_cell(rows[f["id"]])) for f in order]),
-           "", "> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is scored "
-           "independently. A NEW or UPDATED peer takes its primary's assessment and is scored with its own asset tags. An UNCHANGED peer keeps "
-           "its own score, and is flagged `divergent` when that score differs from its primary's.", "", "---", ""]
+           "", "> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is "
+               "scored independently. A NEW or UPDATED peer takes its primary's assessment, and is scored with its own asset tags, only "
+               "when both are in the same scoring category and the scorer assessed the primary in this run. Every other NEW or UPDATED "
+               "peer is scored on its own. An UNCHANGED peer keeps its own score, and is flagged `divergent` when it is in its "
+               "primary's category and that score differs from its primary's.", "", "---", ""]
     if world["resolved"]:
         raise ValueError("a renderer-form fixture with RESOLVED findings needs Section 2a, which no scenario has yet")
     out += ["## 3. Dimensional Breakdown", "",
@@ -3747,7 +3802,7 @@ def renderer_form_md(world: dict, rows: dict, tag_source: str = "block") -> str:
         values += list(zip(("scalability.scriptability", "scalability.target_scope", "scalability.resource_requirements",
                             "scalability.detection_difficulty"), r["scale_sub"]))
         values += [("reachability.zone", r["zone"]), ("reachability.trust_level", PART_TRUST[ZONE_LEVEL[r["zone"]]]),
-                   ("reachability.auth_barriers", 0), ("reachability.network_boundaries", 0)]
+                   ("reachability.auth_barriers", r.get("auth", 0)), ("reachability.network_boundaries", r.get("net", 0))]
         values += list(RENDERER_NARRATIVE)
         if r.get("bounds") is not None:
             values.append(("score_bounds", "%s,%s" % (fmt1(r["bounds"][0]), fmt1(r["bounds"][1]))))
@@ -3762,13 +3817,13 @@ def renderer_form_md(world: dict, rows: dict, tag_source: str = "block") -> str:
                     rows[f["id"]]["disposition"], dash(rows[f["id"]]["review"])) for f in order]), "", "---", "",
             SCORING_METHOD_11.rstrip("\n"), "", "---", "", "## 6. Score Integrity", "",
             "What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has "
-            "nothing to correct, so its Score Flags table is empty.", "",
+            "nothing to correct, so its Score Flags table holds no `corrected` baseline value.", "",
             "### Integrity Summary", "", table(("Kind", "Cause", "Count"), []), "", "**Normalized (rounding only)**: 0", "",
             "**Baseline source**: none", "", "**Tag source**: %s" % tag_source, "",
             "### Score Flags", "", table(("ID", "Flag", "Field", "Stored", "Rendered", "Cause"), []), "",
             "### Input Issues", "", "None.", "",
             "### Scoring Inputs", "", table(("ID", "Field", "Value"), inputs), "",
-            "<!-- tachi-provenance: renderer=render-risk-scores.py; version=%s; input-digest=sha256:%s -->" % (STAMP_VERSION, digest)]
+            "<!-- tachi-provenance: renderer=render-risk-scores.py; version=%s; input-digest=sha256:%s -->" % (version, digest)]
     return "\n".join(out)
 
 
@@ -3871,15 +3926,16 @@ def renderer_form_rows(master: dict) -> tuple:
 
     def build(case, prefix, comp, vector, e_total, s_total, tags_then, scored_on=SCORED_ON, bounds=None, **more):
         zone = zone_of(comp)
-        reach = reach_value(zone, ZONE_LEVEL[zone], 0, 0)
-        row = tagged_row(ids[case], prefix, comp, zone, vector, e_total, s_total, reach, "renderer", chain_tenths(vector, tags_then, bounds),
-                         scored_on, bounds=bounds, tags_used=tuple(sorted(tags_then)), **more)
+        reach = reach_tenths(PART_TRUST[ZONE_LEVEL[zone]], zone, 0, 0)
+        then = chain_tenths(vector, tags_then) if bounds is None else old_tenths(vector, tags_then, bounds)
+        row = tagged_row(ids[case], prefix, comp, zone, vector, e_total, s_total, reach, "renderer", then,
+                         scored_on, bounds=bounds, tags_used=tuple(sorted(tags_then)), auth=0, net=0, **more)
         rows[row["id"]], cases[row["id"]] = row, case
         return row
 
     def moving(case, prefix, comp, then, now, band_then, band_now, scored_on=SCORED_ON, **more):
         zone = zone_of(comp)
-        reach = reach_value(zone, ZONE_LEVEL[zone], 0, 0)
+        reach = reach_tenths(PART_TRUST[ZONE_LEVEL[zone]], zone, 0, 0)
         v, e, s = tag_search("tagw:" + case, reach, then, now, band_then, band_now)
         return build(case, prefix, comp, v, e, s, then, scored_on, **more)
 
@@ -3890,7 +3946,7 @@ def renderer_form_rows(master: dict) -> tuple:
     for case, prefix, comp, then, now in (("band-holds-tag-added", "D", "vector-store-a", (), TAGW_NOW["vector-store-a"]),
                                           ("band-holds-tag-removed", "D", "audit-ledger", TAGW_THEN["audit-ledger"], ())):
         zone = zone_of(comp)
-        reach = reach_value(zone, ZONE_LEVEL[zone], 0, 0)
+        reach = reach_tenths(PART_TRUST[ZONE_LEVEL[zone]], zone, 0, 0)
         v, e, s = tag_search("tagw:" + case, reach, then, now, same_band=True)
         build(case, prefix, comp, v, e, s, then)
     moving("down-band", "T", "audit-ledger", TAGW_THEN["audit-ledger"], (), "High", "Medium")
@@ -3908,7 +3964,7 @@ def renderer_form_rows(master: dict) -> tuple:
     build("r25-tag-is-no-op", "T", "model-gateway", v, e, s, secrets)
     safety = TAGW_NOW["tool-server-1"]
     v, e, s = find_scores("tagw:kept", lambda vec: cvss_of(elevate_vector(vec, safety)) != cvss_of(vec) and cvss_of(elevate_vector(vec, safety)) < CEILING,
-                          lambda vec, ex, sc: clean_composite(chain_tenths(vec, safety, None), ex, sc, reach_trusted))
+                          lambda vec, ex, sc: clean_composite(chain_tenths(vec, safety), ex, sc, reach_trusted))
     build("tag-unchanged-elevated", "D", "tool-server-1", v, e, s, safety)
     v, e, s = find_scores("tagw:plain", lambda vec: 50 <= cvss_of(vec) <= 80, lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, reach_trusted))
     build("untagged", "T", "planner-agent", v, e, s, ())
@@ -3922,7 +3978,8 @@ def renderer_form_rows(master: dict) -> tuple:
 def tagged_renderer_form_files() -> dict:
     master = build_world("tagw")
     rows, cases = renderer_form_rows(master)
-    ctx_for = lambda comp: {"tags": TAGW_NOW.get(comp, ()), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ()}  # noqa: E731
+    facts = entry_facts(master)
+    ctx_for = lambda comp: {"tags": TAGW_NOW.get(comp, ()), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "facts": facts}  # noqa: E731
     findings = {fid: finding_record(row, cases[fid], ctx_for(row["comp"])) for fid, row in rows.items()}
     run_world = clone_world(master, asset_tags=TAGW_NOW)
     base = clone_world(baseline_world(master, rows), asset_tags=TAGW_THEN)
@@ -4007,7 +4064,7 @@ def legacy_form_rows(master: dict) -> tuple:
 
     def n17_ok(vec):
         base, top = cvss_of(vec), cvss_of(elevate_vector(vec, secrets))
-        return base < CEILING < top and top >= 96 and legacy_check(95, vec, "spoofing", secrets)[1] == ("unchecked", "cvss_base", "assessed-unrecorded")
+        return base < CEILING < top and top >= 96 and carried_cvss(95, vec, secrets)[1] == (("unchecked", "cvss_base", "assessed-unrecorded"),)
     v, e, s = find_scores("tagl:n17", n17_ok, lambda vec, ex, sc: clean_composite(95, ex, sc, reach))
     build("n17-assessed-unrecorded", "S", "model-gateway", v, e, s, 95)
     v, e, s = find_scores("tagl:plain", lambda vec: 50 <= cvss_of(vec) <= 80, lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, reach))
@@ -4018,7 +4075,7 @@ def legacy_form_rows(master: dict) -> tuple:
 def tagged_legacy_form_files() -> dict:
     master = build_world("tagl")
     rows, cases = legacy_form_rows(master)
-    ctx_for = lambda comp: {"tags": TAGL_NOW.get(comp, ()), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ()}  # noqa: E731
+    ctx_for = lambda comp: {"tags": TAGL_NOW.get(comp, ()), "run_date": RUN_DATE, "baseline_date": SCORED_ON}  # noqa: E731
     findings = {fid: finding_record(row, cases[fid], ctx_for(row["comp"])) for fid, row in rows.items()}
     run_world = clone_world(master, asset_tags=TAGL_NOW)
     base = clone_world(baseline_world(master, rows), asset_tags={})
@@ -4099,7 +4156,7 @@ def s13_scenario(name: str, summary: str, notes: Sequence, arch_tags, block_tags
                  used_tags: dict, source: str, warning: bool, cause: str, drift: bool = False, fixed_point=None) -> dict:
     master = build_world("s13")
     rows, cases = s13_rows(master)
-    ctx_for = lambda comp: {"tags": used_tags.get(comp, ()), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ()}  # noqa: E731
+    ctx_for = lambda comp: {"tags": used_tags.get(comp, ()), "run_date": RUN_DATE, "baseline_date": SCORED_ON}  # noqa: E731
     findings = {fid: finding_record(row, cases[fid], ctx_for(row["comp"])) for fid, row in rows.items()}
     run_world = clone_world(master, asset_tags=arch_tags or {}, block_tags=block_tags or {})
     base = clone_world(baseline_world(master, rows), asset_tags={}, block_tags={})
@@ -4182,24 +4239,29 @@ def agent_payload(vector: str, e_total: int, s_total: int, zone: str) -> dict:
             "rationale": dict(RATIONALE)}
 
 
-def fresh_expectation(payload: dict, prefix: str, tags: Sequence, run_date: str, bounded: bool = True) -> dict:
-    """What the renderer writes for a finding that the agent scored this run: a NEW finding in a baseline-aware run is held to its own
-    category's bound (stored as score_bounds), the asset tags raise it by R-25, and the governance fields start from this run's date."""
-    category = PREFIX_CATEGORY[prefix]
-    bounds = category_bounds(category) if bounded else None
-    zone = payload["reachability"]["zone"]
-    cvss = chain_tenths(payload["cvss_vector"], tags, bounds)
+def fresh_expectation(payload: dict, prefix: str, tags: Sequence, run_date: str, component: str, facts: tuple) -> dict:
+    """What the renderer writes for a finding that the agent scored this run: nothing bounds it, the asset tags raise it by R-25,
+    an entry point raises a Trusted component's level (FR-7), and the governance fields start from this run's date."""
+    given = payload["reachability"]
+    zone = given["zone"]
+    cvss = chain_tenths(payload["cvss_vector"], tags)
     expl = mean_tenths(tuple(payload["exploitability"][key] for key in EXPL_KEYS))
     scale = mean_tenths(tuple(payload["scalability"][key] for key in SCALE_KEYS))
-    reach = reach_value(zone, ZONE_LEVEL[zone], payload["reachability"]["auth_barriers"], payload["reachability"]["network_boundaries"])
+    level = scored_level(facts, zone, component, given["trust_level"])
+    reach = reach_tenths(level, zone, given["auth_barriers"], given["network_boundaries"])
     composite = composite_tenths(cvss, expl, scale, reach)
     band = band_of(composite)
     sla, days, disposition = BAND_GOVERNANCE[band]
     return {"cvss_vector": payload["cvss_vector"], "cvss_base": fmt1(cvss), "exploitability": fmt1(expl), "scalability": fmt1(scale),
             "reachability": fmt1(reach), "composite_score": fmt1(composite), "severity_band": band, "remediation_sla": sla,
             "risk_disposition": disposition, "review_date": add_days(run_date, days), "risk_owner": "Unassigned",
-            "score_source": "fresh", "scored_on": run_date,
-            "score_bounds": None if bounds is None else [fmt1(bounds[0]), fmt1(bounds[1])]}
+            "score_source": "fresh", "scored_on": run_date}
+
+
+def category_default_flags(vector: str, prefix: str, rendered: str) -> list:
+    """FR-2: a freshly assessed base score more than 1.0 from its category's default."""
+    far = abs(cvss_of(vector) - _CATEGORY_DEFAULT_TENTHS[PREFIX_CATEGORY[prefix]]) > 10
+    return [make_flag("divergent", "cvss_base", "category-default", None, rendered)] if far else []
 
 
 def replace_world_findings(master: dict, keep: Sequence, status: dict = None, **more) -> dict:
@@ -4252,20 +4314,22 @@ def id_reuse_pr1_files() -> dict:
         row["sarif_vector"] = None  # this baseline has no SARIF
 
     reach_trusted = 25
-    # T-4: NEW, and its number is the baseline's. Its vector scores above tampering's bound, so the bound holds it at 8.1.
+    # T-4: NEW, and its number is the baseline's. Its vector scores above what v4.48.7 bounded tampering to, and far from its default.
     bounds = category_bounds("tampering")
     v4, e4, s4 = find_scores("reuse:T-4", lambda vec: cvss_of(vec) > bounds[1] and vec != old_row["vector"],
-                             lambda vec, ex, sc: clean_composite(bounds[1], ex, sc, reach_trusted))
+                             lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, reach_trusted))
     v5, e5, s5 = find_scores("reuse:T-5", lambda vec: bounds[0] <= cvss_of(vec) <= bounds[1],
                              lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, reach_trusted))
     agent_inputs = {"T-4": agent_payload(v4, e4, s4, "Agent Runtime Zone"), "T-5": agent_payload(v5, e5, s5, "Agent Runtime Zone")}
 
-    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ()}
+    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON}
     findings = {fid: finding_record(rows[fid], "clean", ctx) for fid in carried}
     for fid, case, flags in (("T-4", "reused-id", [make_flag("reused-id", "finding_id", "baseline", "T-4", None)]),
                              ("T-5", "new-finding", [])):
-        rendered = fresh_expectation(agent_inputs[fid], "T", (), RUN_DATE)
-        record = {"case": case, "treatment": "agent", "prefix": "T", "component": next(f["comp"] for f in master["findings"] if f["id"] == fid),
+        component = next(f["comp"] for f in master["findings"] if f["id"] == fid)
+        rendered = fresh_expectation(agent_inputs[fid], "T", (), RUN_DATE, component, entry_facts(master))
+        flags = flags + category_default_flags(agent_inputs[fid]["cvss_vector"], "T", rendered["cvss_base"])
+        record = {"case": case, "treatment": "agent", "prefix": "T", "component": component,
                   "form": "fresh", "stored": None, "rendered": rendered, "flags": flags, "normalized": False, "d10_step": None}
         if fid == "T-4":
             record["baseline_row_not_inherited"] = stored_values(old_row)
@@ -4292,10 +4356,11 @@ def id_reuse_pr1_files() -> dict:
         "vector-store-a, scored High, with a human owner and an Accept disposition). A NEW finding whose ID is in any baseline row goes to the "
         "agent, never to the carried set, and is flagged reused-id. Nothing of the old row may reach the new finding.",
         "T-5 is a NEW finding with a number the baseline never used: scored fresh, and not flagged. It is the control.",
+        "No bound holds a fresh score. T-4's is more than 1.0 from tampering's default, so it is also flagged "
+        "divergent:cvss_base:category-default.",
         "agent_inputs holds the judgment that a scorer agent returns for T-4 and T-5 (the part payload's keys, with prose that has no digit). "
-        "A test builds a tachi.part/1 from it for the planned batch. The expected values follow from it: a NEW finding in a baseline-aware run is "
-        "held to its own category's bound (score_bounds, 6.1 to 8.1 for tampering), the owner is Unassigned, and the review date is this "
-        "run's date plus the new SLA.",
+        "A test builds a tachi.part/1 from it for the planned batch. The expected values follow from it: the score is the vector's own, the owner "
+        "is Unassigned, and the review date is this run's date plus the new SLA.",
         "I-1 is in Section 4c as RESOLVED and has a baseline row, which R-30 carries verbatim and marks resolved. It is not a reuse: its ID is "
         "not in Section 7.",
         "The PR 2 half of this variant (a baseline whose high-water mark sits above its live IDs) is T148's, in id-reuse/pr2/.",
@@ -4385,7 +4450,7 @@ def ties_scorer_files() -> dict:
         else:
             row = role_boundary(base_row, label, value)
         rows[fid], cases[fid] = row, case
-    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ()}
+    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON}
     findings = {fid: finding_record(row, cases[fid], ctx) for fid, row in rows.items()}
     base = baseline_world(master, rows)
     root = "ties/scorer/"
@@ -4526,76 +4591,83 @@ def regroup_pair_files() -> dict:
     base = assign_groups(clone_world(master, findings=[f for f in master["findings"] if f["id"] in before], resolved=[], scores=rows),
                          PAIR_GROUPS_BEFORE)
 
-    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "compound_zones": ()}
+    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON}
+    facts = entry_facts(master)
     # run 1: the legacy baseline, scored again with the same groups. Nothing is wrong, so nothing is flagged.
     run1_findings = {fid: finding_record(rows[fid], "unchanged-group" if fid in ("I-1", "LLM-1", "R-1", "AG-1") else "ungrouped", ctx)
                      for fid in before}
-    # run 2: the regroup. T-1 is the new primary; I-1 and LLM-1 keep their scores and diverge; D-1 and E-1 copy T-1.
+    # run 2: the regroup. T-1 is the new primary of a cross-category group, so nothing is compared with it or copied from it: I-1 and
+    # LLM-1 keep their scores unflagged, and D-1 (NEW) and E-1 (UPDATED) are scored by the agent (pr1 section 7).
     run2_findings = {fid: finding_record(rows[fid], "ungrouped", ctx) for fid in before}
-    primary = run2_findings["T-1"]
     run2_findings["T-1"]["case"] = "new-primary"
     for fid in ("I-1", "LLM-1"):
-        record = run2_findings[fid]
-        record["case"] = "unchanged-peer-diverges"
-        record["flags"].append(make_flag("divergent", "composite_score", "primary=T-1", record["stored"]["composite_score"],
-                                         primary["rendered"]["composite_score"]))
+        run2_findings[fid]["case"] = "unchanged-cross-category-peer"
     for fid in ("R-1", "AG-1"):
         run2_findings[fid]["case"] = "unchanged-group"
-    for fid, case in (("D-1", "new-peer"), ("E-1", "updated-peer")):
-        own = rows.get(fid)
-        rendered = dict(primary["rendered"])
+    to_agent = [fid for fid in ("D-1", "E-1") if not (same_category(fid, "T-1") and "T-1" not in run2_findings)]
+    agent_inputs = {}
+    for fid, case, category in (("D-1", "new-peer", "denial-of-service"), ("E-1", "updated-peer", "privilege-escalation")):
+        prefix, own = fid.partition("-")[0], rows.get(fid)
+        component = next(f["comp"] for f in master["findings"] if f["id"] == fid)
+        zone = master["by_name"][component]["zone"]
+        vector = CATEGORY_VECTOR[category]
+        reach = reach_tenths(scored_level(facts, zone, component, PART_TRUST[ZONE_LEVEL[zone]]), zone, 0, 0)
+        e_total, s_total = find_scores(
+            "pair:" + fid, lambda vec: vec == vector,
+            lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, reach)
+            and (own is None or band_of(composite_tenths(cvss_of(vec), ex, sc, reach)) != own["band"]))[1:]
+        agent_inputs[fid] = agent_payload(vector, e_total, s_total, zone)
+        rendered = fresh_expectation(agent_inputs[fid], prefix, (), RUN_DATE, component, facts)
         rendered["risk_owner"] = own["owner"] if own else "Unassigned"
-        rendered["review_date"] = add_days(RUN_DATE, sla_day_count(rendered["remediation_sla"]))
-        run2_findings[fid] = {"case": case, "treatment": "copy-primary", "prefix": fid.partition("-")[0],
-                              "component": next(f["comp"] for f in master["findings"] if f["id"] == fid), "form": "legacy",
-                              "stored": stored_values(own) if own else None, "rendered": rendered, "flags": [], "normalized": False,
-                              "d10_step": None, "primary": "T-1"}
-    # run 3: an unchanged re-run on run 2's output. Every value is carried as run 2 wrote it.
+        run2_findings[fid] = {"case": case, "treatment": "agent", "prefix": prefix, "component": component, "form": "fresh",
+                              "stored": stored_values(own) if own else None, "rendered": rendered,
+                              "flags": category_default_flags(vector, prefix, rendered["cvss_base"]), "normalized": False, "d10_step": None, "primary": "T-1"}
+    # run 3: an unchanged re-run on run 2's output. Every value is carried as run 2 wrote it; a row without counts still says so.
     run3_findings = {}
     for fid in ids:
-        values = dict(run2_findings[fid]["rendered"])
-        flags = ([make_flag("divergent", "composite_score", "primary=T-1", values["composite_score"],
-                            run2_findings["T-1"]["rendered"]["composite_score"])] if fid in ("I-1", "LLM-1") else [])
+        # a carried row is inherited, whatever run 2 scored it as: only a fresh row's rendered set names a source and a date
+        values = {key: value for key, value in run2_findings[fid]["rendered"].items() if key not in ("score_source", "scored_on")}
+        flags = ([] if fid in to_agent else [make_flag("unchecked", "reachability", "rule-not-applied", values["reachability"], None)])
         run3_findings[fid] = {"case": "rerun", "treatment": "carried", "prefix": fid.partition("-")[0], "component": run2_findings[fid]["component"],
                               "form": "renderer", "stored": values, "rendered": dict(values), "flags": flags, "normalized": False,
-                              "d10_step": "renderer"}
+                              "d10_step": "2"}
 
     def section(findings, routing, groups, threats, baseline_dir):
         ordered = {fid: findings[fid] for fid in sorted(findings, key=prefix_rank)}
         return {"threats": threats, "baseline_dir": baseline_dir, "routing": routing, "groups": groups, "findings": ordered,
                 "unflagged": unflagged_ids(ordered), "counts": tally(ordered)}
 
-    peers_before = {"LLM-1": "I-1", "AG-1": "R-1"}
-    peers_after = {"I-1": "T-1", "LLM-1": "T-1", "AG-1": "R-1"}
+    carried2 = sorted((fid for fid in before if fid not in to_agent), key=prefix_rank)
     runs = {
-        "run1": section(run1_findings, {"to_agent": [], "carried": sorted(before, key=prefix_rank), "copy_primary": {}, "carried_peers": peers_before},
+        "run1": section(run1_findings, {"to_agent": [], "carried": sorted(before, key=prefix_rank), "copy_primary": {},
+                                        "carried_peers": carried_peers(PAIR_GROUPS_BEFORE, before)},
                         group_records(PAIR_GROUPS_BEFORE, before), "run1/threats.md", "baseline"),
-        "run2": section(run2_findings, {"to_agent": [], "carried": sorted((fid for fid in before if fid != "E-1"), key=prefix_rank),
-                                        "copy_primary": {"D-1": "T-1", "E-1": "T-1"}, "carried_peers": peers_after},
+        "run2": section(run2_findings, {"to_agent": to_agent, "carried": carried2, "copy_primary": {},
+                                        "carried_peers": carried_peers(PAIR_GROUPS_AFTER, carried2)},
                         group_records(PAIR_GROUPS_AFTER, ids), "run2/threats.md", "run1"),
         "run3": section(run3_findings, {"to_agent": [], "carried": sorted(ids, key=prefix_rank), "copy_primary": {},
-                                        "carried_peers": dict(peers_after, **{"D-1": "T-1", "E-1": "T-1"})},
+                                        "carried_peers": carried_peers(PAIR_GROUPS_AFTER, ids)},
                         group_records(PAIR_GROUPS_AFTER, ids), "run3/threats.md", "run2"),
     }
+    runs["run2"]["agent_inputs"] = agent_inputs
     notes = [
         "Three runs in sequence, each writing its outputs next to its own threats.md (--out run1, then run2, then run3), so that each run's "
         "baseline.source finds the last run's output: run1 reads baseline/, run2 reads run1/, run3 reads run2/. run1 and run2's baselines "
         "are therefore the renderer's own output, and only the first baseline is a fixture file.",
-        "Run 1 scores the legacy baseline again with the baseline's groups, CG-1 = [I-1, LLM-1] and CG-2 = [R-1, AG-1]. Nothing is wrong and "
-        "nothing is flagged: it is the first renderer run, and the scores it carries are the ones run 2 must not move.",
+        "Run 1 scores the legacy baseline again with the baseline's groups, CG-1 = [I-1, LLM-1] and CG-2 = [R-1, AG-1]. No score is wrong. "
+        "A legacy row stores no barrier counts, so each says that the reachability rule was not applied, on this run and every later one.",
         "Run 2 regroups. Correlation now puts T-1, an ungrouped Medium finding, first in CG-1, so the group's primary changes from I-1 (High) to "
-        "T-1. No carried finding's score, band or SLA changes because of the regroup alone (US-5 #6). I-1 and LLM-1 are UNCHANGED peers whose "
-        "carried score differs from the new primary's: they keep it and are flagged divergent:composite_score:primary=T-1. D-1 (NEW) and E-1 "
-        "(UPDATED) are peers that copy T-1's vector and scores; E-1 keeps its owner and, because its band changes, restarts its clock.",
-        "Run 3 re-runs run 2's file with every status UNCHANGED, on run 2's output. It keeps every key and value of run 2, and the divergences "
-        "stay flagged, since I-1 and LLM-1 still differ from T-1. D-1 and E-1 are now carried peers that equal their primary.",
+        "T-1. No carried finding's score, band or SLA changes because of the regroup alone (US-5 #6). Every peer is in another scoring "
+        "category than T-1 (FR-3), so I-1 and LLM-1 keep their scores with no divergent flag, and D-1 (NEW) and E-1 (UPDATED) are scored by "
+        "the agent from agent_inputs; E-1 keeps its owner and, because its band changes, restarts its clock.",
+        "Run 3 re-runs run 2's file with every status UNCHANGED, on run 2's output. It keeps every key and value of run 2.",
         "S-7: the correlation outcome of the pair (which findings group, and each group's primary) is the same whatever the SARIF recipe does; "
         "'groups' lists it per run, primary first.",
         "baseline/risk-scores.sarif is a pre-fix file: its hashes are the legacy ones, which a renderer never copies and never matches on.",
     ]
     doc = {"schema": "tachi.fixture-expected/1", "variant": "regroup-pair", "scenario": "main", "stage": "risk-score",
-           "summary": "S-4's regroup pair: correlation regroups carried findings and changes a primary, with a NEW peer, an UPDATED peer, an "
-                      "UNCHANGED peer whose score differs from its new primary's, and an unchanged re-run.",
+           "summary": "S-4's regroup pair: correlation regroups carried findings and changes a primary, with a NEW peer, an UPDATED peer, "
+                      "UNCHANGED peers of another category than their new primary, and an unchanged re-run.",
            "run": {"date": RUN_DATE, "architecture": "architecture/architecture.md", "sequence": ["run1", "run2", "run3"],
                    "out_dirs": {"run1": "run1", "run2": "run2", "run3": "run3"},
                    "how": "copy the scenario directory to a working directory and run the three in order from there"},
@@ -4618,6 +4690,132 @@ def regroup_pair_files() -> dict:
         root + "run3/threats.md": render_threats_md(run3),
         root + "expected-outcomes.json": dumps(doc),
     }
+
+# --- rules-upgrade (Feature 488): baselines written before the rules marker, scored under the new rules -----------------------
+UPGRADE_PLAN = (
+    ("bound-removed", "T", "planner-agent", None),
+    ("borrowed-primary", "T", "model-gateway", None),
+    ("borrowed-peer", "LLM", "model-gateway", "LLM:inject"),
+    ("bounded-new", "T", "tool-server-1", None),
+    ("raised-carried", "T", "intake-agent", None),
+    ("raised-sibling", "S", "intake-agent", None),
+    ("group-primary", "LLM", "planner-agent", "LLM:inject"),
+    ("group-peer", "OI", "planner-agent", "OI"),
+)
+UPGRADE_LEGACY = ("bound-removed", "borrowed-primary", "borrowed-peer")
+UPGRADE_RENDERER = ("bounded-new", "raised-carried")
+PROFILES["upgrade"] = dict(variant_profile([(prefix, comp, sub) for _, prefix, comp, sub in UPGRADE_PLAN], GATED_COMPONENTS),
+                           extra_flows=(("client-portal", "intake-agent", "Uploaded shipment manifests", "HTTPS (TLS 1.3)"),))
+
+
+def upgrade_scenario(name: str, summary: str, notes: Sequence, world: dict, run_world: dict, base: dict, scores_md: str,
+                     findings: dict, routing: dict, form: str, extra: dict = None) -> dict:
+    root = "rules-upgrade/%s/" % name
+    files = {
+        root + "run/threats.md": render_threats_md(run_world),
+        root + "architecture/architecture.md": architecture_text(world),
+        root + "baseline/risk-scores.md": scores_md,
+        root + "baseline/threats.md": baseline_threats_stub(base, with_groups=True),
+    }
+    files[root + "expected-outcomes.json"] = expected_document(
+        "rules-upgrade", name, summary, standard_run(),
+        legacy_baseline(("threats.md", "risk-scores.md"), form=form, note="no rules marker, and no architecture.md beside it"),
+        {"source": "block", "block_equals_recomputation": True, "tags": {}, "warning": False}, findings, routing=routing,
+        extra=extra, notes=notes)
+    return files
+
+
+def rules_upgrade_files() -> dict:
+    master = build_world("upgrade")
+    ids = case_ids(master, UPGRADE_PLAN)
+    natural = make_rows(master)
+    facts = entry_facts(master)
+    ctx = {"tags": (), "run_date": RUN_DATE, "baseline_date": SCORED_ON, "facts": facts}
+
+    # legacy form: one bounded score, and a peer that holds its cross-category primary's scores whole
+    keep = [ids[case] for case in UPGRADE_LEGACY]
+    primary_id, peer_id = ids["borrowed-primary"], ids["borrowed-peer"]
+    rows = {ids["bound-removed"]: role_clamp_control(natural[ids["bound-removed"]], "upgrade:bound"),
+            primary_id: role_clean(natural[primary_id], "upgrade:primary")}
+    rows[peer_id] = dict(natural[peer_id], **{key: rows[primary_id][key] for key in INHERITED_KEYS})
+    for row in rows.values():
+        row["sarif_vector"] = None
+    findings = {ids[case]: finding_record(rows[ids[case]], case, dict(ctx, borrowed={peer_id: primary_id})) for case in UPGRADE_LEGACY}
+    groups = [[primary_id, peer_id]]
+    run_world = assign_groups(replace_world_findings(master, keep), groups)
+    base = assign_groups(baseline_world(replace_world_findings(master, keep), rows), groups)
+    base["scores"] = rows
+    files = upgrade_scenario(
+        "legacy-form", "A pre-v4.48.5 baseline: a bounded score, a borrowed cross-category score and rows with no barrier counts.",
+        ["The bounded score is corrected to its vector's, and the composite and band that move with it take rule-change.",
+         "The peer holds its primary's vector and four scores, and is in another category: its score is kept and named as borrowed.",
+         "No row stores barrier counts, so none has its reachability recomputed."],
+        master, run_world, base, render_risk_scores_md(base), findings,
+        {"to_agent": [], "carried": sorted(keep, key=prefix_rank), "copy_primary": {},
+         "carried_peers": carried_peers(groups, keep)}, "legacy")
+
+    # v4.48.5 to v4.48.7 renderer form: a bounded NEW row, and P-4's carried row beside a fresh sibling
+    carried = [ids[case] for case in UPGRADE_RENDERER]
+    sibling = ids["raised-sibling"]
+    rows = {}
+    for case, auth in (("bounded-new", 0), ("raised-carried", 1)):
+        fid = ids[case]
+        prefix, comp = fid.partition("-")[0], natural[fid]["comp"]
+        zone = master["by_name"][comp]["zone"]
+        stated = PART_TRUST[ZONE_LEVEL[zone]]
+        reach = reach_tenths(stated, zone, auth, 0)
+        new_reach = reach_tenths(scored_level(facts, zone, comp, stated), zone, auth, 0)
+        bounds = category_bounds(PREFIX_CATEGORY[prefix])
+        above = case == "bounded-new"
+        vector, e_total, s_total = find_scores(
+            "upgrade:" + case, lambda vec: cvss_of(vec) > bounds[1] if above else bounds[0] <= cvss_of(vec) <= bounds[1],
+            lambda vec, ex, sc: clean_composite(old_tenths(vec, (), bounds), ex, sc, reach)
+            and clean_composite(cvss_of(vec), ex, sc, new_reach))
+        rows[fid] = tagged_row(fid, prefix, comp, zone, vector, e_total, s_total, reach, "renderer", old_tenths(vector, (), bounds),
+                               bounds=bounds, tags_used=(), auth=auth, net=0)
+    findings = {ids[case]: finding_record(rows[ids[case]], case, ctx) for case in UPGRADE_RENDERER}
+    comp = natural[sibling]["comp"]
+    zone = master["by_name"][comp]["zone"]
+    vector = CATEGORY_VECTOR[PREFIX_CATEGORY["S"]]
+    fresh_reach = reach_tenths(scored_level(facts, zone, comp, PART_TRUST[ZONE_LEVEL[zone]]), zone, 0, 0)
+    e_total, s_total = find_scores("upgrade:sibling", lambda vec: vec == vector,
+                                   lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, fresh_reach))[1:]
+    payload = agent_payload(vector, e_total, s_total, zone)
+    rendered = fresh_expectation(payload, "S", (), RUN_DATE, comp, facts)
+    findings[sibling] = {"case": "raised-sibling", "treatment": "agent", "prefix": "S", "component": comp, "form": "fresh", "stored": None,
+                         "rendered": rendered, "flags": category_default_flags(vector, "S", rendered["cvss_base"]), "normalized": False,
+                         "d10_step": None, "raised_by": facts[1][comp][0]}
+
+    # two NEW findings of one scoring category: the peer copies its primary's assessment, and only the primary is measured (pr1 1, 7)
+    head, peer = ids["group-primary"], ids["group-peer"]
+    comp = natural[head]["comp"]
+    zone = master["by_name"][comp]["zone"]
+    low = category_bounds(PREFIX_CATEGORY["LLM"])[0]  # any score under it is more than 1.0 from the default
+    reach = reach_tenths(scored_level(facts, zone, comp, PART_TRUST[ZONE_LEVEL[zone]]), zone, 0, 0)
+    vector, e_total, s_total = find_scores("upgrade:group", lambda vec: 50 <= cvss_of(vec) < low,
+                                           lambda vec, ex, sc: clean_composite(cvss_of(vec), ex, sc, reach))
+    head_payload = agent_payload(vector, e_total, s_total, zone)
+    for fid, case, treatment in ((head, "group-primary", "agent"), (peer, "group-peer", "copy-primary")):
+        rendered = fresh_expectation(head_payload, fid.partition("-")[0], (), RUN_DATE, comp, facts)
+        findings[fid] = {"case": case, "treatment": treatment, "prefix": fid.partition("-")[0], "component": comp, "form": "fresh",
+                         "stored": None, "rendered": rendered, "normalized": False, "d10_step": None,
+                         "flags": category_default_flags(vector, "LLM", rendered["cvss_base"]) if treatment == "agent" else []}
+    findings[peer]["primary"] = head
+    new = [sibling, head, peer]
+    run_world = assign_groups(replace_world_findings(master, carried + new, {fid: STATUS_NEW for fid in new}), [[head, peer]])
+    base = baseline_world(replace_world_findings(master, carried), rows)
+    files.update(upgrade_scenario(
+        "renderer-form", "A v4.48.7 baseline: a bounded NEW score, a Trusted component that an external flow now raises, and a same-category peer.",
+        ["The bounded score is corrected to its vector's.",
+         "intake-agent receives a flow from an External Entity. Its carried finding stores one barrier under Trusted: recomputed "
+         "under Semi-Trusted it lands on 4.0, beside a fresh sibling with no barrier at 5.5 (a known limit).",
+         "A NEW OI finding correlated with a NEW LLM finding is in the same scoring category: it copies the primary's assessment and is "
+         "not itself measured against the category default."],
+        master, run_world, base, renderer_form_md(base, rows, version=BOUNDED_STAMP_VERSION), findings,
+        {"to_agent": sorted([sibling, head], key=prefix_rank), "carried": sorted(carried, key=prefix_rank), "copy_primary": {peer: head},
+         "carried_peers": {}}, "renderer", extra={"agent_inputs": {sibling: payload, head: head_payload}}))
+    return files
+
 
 # --------------------------------------------------------------------------- parts
 # A part is a pure function of its Rng and SEED: it returns {relative path: text}. It may open more
@@ -4717,6 +4915,11 @@ def part_ties(rng: Rng) -> dict:
 def part_regroup_pair(rng: Rng) -> dict:
     """T040: two runs where correlation regroups carried findings and moves a primary, plus a re-run."""
     return regroup_pair_files()
+
+
+def part_rules_upgrade(rng: Rng) -> dict:
+    """Feature 488 (T008): pre-marker baselines in both forms, a borrowed peer, a bounded score and a raised component."""
+    return rules_upgrade_files()
 
 
 def part_chain_cap(rng: Rng) -> dict:
@@ -6377,6 +6580,7 @@ PARTS = {
     "id-reuse": part_id_reuse_pr1_pr2,
     "ties": part_ties,
     "regroup-pair": part_regroup_pair,
+    "rules-upgrade": part_rules_upgrade,
     "chain-cap": part_chain_cap,
     "pr2-runs": part_pr2_runs,
 }

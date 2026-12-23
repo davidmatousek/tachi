@@ -1624,7 +1624,7 @@ threats.md + optional artifacts (risk-scores.md, compensating-controls.md)
 | Schema | New Fields | Purpose |
 |--------|-----------|---------|
 | `finding.yaml` | `delta_status` (NEW/UNCHANGED/UPDATED/RESOLVED), `baseline_run_id` (nullable string) | Finding lifecycle tracking relative to baseline |
-| `risk-scoring.yaml` | `score_source` (inherited/fresh), `score_bounds` (min/max object, nullable) | Score inheritance for stable findings, bounded scoring for new findings |
+| `risk-scoring.yaml` | `score_source` (inherited/fresh), `score_bounds` (min/max object, nullable; legacy and read-only since Feature 488) | Score inheritance for stable findings |
 | `compensating-controls.yaml` | `control_carry_forward` (boolean), `rescan_scope` (full/incremental) | Control status inheritance and incremental re-scan scoping |
 
 ### Component 2: Coverage Checklists Schema
@@ -1656,12 +1656,12 @@ New/modified phases:
 
 **File modified**: `.claude/agents/tachi/risk-scorer.md`
 **Type**: Extended existing agent with delta-aware scoring
-**Purpose**: Support score inheritance for stable findings and bounded scoring for new findings.
+**Purpose**: Support score inheritance for stable findings and fresh scoring for new findings.
 
 Delta-aware scoring rules:
 - **UNCHANGED**: Inherit all scores (composite, CVSS vector, governance fields) verbatim from baseline. `score_source: inherited`, because the finding's scoring inputs come from the baseline.
 - **UPDATED**: Re-score fresh using full 4-dimensional model. `score_source: fresh`, because the finding's scoring inputs are assessed this run.
-- **NEW**: Score fresh with CVSS base bounded within +/-1.0 of category defaults from `schemas/risk-scoring.yaml`. `score_source: fresh`, for the same reason. `score_source` says where a finding's scoring inputs came from, not its delta status, so a correlated peer that copies its primary takes the primary's source: a NEW or UPDATED peer of a carried primary is `inherited`, and one of a primary assessed this run is `fresh` (Feature 374).
+- **NEW**: Score fresh. `score_source: fresh`, for the same reason. The CVSS base score isn't bounded: a freshly assessed one more than 1.0 from its category default in `schemas/risk-scoring.yaml` is flagged (Feature 488). `score_source` says where a finding's scoring inputs came from, not its delta status, so a correlated peer that copies its primary takes the primary's source. A peer is copied only within one scoring category and only from a primary assessed this run, so a copied peer is `fresh` (Features 374 and 488).
 - **RESOLVED**: Retain last-known scores for historical reference.
 
 ### Component 5: Control Analyzer Agent Enhancement
@@ -1685,7 +1685,7 @@ Carry-forward rules:
 | Skill | Updates | New Reference |
 |-------|---------|---------------|
 | `tachi-orchestration` | Baseline detection rules, finding registry format, coverage gate specification in SKILL.md | `references/baseline-correlation.md` -- file detection priority, finding registry extraction, fingerprint computation, matching algorithm with tie-breaking, delta classification rules, sequential ID assignment, baseline metadata extraction |
-| `tachi-risk-scoring` | Score inheritance rules, bounded scoring specification, score_source field derivation | None (rules added to SKILL.md) |
+| `tachi-risk-scoring` | Score inheritance rules, category-default flag (no bound, Feature 488), score_source field derivation | None (rules added to SKILL.md) |
 | `tachi-control-analysis` | Carry-forward rules, incremental re-scan specification, rescan_scope derivation | None (rules added to SKILL.md) |
 
 ### Component 7: Output Template Updates
@@ -4144,3 +4144,63 @@ flowchart TB
 | Tests and CI | pytest; GitHub Actions | Three gates, with lock-step `paths:` and invocation (FR-E.5). PR 1 adds the `f374-offline`, `f374-py39-floor` and `f374-macos` jobs, and PR 2 adds its modules to them (the coverage gate covers twelve scripts) |
 
 No new dependency. PyYAML stays optional and test-only, and `pytest-cov`, already in `requirements-dev.txt`, runs only in `f374-offline`, for ADR-050 D16's coverage gate.
+
+
+### Feature 488: scoring-delta-rules
+
+**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md) · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings.
+
+#### Tech Stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Shipped scripts | Python 3.9+, standard library only | `sys.dont_write_bytecode` before local imports (ADR-049 D8); listed in `INSTALL_MANIFEST.md` and under F-373's import gate |
+| Agent, command and reference text | Markdown with YAML frontmatter | Agents keep their `tools:` |
+| Intermediates | JSON with closed, versioned key sets | Under `{out}/.tachi-build/` |
+| Outputs | Markdown and SARIF 2.1.0 | `risk-scores.md` schema 1.1 unchanged; `threats.md` gains one lifecycle line (S-14) |
+| Tests and CI | pytest; GitHub Actions | F-374 jobs and coverage gate; lock-step `paths:` and invocation |
+
+#### Components
+
+| Component | Kind | PR | Change |
+|---|---|---|---|
+| `scripts/tachi_scoring_rules.py` | helper, extended | 1 | `resolve_trust_label` (S-5); `architecture_change` (S-1); `route_scorer_units` same-category test (S-7) and a last keyword `rescore` with a default (P-11); `borrowed_from` (S-8); `rule_change_corrections` (FR-5); `read_rules_marker` (PL-1); `BaselineRow.persisted_flags`; `"architecture.md"` joins `BASELINE_FILE_NAMES`; the clamp leaves `cvss_chain`, and `check_carried_vector` follows contract §1's new decision table (FR-1). S-4 is `classify_band_change` as it is: `_carry` computes `band_with_baseline_tags` with the new rules (L-1) |
+| `scripts/tachi_scoring.py` | helper, changed | 1 | `bounds()` moves to `tachi_scoring_rules._LEGACY_BOUNDS`, used only to recognize a bound in an old baseline (M-2); `category_default_gap()` for FR-1's flag |
+| `scripts/render-risk-scores.py` | entry, changed | 1 | No clamp; entry-point raise from Section 1's flows and Section 2's zones (FR-7); the shared resolver replaces `_label_level`; reads only plan-pinned architecture copies and baseline `threats.md` (M-1); rules marker written and read (PL-1); new flag counting lines and summary notes (FR-2, S-3, contract §4a); per-component level-difference line (FR-8.1); a rescored row is scored fresh and governed as UNCHANGED (P-11) |
+| `scripts/tachi-stage.py` | entry, changed | 1, 2 | PR 1: `plan --stage risk-score` pins `architecture_copy`, `baseline_architecture_copy` and `baseline_threats` (M-1); `--rescore` recorded in `params.rescore` (P-11). PR 2: `layers` after Phase 1 writes `phase1/layers.json` and `phase1/agp.json` (M-6); `reassess-plan` after Phase 2's records are complete, and `reassess-check`; `watch --pass reassess` (H-2); the `threats-md` plan pins the pass's files (§7a); `close_stage` copies the hand-off's optional `advisories` (M-4) |
+| `scripts/tachi_parts.py` | helper, changed | 1, 2 | PR 1: the `risk-score` stage's new count keys (contract §1). PR 2: inventory `/2` (zone `trust_level`, no `maestro_layer`), `sections/2`, item forms without layer and pattern keys, the pass's input, return and verdict schemas, the optional `advisories` key in `check-handoff` and `stage-record`, `ADVISORY_CODES`, six likelihood keys in `THREAT_MODEL_COUNTS`, and the new provenance warning codes (M-4); the reference form extends to UPDATED items and to Section 4c items (§4) |
+| `scripts/tachi_maestro_rules.py` | helper, **new** | 2 | Layer assignment (FR-18), pattern rules R-01 to R-06 (FR-17), the multi-agent test with the tool-server rule (M-3), `AGP-` planning (FR-20), and the closed routing data `ROUTE_NAMES` and `TOKEN_ROUTES` (P-6). One module, which the tests import |
+| `scripts/join-threats-md.py` | entry, changed | 2 | Fills every layer and pattern cell, Section 4b, Risk by MAESTRO Layer and the lifecycle table; fills reference items from the baseline and overlays `checked.json`'s `updated` fields and its `component` names where they differ from the baseline's; refuses parts whose statuses, `open`/`resolved` sets or `AGP-` cells disagree with `checked.json` and `agp.json`; fills Section 4c reference items from the baseline row and `checked.json` (§7a); appends each `AGP-` finding's `Related:` line after that check (contracts/pr2-detection.md §7a, H-1) |
+| `scripts/check-threat-model.py` | entry, changed | 2 | The likelihood counts and the calibration advisory (FR-11); the pass's warnings and notes (FR-15, W-2); `trust-label:differs` (L-10); an `AGP-` NEW finding is class `rule` only when its ID is in `agp.new` |
+| `scripts/attack-chains.py`, `scripts/tachi_parsers.py`, and the other layer readers | changed | 2 | Each layer reader goes through one function over the stored source (FR-19): `parse_finding_layers` becomes `component_layers` applied per finding, so its callers (`generate-threats-sarif.py`, `render-compensating-controls.py`, `tachi-stage.py _finding_layers`) change with it, and `extract-report-data.py` and `extract-infographic-data.py` read the joiner-written layer table (L-2) |
+| Fixture generator and fixtures | test, extended | 1, 2 | Oracle without the clamp; new variants beside the pinned set: `rules-upgrade` (PR 1), `arch-change` with a baseline architecture copy (PR 2) |
+| Agent, command, skill, reference, schema and template text | changed | 1, 2 | FR-23's sweep (spec, "Consequence scope") |
+
+#### Data Flow
+
+```mermaid
+flowchart TB
+  subgraph PR1["PR 1: /tachi.risk-score"]
+    TM["threats.md (Section 1 flows, Section 2 zones)"] --> PLAN["tachi-stage.py plan (pins inputs; router: same-category peers; --rescore)"]
+    BL["baseline run folder: risk-scores.md, threats.md, architecture.md"] --> PLAN
+    PLAN --> AG["tachi-risk-scorer batches"]
+    AG --> REN["render-risk-scores.py"]
+    TM --> REN
+    BL --> REN
+    REN -->|"resolver S-5, raise FR-7, arch facts S-1, rule-change FR-5"| OUT["risk-scores.{md,sarif} + rules marker"]
+  end
+  subgraph PR2["PR 2: /tachi.threat-model"]
+    P1["Phase 1: inventory.json /2 (zones with trust labels)"] --> LY["tachi-stage.py layers → layers.json + agp.json"]
+    LY --> P2["Phase 2: typed agents, blind to the baseline"]
+    P2 --> RP["tachi-stage.py reassess-plan, after Phase 2's records (S-1 facts, FR-13) → plan.json + inputs/"]
+    RP --> PA["Re-assessment pass: one typed agent per route → returns/route.json; watch --pass reassess"]
+    PA --> RC["tachi-stage.py reassess-check → checked.json (outcome per baseline finding)"]
+    RC --> P3["Phase 3 merge, Phase 4 parts by reference (no layer or pattern cells)"]
+    LY --> P3
+    P3 --> J["join-threats-md.py: proves outcomes and AGP- cells; layers, patterns, 4b, layer table, lifecycle"]
+    J --> CK["check-threat-model.py: warnings, notes, likelihood counts + advisory (FR-11)"]
+  end
+```
+
+- **PR 1's flow stands alone.** The scorer stage reads `threats.md`, and, as plan-pinned inputs, the baseline run folder's `risk-scores.md` and `threats.md` and both architecture copies.
+- **PR 2's flow** runs the pass between Phase 2 and Phase 3. `reassess-plan` runs only after Phase 2's records are complete, so no carried text is on disk while Phase 2 runs (D-4). No Phase 2 brief or record can hold carried text. A Phase 2 agent still running after its watch timed out could read `reassess/inputs/`, but its late result stays out (D6), so no Phase 2 finding depends on it.
