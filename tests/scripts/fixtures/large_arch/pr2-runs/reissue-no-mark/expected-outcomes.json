@@ -30,6 +30,12 @@
     "counts": {
       "carried": 37,
       "folded": 0,
+      "likelihood_carried_high": 0,
+      "likelihood_carried_low": 0,
+      "likelihood_carried_medium": 0,
+      "likelihood_new_high": 0,
+      "likelihood_new_low": 0,
+      "likelihood_new_medium": 0,
       "open": 42,
       "recorded": 5,
       "renumbered": 5,

@@ -48,7 +48,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-import tachi_parts  # noqa: E402  -- after the sys.path mutation
+import tachi_maestro_rules  # noqa: E402  -- after the sys.path mutation
+import tachi_parts  # noqa: E402
+
+from ..conftest import _load_hyphenated_script  # noqa: E402
 
 
 def _api(name: str):
@@ -2217,13 +2220,15 @@ SCORER_COUNTS = {"category_default", "rule_changes", "recomputed_after_change", 
                  "flows_unmatched", "level_differences"}
 RISK_SCORE_COUNTS = PR1_COUNT_KEYS | SCORER_COUNTS
 # part-files.md section 5: each PR 2 stage's own closed counts. `COUNT_KEYS` is the union of the six stages' sets.
-PR2_COUNT_KEYS = {"threat-model": {"open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id"},
+# pr2 §8: the likelihoods of the new and the carried findings, which the calibration advisory counts.
+LIKELIHOOD_COUNTS = ["likelihood_%s_%s" % (group, level) for group in ("new", "carried") for level in ("high", "medium", "low")]
+PR2_COUNT_KEYS = {"threat-model": {"open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id", *LIKELIHOOD_COUNTS},
                   "threats-md": {"units", "open", "resolved", "rendered"}, "trees": {"units", "carried", "rendered"},
                   "report": {"units", "rendered", "narrative_fallbacks", "truncations"}}
 COUNT_KEYS = set().union(RISK_SCORE_COUNTS, *PR2_COUNT_KEYS.values())
 EXPECTED_KEY_SETS = {
     "part": (PART_KEYS, ["references"]), "overflow": (OVERFLOW_KEYS, []), "batch-input": (BATCH_INPUT_KEYS, ["references"]),
-    "plan": (PLAN_KEYS, []), "plan-pointer": (POINTER_KEYS, []), "stage-record": (STAGE_RECORD_KEYS, []),
+    "plan": (PLAN_KEYS, []), "plan-pointer": (POINTER_KEYS, []), "stage-record": (STAGE_RECORD_KEYS, ["advisories"]),
     "scorer-item": (["finding_id", "cvss_vector", "exploitability", "scalability", "reachability", "rationale"],
                     ["metric_rationale", "subscore_rationale"]),
     "controls-item": (["finding_id", "control_status", "control_category", "confidence", "carried_forward", "evidence",
@@ -2248,9 +2253,9 @@ EXPECTED_KEY_SETS = {
     "brief-focus": (["component", "covered"], []),
     "idmap": (["schema", "records"], []),
     "phase1-inventory": (["schema", "components", "data_flows", "trust_zones"], []),
-    "inventory-component": (["name", "dfd_type", "maestro_layer", "description"], []),
+    "inventory-component": (["name", "dfd_type", "description"], []),
     "inventory-flow": (["source", "destination", "data", "protocol"], []),
-    "inventory-zone": (["name", "components"], []),
+    "inventory-zone": (["name", "components", "trust_level"], []),
     "phase1-dispatch": (["schema", "rows"], []),
     "dispatch-row": (["component", "stride", "ai"], []),
     "chains": (["schema", "outcome", "reason", "chain_count", "candidate_count", "surfaced_count", "reference_digest",
@@ -2259,8 +2264,8 @@ EXPECTED_KEY_SETS = {
     "chain-member": (["finding_id", "layer", "role"], []),
     "chain-narratives": (["schema", "narratives"], []),
     "chain-text": (["title", "narrative"], []),
-    "check-handoff": (["schema", "check", "plan_id", "status", "counts", "batches", "warnings", "error"], []),
-    "handoff-counts": (["open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id"], []),
+    "check-handoff": (["schema", "check", "plan_id", "status", "counts", "batches", "warnings", "error"], ["advisories"]),
+    "handoff-counts": (["open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id"] + LIKELIHOOD_COUNTS, []),
     "handoff-error": (["code", "message", "finding_ids", "remedy"], []),
     "trees-item": (["finding_id", "delta_status", "action"], ["similarity_score"]),
     "fragment": (["slot_key", "text"], []),
@@ -2274,6 +2279,15 @@ EXPECTED_KEY_SETS = {
     "sections-gap": (["component", "missing_category", "resolution"], []),
     "sections-rows": (["components", "data_flows", "technologies", "trust_zones", "boundary_crossings", "correlated", "patterns", "coverage",
                        "gate_requirements", "gate_gaps", "risk_by_layer", "risk_levels", "lifecycle", "baseline_reference"], []),
+    # Feature 488 (pr2 §11, T049).
+    "layers": (["schema", "components"], []),
+    "layers-component": (["name", "layer", "keyword", "rule"], []),
+    "agp-plan": (["schema", "baseline_sha256", "facts", "new", "cells", "kept", "resolved"], []),
+    "agp-facts": (["state", "changed_lines"], []),
+    "agp-new": (["id", "pattern"], []),
+    "agp-cells": (["component", "threat", "likelihood", "impact", "risk_level", "mitigation", "owasp_reference"], []),
+    "agp-resolved": (["id", "cause", "condition"], []),
+    "advisory": (["code", "detail"], []),
 }
 
 
@@ -5589,7 +5603,8 @@ def test_only_a_per_section_stage_may_hand_an_agent_a_batch_that_names_no_findin
 
 def valid_pr2_record(stage, **override):
     """A success record of one of PR 2's stages, with its own closed counts (part-files.md section 5)."""
-    counts = {"threat-model": {"open": 12, "resolved": 3, "recorded": 9, "carried": 2, "rule": 1, "renumbered": 1, "folded": 0, "reused-id": 0},
+    counts = {"threat-model": dict({"open": 12, "resolved": 3, "recorded": 9, "carried": 2, "rule": 1, "renumbered": 1, "folded": 0, "reused-id": 0},
+                                   **{key: 4 for key in LIKELIHOOD_COUNTS}),
               "threats-md": {"units": 40, "open": 12, "resolved": 3, "rendered": 40}, "trees": {"units": 4, "carried": 2, "rendered": 6},
               "report": {"units": 19, "rendered": 19, "narrative_fallbacks": 1, "truncations": 2}}[stage]
     record = dict(valid_stage_record(), stage=stage, counts=counts, overflow_events=[], retries=[], undeclared_paths=[],
@@ -5942,18 +5957,19 @@ def test_an_id_map_that_breaks_the_closed_schema_is_invalid(label):
 
 
 def valid_inventory():
-    return {"schema": "tachi.phase1-inventory/1",
-            "components": [{"name": "Gateway", "dfd_type": "Process", "maestro_layer": "L3", "description": "Terminates TLS."},
-                           {"name": "Auth Service", "dfd_type": "Process", "maestro_layer": "Unclassified", "description": ""},
-                           {"name": "User", "dfd_type": "External Entity", "maestro_layer": "L7", "description": "A person."},
-                           {"name": "Audit Log", "dfd_type": "Data Store", "maestro_layer": "L2", "description": "Append only."}],
+    return {"schema": "tachi.phase1-inventory/2",
+            "components": [{"name": "Gateway", "dfd_type": "Process", "description": "Terminates TLS."},
+                           {"name": "Auth Service", "dfd_type": "Process", "description": ""},
+                           {"name": "User", "dfd_type": "External Entity", "description": "A person."},
+                           {"name": "Audit Log", "dfd_type": "Data Store", "description": "Append only."}],
             "data_flows": [{"source": "User", "destination": "Gateway", "data": "credentials", "protocol": "HTTPS"}],
-            "trust_zones": [{"name": "Public Zone", "components": ["User"]}, {"name": "Core", "components": ["Gateway", "Auth Service"]}]}
+            "trust_zones": [{"name": "Public Zone", "components": ["User"], "trust_level": "Untrusted"},
+                            {"name": "Core", "components": ["Gateway", "Auth Service"], "trust_level": "Internal, semi-trusted"}]}
 
 
 def with_components(count):
     inventory = valid_inventory()
-    inventory["components"] = [{"name": "C%d" % n, "dfd_type": "Process", "maestro_layer": "L1", "description": ""} for n in range(count)]
+    inventory["components"] = [{"name": "C%d" % n, "dfd_type": "Process", "description": ""} for n in range(count)]
     inventory["trust_zones"] = []
     return inventory
 
@@ -5961,7 +5977,8 @@ def with_components(count):
 INVENTORY_VIOLATIONS = {
     "unknown key": setter(("extra",), 1),
     **{"missing %s" % key: drop((key,)) for key in EXPECTED_KEY_SETS["phase1-inventory"][0]},
-    "schema version": setter(("schema",), "tachi.phase1-inventory/2"),
+    "schema version": setter(("schema",), "tachi.phase1-inventory/1"),
+    "a later schema version": setter(("schema",), "tachi.phase1-inventory/3"),
     "no component": setter(("components",), []),
     "components not a list": setter(("components",), {}),
     "component with another key": setter(("components", 0, "extra"), 1),
@@ -5974,10 +5991,7 @@ INVENTORY_VIOLATIONS = {
     "component name with a newline": setter(("components", 0, "name"), "Gate\nway"),
     "component type unknown": setter(("components", 0, "dfd_type"), "Service"),
     "component type in lower case": setter(("components", 0, "dfd_type"), "process"),
-    "component layer past seven": setter(("components", 0, "maestro_layer"), "L8"),
-    "component layer in lower case": setter(("components", 0, "maestro_layer"), "l3"),
-    "component layer unclassified in lower case": setter(("components", 0, "maestro_layer"), "unclassified"),
-    "component layer not text": setter(("components", 0, "maestro_layer"), 3),
+    "component with the removed layer key": setter(("components", 0, "maestro_layer"), "L3"),
     "component description over 500": setter(("components", 0, "description"), "d" * 501),
     "component description not text": setter(("components", 0, "description"), None),
     "component description with a bidi control": setter(("components", 0, "description"), "a" + RIGHT_TO_LEFT_OVERRIDE + "b"),
@@ -5992,12 +6006,19 @@ INVENTORY_VIOLATIONS = {
     "flows over 5000": setter(("data_flows",), [{"source": "User", "destination": "Gateway", "data": "", "protocol": ""}] * 5001),
     "zones not a list": setter(("trust_zones",), "Core"),
     "zone with another key": setter(("trust_zones", 0, "extra"), 1),
+    "zone with no trust level": drop(("trust_zones", 0, "trust_level")),
+    "zone trust level empty": setter(("trust_zones", 0, "trust_level"), ""),
+    "zone trust level over 200": setter(("trust_zones", 0, "trust_level"), "t" * 201),
+    "zone trust level with a tab": setter(("trust_zones", 0, "trust_level"), "Semi\tTrusted"),
+    "zone trust level with a newline": setter(("trust_zones", 0, "trust_level"), "Semi\nTrusted"),
+    "zone trust level with a bidi control": setter(("trust_zones", 0, "trust_level"), "a" + RIGHT_TO_LEFT_OVERRIDE + "b"),
+    "zone trust level not text": setter(("trust_zones", 0, "trust_level"), None),
     "zone of a component that doesn't exist": setter(("trust_zones", 0, "components"), ["User", "Database"]),
     "zone component not text": setter(("trust_zones", 0, "components"), [None]),
     "zone components not a list": setter(("trust_zones", 0, "components"), "User"),
     "zone name empty": setter(("trust_zones", 0, "name"), ""),
     "zone name over 200": setter(("trust_zones", 0, "name"), "z" * 201),
-    "zones over 200": setter(("trust_zones",), [{"name": "Zone", "components": []}] * 201),
+    "zones over 200": setter(("trust_zones",), [{"name": "Zone", "components": [], "trust_level": "Trusted"}] * 201),
 }
 
 
@@ -6006,7 +6027,7 @@ def test_an_inventory_that_follows_the_contract_validates_at_its_limits():
         assert _api("validate_phase1_inventory")(inventory) is inventory
     inventory = valid_inventory()
     inventory["data_flows"] = [{"source": "User", "destination": "Gateway", "data": "d" * 200, "protocol": "p" * 100}] * 5000
-    inventory["trust_zones"] = [{"name": "Zone %d" % n, "components": []} for n in range(200)]
+    inventory["trust_zones"] = [{"name": "Zone %d" % n, "components": [], "trust_level": "t" * 200} for n in range(200)]
     inventory["components"][0]["description"] = "d" * 500
     assert _api("validate_phase1_inventory")(inventory) is inventory
 
@@ -6014,11 +6035,11 @@ def test_an_inventory_that_follows_the_contract_validates_at_its_limits():
 def test_an_inventory_zone_may_hold_every_component_and_a_flow_may_name_any_component_or_none():
     """The contract's "every NAME is a component" is the zones' alone: a flow's ends aren't checked against the components."""
     inventory = valid_inventory()
-    inventory["trust_zones"] = [{"name": "All", "components": [c["name"] for c in inventory["components"]]}]
+    inventory["trust_zones"] = [{"name": "All", "components": [c["name"] for c in inventory["components"]], "trust_level": "Trusted"}]
     inventory["data_flows"] = [{"source": "Somewhere Else", "destination": "Nowhere", "data": "", "protocol": ""}]
     assert _api("validate_phase1_inventory")(inventory) is inventory
     inventory = with_components(500)
-    inventory["trust_zones"] = [{"name": "All", "components": [c["name"] for c in inventory["components"]]}]
+    inventory["trust_zones"] = [{"name": "All", "components": [c["name"] for c in inventory["components"]], "trust_level": "Trusted"}]
     assert _api("validate_phase1_inventory")(inventory) is inventory
 
 
@@ -6391,7 +6412,8 @@ def test_the_chain_files_use_the_names_the_contract_gives_and_no_other_name_matc
 def valid_handoff(check="provenance", **override):
     provenance = check == "provenance"
     doc = {"schema": "tachi.check-handoff/1", "check": check, "plan_id": PLAN, "status": "pass",
-           "counts": {"open": 12, "resolved": 3, "recorded": 9, "carried": 2, "rule": 1, "renumbered": 1, "folded": 0, "reused-id": 0} if provenance else None,
+           "counts": dict({"open": 12, "resolved": 3, "recorded": 9, "carried": 2, "rule": 1, "renumbered": 1, "folded": 0, "reused-id": 0},
+                          **{key: 4 for key in LIKELIHOOD_COUNTS}) if provenance else None,
            "batches": {"planned": 6, "dispatched": 8, "done": 6, "retried": 2, "split": 1, "exhausted": 0} if provenance else None,
            "warnings": [], "error": None}
     doc.update(override)
@@ -6404,6 +6426,8 @@ def warned(*codes, check="provenance"):
 
 HANDOFF_ERROR = {"code": "provenance", "message": "2 findings have no provenance entry: T-1, T-2", "finding_ids": ["T-1", "T-2"],
                  "remedy": "re-run /tachi.threat-model"}
+# pr2 §9, in its table's order.
+PASS_WARNINGS = ("reassess:unassessed", "arch-change:unnamed-lines", "arch-change:not-checked", "trust-label:differs")
 HANDOFF_VARIANTS = {
     "attack-chains, pass": valid_handoff("attack-chains"),
     "attack-chains, rewritten": warned("chain-outcome:rewritten", check="attack-chains"),
@@ -6418,7 +6442,8 @@ HANDOFF_VARIANTS = {
     "provenance, a repeated correlation member": warned("correlation-member-repeated"),
     "provenance, every warning": warned("section6:mismatch", "id:reissued", "coverage-gap:unrecovered:no_end_marker",
                                         "coverage-gap:unrecovered:overflow_error", "coverage-gap:unrecovered:agent_failed",
-                                        "coverage-gap:unrecovered:timed_out", "correlation-member-repeated"),
+                                        "coverage-gap:unrecovered:timed_out", "correlation-member-repeated", *PASS_WARNINGS),
+    "provenance, the pass's and the trust label's warnings": warned(*PASS_WARNINGS),
     "provenance, 1,000 warnings": warned(*["section6:mismatch"] * 1000),
     "provenance, counts at the limit": valid_handoff(counts={key: 1000000 for key in EXPECTED_KEY_SETS["handoff-counts"][0]},
                                                      batches={key: 1000000 for key in ("planned", "dispatched", "done", "retried", "split", "exhausted")}),
@@ -6464,7 +6489,7 @@ HANDOFF_VIOLATIONS = [
     ("attack-chains", "the provenance check's warning", lambda doc: doc.update(status="warn", warnings=[{"code": "correlation-member-repeated", "detail": "d"}])),
     *[("attack-chains", "the provenance check's code %s" % code, lambda doc, code=code: doc.update(status="warn", warnings=[{"code": code, "detail": "d"}]))
       for code in ("section6:mismatch", "id:reissued", "coverage-gap:unrecovered:no_end_marker", "coverage-gap:unrecovered:overflow_error",
-                   "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out")],
+                   "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out", *PASS_WARNINGS)],
     ("attack-chains", "an unknown warning code", lambda doc: doc.update(status="warn", warnings=[{"code": "made-up:code", "detail": "d"}])),
     ("attack-chains", "a near miss of the earlier-file code", lambda doc: doc.update(
         status="warn", warnings=[{"code": "chain-outcome:earlier-file-removed", "detail": "d"}])),
@@ -6549,12 +6574,12 @@ def test_the_hand_offs_closed_values_are_the_contracts():
     assert dict(_api("HANDOFF_WARNING_CODES_BY_CHECK")) == {
         "attack-chains": ("chain-outcome:rewritten", "chain-outcome:earlier-file-moved"),
         "provenance": ("section6:mismatch", "id:reissued", "coverage-gap:unrecovered:no_end_marker", "coverage-gap:unrecovered:overflow_error",
-                       "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out", "correlation-member-repeated")}, \
+                       "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out", "correlation-member-repeated", *PASS_WARNINGS)}, \
         "closed for each check (S1P-A52), with one coverage-gap code for each of the record's four reasons (T090) and the chain check's second code (S1P-A91)"
     assert tuple(_api("HANDOFF_WARNING_CODES")) == (
         "chain-outcome:rewritten", "chain-outcome:earlier-file-moved", "section6:mismatch", "id:reissued", "coverage-gap:unrecovered:no_end_marker",
         "coverage-gap:unrecovered:overflow_error", "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out",
-        "correlation-member-repeated"), "the union, in the contract's order"
+        "correlation-member-repeated", *PASS_WARNINGS), "the union, in the contract's order"
     assert ["coverage-gap:unrecovered:" + reason for reason in _api("DISPATCH_REASONS")] == [
         code for code in _api("HANDOFF_WARNING_CODES") if code.startswith("coverage-gap:")], "the codes follow the record's reasons"
 
@@ -6584,12 +6609,14 @@ PR2_DOCUMENTS = [
     ("tachi.dispatch-record/1", "validate_dispatch_record", valid_record, 64 * 1024),
     ("tachi.brief/1", "validate_brief", valid_brief, 32 * 1024),
     ("tachi.idmap/1", "validate_idmap", valid_idmap, 256 * 1024),
-    ("tachi.phase1-inventory/1", "validate_phase1_inventory", valid_inventory, 512 * 1024),
+    ("tachi.phase1-inventory/2", "validate_phase1_inventory", valid_inventory, 512 * 1024),
     ("tachi.phase1-dispatch/1", "validate_phase1_dispatch", valid_dispatch_table, 256 * 1024),
     ("tachi.chains/1", "validate_chains", valid_chains, 512 * 1024),
     ("tachi.chain-narratives/1", "validate_chain_narratives", valid_narratives, 512 * 1024),
     ("tachi.check-handoff/1", "validate_check_handoff", valid_handoff, 1024 * 1024),
     ("tachi.sections/1", "validate_sections", valid_sections, 256 * 1024),
+    ("tachi.layers/1", "validate_layers", lambda: valid_layers(), 2 * 1024 * 1024),
+    ("tachi.agp-plan/1", "validate_agp_plan", lambda: valid_agp_plan(), 256 * 1024),
 ]
 
 
@@ -8235,6 +8262,10 @@ RUN_DECLARED = [
     BUILD + "/sections.json", BUILD + "/idmap.json", BUILD + "/phase1/inventory.json", BUILD + "/phase1/dispatch.json",
     BUILD + "/briefs/dsp-001.json", BUILD + "/briefs/dsp-9999.json", BUILD + "/records/dsp-001.json", BUILD + "/records/dsp-1234.json",
     BUILD + "/chains/chains.json", BUILD + "/chains/narratives.json",
+    # Feature 488 (pr2 §11): the layers, the AGP- plan and the re-assessment pass's files
+    BUILD + "/phase1/layers.json", BUILD + "/phase1/agp.json", BUILD + "/reassess/plan.json", BUILD + "/reassess/checked.json",
+    *[BUILD + "/reassess/%s.json" % stem for route in tachi_maestro_rules.ROUTE_NAMES
+      for stem in ("inputs/" + route, "returns/" + route, "returns/" + route + ".retry")],
     # 4. the run-level plan's own files
     BUILD + "/threat-model/current.json", RUN_DIR + "/plan.json", RUN_DIR + "/stage-record.json", RUN_DIR + "/checks/attack-chains.json",
     RUN_DIR + "/checks/provenance.json",
@@ -8264,6 +8295,15 @@ RUN_UNDECLARED = [
     BUILD + "/briefs/dsp-001", BUILD + "/briefs/.json", BUILD + "/records", BUILD + "/records/", BUILD + "/phase1/notes.json", BUILD + "/phase1/inventory.json.bak",
     BUILD + "/phase1/sub/inventory.json", BUILD + "/phase1", BUILD + "/chains/chains.json.bak", BUILD + "/chains/chains.md", BUILD + "/inventory.json",
     BUILD + "/dispatch.json", BUILD + "/chains.json", BUILD + "/narratives.json",
+    # Feature 488's files: a route off the closed set, a name no clause lists, and a file in the wrong directory
+    BUILD + "/reassess/inputs/unknown.json", BUILD + "/reassess/returns/unknown.json", BUILD + "/reassess/returns/unknown.retry.json",
+    BUILD + "/reassess/inputs/tachi-spoofing.json", BUILD + "/reassess/returns/Spoofing.json", BUILD + "/reassess/inputs/spoofing.retry.json",
+    BUILD + "/reassess/returns/spoofing.retry.retry.json", BUILD + "/reassess/returns/spoofing.json.bak", BUILD + "/reassess/returns/spoofing",
+    BUILD + "/reassess/returns/spoofing.json\n", BUILD + "/reassess/returns/sub/spoofing.json", BUILD + "/reassess/returns/.retry.json",
+    BUILD + "/reassess/spoofing.json", BUILD + "/reassess/returns", BUILD + "/reassess/inputs/", BUILD + "/reassess", BUILD + "/reassess/plan.json.bak",
+    BUILD + "/reassess/verdicts.json", BUILD + "/reassess/agp.json", BUILD + "/reassess/layers.json", BUILD + "/phase1/checked.json",
+    BUILD + "/phase1/plan.json", BUILD + "/phase1/layers.json.bak", BUILD + "/layers.json", BUILD + "/agp.json",
+    "other/reassess/plan.json", "other/phase1/layers.json", "other/reassess/returns/spoofing.json", "reassess/plan.json", "phase1/agp.json",
     # the names of the run's files, anywhere but directly under `.tachi-build/` of the run
     "other/sections.json", "other/records/dsp-001.json", "other/briefs/dsp-001.json", "other/phase1/inventory.json", "other/chains/chains.json",
     "other/threat-model/current.json", "other/trees/current.json", "other/threats-md/%s/plan.json" % BATCH_PLAN, "other/threat-model/%s/plan.json" % RUN_PLAN,
@@ -8871,3 +8911,285 @@ def test_a_report_tree_path_must_pass_the_path_guard_under_the_run_directory(tmp
     real.mkdir()
     (out / "attack-trees").symlink_to(real)
     raises_invalid(_api("validate_batch_input"), data)
+
+
+# =============================================================================
+# Feature 488 (pr2 §11, T049): the layers, the AGP- plan, the advisories and the closed values
+# =============================================================================
+
+def test_feature_488s_closed_values_are_the_contracts():
+    assert tuple(_api("LAYER_RULES")) == ("name", "type-description", "none")
+    assert tuple(_api("AGP_PATTERNS")) == ("agent_collusion", "temporal_attack", "emergent_behavior")
+    assert tuple(_api("AGP_CAUSES")) == ("rule-change", "architecture-change")
+    assert tuple(_api("AGP_CONDITIONS")) == ("multi-agent-test", "inter-agent-flow", "persistent-state", "two-agents", "inter-agent-channel")
+    assert tuple(_api("CHANGE_STATES")) == ("unchanged", "changed", "unknown")
+    assert tuple(_api("ADVISORY_CODES")) == ("likelihood-calibration", "reassess:lowered", "reassess:resolved")
+    assert tuple(_api("THREAT_MODEL_COUNTS"))[-6:] == tuple(LIKELIHOOD_COUNTS), "last, and in this order"
+
+
+def test_the_restated_routes_and_patterns_are_the_rules_modules():
+    """``tachi_parts`` restates the two as data, so that it imports nothing new."""
+    assert tuple(_api("REASSESS_ROUTES")) == tachi_maestro_rules.ROUTE_NAMES
+    generating = {rule["pattern"] for rule in tachi_maestro_rules.RULES if rule["generates_finding_when_no_match"]}
+    assert set(_api("AGP_PATTERNS")) == generating
+
+
+def test_the_risk_level_function_is_the_joiners_matrix():
+    matrix = _load_hyphenated_script("join_threats_md_for_the_matrix", "join-threats-md.py").MATRIX
+    header = [cell.split()[0] for cell in matrix[0].split("|")[2:-1]]
+    assert header == ["LOW", "MEDIUM", "HIGH"]
+    seen = 0
+    for line in matrix[2:]:
+        cells = [cell.strip() for cell in line.split("|")[1:-1]]
+        impact = cells[0].strip("*").split()[0]
+        for likelihood, level in zip(header, cells[1:]):
+            assert _api("risk_level")(likelihood, impact) == level, (likelihood, impact)
+            seen += 1
+    assert seen == 9
+
+
+@pytest.mark.parametrize("likelihood,impact", [("low", "HIGH"), ("HIGH", "CRITICAL"), ("", "LOW"), ("LOW", None)])
+def test_the_risk_level_function_refuses_a_level_off_the_list(likelihood, impact):
+    with pytest.raises(ValueError):
+        _api("risk_level")(likelihood, impact)
+
+
+def valid_layers():
+    return {"schema": "tachi.layers/1", "components": [
+        {"name": "Orchestrator", "layer": "L3", "keyword": "orchestrator", "rule": "name"},
+        {"name": "Store", "layer": "L2", "keyword": "database", "rule": "type-description"},
+        {"name": "User", "layer": "Unclassified", "keyword": "", "rule": "none"}]}
+
+
+def layers_of(*components):
+    return {"schema": "tachi.layers/1", "components": list(components)}
+
+
+def a_layer(name="C", layer="L1", keyword="llm", rule="name"):
+    return {"name": name, "layer": layer, "keyword": keyword, "rule": rule}
+
+
+def test_a_layers_file_that_follows_the_contract_validates_at_its_limits():
+    for doc in (valid_layers(), layers_of(a_layer()), layers_of(*[a_layer("C%d" % n) for n in range(500)]),
+                layers_of(a_layer("n" * 200, keyword="k" * 40)),
+                layers_of(*[a_layer(layer, layer) for layer in ("L1", "L2", "L3", "L4", "L5", "L6", "L7")])):
+        assert _api("validate_layers")(doc) is doc
+
+
+LAYERS_VIOLATIONS = {
+    "unknown key": setter(("extra",), 1),
+    "missing schema": drop(("schema",)), "missing components": drop(("components",)),
+    "schema version": setter(("schema",), "tachi.layers/2"),
+    "no component": setter(("components",), []),
+    "components not a list": setter(("components",), {}),
+    "501 components": setter(("components",), [a_layer("C%d" % n) for n in range(501)]),
+    "component not an object": setter(("components", 0), "Gateway"),
+    "component with another key": setter(("components", 0, "extra"), 1),
+    **{"component missing %s" % key: drop(("components", 0, key)) for key in ("name", "layer", "keyword", "rule")},
+    "name empty": setter(("components", 0, "name"), ""),
+    "name over 200": setter(("components", 0, "name"), "n" * 201),
+    "name with a tab": setter(("components", 0, "name"), "Orches\ttrator"),
+    "name not text": setter(("components", 0, "name"), 7),
+    "name twice": setter(("components", 1, "name"), "Orchestrator"),
+    "name twice in another case and spacing": setter(("components", 1, "name"), " orchestrator "),
+    "layer past seven": setter(("components", 0, "layer"), "L8"),
+    "layer with its name": setter(("components", 0, "layer"), "L3 - Agent Framework"),
+    "layer not text": setter(("components", 0, "layer"), 3),
+    "rule unknown": setter(("components", 0, "rule"), "description"),
+    "keyword over 40": setter(("components", 0, "keyword"), "k" * 41),
+    "keyword not text": setter(("components", 0, "keyword"), None),
+    "keyword with a bidi control": setter(("components", 0, "keyword"), "a" + RIGHT_TO_LEFT_OVERRIDE + "b"),
+    "a matched rule with no keyword": setter(("components", 0, "keyword"), ""),
+    "a matched rule that is Unclassified": setter(("components", 0, "layer"), "Unclassified"),
+    "Unclassified with no keyword but a rule": lambda doc: doc["components"][2].update(rule="name"),
+    "no rule with a layer": setter(("components", 2, "layer"), "L1"),
+    "no rule with a keyword": setter(("components", 2, "keyword"), "llm"),
+    "no rule on a classified component": setter(("components", 0, "rule"), "none"),
+}
+
+
+@pytest.mark.parametrize("label", sorted(LAYERS_VIOLATIONS))
+def test_a_layers_file_that_breaks_its_contract_is_invalid(label):
+    doc = valid_layers()
+    LAYERS_VIOLATIONS[label](doc)
+    raises_invalid(_api("validate_layers"), doc)
+
+
+def agp_cells(likelihood="MEDIUM", impact="MEDIUM", level="Medium", component="Planner"):
+    return {"component": component, "threat": "Agents on Planner collude.", "likelihood": likelihood, "impact": impact, "risk_level": level,
+            "mitigation": "Recommended controls: isolate the channel.", "owasp_reference": "ASI-07"}
+
+
+def valid_agp_plan():
+    return {"schema": "tachi.agp-plan/1", "baseline_sha256": HEX, "facts": {"state": "changed", "changed_lines": [12, -9]},
+            "new": [{"id": "AGP-4", "pattern": "agent_collusion"}], "cells": {"AGP-4": agp_cells()}, "kept": ["AGP-1"],
+            "resolved": [{"id": "AGP-2", "cause": "rule-change", "condition": "multi-agent-test"}]}
+
+
+def first_run_agp_plan():
+    return dict(valid_agp_plan(), baseline_sha256=None, facts={"state": "none", "changed_lines": []}, kept=[], resolved=[])
+
+
+def three_new():
+    ids = ["AGP-1", "AGP-2", "AGP-3"]
+    return dict(first_run_agp_plan(), new=[{"id": i, "pattern": p} for i, p in zip(ids, ("agent_collusion", "temporal_attack", "emergent_behavior"))],
+                cells={i: agp_cells() for i in ids})
+
+
+AGP_VARIANTS = {
+    "with a baseline": valid_agp_plan(),
+    "no baseline": first_run_agp_plan(),
+    "three new findings": three_new(),
+    "nothing to do": dict(valid_agp_plan(), new=[], cells={}, kept=[], resolved=[]),
+    "unchanged": dict(valid_agp_plan(), facts={"state": "unchanged", "changed_lines": []}),
+    "unknown": dict(valid_agp_plan(), facts={"state": "unknown", "changed_lines": []}),
+    "changed, with no line kept": dict(valid_agp_plan(), facts={"state": "changed", "changed_lines": []}),
+    "20 lines at both ends of the range": dict(valid_agp_plan(), facts={"state": "changed", "changed_lines": [20000, -20000] + list(range(1, 19))}),
+    "a component longer than a name": dict(valid_agp_plan(), cells={"AGP-4": agp_cells(component="c" * 201)}),
+    "every cause and condition": dict(valid_agp_plan(), kept=[], resolved=[
+        {"id": "AGP-%d" % (n + 10), "cause": "architecture-change", "condition": condition}
+        for n, condition in enumerate(("multi-agent-test", "inter-agent-flow", "persistent-state", "two-agents", "inter-agent-channel"))]),
+    **{"rated %s x %s" % pair[:2]: dict(valid_agp_plan(), cells={"AGP-4": agp_cells(*pair)})
+       for pair in (("LOW", "LOW", "Note"), ("HIGH", "HIGH", "Critical"), ("LOW", "HIGH", "Medium"), ("HIGH", "MEDIUM", "High"))},
+}
+
+
+@pytest.mark.parametrize("label", sorted(AGP_VARIANTS))
+def test_an_agp_plan_that_follows_the_contract_validates(label):
+    doc = AGP_VARIANTS[label]
+    assert _api("validate_agp_plan")(doc) is doc
+
+
+def agp_lines(*lines):
+    return setter(("facts", "changed_lines"), list(lines))
+
+
+AGP_VIOLATIONS = {
+    "unknown key": setter(("extra",), 1),
+    **{"missing %s" % key: drop((key,)) for key in ("schema", "baseline_sha256", "facts", "new", "cells", "kept", "resolved")},
+    "schema version": setter(("schema",), "tachi.agp-plan/2"),
+    "digest upper case": setter(("baseline_sha256",), HEX.upper()),
+    "digest prefixed": setter(("baseline_sha256",), "sha256:" + HEX),
+    "digest with a newline": setter(("baseline_sha256",), HEX + "\n"),
+    "no digest with a baseline": setter(("baseline_sha256",), None),
+    "a digest with no baseline": setter(("facts",), {"state": "none", "changed_lines": []}),
+    "facts with another key": setter(("facts", "extra"), 1),
+    "facts with no state": drop(("facts", "state")),
+    "facts with no lines": drop(("facts", "changed_lines")),
+    "state unknown": setter(("facts", "state"), "added"),
+    "lines when unchanged": setter(("facts", "state"), "unchanged"),
+    "lines when unknown": setter(("facts", "state"), "unknown"),
+    "lines not a list": setter(("facts", "changed_lines"), 12),
+    "line zero": agp_lines(0), "line past the range": agp_lines(20001), "line under the range": agp_lines(-20001),
+    "line not a number": agp_lines("12"), "line a boolean": agp_lines(True), "line a float": agp_lines(1.5),
+    "line twice": agp_lines(12, 12), "21 lines": agp_lines(*range(1, 22)),
+    "new not a list": setter(("new",), {}),
+    "four new": setter(("new",), [{"id": "AGP-%d" % n, "pattern": "agent_collusion"} for n in range(4, 8)]),
+    "new entry with another key": setter(("new", 0, "extra"), 1),
+    "new entry with no id": drop(("new", 0, "id")),
+    "new entry with no pattern": drop(("new", 0, "pattern")),
+    "a pattern that generates nothing": setter(("new", 0, "pattern"), "trust_exploitation"),
+    "one pattern twice": lambda doc: (doc["new"].append({"id": "AGP-5", "pattern": "agent_collusion"}), doc["cells"].update({"AGP-5": agp_cells()})),
+    "one new ID twice": lambda doc: doc["new"].append({"id": "AGP-4", "pattern": "temporal_attack"}),
+    "new ID of another prefix": lambda doc: (doc["new"][0].update(id="AG-4"), doc.update(cells={"AG-4": agp_cells()})),
+    "new ID not canonical": lambda doc: (doc["new"][0].update(id="AGP-04"), doc.update(cells={"AGP-04": agp_cells()})),
+    "new ID not text": setter(("new", 0, "id"), ["AGP-4"]),
+    "cells not an object": setter(("cells",), []),
+    "no cells for a new ID": setter(("cells",), {}),
+    "cells for another ID": lambda doc: doc["cells"].update({"AGP-9": agp_cells()}),
+    "cells with another key": setter(("cells", "AGP-4", "extra"), 1),
+    **{"cells missing %s" % key: drop(("cells", "AGP-4", key))
+       for key in ("component", "threat", "likelihood", "impact", "risk_level", "mitigation", "owasp_reference")},
+    **{"cells %s empty" % key: setter(("cells", "AGP-4", key), "") for key in ("component", "threat", "mitigation", "owasp_reference")},
+    "threat with a bidi control": setter(("cells", "AGP-4", "threat"), "a" + RIGHT_TO_LEFT_OVERRIDE + "b"),
+    "owasp not text": setter(("cells", "AGP-4", "owasp_reference"), None),
+    "likelihood in lower case": setter(("cells", "AGP-4", "likelihood"), "medium"),
+    "impact off the list": setter(("cells", "AGP-4", "impact"), "CRITICAL"),
+    "a level the matrix doesn't give": setter(("cells", "AGP-4", "risk_level"), "High"),
+    "a level in capitals": setter(("cells", "AGP-4", "risk_level"), "MEDIUM"),
+    "kept not a list": setter(("kept",), "AGP-1"),
+    "kept ID of another prefix": setter(("kept",), ["S-1"]),
+    "kept ID not canonical": setter(("kept",), ["AGP-01"]),
+    "kept ID not text": setter(("kept",), [1]),
+    "kept twice": setter(("kept",), ["AGP-1", "AGP-1"]),
+    "kept and new": setter(("kept",), ["AGP-4"]),
+    "kept and resolved": setter(("kept",), ["AGP-2"]),
+    "resolved not a list": setter(("resolved",), {}),
+    "resolved entry with another key": setter(("resolved", 0, "extra"), 1),
+    **{"resolved entry missing %s" % key: drop(("resolved", 0, key)) for key in ("id", "cause", "condition")},
+    "resolved and new": setter(("resolved", 0, "id"), "AGP-4"),
+    "resolved ID not canonical": setter(("resolved", 0, "id"), "AGP-02"),
+    "resolved twice": lambda doc: doc["resolved"].append(dict(doc["resolved"][0])),
+    "cause unknown": setter(("resolved", 0, "cause"), "component-removed"),
+    "condition unknown": setter(("resolved", 0, "condition"), "tool-server"),
+}
+
+
+@pytest.mark.parametrize("label", sorted(AGP_VIOLATIONS))
+def test_an_agp_plan_that_breaks_its_contract_is_invalid(label):
+    doc = valid_agp_plan()
+    AGP_VIOLATIONS[label](doc)
+    raises_invalid(_api("validate_agp_plan"), doc)
+
+
+def test_the_rules_modules_plan_loads_as_an_agp_plan():
+    """The file is ``generate_agp``'s plan with the digest and the facts beside it (pr2 §3)."""
+    rules = tachi_maestro_rules
+    architecture = rules.Architecture(
+        [rules.Component("Planner Agent", "Process"), rules.Component("Executor Agent", "Process"), rules.Component("Agent Memory", "Data Store")],
+        [rules.Flow("Planner Agent", "Executor Agent", "tasks", "queue")])
+    gate = rules.multi_agent(architecture.components, architecture.flows)
+    plan = rules.generate_agp(gate, architecture, rules.BaselineAgp())
+    assert len(plan.new) == 3, "all three generating patterns, so that each one's cells are checked"
+    doc = dict(first_run_agp_plan(), new=plan.new, cells=plan.cells, kept=plan.kept, resolved=plan.resolved)
+    assert _api("validate_agp_plan")(doc) is doc
+
+
+def advisory(code="likelihood-calibration", detail="a detail"):
+    return {"code": code, "detail": detail}
+
+
+ALL_ADVISORIES = [advisory(), advisory("reassess:lowered", "d" * 2000), advisory("reassess:resolved", "")]
+ADVISORY_VIOLATIONS = {
+    "not a list": {},
+    "an entry that isn't an object": ["likelihood-calibration"],
+    "an entry with another key": [dict(advisory(), level=1)],
+    "an entry with no code": [{"detail": "d"}],
+    "an entry with no detail": [{"code": "reassess:lowered"}],
+    "a warning's code": [advisory("reassess:unassessed")],
+    "a code with a trailing newline": [advisory("reassess:lowered\n")],
+    "a code not text": [advisory(None)],
+    "a detail over 2,000": [advisory(detail="d" * 2001)],
+    "a detail with a control character": [advisory(detail="a\x00b")],
+    "a detail not text": [advisory(detail=1)],
+    "one code twice": [advisory(), advisory()],
+    "11 entries": [advisory()] * 11,
+}
+
+
+def threat_model_record(advisories, **override):
+    return valid_pr2_record("threat-model", advisories=advisories, **override)
+
+
+@pytest.mark.parametrize("advisories", [[], ALL_ADVISORIES[:1], ALL_ADVISORIES], ids=["none", "one", "all"])
+def test_advisories_load_in_the_provenance_hand_off_and_the_run_level_record_and_the_status_ignores_them(advisories):
+    for doc in (valid_handoff(advisories=advisories), dict(warned("id:reissued"), advisories=advisories),
+                valid_handoff(status="fail", error=HANDOFF_ERROR, advisories=advisories)):
+        assert _api("validate_check_handoff")(doc) is doc
+    for record in (threat_model_record(advisories), threat_model_record(advisories, status="success-with-warnings")):
+        assert _api("validate_stage_record")(record) is record
+
+
+@pytest.mark.parametrize("label", sorted(ADVISORY_VIOLATIONS))
+def test_advisories_that_break_their_contract_are_invalid_in_both_documents(label):
+    raises_invalid(_api("validate_check_handoff"), valid_handoff(advisories=ADVISORY_VIOLATIONS[label]))
+    raises_invalid(_api("validate_stage_record"), threat_model_record(ADVISORY_VIOLATIONS[label]))
+
+
+@pytest.mark.parametrize("advisories", [[], ALL_ADVISORIES[:1]], ids=["empty", "one"])
+def test_no_other_hand_off_and_no_other_stages_record_holds_advisories(advisories):
+    raises_invalid(_api("validate_check_handoff"), valid_handoff("attack-chains", advisories=advisories))
+    for stage in ("threats-md", "trees", "report"):
+        raises_invalid(_api("validate_stage_record"), valid_pr2_record(stage, advisories=advisories))
+    for stage in ("risk-score", "compensating-controls"):
+        raises_invalid(_api("validate_stage_record"), dict(valid_stage_record(), stage=stage, advisories=advisories))

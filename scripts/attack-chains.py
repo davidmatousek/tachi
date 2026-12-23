@@ -16,9 +16,9 @@ persisted Phase 1 inventory (``.tachi-build/phase1/inventory.json``), forms the 
 chains, which are the ones the orchestrator writes narratives for. It writes nothing else.
 
 - **The finding set.** The findings of Section 7 with a STRIDE prefix (S, T, R, I, D, E) on a layer from L1 to L7. A finding's layer is
-  the first of these that holds one: Section 7's MAESTRO Layer cell, its own row in a per-finding table (both read by
-  ``tachi_parsers.parse_finding_layers``), or its component's layer in the inventory. A value that is not L1 to L7, such as
-  ``Unclassified``, leaves the finding out. Component names are compared after casefolding and collapsing whitespace.
+  the first of these that holds one: Section 7's MAESTRO Layer cell, or its own row in a per-finding table (both read by
+  ``tachi_parsers.parse_finding_layers``). A value that is not L1 to L7, such as ``Unclassified``, leaves the finding out, and so does
+  no value. Component names are compared after casefolding and collapsing whitespace.
 - **Links (S-3(b)).** F_a -> F_b is a link when the two findings are on different layers, one component is reachable from the other through
   the flow graph's transitive closure, in either direction (a direct flow is one hop), and (category, layer) -> (category, layer) is a row
   of ``TRANSITIONS``. Narrowing the closure or the table changes which findings can link, so it goes to the PM first (R-21).
@@ -217,7 +217,7 @@ class Inputs(object):
         self.reference: Dict[str, Any] = {}   # ``parse_reference_set``'s dict, once Section 7 is read
         self.layers: Dict[str, str] = {}
         self.reference_digest: Optional[str] = None
-        self.inventory: Dict[str, Any] = {}   # the validated ``tachi.phase1-inventory/1``, once it is read
+        self.inventory: Dict[str, Any] = {}   # the validated ``tachi.phase1-inventory/2``, once it is read
         self.inventory_digest: Optional[str] = None
         self.skip: Optional[Tuple[str, int, str, str]] = None
 
@@ -283,7 +283,6 @@ def _read_inputs(run_dir: str) -> Inputs:
 def _finding_set(found: Inputs) -> Tuple[int, List[Node]]:
     """``(the STRIDE findings of Section 7, the findings on a layer from L1 to L7)``, the second in S-3(c)'s order: severity, highest first,
     then S-2. A risk level that is none of the five ranks as Note, the lowest, as the extractors rank one they don't know."""
-    by_component = {_fold(c["name"]): c["maestro_layer"] for c in found.inventory["components"]}
     stride, nodes = 0, []
     for row in found.reference["open"]:
         canonical = tp.canonical_finding_id(row["id"])
@@ -291,12 +290,11 @@ def _finding_set(found: Inputs) -> Tuple[int, List[Node]]:
         if category not in tp.STRIDE_LETTERS:
             continue
         stride += 1
-        component = _fold(row["component"])
-        layer = _LAYER.match(found.layers.get(canonical) or by_component.get(component) or "")
+        layer = _LAYER.match(found.layers.get(canonical) or "")
         if layer is None:
             continue
         risk = _RISK_LEVELS.get(" ".join(row["risk_level"].split()).casefold(), "Note")
-        nodes.append(Node(row["id"], category, int(layer.group(0)[1:]), component, risk, tachi_parsers.SEVERITY_ORDINAL[risk],
+        nodes.append(Node(row["id"], category, int(layer.group(0)[1:]), _fold(row["component"]), risk, tachi_parsers.SEVERITY_ORDINAL[risk],
                           tp.finding_sort_key(canonical)))
     nodes.sort(key=lambda node: (-node.rank, node.key))
     return stride, nodes

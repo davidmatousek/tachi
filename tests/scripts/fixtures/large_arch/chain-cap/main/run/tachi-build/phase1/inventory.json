@@ -3,1591 +3,1326 @@
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-1"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-2"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-3"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-4"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-5"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-6"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-7"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-8"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-9"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-10"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-11"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-12"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-13"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-14"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-15"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-16"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-17"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-18"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-19"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-20"
     },
     {
       "description": "Serves a hosted model endpoint to the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "model-host-21"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-22"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-23"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-24"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-25"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-26"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-27"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-28"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-29"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-30"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-31"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-32"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-33"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-34"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-35"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-36"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-37"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-38"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-39"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-40"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-41"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-42"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-43"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-44"
     },
     {
       "description": "Serves a hosted model endpoint to the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "model-host-45"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-46"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-47"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-48"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-49"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-50"
     },
     {
       "description": "Serves a hosted model endpoint to the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "model-host-51"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-52"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-53"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-54"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-55"
     },
     {
       "description": "Adapter whose layer was never classified",
       "dfd_type": "Process",
-      "maestro_layer": "Unclassified",
       "name": "legacy-adapter-56"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-57"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-58"
     },
     {
       "description": "Adapter whose layer was never classified",
       "dfd_type": "Process",
-      "maestro_layer": "Unclassified",
       "name": "legacy-adapter-59"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-60"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-61"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-62"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-63"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-64"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-65"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-66"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-67"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-68"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-69"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-70"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-71"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-72"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-73"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-74"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-75"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-76"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-77"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-78"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-79"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-80"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-81"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-82"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-83"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-84"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-85"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-86"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-87"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-88"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-89"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-90"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-91"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-92"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-93"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-94"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-95"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-96"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-97"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-98"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-99"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-100"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-101"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-102"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-103"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-104"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-105"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-106"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-107"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-108"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-109"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-110"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-111"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-112"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-113"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-114"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-115"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-116"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-117"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-118"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-119"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-120"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-121"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-122"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-123"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-124"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-125"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-126"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-127"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-128"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-129"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-130"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-131"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-132"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-133"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-134"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-135"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-136"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-137"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-138"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-139"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-140"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-141"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-142"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-143"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-144"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-145"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-146"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-147"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-148"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-149"
     },
     {
       "description": "Serves a hosted model endpoint to the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "model-host-150"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-151"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-152"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-153"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-154"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-155"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-156"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-157"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-158"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-159"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-160"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-161"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-162"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-163"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-164"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-165"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-166"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-167"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-168"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-169"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-170"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-171"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-172"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-173"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-174"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-175"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-176"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-177"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-178"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-179"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-180"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-181"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-182"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-183"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-184"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-185"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-186"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-187"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-188"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-189"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-190"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-191"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-192"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-193"
     },
     {
       "description": "Serves a hosted model endpoint to the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "model-host-194"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-195"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-196"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-197"
     },
     {
       "description": "Serves a hosted model endpoint to the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "model-host-198"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-199"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-200"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-201"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-202"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-203"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-204"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-205"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-206"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-207"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-208"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-209"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-210"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-211"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-212"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-213"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-214"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-215"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-216"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-217"
     },
     {
       "description": "Collects traces from the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L5",
       "name": "trace-sink-218"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-219"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-220"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-221"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-222"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-223"
     },
     {
       "description": "Scores agent runs against fixed cases",
       "dfd_type": "Process",
-      "maestro_layer": "L5",
       "name": "eval-bench-224"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-225"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-226"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-227"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-228"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-229"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-230"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-231"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-232"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-233"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-234"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-235"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-236"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-237"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-238"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-239"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-240"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-241"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-242"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-243"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-244"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-245"
     },
     {
       "description": "Computes embeddings for retrieval",
       "dfd_type": "Process",
-      "maestro_layer": "L1",
       "name": "embed-node-246"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-247"
     },
     {
       "description": "Holds the retrieval index",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "vector-index-248"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-249"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-250"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-251"
     },
     {
       "description": "Keeps engineered features for the agents",
       "dfd_type": "Data Store",
-      "maestro_layer": "L2",
       "name": "feature-store-252"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-253"
     },
     {
       "description": "Routes tool calls from the agents",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "tool-router-254"
     },
     {
       "description": "Front end for operators",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "user-portal-255"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-256"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-257"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-258"
     },
     {
       "description": "Keeps the signed audit records",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "audit-vault-259"
     },
     {
       "description": "Hosts the agent workers",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "runtime-pool-260"
     },
     {
       "description": "Plans and runs one class of task",
       "dfd_type": "Process",
-      "maestro_layer": "L3",
       "name": "task-agent-261"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-262"
     },
     {
       "description": "Checks each action against policy",
       "dfd_type": "Process",
-      "maestro_layer": "L6",
       "name": "policy-gate-263"
     },
     {
       "description": "Rolls out agent releases",
       "dfd_type": "Process",
-      "maestro_layer": "L4",
       "name": "deploy-hub-264"
     },
     {
       "description": "Exposes the platform to a partner system",
       "dfd_type": "External Entity",
-      "maestro_layer": "L7",
       "name": "partner-api-265"
     }
   ],
@@ -2445,7 +2180,7 @@
       "source": "deploy-hub-264"
     }
   ],
-  "schema": "tachi.phase1-inventory/1",
+  "schema": "tachi.phase1-inventory/2",
   "trust_zones": [
     {
       "components": [
@@ -2546,7 +2281,8 @@
         "task-agent-256",
         "task-agent-261"
       ],
-      "name": "Agent Runtime Zone"
+      "name": "Agent Runtime Zone",
+      "trust_level": "Trusted"
     },
     {
       "components": [
@@ -2581,7 +2317,8 @@
         "feature-store-250",
         "feature-store-252"
       ],
-      "name": "Data Zone"
+      "name": "Data Zone",
+      "trust_level": "Trusted"
     },
     {
       "components": [
@@ -2628,7 +2365,8 @@
         "partner-api-257",
         "partner-api-265"
       ],
-      "name": "Edge DMZ"
+      "name": "Edge DMZ",
+      "trust_level": "Semi-trusted"
     },
     {
       "components": [
@@ -2730,7 +2468,8 @@
         "policy-gate-263",
         "deploy-hub-264"
       ],
-      "name": "Operations Zone"
+      "name": "Operations Zone",
+      "trust_level": "Trusted"
     }
   ]
 }

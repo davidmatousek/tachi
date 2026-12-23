@@ -8,7 +8,7 @@ this module's, for ``maestro-layers-shared.md`` to state word for word.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, NamedTuple, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Sequence, Set, Tuple
 
 
 class Component(NamedTuple):
@@ -135,18 +135,16 @@ COMPONENT_TOKENS: Dict[str, Tuple[str, ...]] = {
     "inter_agent_channel": (
         "inter-agent channel", "message bus", "agent communication channel", "shared queue", "shared memory"),
 }
-# Stems: the one rule token that isn't matched as a whole word.
-_STEMS = ("monopol",)
-
 # The YAML of maestro-agentic-patterns-shared.md, Section 3, in priority order. R-02 and R-04 take their definitions'
-# "Keyword indicators" as their finding-level condition (FR-17).
+# "Keyword indicators" as their finding-level condition (FR-17). A token matches a whole word; one that ends in "*" is
+# a stem, which matches a word that starts with it (pr2 §3).
 RULES: Tuple[Dict[str, Any], ...] = (
     {"rule_id": "R-01", "pattern": "agent_collusion", "priority": 10,
      "match_conditions": {
          "category_in": ["agentic", "llm"],
          "architecture_has": {"topology": ["inter_agent_data_flow"]},
-         "description_contains": ["coordinate", "joint", "collude", "cross-agent", "inter-agent", "shared channel",
-                                  "shared memory"]},
+         "description_contains": ["coordinate", "coordinated", "joint", "jointly", "collud*", "collusion",
+                                  "cross-agent", "inter-agent", "shared channel", "shared memory"]},
      "generates_finding_when_no_match": True,
      "generation_template": """\
 Two or more agentic components in {component} coordinate over an inter-agent
@@ -159,7 +157,7 @@ coordination throttles, and per-flow audit logging.
     {"rule_id": "R-02", "pattern": "temporal_attack", "priority": 20,
      "match_conditions": {
          "architecture_has": {"topology": ["persistent_state"]},
-         "description_contains": ["sleeper", "time-delayed", "gradual", "seasonal", "drift", "persistent state",
+         "description_contains": ["sleeper", "time-delayed", "gradual*", "seasonal", "drift", "persistent state",
                                   "dormant", "re-training"]},
      "generates_finding_when_no_match": True,
      "generation_template": """\
@@ -175,7 +173,7 @@ baselining against pre-training snapshots.
      "match_conditions": {
          "category_in": ["agentic", "llm"],
          "architecture_has": {"topology": ["multi_agent"]},
-         "description_contains": ["cascade", "unpredictable", "interaction", "emergent"]},
+         "description_contains": ["cascad*", "unpredictable", "interaction", "emergent"]},
      "generates_finding_when_no_match": True,
      "generation_template": """\
 Multi-agent interactions in {component} exhibit the potential for emergent
@@ -188,7 +186,7 @@ and behavioral baselining of the collective agent system.
      "match_conditions": {
          "category_in": ["spoofing", "agentic"],
          "architecture_has": {"topology": ["multi_agent"]},
-         "description_contains": ["impersonate", "trust", "identity", "peer", "supervisor", "reputation",
+         "description_contains": ["impersonat*", "trust", "identity", "peer", "supervisor", "reputation",
                                   "credential forgery", "inter-agent identity"]},
      "generates_finding_when_no_match": False},
     {"rule_id": "R-05", "pattern": "communication_vulnerability", "priority": 50,
@@ -203,7 +201,7 @@ and behavioral baselining of the collective agent system.
      "match_conditions": {
          "category_in": ["denial-of-service", "agentic"],
          "architecture_has": {"topology": ["multi_agent"]},
-         "description_contains": ["resource", "monopol", "competition", "priority"]},
+         "description_contains": ["resource", "monopol*", "competition", "priority"]},
      "generates_finding_when_no_match": False},
 )
 
@@ -230,34 +228,82 @@ def _has_token(component: Component, indicator: str) -> bool:
                for token in COMPONENT_TOKENS[indicator])
 
 
-def _is_agent(component: Component) -> bool:
-    """A process that a dispatch keyword names, unless it is a tool or MCP server (M-3)."""
-    text = (component.name + "\n" + component.description).lower()
-    return (component.dfd_type == "Process" and any(keyword in text for keyword in AGENT_KEYWORDS)
-            and not any(_ends(_words(field), server) for field in (component.name, component.dfd_type)
-                        for server in TOOL_SERVERS))
+def _names(components: Sequence[Component]) -> List[str]:
+    """The names that own words leave out, longest first. One of two characters or fewer is ignored."""
+    return sorted({key for key in (_key(c.name) for c in components) if len(key) > 2},
+                  key=lambda key: (-len(key), key))
 
 
-def _agent_flow(agents: Sequence[str], flows: Sequence[Flow]) -> bool:
+def _without(text: str, word: str) -> str:
+    """``text`` with each whole-word ``word`` turned into a space. Found by scanning, not by a pattern (FR-22)."""
+    start = text.find(word)
+    while start >= 0:
+        end = start + len(word)
+        if not (start and text[start - 1].isalnum()) and not (end < len(text) and text[end].isalnum()):
+            text = text[:start] + " " + text[end:]
+        start = text.find(word, start + 1)
+    return text
+
+
+def _own_words(component: Component, names: Sequence[str]) -> str:
+    """The description, casefolded and collapsed, without the other components' ``names`` (pr2 §3)."""
+    own, text = _key(component.name), _key(component.description)
+    for name in names:
+        if name != own:
+            text = _without(text, name)
+    return text
+
+
+def _own_words_hold(component: Component, names: Sequence[str], words: Sequence[str]) -> bool:
+    """True when the component's own words hold one of ``words``, as a substring."""
+    # Taking a name out can't form a word, so a description that holds none needs no scan.
+    description = _key(component.description)
+    if not any(word in description for word in words):
+        return False
+    text = _own_words(component, names)
+    return any(word in text for word in words)
+
+
+def _stateful(components: Sequence[Component]) -> Iterator[Component]:
+    """The components that keep state: first those whose name or type says so, then those whose own words do."""
+    yield from (c for c in components if _has_token(c, "persistent_state"))
+    names = _names(components)
+    tokens = [token.lower() for token in COMPONENT_TOKENS["persistent_state"]]
+    yield from (c for c in components if _own_words_hold(c, names, tokens))
+
+
+def _is_agent(component: Component, names: Sequence[str]) -> bool:
+    """A process that a dispatch keyword names, in its name or own words, unless it is a tool or MCP server (M-3)."""
+    if component.dfd_type != "Process" or any(_ends(_words(field), server)
+                                              for field in (component.name, component.dfd_type)
+                                              for server in TOOL_SERVERS):
+        return False
+    name = component.name.lower()
+    return any(keyword in name for keyword in AGENT_KEYWORDS) or _own_words_hold(component, names, AGENT_KEYWORDS)
+
+
+def _flow_ends(agents: Sequence[str], flows: Sequence[Flow]) -> Set[str]:
+    """The keys of the agents at an end of a data flow between two agents."""
     names = {_key(name) for name in agents}
-    return any(_key(flow.source) in names and _key(flow.destination) in names
-               and _key(flow.source) != _key(flow.destination) for flow in flows)
+    pairs = ((_key(flow.source), _key(flow.destination)) for flow in flows)
+    return {end for pair in pairs if pair[0] != pair[1] and names.issuperset(pair) for end in pair}
 
 
 def multi_agent(components: Sequence[Component], flows: Sequence[Flow]) -> GateResult:
     """Passes on two agents, a flow between two agents, or a multi-agent keyword in a name or description."""
-    agents = tuple(component.name for component in components if _is_agent(component))
+    names = _names(components)
+    agents = tuple(component.name for component in components if _is_agent(component, names))
     text = "\n".join(component.name + "\n" + component.description for component in components).lower()
     reasons = []
     if len(agents) >= 2:
         reasons.append("%d agents" % len(agents))
-    if _agent_flow(agents, flows):
+    if _flow_ends(agents, flows):
         reasons.append("inter-agent data flow")
     keywords = [keyword for keyword in GATE_KEYWORDS if keyword in text]
     if keywords:
         reasons.append("keywords: " + ", ".join(keywords))
     return GateResult(bool(reasons), agents, "; ".join(reasons) or "no condition holds",
-                      any(_has_token(component, "persistent_state") for component in components))
+                      next(_stateful(components), None) is not None)
 
 
 def _architecture_has(rule: Dict[str, Any], gate: GateResult, components: Sequence[Component],
@@ -265,7 +311,7 @@ def _architecture_has(rule: Dict[str, Any], gate: GateResult, components: Sequen
     several = len(gate.agents) >= 2
     holds = {
         "multi_agent": several,
-        "inter_agent_data_flow": _agent_flow(gate.agents, flows),
+        "inter_agent_data_flow": bool(_flow_ends(gate.agents, flows)),
         "persistent_state": gate.persistent_state,
         "inter_agent_channel": several and any(_has_token(c, "inter_agent_channel") for c in components),
     }
@@ -273,8 +319,8 @@ def _architecture_has(rule: Dict[str, Any], gate: GateResult, components: Sequen
 
 
 def _says(description: str, token: str) -> bool:
-    end = "" if token in _STEMS else r"(?![a-z0-9])"
-    return re.search(r"(?<![a-z0-9])" + re.escape(token) + end, description) is not None
+    end = "" if token.endswith("*") else r"(?![a-z0-9])"
+    return re.search(r"(?<![a-z0-9])" + re.escape(token.rstrip("*")) + end, description) is not None
 
 
 def classify_pattern(finding: FindingText, gate: GateResult, component: Component, flows: Sequence[Flow]) -> str:
@@ -300,26 +346,31 @@ def classify_pattern(finding: FindingText, gate: GateResult, component: Componen
 
 _AGP_OWASP = {"agent_collusion": "ASI-07", "temporal_attack": "ASI-06", "emergent_behavior": "ASI-08"}
 _CONTROLS = "Recommended controls:"
+# pr2 §3's name for the condition that each topology indicator states.
+_CONDITIONS = {"multi_agent": "two-agents", "inter_agent_data_flow": "inter-agent-flow",
+               "persistent_state": "persistent-state", "inter_agent_channel": "inter-agent-channel"}
 
 
 def _agp_cells(rule: Dict[str, Any], target: str) -> Dict[str, str]:
     # The label wraps across two template lines, so fold before splitting.
     threat, controls = " ".join(rule["generation_template"].split()).split(" " + _CONTROLS + " ")
     return {"component": target, "threat": threat.replace("{component}", target),
-            "likelihood": "MEDIUM", "impact": "HIGH", "risk_level": "High",
+            "likelihood": "MEDIUM", "impact": "MEDIUM", "risk_level": "Medium",
             "mitigation": _CONTROLS + " " + controls,
             "owasp_reference": _AGP_OWASP[rule["pattern"]]}
 
 
 def generate_agp(gate: GateResult, architecture: Architecture, baseline: BaselineAgp) -> AgpPlan:
     """One new finding per generating pattern that the architecture meets and the baseline doesn't carry. A carried
-    finding whose pattern's architectural conditions fail is resolved, with the cause."""
+    finding whose pattern's architectural conditions fail is resolved, with the cause and the first condition."""
     if baseline.architecture_state not in ("changed", "unchanged", "unknown"):
         raise ValueError("unknown architecture state: %r" % (baseline.architecture_state,))
     cause = "architecture-change" if baseline.architecture_state == "changed" else "rule-change"
     holds = {rule["pattern"]: gate.passed and _architecture_has(rule, gate, architecture.components,
                                                                 architecture.flows)
              for rule in RULES}
+    own = {rule["pattern"]: _CONDITIONS[rule["match_conditions"]["architecture_has"]["topology"][0]]
+           for rule in RULES}
     carried: Dict[int, str] = {}
     for finding_id, pattern in baseline.carried:
         if _prefix(finding_id) != "AGP":
@@ -331,14 +382,18 @@ def generate_agp(gate: GateResult, architecture: Architecture, baseline: Baselin
         if holds.get(carried[number], gate.passed):
             plan.kept.append("AGP-%d" % number)
         else:
-            plan.resolved.append({"id": "AGP-%d" % number, "cause": cause})
+            plan.resolved.append({"id": "AGP-%d" % number, "cause": cause,
+                                  "condition": own[carried[number]] if gate.passed else "multi-agent-test"})
     top = max([baseline.high_water] + list(carried))
     for rule in RULES:
         pattern = rule["pattern"]
         if not (rule["generates_finding_when_no_match"] and holds[pattern]) or pattern in carried.values():
             continue
-        if "persistent_state" in rule["match_conditions"]["architecture_has"]["topology"]:
-            target = next(c.name for c in architecture.components if _has_token(c, "persistent_state"))
+        if pattern == "temporal_attack":
+            target = next(_stateful(architecture.components)).name
+        elif pattern == "agent_collusion":
+            ends = _flow_ends(gate.agents, architecture.flows)
+            target = next(agent for agent in gate.agents if _key(agent) in ends)
         else:
             target = gate.agents[0]
         top += 1

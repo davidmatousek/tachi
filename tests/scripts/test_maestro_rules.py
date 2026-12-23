@@ -188,10 +188,10 @@ AGENTIC_APP_AGENTS = ("LLM Agent Orchestrator", "Specialist Agent", "Inter-Agent
 EXPECTED_AGENTS = {
     "agentic-app": AGENTIC_APP_AGENTS,
     "agentic-app/sample-report": AGENTIC_APP_AGENTS,
+    # A mention of another component doesn't make an agent (pr2 §3).
     "maestro-reference": (
-        "Physician Clinical Portal", "Patient Summary Generator", "Inter-Agent Communication Channel",
-        "Supervisor Orchestrator", "Diagnostic Agent", "Treatment Planner Agent", "Clinical LLM",
-        "Risk Stratification Model", "Model Inference API Gateway", "HIPAA RBAC + Policy Engine"),
+        "Inter-Agent Communication Channel", "Supervisor Orchestrator", "Diagnostic Agent", "Treatment Planner Agent",
+        "Clinical LLM", "Risk Stratification Model", "Model Inference API Gateway"),
     "mermaid-agentic-app": ("LLM Agent Orchestrator",),
     "predictive-ml-app/sample-report": ("Model Training Pipeline",),
     "ascii-web-api": (), "consumer-agent-app/sample-report": (), "free-text-microservice": (),
@@ -200,8 +200,8 @@ EXPECTED_AGENTS = {
 PASSING = ("agentic-app", "agentic-app/sample-report", "maestro-reference")
 
 _AGENTIC_APP = {
-    "trust_exploitation": "S-1 S-2 S-3 S-8",
-    "temporal_attack": "T-8",
+    "trust_exploitation": "S-1 S-2 S-3 S-4 S-5 S-8 S-9",   # S-4, S-5, S-9: the stem "impersonat"
+    "temporal_attack": "T-8 AG-7",                         # AG-7: the stem "gradual"
     "communication_vulnerability": "I-4 AG-4",
     "resource_competition": "D-1 D-2 D-8",
     "agent_collusion": "AG-2 LLM-8",
@@ -212,7 +212,7 @@ EXPECTED_PATTERNS = {
     "agentic-app": _AGENTIC_APP,
     "agentic-app/sample-report": dict(
         _AGENTIC_APP,
-        temporal_attack="T-8 LLM-16",
+        temporal_attack="T-8 AG-7 LLM-16",
         resource_competition="D-1 D-2 D-8 D-11",           # D-11: the stem "monopol"
         agent_collusion="AG-2 AG-8 LLM-8 LLM-15"),         # AG-8: R-01 comes before R-05
     "maestro-reference": {
@@ -220,6 +220,7 @@ EXPECTED_PATTERNS = {
         "communication_vulnerability": "I-3",
         "resource_competition": "D-4 D-5 D-10",
         "agent_collusion": "AG-8",
+        "temporal_attack": "T-16 D-16 LLM-2 LLM-5",        # its learning loop is named in a description only
     },
 }
 
@@ -305,6 +306,45 @@ def test_no_rule_matches(finding, text):
     assert _pattern(finding, text) == "none"
 
 
+# A stem matches a word that starts with it. Each pair is (the words it takes, its near misses).
+STEMS = {
+    "impersonat*": ("S-1", "impersonate impersonates impersonating impersonation", "impersonal reimpersonate"),
+    "collud*": ("AG-1", "collude colludes colluding", "collide collusive colloquial"),
+    "cascad*": ("MI-1", "cascade cascades cascading", "cascara cascara-like"),
+    "gradual*": ("T-1", "gradual gradually", "graduate graduated"),
+    "monopol*": ("D-1", "monopolize monopolises monopoly", "monopod monolith"),
+}
+STEM_PATTERNS = {"impersonat*": "trust_exploitation", "collud*": "agent_collusion", "cascad*": "emergent_behavior",
+                 "gradual*": "temporal_attack", "monopol*": "resource_competition"}
+
+
+@pytest.mark.parametrize("stem", sorted(STEMS))
+def test_each_stem_and_its_near_misses(stem):
+    finding, words, near = STEMS[stem]
+    for word in words.split():
+        assert _pattern(finding, "It can %s here" % word) == STEM_PATTERNS[stem], word
+    for word in near.split():
+        assert _pattern(finding, "It can %s here" % word) == "none", word
+
+
+@pytest.mark.parametrize("finding, word, pattern", [
+    ("AG-1", "coordinated", "agent_collusion"), ("AG-1", "jointly", "agent_collusion"),
+    ("AG-1", "collusion", "agent_collusion"),
+    ("AG-1", "coordinates", "none"), ("AG-1", "coordination", "none"), ("AG-1", "jointed", "none"),
+    ("D-1", "resources", "none"),                                      # plurals stay out
+])
+def test_the_added_words(finding, word, pattern):
+    assert _pattern(finding, "A %s step" % word) == pattern
+
+
+def test_the_token_lists_are_the_contracts():
+    tokens = {rule["rule_id"]: rule["match_conditions"].get("description_contains") for rule in rules.RULES}
+    assert tokens["R-01"] == ["coordinate", "coordinated", "joint", "jointly", "collud*", "collusion", "cross-agent",
+                              "inter-agent", "shared channel", "shared memory"]
+    assert sorted(token for listed in tokens.values() if listed for token in listed if token.endswith("*")) == [
+        "cascad*", "collud*", "gradual*", "impersonat*", "monopol*"]
+
+
 def test_the_earlier_priority_wins():
     assert _pattern("AG-1", "Agents collude on identity over a gradual drift") == "agent_collusion"
     assert _pattern("AG-1", "Identity drift") == "temporal_attack"
@@ -334,6 +374,63 @@ def test_a_tool_or_mcp_server_is_not_an_agent(name):
     gate = rules.multi_agent(components, [rules.Flow("Planner Agent", name)])
     assert gate.agents == ("Planner Agent",)
     assert not gate.passed
+
+
+def _process(name, description=""):
+    return rules.Component(name, "Process", description)
+
+
+def _agents(*components):
+    return rules.multi_agent(components, []).agents
+
+
+@pytest.mark.parametrize("description", [
+    "Sends queries to Planner Agent",
+    "Sends queries to the  PLANNER\nagent.",        # casefolded, with whitespace collapsed
+    "(Planner Agent) asks; Planner Agent answers",  # every occurrence
+])
+def test_a_mention_of_another_component_does_not_make_an_agent(description):
+    assert _agents(PLANNER, _process("Portal", description)) == ("Planner Agent",)
+
+
+def test_a_shortened_mention_still_counts():
+    orchestrator = _process("LLM Agent Orchestrator")
+    assert _agents(orchestrator, _process("Portal", "Calls the Orchestrator")) == (orchestrator.name, "Portal")
+
+
+def test_longer_names_are_taken_out_first():
+    # "Planner" first would leave "agent" behind.
+    others = (_process("Planner"), _process("Planner Agent"))
+    assert _agents(*others, _process("Portal", "Calls the Planner Agent")) == ("Planner Agent",)
+
+
+def test_only_a_whole_word_name_is_taken_out():
+    model = rules.Component("Model", "Data Store")
+    assert _agents(model, _process("Portal", "Reads the Model")) == ()
+    assert _agents(model, _process("Portal", "Does modelling")) == ("Portal",)
+
+
+def test_own_words_ignore_names_of_two_characters_or_fewer():
+    components = [_process("Portal", "Writes to DB and Ledger"), _process("DB"), _process("Ledger")]
+    assert rules._own_words(components[0], rules._names(components)).split() == ["writes", "to", "db", "and"]
+
+
+def test_own_words_keep_the_components_own_name():
+    components = [_process("Portal", "The Portal calls the Ledger"), _process("Ledger")]
+    assert rules._own_words(components[0], rules._names(components)).split() == ["the", "portal", "calls", "the"]
+
+
+def test_own_words_show_that_a_component_keeps_state():
+    telemetry = rules.Component("Telemetry", "Data Store", "Carries the learning loop")
+    assert rules.multi_agent([PLANNER, telemetry], []).persistent_state
+    # Naming another stateful component says nothing about this one: without that component, it does.
+    logger = rules.Component("Logger", "Data Store", "Records the Reward Store writes of the Feedback Loop")
+    loop = rules.Component("Feedback Loop", "Process")
+    assert list(c.name for c in rules._stateful([logger, loop])) == ["Feedback Loop"]
+    assert list(c.name for c in rules._stateful([logger])) == ["Logger"]
+    # The channel indicator reads names and types only.
+    carrier = rules.Component("Relay", "Data Store", "A message bus")
+    assert _pattern("I-1", "Traffic is readable", carrier, [PLANNER, WORKER, carrier]) == "none"
 
 
 def test_only_processes_are_agents():
@@ -391,7 +488,7 @@ def test_agp_cells():
         cells = plan.cells[item["id"]]
         assert set(cells) == {"component", "threat", "likelihood", "impact", "risk_level", "mitigation",
                               "owasp_reference"}
-        assert (cells["likelihood"], cells["impact"], cells["risk_level"]) == ("MEDIUM", "HIGH", "High")
+        assert (cells["likelihood"], cells["impact"], cells["risk_level"]) == ("MEDIUM", "MEDIUM", "Medium")
         assert cells["owasp_reference"] == tokens[item["pattern"]]
         assert cells["component"] in cells["threat"] and "{" not in cells["threat"]
         assert "\n" not in cells["threat"] + cells["mitigation"]
@@ -410,11 +507,56 @@ def test_each_generation_template_classifies_to_its_own_rule():
         assert rules.classify_pattern(finding, gate, by_name[cells["component"]], flows) == item["pattern"]
 
 
+def _targets(plan):
+    return {item["pattern"]: plan.cells[item["id"]]["component"] for item in plan.new}
+
+
 def test_agp_needs_the_architecture_only_of_its_own_pattern():
-    components, flows, _ = _example("maestro-reference")        # no component is persistent state
-    assert [item["pattern"] for item in _plan(components, flows).new] == ["agent_collusion", "emergent_behavior"]
+    assert [item["pattern"] for item in _plan([PLANNER, WORKER], FLOWS[:1]).new] == [
+        "agent_collusion", "emergent_behavior"]                  # no component keeps state
+    components, flows, _ = _example("maestro-reference")
+    assert _targets(_plan(components, flows)) == {
+        "agent_collusion": "Inter-Agent Communication Channel",
+        "temporal_attack": "Outcomes Telemetry and Physician Override Audit Store",
+        "emergent_behavior": "Inter-Agent Communication Channel"}
     components, flows, _ = _example("mermaid-agentic-app")      # fails the multi-agent test
     assert _plan(components, flows) == ([], {}, [], [])
+
+
+@pytest.mark.parametrize("flow", [("Beta Agent", "Gamma Agent"), ("Gamma Agent", "Beta Agent")])
+def test_collusion_targets_the_first_agent_on_an_inter_agent_flow(flow):
+    components = [_process("Alpha Agent"), _process("Beta Agent"), _process("Gamma Agent"), MEMORY]
+    flows = [rules.Flow("Alpha Agent", "Agent Memory"), rules.Flow(*flow)]
+    targets = _targets(_plan(components, flows))
+    assert targets["agent_collusion"] == "Beta Agent"
+    assert targets["emergent_behavior"] == "Alpha Agent"
+
+
+def test_temporal_targets_a_name_or_type_before_own_words():
+    telemetry = rules.Component("Telemetry", "Data Store", "Carries the learning loop")
+    assert _targets(_plan([PLANNER, WORKER, telemetry, MEMORY], []))["temporal_attack"] == "Agent Memory"
+    assert _targets(_plan([PLANNER, WORKER, telemetry], []))["temporal_attack"] == "Telemetry"
+
+
+ONE_AGENT = [_process("Support Agent", "Part of a swarm")]
+
+
+@pytest.mark.parametrize("pattern, components, flows, condition", [
+    ("agent_collusion", [PLANNER, WORKER], [], "inter-agent-flow"),
+    ("temporal_attack", [PLANNER, WORKER], [], "persistent-state"),
+    ("emergent_behavior", ONE_AGENT, [], "two-agents"),
+    ("trust_exploitation", ONE_AGENT, [], "two-agents"),
+    ("resource_competition", ONE_AGENT, [], "two-agents"),
+    ("communication_vulnerability", [PLANNER, WORKER], [], "inter-agent-channel"),
+    ("communication_vulnerability", ONE_AGENT + [rules.Component("Message Bus", "Data Store")], [],
+     "inter-agent-channel"),
+    # The multi-agent test is named before the pattern's own condition.
+    ("agent_collusion", [PLANNER], [], "multi-agent-test"),
+    ("temporal_attack", [PLANNER], [], "multi-agent-test"),
+])
+def test_the_first_failed_condition_is_named(pattern, components, flows, condition):
+    plan = _plan(components, flows, carried=[("AGP-1", pattern)])
+    assert plan.resolved == [{"id": "AGP-1", "cause": "rule-change", "condition": condition}]
 
 
 def test_agp_ids_continue_above_the_high_water_mark_and_carried_patterns_are_not_repeated():
@@ -432,15 +574,16 @@ def test_carried_agp_resolves_with_its_cause_when_the_gate_fails(state, cause):
     components, flows, _ = _example("mermaid-agentic-app")
     carried = [("AGP-10", "none"), ("AGP-2", "trust_exploitation"), ("AGP-1", "emergent_behavior")]
     plan = _plan(components, flows, carried=carried, state=state)
-    assert plan.resolved == [{"id": identity, "cause": cause} for identity in ("AGP-1", "AGP-2", "AGP-10")]
+    assert plan.resolved == [{"id": identity, "cause": cause, "condition": "multi-agent-test"}
+                             for identity in ("AGP-1", "AGP-2", "AGP-10")]
     assert plan.new == [] and plan.kept == []
 
 
 def test_carried_agp_resolves_when_its_own_precondition_fails_and_is_not_replaced():
-    components, flows, _ = _example("maestro-reference")
-    plan = _plan(components, flows, carried=[("AGP-1", "temporal_attack"), ("AGP-2", "communication_vulnerability"),
-                                             ("AGP-3", "multiple")])
-    assert plan.resolved == [{"id": "AGP-1", "cause": "rule-change"}]
+    # No component keeps state.
+    plan = _plan([PLANNER, WORKER, BUS], FLOWS, carried=[
+        ("AGP-1", "temporal_attack"), ("AGP-2", "communication_vulnerability"), ("AGP-3", "multiple")])
+    assert plan.resolved == [{"id": "AGP-1", "cause": "rule-change", "condition": "persistent-state"}]
     assert plan.kept == ["AGP-2", "AGP-3"]
     assert [item["id"] for item in plan.new] == ["AGP-4", "AGP-5"]
     assert "temporal_attack" not in [item["pattern"] for item in plan.new]
@@ -573,6 +716,22 @@ def _reference():
     return PATTERN_REFERENCE.read_text(encoding="utf-8")
 
 
+# pr2 §3's token changes, until T055 writes them into the reference: the module's stem for the reference's word, and
+# the added words. test_the_token_lists_are_the_contracts states the module's side.
+REFERENCE_WORDS = {"collud*": "collude", "gradual*": "gradual", "cascad*": "cascade", "impersonat*": "impersonate",
+                   "monopol*": "monopol"}
+ADDED_WORDS = ("coordinated", "jointly", "collusion")
+
+
+def _as_the_reference_words_them(rule):
+    conditions = dict(rule["match_conditions"])
+    if "description_contains" in conditions:
+        conditions["description_contains"] = [REFERENCE_WORDS.get(token, token)
+                                              for token in conditions["description_contains"]
+                                              if token not in ADDED_WORDS]
+    return dict(rule, match_conditions=conditions)
+
+
 def test_rules_equal_the_reference_yaml():
     text = _reference()
     stated = yaml.safe_load(re.search(r"```yaml\n(rules:.*?)```", text, re.S).group(1))["rules"]
@@ -582,7 +741,7 @@ def test_rules_equal_the_reference_yaml():
         indicators = re.findall(r"`([^`]+)`", re.search(r"\*\*Keyword indicators\*\*: (.*)", body).group(1))
         entry = next(item for item in stated if item["rule_id"] == rule)
         entry["match_conditions"].setdefault("description_contains", indicators)
-    assert list(rules.RULES) == stated
+    assert [_as_the_reference_words_them(rule) for rule in rules.RULES] == stated
     assert [rule["priority"] for rule in rules.RULES] == sorted({rule["priority"] for rule in rules.RULES})
 
 

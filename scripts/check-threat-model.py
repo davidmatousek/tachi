@@ -602,7 +602,7 @@ def section_6_mismatches(text: str, reference: Dict[str, Any], groups: Sequence[
     """FR-E.10: each cell of Section 6's risk table and layer table that disagrees with the reference set, as a detail for ``section6:mismatch``.
 
     The counts are deduplicated, as ``output-schemas.md`` has them: a correlation group is one unit at its group risk level, in the layer of its component
-    (Section 4a's cells; the inventory's layers), and the raw count follows in parentheses where it differs. A zero-finding layer row's state is
+    (Section 4a's cells; Section 1's layers), and the raw count follows in parentheses where it differs. A zero-finding layer row's state is
     ``classify_maestro_coverage_state``'s reading of the cell (ADR-047 D2), never a re-derivation from Section 1."""
     layers_of = tachi_parsers.parse_finding_layers(text)
     risk_of: Dict[str, str] = {}
@@ -707,10 +707,15 @@ def _error(code: str, what: str, ids: Sequence[str], finding_ids: bool, remedy: 
     return {"code": code, "message": message, "finding_ids": ordered[:MAX_LISTED] if finding_ids else [], "remedy": remedy}
 
 
-def _component_layers(inventory: Optional[Dict[str, Any]]) -> Dict[str, int]:
-    if inventory is None:
-        return {}
-    return {_fold(c["name"]): _layer_number(c["maestro_layer"]) for c in inventory["components"]}
+def _component_layers(text: str) -> Dict[str, int]:
+    """Each component's layer number, from Section 1's components table (FR-19): a blank cell has no entry, the first row of a name counts, and a file
+    with no MAESTRO Layer column gives none."""
+    found: Dict[str, int] = {}
+    for row in tachi_parsers.parse_markdown_table(text, "### Components"):
+        cell = row.get("MAESTRO Layer", "")
+        if cell:
+            found.setdefault(_fold(row.get("Component", "")), _layer_number(cell))
+    return found
 
 
 def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[Provenance], planned: Optional[Dict[str, List[str]]]) -> Optional[Dict[str, Any]]:
@@ -774,7 +779,7 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
             warnings.append(tp.record_warning("coverage-gap:unrecovered:%s" % record["reason"], "%s, component %s" % (dsp, _safe(record["scope"]["components"][0], 120))))
     open_ids = [tp.canonical_finding_id(row["id"]) for row in reference["open"]]
     correlation = tachi_parsers.parse_correlation_groups(text, open_ids)
-    for detail in section_6_mismatches(text, reference, correlation["groups"], _component_layers(data.inventory)):
+    for detail in section_6_mismatches(text, reference, correlation["groups"], _component_layers(text)):
         warnings.append(tp.record_warning("section6:mismatch", detail))
     if flagged:
         warnings.append(tp.record_warning("id:reissued", "%d NEW finding%s reuse%s an ID of the baseline or sit%s at or below its high-water mark; %s" % (

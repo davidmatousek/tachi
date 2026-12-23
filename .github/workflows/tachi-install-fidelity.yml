@@ -207,6 +207,7 @@ on:
       - docs/architecture/01_system_design/README.md  # F-488 (T028) — swept for the old bound (input)
       - docs/architecture/00_Tech_Stack/README.md     # F-488 (T028) — swept for the old bound (input)
       - specs/488-scoring-delta-rules/contracts/pr1-scoring.md   # F-488 (T028) — the flag legend's source (input)
+      - specs/488-scoring-delta-rules/contracts/pr2-detection.md   # F-488 (T086) — PR 2's key sets, which both contract-text modules read (input)
       - tests/scripts/generate_large_arch_fixture.py  # F-374 (T020) — the fixture generator test_fixture_374.py drives
       - tests/scripts/fixtures/large_arch/**          # F-374 (T019) — the synthetic large-architecture fixture (S-4)
       - tests/scripts/coverage-f374.ini               # F-374 (D16) — the coverage gate's config

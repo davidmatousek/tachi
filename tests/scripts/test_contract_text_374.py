@@ -32,7 +32,8 @@ T114's wiring gave two more inputs a ``paths:`` entry of their own, because no g
 frame, section 7) and ``specs/374-large-architecture-pipeline-resilience/contracts/threat-model-records.md`` (the
 recorded frame and the class table, section 7, and PR 2's key sets, section 9). One input still has none: ``part-files.md``
 in the same folder (PR 2's stages, counts and key sets, section 9), so a change to only that file reaches these pins when
-another input next runs the job.
+another input next runs the job. ``specs/488-scoring-delta-rules/contracts/pr2-detection.md`` (section 9: the names of
+Feature 488's key sets) has none either.
 
 What each section proves:
 
@@ -68,7 +69,8 @@ What each section proves:
    integration step): the 12 key sets of the record and brief reference's templates, the 6 of ``part-files.md`` and the 12
    of ``threat-model-records.md``; PR 2's four stages, with their agents and closed counts; and the reserved slots, which
    each later stage must accept. One test keeps the names whole, so a key set, a stage or a slot table that no text pins
-   fails it.
+   fails it. Feature 488's own key sets are in none of these texts, so that test leaves out the names that its contract
+   lists, and ``test_contract_text_488.py`` pins them.
 10. The same reference against the validator's behavior: each field is cut where the table says, and
    each narrative slip takes the table's sentence.
 11. The two extraction preflights (report assembler, infographic agent) check the extractor and every
@@ -1132,7 +1134,7 @@ def test_the_orchestrator_names_each_working_file_at_the_path_the_reference_give
 
 # The five templates of the record and brief reference: a label, the reference's heading and the schema the file names.
 TEMPLATES = (
-    ("inventory", "## Phase 1 Inventory", "tachi.phase1-inventory/1"),
+    ("inventory", "## Phase 1 Inventory", "tachi.phase1-inventory/2"),
     ("dispatch table", "## Dispatch Table", "tachi.phase1-dispatch/1"),
     ("brief", "## Brief", "tachi.brief/1"),
     ("dispatch record", "## Dispatch Record", "tachi.dispatch-record/1"),
@@ -1231,7 +1233,7 @@ def test_the_orchestrator_names_the_schema_and_the_keys_of_each_template(label, 
 def test_the_inventory_s_character_limits_are_the_same_in_the_orchestrator_and_the_reference():
     reference = " ".join(" ".join(row) for row in template_of("## Phase 1 Inventory")[1].rows)
     limits = re.findall(r"at most ([0-9]+) characters", reference)
-    assert len(limits) == 3, "the inventory's description, data and protocol each have a character limit: %s" % limits
+    assert len(limits) == 4, "the inventory's description, data, protocol and trust level each have a character limit: %s" % limits
     assert re.findall(r"at most ([0-9]+) characters", orchestrator_slice("inventory")) == limits
 
 
@@ -2214,7 +2216,7 @@ SECTION_SIGN = chr(0xA7)  # part-files.md opens its first six parts with it ("**
 
 
 def required_only(keys: Sequence[str]) -> Tuple[FrozenSet[str], FrozenSet[str]]:
-    """A key set whose keys are all required, which is what the code holds for every PR 2 set but one."""
+    """A key set whose keys are all required, which is what the code holds for every PR 2 set but two."""
     return (frozenset(keys), frozenset())
 
 
@@ -2235,8 +2237,9 @@ def parse_part_files_key_sets(text: str) -> Dict[str, Tuple[FrozenSet[str], Froz
     if "exactly these keys" not in counts:
         raise ReferenceDrift("%s: the hand-off's counts row no longer says 'exactly these keys'" % where)
     envelope = table_after(text, "**" + SECTION_SIGN + "1 Part", where=where)
+    optional = frozenset(strip_ticks(row[0]) for row in handoff.rows if row[1].lower().startswith("optional"))
     return {
-        "check-handoff": required_only([strip_ticks(row[0]) for row in handoff.rows]),
+        "check-handoff": (frozenset(strip_ticks(row[0]) for row in handoff.rows) - optional, optional),
         "handoff-counts": required_only(ticks(counts.split("exactly these keys", 1)[1])),
         "handoff-error": required_only(brace_keys(key_row(handoff, "error", where)[1], where, "error")),
         "fragment": required_only(brace_keys(key_row(envelope, "fragments", where)[1], where, "fragments")),
@@ -2446,14 +2449,25 @@ def test_drifted_part_code_is_noticed(family):
     assert diff(family.name, family.parse(text_of(family.path)), family.code_edit(family.code()))
 
 
-def test_the_key_set_tables_are_15_and_the_inline_sets_are_9_and_together_all_of_key_sets():
+PR2_DETECTION = "specs/488-scoring-delta-rules/contracts/pr2-detection.md"
+
+
+def feature_488_key_sets() -> Set[str]:
+    """Feature 488's own ``KEY_SETS`` names: the rows of pr2 section 11's table from ``layers`` down. None is in F-374's contracts;
+    ``test_contract_text_488.py`` pins them."""
+    rows = table_after(text_of(PR2_DETECTION), "**Key sets** (`KEY_SETS` names", where=PR2_DETECTION).rows
+    names = [name for row in rows for name in ticks(row[0])]
+    return set(names[names.index("layers"):])
+
+
+def test_the_key_set_tables_are_15_and_the_inline_sets_are_9_and_together_all_of_f374_s_key_sets():
     assert len(KEY_SET_TABLES) == 15 and len(INLINE_KEY_SETS) == 9
     # PR 1's 24 names are the reference's. PR 2's 30 are the parses of the three PR 2 key-set families, so a key set that no text
     # pins, or that two texts pin, fails here.
     groups = [set(KEY_SET_TABLES) | set(INLINE_KEY_SETS)] + [set(family.parse(text_of(family.path))) for family in PR2_KEY_SET_FAMILIES]
     assert [len(group) for group in groups] == [24, 12, 6, 12]
     assert len(set().union(*groups)) == sum(len(group) for group in groups), "a key set is pinned twice"
-    assert set().union(*groups) == set(tachi_parts.KEY_SETS)
+    assert set().union(*groups) == set(tachi_parts.KEY_SETS) - feature_488_key_sets()
 
 
 def test_the_part_parsers_find_the_counts_the_reference_states():
@@ -2477,12 +2491,13 @@ def test_the_pr2_parsers_find_the_counts_the_contracts_state():
     assert len(templates) == 12 and len(part_files) == 6 and len(records) == 12
     assert all(required for required, _optional in {**templates, **part_files, **records}.values()), "a parse that found no key"
     assert len(templates["dispatch-record"][0]) == 14
-    assert [len(part_files[name][0]) for name in ("check-handoff", "handoff-counts", "handoff-error")] == [8, 8, 4]
+    assert [len(part_files[name][0]) for name in ("check-handoff", "handoff-counts", "handoff-error")] == [8, 14, 4]
+    assert part_files["check-handoff"][1] == frozenset(["advisories"])
     assert [len(records[name][0]) for name in ("sections-rows", "chains", "chain", "chain-member")] == [14, 9, 6, 3]
     assert records["trees-item"] == (frozenset(["finding_id", "delta_status", "action"]), frozenset(["similarity_score"]))
     assert sorted(parse_pr2_stage_agents(contract)) == ["report", "threat-model", "threats-md", "trees"]
     sizes = {stage: len(keys) for stage, keys in parse_pr2_counts(contract).items()}
-    assert sizes == {"threat-model": 8, "threats-md": 4, "trees": 3, "report": 4}
+    assert sizes == {"threat-model": 14, "threats-md": 4, "trees": 3, "report": 4}
 
 
 def test_the_pr2_readers_find_what_they_name_and_fail_loudly_otherwise():

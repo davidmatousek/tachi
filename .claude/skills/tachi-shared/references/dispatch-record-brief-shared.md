@@ -52,27 +52,27 @@ The components, data flows and trust zones that Phase 1 found, written before Ph
 
 ```json
 {
-  "schema": "tachi.phase1-inventory/1",
+  "schema": "tachi.phase1-inventory/2",
   "components": [
-    { "name": "Component A", "dfd_type": "Process", "maestro_layer": "L3", "description": "Routes requests to the data store." },
-    { "name": "Component B", "dfd_type": "Process", "maestro_layer": "L3", "description": "An agent that serves a second request path." },
-    { "name": "Data Store C", "dfd_type": "Data Store", "maestro_layer": "L2", "description": "Holds the records." }
+    { "name": "Component A", "dfd_type": "Process", "description": "Routes requests to the data store." },
+    { "name": "Component B", "dfd_type": "Process", "description": "An agent that serves a second request path." },
+    { "name": "Data Store C", "dfd_type": "Data Store", "description": "Holds the records." }
   ],
   "data_flows": [
     { "source": "Component A", "destination": "Data Store C", "data": "Record reads and writes", "protocol": "SQL" }
   ],
   "trust_zones": [
-    { "name": "Internal", "components": ["Component A", "Component B", "Data Store C"] }
+    { "name": "Internal", "components": ["Component A", "Component B", "Data Store C"], "trust_level": "Trusted" }
   ]
 }
 ```
 
 | Key | Value |
 |-----|-------|
-| `schema` | `"tachi.phase1-inventory/1"` |
-| `components` | 1 to 500 objects, each with exactly `name` (a `NAME`), `dfd_type` (`"External Entity"`, `"Process"`, `"Data Store"` or `"Data Flow"`), `maestro_layer` (`"L1"` to `"L7"`, or `"Unclassified"`: the layer's ID, without its name) and `description` (a string of at most 500 characters). No two names match once case is folded and whitespace is collapsed |
+| `schema` | `"tachi.phase1-inventory/2"` |
+| `components` | 1 to 500 objects, each with exactly `name` (a `NAME`), `dfd_type` (`"External Entity"`, `"Process"`, `"Data Store"` or `"Data Flow"`) and `description` (a string of at most 500 characters). No two names match once case is folded and whitespace is collapsed |
 | `data_flows` | 0 to 5,000 objects, each with exactly `source` and `destination` (each the `name` of a component), `data` (a string of at most 200 characters) and `protocol` (a string of at most 100 characters) |
-| `trust_zones` | 0 to 200 objects, each with exactly `name` (a `NAME`) and `components` (a list of names from `components`) |
+| `trust_zones` | 0 to 200 objects, each with exactly `name` (a `NAME`), `components` (a list of names from `components`) and `trust_level` (the zone's label exactly as Section 2's Trust Zones table will show it: a non-empty string of at most 200 characters, with no tab or newline) |
 
 ---
 

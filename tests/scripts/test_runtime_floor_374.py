@@ -1060,11 +1060,11 @@ def _chain_threats_md():
 
 
 def _chain_inventory():
-    components = [{"name": component, "dfd_type": "Process", "maestro_layer": "L%d" % layer, "description": "A synthetic component."}
-                  for _fid, _title, component, layer, _risk in _CHAIN_FINDINGS]
+    components = [{"name": component, "dfd_type": "Process", "description": "A synthetic component."}
+                  for _fid, _title, component, _layer, _risk in _CHAIN_FINDINGS]
     return {"schema": _shipped()[0].INVENTORY_SCHEMA, "components": components,
             "data_flows": [{"source": a, "destination": b, "data": "Task requests", "protocol": "HTTPS"} for a, b in _CHAIN_FLOWS],
-            "trust_zones": [{"name": "Test Zone", "components": [c["name"] for c in components]}]}
+            "trust_zones": [{"name": "Test Zone", "components": [c["name"] for c in components], "trust_level": "Internal"}]}
 
 
 def _drive_attack_chains(interp, workdir):

@@ -5189,19 +5189,18 @@ def cc_threats_md(material: dict) -> str:
 
 
 def cc_inventory(material: dict) -> str:
-    """tachi.phase1-inventory/1 (contracts/threat-model-records.md): every component, every flow, and the zones."""
+    """tachi.phase1-inventory/2 (contracts/pr2-detection.md section 1): every component, every flow, and the zones. These threats.md files
+    have no Section 2, so a zone's trust_level is its ZONES level."""
     components, flows, zones = [], [], {}
     for island in material["islands"]:
         for node in island["nodes"]:
-            layer = node["layer"]
-            components.append({"name": node["name"], "dfd_type": CC_KIND.get(node["stem"], "Process"),
-                               "maestro_layer": "L%d" % layer if layer else "Unclassified", "description": CC_ABOUT[node["stem"]]})
-            zones.setdefault(CC_ZONE[layer], []).append(node["name"])
+            components.append({"name": node["name"], "dfd_type": CC_KIND.get(node["stem"], "Process"), "description": CC_ABOUT[node["stem"]]})
+            zones.setdefault(CC_ZONE[node["layer"]], []).append(node["name"])
         for source, target in island["flows"]:
             data, protocol = CC_FLOW_DATA[label_below("cc:flow:%s" % island["nodes"][source]["name"], len(CC_FLOW_DATA))]
             flows.append({"source": island["nodes"][source]["name"], "destination": island["nodes"][target]["name"], "data": data, "protocol": protocol})
-    return dumps({"schema": "tachi.phase1-inventory/1", "components": components, "data_flows": flows,
-                  "trust_zones": [{"name": name, "components": zones[name]} for name in sorted(zones)]})
+    return dumps({"schema": "tachi.phase1-inventory/2", "components": components, "data_flows": flows,
+                  "trust_zones": [{"name": name, "components": zones[name], "trust_level": ZONE_LEVEL[name]} for name in sorted(zones)]})
 
 
 def chain_cap_files() -> dict:
@@ -5643,10 +5642,10 @@ def pr2r_planned(world: dict) -> list:
 
 def pr2r_inventory_text(world: dict) -> str:
     return dumps({
-        "schema": "tachi.phase1-inventory/1",
-        "components": [{"name": c["name"], "dfd_type": c["dfd"], "maestro_layer": "L%d" % c["layer"], "description": c["desc"]} for c in world["components"]],
+        "schema": "tachi.phase1-inventory/2",
+        "components": [{"name": c["name"], "dfd_type": c["dfd"], "description": c["desc"]} for c in world["components"]],
         "data_flows": [{"source": s, "destination": d, "data": data, "protocol": proto} for s, d, data, proto in world["flows"]],
-        "trust_zones": [{"name": z["name"], "components": list(z["members"])} for z in world["zones"]]})
+        "trust_zones": [{"name": z["name"], "components": list(z["members"]), "trust_level": z.get("label", z["level"])} for z in world["zones"]]})
 
 
 def pr2r_dispatches(world: dict, truncations: Sequence = ()) -> list:
@@ -5916,6 +5915,7 @@ def pr2r_provenance_expected(case: dict) -> str:
     counts = dict(prov["counts"], open=len(world["findings"]), resolved=len(world["resolved"]))
     counts["reused-id"] = len(flagged)
     counts = {key: counts[key] for key in ("open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id")}
+    counts.update(("likelihood_%s_%s" % (origin, level), 0) for origin in ("new", "carried") for level in ("high", "medium", "low"))  # zeros until T053
     planned = [d for d in dispatches if d["origin"] == "planned"]
     stateless = case["stateless"]
     summary = {

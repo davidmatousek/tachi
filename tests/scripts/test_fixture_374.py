@@ -38,9 +38,15 @@ Not here: chain formation on the fixture's chain material, which T115 and T116 t
 assemblers do with the PR 2 scenarios, which T095, T096, T108 and T109 test. No renderer exists yet, so none of the
 variants is run through one: T041 writes SC-4's goldens on them.
 
-**FR-24 ledger** (Feature 488: each moved pinned byte group, and the decision that moved it). Every ``baseline/``, ``run/``
-and ``architecture/`` byte, and the base set's digest, is unchanged: only ``expected-outcomes.json`` files moved, and
-``rules-upgrade/`` is new.
+**FR-24 ledger** (Feature 488: each moved pinned byte group, and the decision that moved it). PR 1 moved only
+``expected-outcomes.json`` files and added ``rules-upgrade/``. PR 2 moves the files named under inventory /2 below. Every
+``baseline/`` and ``architecture/`` byte, and the base set's digest, is unchanged.
+
+* Inventory /2 (pr2 section 1, FR-19): the ``inventory.json`` of ``chain-cap/main`` and of ``pr2-runs/{forms,truncation,
+  reissue-mark,reissue-no-mark}``: the schema string moves to /2, each component loses ``maestro_layer`` and each zone gains
+  ``trust_level``. ``PR2R_T148`` covers ``chain-cap/``, so it moves with it.
+* The check's counts (pr2 section 11): ``expected-outcomes.json`` of the four ``pr2-runs/`` provenance scenarios gains the six
+  ``likelihood_*`` keys, all zero until T053 counts them.
 
 * Every file with ``flag_reading``: the causes ``bound-removed``, ``trust-rule`` and ``rule-change`` are read out (S-3).
 * ``seeded-error``, ``legacy-format``, ``tagged/legacy-form``, ``tagged/s13-*``, ``ties/scorer``: every carried legacy row
@@ -589,10 +595,9 @@ def pr2_breaking(ids: list, risks: list) -> str:
 def pr2_derive_chains(threats: str, inventory: dict) -> dict:
     """S-3 and ADR-050 D13 over the committed files: finding set, links, assembly, deduplication, filter, folding, rank, surfacing."""
     table = pr2_transitions()
-    layer_of = {pr2_norm(c["name"]): c["maestro_layer"] for c in inventory["components"]}
     nodes = []
     for row in table_after(threats, "## 7. Recommended Actions"):
-        layer = re.match(r"L([1-7])\b", row["MAESTRO Layer"]) or re.fullmatch(r"L([1-7])", layer_of.get(pr2_norm(row["Component"]), ""))
+        layer = re.match(r"L([1-7])\b", row["MAESTRO Layer"])
         if prefix_of(row["Finding ID"]) in STRIDE and layer:  # STRIDE prefixes only, and a layer from L1 to L7
             nodes.append({"id": row["Finding ID"], "prefix": prefix_of(row["Finding ID"]), "layer": int(layer.group(1)),
                           "comp": pr2_norm(row["Component"]), "risk": row["Risk Level"]})
@@ -698,31 +703,34 @@ def test_pr2_the_chain_material_is_read_by_the_shipped_reference_set_reader(pr2_
 
 
 def test_pr2_the_inventory_follows_the_phase1_contract(committed, pr2_chain_cap):
-    """contracts/threat-model-records.md, 'Persisted Phase 1 tables': keys, sizes, enums, and every name a component."""
+    """contracts/pr2-detection.md section 1 (inventory /2): keys, sizes, enums, and every name a component."""
     inventory = pr2_chain_cap.inventory
-    assert set(inventory) == {"schema", "components", "data_flows", "trust_zones"} and inventory["schema"] == "tachi.phase1-inventory/1"
+    assert set(inventory) == {"schema", "components", "data_flows", "trust_zones"} and inventory["schema"] == "tachi.phase1-inventory/2"
     assert len(committed["chain-cap/main/run/tachi-build/phase1/inventory.json"]) <= 512 * 1024
     components = inventory["components"]
     assert 1 <= len(components) <= 500 and len(inventory["data_flows"]) <= 5000 and len(inventory["trust_zones"]) <= 200
     names = [pr2_norm(c["name"]) for c in components]
     assert len(set(names)) == len(names), "names are unique after casefolding and collapsing whitespace"
     for component in components:
-        assert set(component) == {"name", "dfd_type", "maestro_layer", "description"}
+        assert set(component) == {"name", "dfd_type", "description"}
         assert component["dfd_type"] in {"External Entity", "Process", "Data Store", "Data Flow"}
-        assert re.fullmatch(r"L[1-7]|Unclassified", component["maestro_layer"]) and len(component["description"]) <= 500
+        assert len(component["description"]) <= 500
         assert 1 <= len(component["name"]) <= 200 and not re.search(r"[\x00-\x1f]", component["name"])
     for flow in inventory["data_flows"]:
         assert set(flow) == {"source", "destination", "data", "protocol"} and len(flow["data"]) <= 200 and len(flow["protocol"]) <= 100
         assert pr2_norm(flow["source"]) in names and pr2_norm(flow["destination"]) in names
     listed = [name for zone in inventory["trust_zones"] for name in zone["components"]]
     assert sorted(listed) == sorted(c["name"] for c in components), "every component sits in one zone"
+    for zone in inventory["trust_zones"]:
+        assert set(zone) == {"name", "components", "trust_level"} and zone["trust_level"] == gen.ZONE_LEVEL[zone["name"]]
 
 
 def test_pr2_every_finding_names_a_component_of_the_inventory_and_its_layer(pr2_chain_cap):
-    layer_of = {pr2_norm(c["name"]): c["maestro_layer"] for c in pr2_chain_cap.inventory["components"]}
+    known = {pr2_norm(c["name"]) for c in pr2_chain_cap.inventory["components"]}
+    layer_of: dict = {}
     for row in pr2_chain_cap.rows:
-        layer = layer_of[pr2_norm(row["Component"])]
-        assert row["MAESTRO Layer"].startswith(layer) if layer != "Unclassified" else row["MAESTRO Layer"] == "Unclassified", row["Finding ID"]
+        name = pr2_norm(row["Component"])
+        assert name in known and layer_of.setdefault(name, row["MAESTRO Layer"]) == row["MAESTRO Layer"], row["Finding ID"]
     assert {r["Status"] for r in pr2_chain_cap.rows} == {"NEW"}
 
 
@@ -927,7 +935,7 @@ PR2R_NAMES = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees",
 PR2R_THREATS_MD = PR2R_NAMES[6:]
 PR2R_PROVENANCE = PR2R_NAMES[:4]
 PR2R_ROSTER_FILE = HERE.parents[1] / ".claude" / "skills" / "tachi-shared" / "references" / "agent-roster-shared.md"
-PR2R_T148 = ("5e57b76ca860f7d43f3121ac", 14, 471020)  # the digest, file count and size of chain-cap/ and id-reuse/; see the FR-24 ledger
+PR2R_T148 = ("5bffbc9f83498740eab8e4a1", 14, 463448)  # the digest, file count and size of chain-cap/ and id-reuse/; see the FR-24 ledger
 PR2R_BUILD = "run/tachi-build/"
 PR2R_KEY_OF_PREFIX = {"S": "S", "T": "T", "R": "R", "I": "I", "D": "D", "E": "E", "AG": "AG", "AGP": "AG", "TE": "AG", "LLM": "LLM", "OI": "LLM", "MI": "LLM"}
 PR2R_KEY_ORDER = ("S", "T", "R", "I", "D", "E", "AG", "LLM")
@@ -1179,15 +1187,15 @@ def test_pr2r_every_record_brief_and_table_passes_its_validator_and_agrees_with_
 
 @pytest.mark.parametrize("name", PR2R_PROVENANCE)
 def test_pr2r_the_phase_1_inventory_agrees_with_the_threat_model(pr2r_runs, committed, name):
-    """Section 1's components, with their layers, are the inventory's: the dispatch table and the chain script read the one, the check the other."""
+    """Section 1's components and Section 2's zones, with their trust labels, are the inventory's. The layers are Section 1's alone."""
     ns = pr2r_runs[name]
     rows = {row["Component"]: row for row in table_after(ns.threats, "### Components")}
     assert set(rows) == {c["name"] for c in ns.inventory["components"]}
     for component in ns.inventory["components"]:
         row = rows[component["name"]]
-        assert row["Type"] == component["dfd_type"] and row["MAESTRO Layer"].startswith(component["maestro_layer"] + " ")
-    zones = {row["Zone"]: [c.strip() for c in row["Components"].split(",")] for row in table_after(ns.threats, "### Trust Zones")}
-    assert zones == {zone["name"]: zone["components"] for zone in ns.inventory["trust_zones"]}
+        assert row["Type"] == component["dfd_type"] and "maestro_layer" not in component and re.match(r"L[1-7] ", row["MAESTRO Layer"])
+    zones = {row["Zone"]: (row["Trust Level"], [c.strip() for c in row["Components"].split(",")]) for row in table_after(ns.threats, "### Trust Zones")}
+    assert zones == {zone["name"]: (zone["trust_level"], zone["components"]) for zone in ns.inventory["trust_zones"]}
 
 
 # --------------------------------------------------------------------------- provenance (FR-N4.5, FR-N4.6, P-11)
@@ -1242,7 +1250,9 @@ def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_dispositi
                 counts["folded"] += 1
             elif local != finding_id:
                 counts["renumbered"] += 1
-    assert counts == {k: v for k, v in expected["counts"].items() if k != "reused-id"}
+    likelihood = {k: v for k, v in expected["counts"].items() if k.startswith("likelihood_")}
+    assert likelihood == dict.fromkeys(("likelihood_%s_%s" % (o, x) for o in ("new", "carried") for x in ("high", "medium", "low")), 0)  # until T053
+    assert counts == {k: v for k, v in expected["counts"].items() if k != "reused-id" and k not in likelihood}
 
 
 # --------------------------------------------------------------------------- the scenarios' own content

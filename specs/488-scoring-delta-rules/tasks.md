@@ -425,7 +425,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 - [X] T044 [US7] (W1 · D2 · senior-backend-engineer) The new module, pure and stdlib-only (pr2 §3):
   - `assign_layer`, `multi_agent` (with the tool-server rule), `classify_pattern` and `generate_agp`;
   - the closed data `ROUTE_NAMES` and `TOKEN_ROUTES`, with `route` (0.60 d) — scripts/tachi_maestro_rules.py
-- [ ] T044a [US7] (W0′ · D2 · senior-backend-engineer) After T048, beside T045, on `refs/488/d2` with the accepted contract. The module changes of the W0′ rulings (pr2 §3), test-first:
+- [X] T044a [US7] (W0′ · D2 · senior-backend-engineer) After T048, beside T045, on `refs/488/d2` with the accepted contract. The module changes of the W0′ rulings (pr2 §3), test-first:
   - a component's own words, found by scanning, for agents and for `persistent_state`;
   - the five stems and three added words, with a map of the changed tokens in the drift test until T055;
   - `AGP-` cells rated MEDIUM, MEDIUM, Medium, and the target of each pattern;
@@ -435,7 +435,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 
 ## Phase 2.1: PR 2 setup (drafted in PR 1's W2–W3; W0′)
 
-- [ ] T045 (W0′ · X · devops) After PR 1 merges, cut `488-detection` from `main` and push it. Open its draft PR titled `fix(488): detection rules for likelihood, delta and labels`, with "Closes #488". Cherry-pick T043, T044 and T046's accepted text (its named files, `data-model.md`, `spec.md` and ADR-047), and wire the module in the same commit (H6; architect M-6, team-lead W-10):
+- [X] T045 (W0′ · X · devops) After PR 1 merges, cut `488-detection` from `main` and push it. Open its draft PR titled `fix(488): detection rules for likelihood, delta and labels`, with "Closes #488". Cherry-pick T043, T044 and T046's accepted text (its named files, `data-model.md`, `spec.md` and ADR-047), and wire the module in the same commit (H6; architect M-6, team-lead W-10):
   - `tachi_maestro_rules.py` in `INSTALL_MANIFEST.md`'s three places, with the importer column and the import note;
   - `REQUIRED_SCRIPT_NAMES`, and `DISTRIBUTED_HELPERS` (the S-13 import-gate allowance), in `test_install_manifest_completeness.py`;
   - `REQUIRED_NOW` in `test_runtime_floor_374.py`. Commit this first; D4's T049a edits that file only on this commit;
@@ -443,7 +443,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - `test_maestro_rules.py` in `f374-offline` and `f374-py39-floor`, with `paths:`.
 
   T049 starts from `main` beside this task (0.25 d) — (git, GitHub), INSTALL_MANIFEST.md, tests/scripts/test_install_manifest_completeness.py, tests/scripts/test_runtime_floor_374.py, tests/scripts/coverage-f374.ini, .github/workflows/tachi-install-fidelity.yml
-- [ ] T046 [P] (W2–W3 · ADR · architect) Draft the PR 2 amendments during PR 1's W2 and W3, in the ADR lane's own worktree off PR 1's branch tip, never on PR 1's branch (H9). T045 cherry-picks the drafts after T042. The ADR lane marks them Accepted in its worktree once the PM confirms; T045 cherry-picks the accepted text; T048 records the acceptance (committed in T048a) (R2-L4):
+- [X] T046 [P] (W2–W3 · ADR · architect) Draft the PR 2 amendments during PR 1's W2 and W3, in the ADR lane's own worktree off PR 1's branch tip, never on PR 1's branch (H9). T045 cherry-picks the drafts after T042. The ADR lane marks them Accepted in its worktree once the PM confirms; T045 cherry-picks the accepted text; T048 records the acceptance (committed in T048a) (R2-L4):
   - ADR-018: the delta rule, which `baseline-correlation.md` states;
   - ADR-020: layers by name;
   - ADR-026: patterns in code;
@@ -451,13 +451,13 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - ADR-050 D4: the run grammar's new build files (`layers.json`, `agp.json`, `reassess/`) (architect H-2);
   - pr2 §7a item 1 names `checked.json`'s schema `tachi.reassess-checked/1`, with H-3's keys (architect ruling);
   - module-signatures: the optional `advisories` key and the new counts (0.45 d) — docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md, docs/architecture/02_ADRs/ADR-020-maestro-layer-classification.md, docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md, docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md, specs/374-large-architecture-pipeline-resilience/contracts/module-signatures.md, specs/488-scoring-delta-rules/contracts/pr2-detection.md
-- [ ] T047 [P] (W0′ · PM · product-manager) P-12's confirmation on public counts only: (a) must fire, (b) must not fire, (c) and (d) recorded, and the margin stated. A change to either threshold goes back to the PM before W1′ (0.10 d) — specs/488-scoring-delta-rules/test-results/p12-thresholds.md
-- [ ] T048 (W0′ · G · orchestrator) At W0′'s start, before any W0′ build task, run TW-ADR for PR 2: T046 accepted in the ADR lane's worktree, the record committed in T048a; M-2 to M-4 confirmed on 2026-12-21. Record T005a's answer, and re-check TW-0 on the measured basis after PR 1's actuals (0.05 d) — specs/488-scoring-delta-rules/test-results/gates.md
-- [ ] T048a (W0′ · G · orchestrator) At W0′'s end, integrate W0′'s lanes onto T045's commit as one commit: D2's T044a, D1's T049, D4's T049a, O3's T086 and F's T088. Use `git cherry-pick --no-commit` of each lane, then one commit. This commit must be green: no known-red set (R2-H1). Push it once (R2-L6), so that TW-CI sees the `/2` cascade on its own; W1′'s lanes branch from this commit and don't wait for the run. Record T047's thresholds, confirmed or re-ruled by the PM (L-8) (0.10 d) — specs/488-scoring-delta-rules/test-results/gates.md
+- [X] T047 [P] (W0′ · PM · product-manager) P-12's confirmation on public counts only: (a) must fire, (b) must not fire, (c) and (d) recorded, and the margin stated. A change to either threshold goes back to the PM before W1′ (0.10 d) — specs/488-scoring-delta-rules/test-results/p12-thresholds.md
+- [X] T048 (W0′ · G · orchestrator) At W0′'s start, before any W0′ build task, run TW-ADR for PR 2: T046 accepted in the ADR lane's worktree, the record committed in T048a; M-2 to M-4 confirmed on 2026-12-21. Record T005a's answer, and re-check TW-0 on the measured basis after PR 1's actuals (0.05 d) — specs/488-scoring-delta-rules/test-results/gates.md
+- [X] T048a (W0′ · G · orchestrator) At W0′'s end, integrate W0′'s lanes onto T045's commit as one commit: D2's T044a, D1's T049, D4's T049a, O3's T086 and F's T088. Use `git cherry-pick --no-commit` of each lane, then one commit. This commit must be green: no known-red set (R2-H1). Push it once (R2-L6), so that TW-CI sees the `/2` cascade on its own; W1′'s lanes branch from this commit and don't wait for the run. Record T047's thresholds, confirmed or re-ruled by the PM (L-8) (0.10 d) — specs/488-scoring-delta-rules/test-results/gates.md
 
 ## Phase 2.2: PR 2 foundational (W0′)
 
-- [ ] T049 (W0′ · D1 · senior-backend-engineer) The schemas and closed sets of pr2 §1, §4, §5, §8 and §9 that W1′'s lanes share, with their tests:
+- [X] T049 (W0′ · D1 · senior-backend-engineer) The schemas and closed sets of pr2 §1, §4, §5, §8 and §9 that W1′'s lanes share, with their tests:
   - inventory `/2`;
   - the optional `advisories` key in `check-handoff` and `stage-record`, and `ADVISORY_CODES`;
   - the six likelihood keys in `THREAT_MODEL_COUNTS`;
@@ -466,13 +466,13 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - the threat-model declared-path grammar (`_threat_model_declared`) gains `phase1/layers.json`, `phase1/agp.json` and `reassess/{plan.json, checked.json, inputs/<route>.json, returns/<route>.json, returns/<route>.retry.json}`. `<route>` is checked against `tachi_maestro_rules.ROUTE_NAMES`' closed set, restated as data in `tachi_parts` so that it imports nothing new. A test checks that every file of a full baseline run is declared (architect H-2). A test in `test_tachi_parts.py` asserts the restated set equals `tachi_maestro_rules.ROUTE_NAMES` (the module is on T045's commit) (R2-L3).
 
   `sections/2`, the item forms and the reference form move to T059a, which lands them with the joiner (R2-H1) (0.50 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
-- [ ] T049a [P] (W0′ · D4 · senior-backend-engineer) Keep the `/2` readers green in T049's integration commit (architect H-4):
+- [X] T049a [P] (W0′ · D4 · senior-backend-engineer) Keep the `/2` readers green in T049's integration commit (architect H-4):
   - check-threat-model.py's _component_layers reads each component's layer from the run's threats.md Section 1 components table, and attack-chains.py drops its inventory fallback and uses the finding's own layer (tachi_parsers.parse_finding_layers, already its first source); neither reads layers.json in W0′. T053 and T056 later move both reads to component_layers (R2-M1);
   - the synthetic inventories of `test_runtime_floor_374.py` and `test_tachi_stage.py` become `/2`. `test_runtime_floor_374.py`'s join world (`_join_values`, `_join_world`) and `test_tachi_stage.py`'s `sections/1` manifests stay as they are for T059a and T063. Edit `test_runtime_floor_374.py` only on T045's commit (H4);
   - test_chain_script.py's make_inventory writes inventory /2 (no component maestro_layer; each zone with trust_level); its "/9" wrong-schema cases stay (R2-H1 (a)).
 
   (0.20 d) — scripts/check-threat-model.py, scripts/attack-chains.py, tests/scripts/test_runtime_floor_374.py, tests/scripts/test_tachi_stage.py, tests/scripts/test_chain_script.py
-- [ ] T086 [P] (W0′ · O3 · senior-backend-engineer) F-374's contracts and pinned templates for PR 2's forms, landing in T049's integration commit (architect H-1):
+- [X] T086 [P] (W0′ · O3 · senior-backend-engineer) F-374's contracts and pinned templates for PR 2's forms, landing in T049's integration commit (architect H-1):
   - `dispatch-record-brief-shared.md`'s Phase 1 Inventory template becomes `/2`: zone `trust_level`, and no component `maestro_layer`;
   - `part-files.md` gains the optional `advisories` key, `ADVISORY_CODES` and the six likelihood counts;
   - `part-file-contract-shared.md`'s stage-record keys gain `advisories`, and its check line is updated (H7);
@@ -481,7 +481,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - orchestrator.md's inventory key list ("The inventory is a JSON object with exactly these keys:", lines 232–237) becomes /2 in the same commit: schema tachi.phase1-inventory/2; components without maestro_layer; trust_zones with trust_level (at most 200 characters, exactly as Section 2 will show it); and the character-limits test in test_contract_text_374.py expects four limits. Phase 1's layer-classification prose stays for T060 (architect R3-H1).
 
   (0.35 d) — .claude/agents/tachi/orchestrator.md, .claude/skills/tachi-shared/references/dispatch-record-brief-shared.md, .claude/skills/tachi-shared/references/part-file-contract-shared.md, specs/374-large-architecture-pipeline-resilience/contracts/part-files.md, tests/scripts/test_contract_text_374.py, tests/scripts/test_contract_text_488.py
-- [ ] T088 [P] (W0′ · F · tester) Regenerate every committed inventory fixture under inventory `/2` (`pr2-runs/{forms,truncation,reissue-mark,reissue-no-mark}`, `chain-cap`) from the generator. No `layers.json` is written (R2-M1). The `threats-md` fixtures wait for T088b (R2-H1). Attribute each moved byte (FR-24). Lands in T049's integration commit (architect H-4) (0.20 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/pr2-runs/, tests/scripts/fixtures/large_arch/chain-cap/, tests/scripts/test_fixture_374.py
+- [X] T088 [P] (W0′ · F · tester) Regenerate every committed inventory fixture under inventory `/2` (`pr2-runs/{forms,truncation,reissue-mark,reissue-no-mark}`, `chain-cap`) from the generator. No `layers.json` is written (R2-M1). The `threats-md` fixtures wait for T088b (R2-H1). Attribute each moved byte (FR-24). Lands in T049's integration commit (architect H-4) (0.20 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/pr2-runs/, tests/scripts/fixtures/large_arch/chain-cap/, tests/scripts/test_fixture_374.py
 
 **Checkpoint:** T048a's integration commit (T045, T049, T049a, T086, T088) is the base of W1′. D1, D2, D3, D4 and O3 build against it.
 
@@ -492,7 +492,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - `tachi.verdicts/1`;
   - `tachi.reassess-checked/1`, for `checked.json` (pr2 §11 has every key set, limit and shared function). Its keys: `schema`; `outcomes` as `{finding_id → {outcome, component, fields?, reason?, cause?}}`; `unassessed` as `[{finding_id, reason}]`; an `ignored` count; and `baseline_sha256`.
 
-  Also `REASSESS_FIXED_PROMPT`, the pass's fixed prompt, beside `FIXED_PROMPT`. It names the input path and `finding-format-shared.md`'s Re-assessment Reply section (architect M-9). Commit on D1's branch before D4's T062 starts (H4; R2-L2) (0.40 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
+  Also `REASSESS_FIXED_PROMPT`, the pass's fixed prompt, beside `FIXED_PROMPT`. It names the input path and `finding-format-shared.md`'s Re-assessment Reply section (architect M-9). And the shared names of pr2 §11 that T049 didn't need: `LAYER_NAMES`, `line_list` and `load_json_text` (found at T048a). Commit on D1's branch before D4's T062 starts (H4; R2-L2) (0.40 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
 
 ## Phase 2.3: User Story 6 — A likelihood I can explain (Priority: P1 · PR 2) · FR-10, FR-11
 
@@ -544,7 +544,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - it writes the `/2` item forms and the `agp.new` items from `agp.json`, and counts them in Sections 4a, 5 and 6;
   - Phase 1's prose states that the inventory's zones carry trust_level exactly as Section 2 will show it (the key list itself became /2 in T086) (P-5, L-12).
 
-  In the same commit, `test_contract_text_374.py`'s orchestrator pins that this task moves are updated (lines 4548 and 4549, the reference-form bullet naming `maestro_layer` and `pattern`; architect H-1). For T059a's forms, the `sections` and item-key pins (lines 2281 and 4361) follow, and `threat-model-records.md`'s section manifest becomes `tachi.sections/2` (R2-H1 (b)) (0.43 d) — .claude/agents/tachi/orchestrator.md, tests/scripts/test_contract_text_374.py, specs/374-large-architecture-pipeline-resilience/contracts/threat-model-records.md
+  In the same commit, `test_contract_text_374.py`'s orchestrator pins that this task moves are updated (lines 4548 and 4549, the reference-form bullet naming `maestro_layer` and `pattern`; architect H-1). For T059a's forms, the `sections` and item-key pins (lines 2281 and 4361) follow, and `threat-model-records.md`'s section manifest becomes `tachi.sections/2` (R2-H1 (b)), and its "Persisted Phase 1 tables" block becomes inventory `/2` (found at T048a) (0.43 d) — .claude/agents/tachi/orchestrator.md, tests/scripts/test_contract_text_374.py, specs/374-large-architecture-pipeline-resilience/contracts/threat-model-records.md
 
 ## Phase 2.5: User Story 5 — A delta I can trust (Priority: P1 · PR 2) · FR-12 to FR-16 (one unit)
 
@@ -556,7 +556,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - a baseline written by PR 1's renderer (S-17).
 
   Commit on F's branch as soon as it is done, for D4's T062 (H4) (0.40 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/arch-change/, tests/scripts/test_fixture_374.py
-- [ ] T088b (W1′ · F · tester) After T059 commits on D1's branch (H4): regenerate pr2-runs/threats-md and threats-md-legacy (sections.json and the parts' item forms) under /2, attributing each moved byte (FR-24) (0.10 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/pr2-runs/, tests/scripts/test_fixture_374.py
+- [ ] T088b (W1′ · F · tester) After T059 commits on D1's branch (H4): regenerate pr2-runs/threats-md and threats-md-legacy (sections.json and the parts' item forms) under /2, attributing each moved byte (FR-24). Once T053 counts the likelihoods, replace the six zeros that T088 wrote in `pr2-runs/*/expected-outcomes.json` and in `test_fixture_374.py` (found at T048a) (0.10 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/pr2-runs/, tests/scripts/test_fixture_374.py
 - [ ] T062 [US5] (W1′ · D4 · senior-backend-engineer) After T058, and once T061 is committed on F's branch (L-13). Test-first: pr2 §10's `test_reassessment_pass.py` cases, including US-5 #6: no Phase 2 brief holds carried data, and `reassess/inputs/` is absent until Phase 2's records are complete (0.40 d) — tests/scripts/test_reassessment_pass.py
 - [ ] T063 [US5] (W1′ · D4 · senior-backend-engineer) After D1's T049b. `reassess-plan` (pr2 §5):
   - S-1's facts through PR 1's `architecture_change`;
@@ -620,6 +620,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 ## Phase 2.6: PR 2 wiring and validation (W2′ exit to W4′)
 
 - [ ] T070 (W2′ · X · devops) Wire PR 2 in one commit (H6). The module itself was wired in T045:
+  - `INSTALL_MANIFEST.md`'s row for `tachi_maestro_rules.py`, which says that no shipped script imports it yet: name its importers (found at T048a);
   - the helper preflight list in `.claude/commands/tachi.compensating-controls.md` (O3 makes the `tachi.threat-model.md` one in T068);
   - the new test modules in both F-374 lists, with `paths:`, including ADR-018, which PR 2's drift checks read (architect M-7);
   - the orchestrator's permitted commands (`layers`, `reassess-plan`, `reassess-check`, `watch --pass reassess`) in `CLAUDE_PERMISSIONS.md`;
@@ -628,7 +629,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
     - `reassess/plan.json`, `reassess/inputs/` and `reassess/checked.json`, written by `tachi-stage.py`;
     - `reassess/returns/`, written by `tachi-orchestrator`.
 
-  (0.20 d) — .claude/commands/tachi.compensating-controls.md, .github/workflows/tachi-install-fidelity.yml, docs/standards/CLAUDE_PERMISSIONS.md
+  (0.20 d) — .claude/commands/tachi.compensating-controls.md, .github/workflows/tachi-install-fidelity.yml, docs/standards/CLAUDE_PERMISSIONS.md, INSTALL_MANIFEST.md
 - [ ] T071 (W2′ · G · orchestrator) Integrate W2′'s lanes (D1, D4, O3, X) onto T071a's commit by cherry-pick, commit, and push once for W1′ and W2′ (H5) (0.15 d) — specs/488-scoring-delta-rules/test-results/gates.md
 **W3′ rule (L-10):** a HIGH from T072 to T075 is fixed by FX before T076 and T077 start, in the files it names, with one push. Other findings wait for T079.
 

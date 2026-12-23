@@ -731,6 +731,13 @@ def test_the_unclassified_row_is_needed_when_a_finding_has_no_layer(world):
     assert len(found) == 1 and "Unclassified" in found[0]
 
 
+def test_section_1_gives_each_components_layer_by_its_casefolded_name_the_first_row_counting(chk):
+    table = ("### Components\n\n| Component | Type | MAESTRO Layer |\n|---|---|---|\n| Gate  Way | Process | L3 %s Agent Framework |\n"
+             "| gate way | Process | L4 %s Deployment Infrastructure |\n| Store | Data Store |  |\n" % (EM, EM))
+    assert chk._component_layers(table) == {"gate way": 3}   # the blank cell has no entry
+    assert chk._component_layers("### Components\n\n| Component | Type |\n|---|---|\n| Gateway | Process |\n") == {}
+
+
 def unclassify_s1(w):
     """The ``truncation`` run's S-1, a Low finding on edge-gateway (an L4 component), with both of its layer cells set to ``Unclassified``."""
     w.replace("| S-1 | NEW | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | edge-gateway | Unclassified |")

@@ -216,7 +216,7 @@ Using the extracted components, data flows, trust boundaries, and any technology
 
 ### Component Inventory (Intermediate Output)
 
-Before proceeding to Phase 2, persist this phase's intermediate output as a file, and print no copy of it. The inventory holds: (1) the component table (Name, DFD Type, MAESTRO Layer, Description), (2) the data flows, and (3) the trust zones, with the components in each. The detected format stays in your context, for the `input_format` field of the output frontmatter.
+Before proceeding to Phase 2, persist this phase's intermediate output as a file, and print no copy of it. The inventory holds: (1) the component table (Name, DFD Type, Description), (2) the data flows, and (3) the trust zones, with the components and the trust level of each. The detected format stays in your context, for the `input_format` field of the output frontmatter.
 
 **Self-Check**: Verify at least 1 component and 1 data flow have been identified. If either is missing, return `NO_COMPONENTS` error (see output schemas reference). Otherwise proceed to Phase 1a (if baseline present) or Phase 2.
 
@@ -231,10 +231,10 @@ Before proceeding to Phase 2, persist this phase's intermediate output as a file
 
 The inventory is a JSON object with exactly these keys:
 
-- `schema`: `tachi.phase1-inventory/1`.
-- `components`: one object for each component, with exactly `name`, `dfd_type` (`External Entity`, `Process`, `Data Store` or `Data Flow`), `maestro_layer` (`L1` to `L7`, or `Unclassified`) and `description` (at most 500 characters). No two names may match once case is ignored and spacing is collapsed, so qualify the later of two that would.
+- `schema`: `tachi.phase1-inventory/2`.
+- `components`: one object for each component, with exactly `name`, `dfd_type` (`External Entity`, `Process`, `Data Store` or `Data Flow`) and `description` (at most 500 characters). No two names may match once case is ignored and spacing is collapsed, so qualify the later of two that would.
 - `data_flows`: one object for each flow, with exactly `source` and `destination` (the flow's two ends, named as `components` names them), `data` (at most 200 characters) and `protocol` (at most 100 characters).
-- `trust_zones`: one object for each zone, with exactly `name` and `components` (names from `components`).
+- `trust_zones`: one object for each zone, with exactly `name`, `components` (names from `components`) and `trust_level` (the zone's label exactly as Section 2's Trust Zones table will show it: non-empty, at most 200 characters, with no tab or newline).
 
 ---
 

@@ -4874,7 +4874,9 @@ class RunDir(object):
 # The key set of ``tachi.check-handoff/1`` (``contracts/part-files.md`` section 6, fixed at rev. 3 by T088), with the counts and Phase 2's six batch counts
 # that ``check-threat-model.py`` writes into ``provenance.json``. ``attack-chains.json`` has ``null`` for counts, batches and error.
 HANDOFF_SCHEMA = "tachi.check-handoff/1"
-PROVENANCE_COUNTS = {"open": 12, "resolved": 3, "recorded": 9, "carried": 2, "rule": 1, "renumbered": 1, "folded": 0, "reused-id": 0}
+PROVENANCE_COUNTS = {"open": 12, "resolved": 3, "recorded": 9, "carried": 2, "rule": 1, "renumbered": 1, "folded": 0, "reused-id": 0,
+                     "likelihood_new_high": 0, "likelihood_new_medium": 0, "likelihood_new_low": 0,
+                     "likelihood_carried_high": 0, "likelihood_carried_medium": 0, "likelihood_carried_low": 0}
 PHASE2_BATCHES = {"planned": 6, "dispatched": 8, "done": 6, "retried": 2, "split": 1, "exhausted": 0}
 PROVENANCE_ERROR = {"code": "provenance", "message": "2 findings have no provenance entry: T-1, T-2", "finding_ids": ["T-1", "T-2"],
                     "remedy": "re-run /tachi.threat-model"}

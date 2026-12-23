@@ -1,12 +1,14 @@
-"""Contract-text drift tests for Feature 488, PR 1 (T028; FR-4, FR-9.1, FR-23).
+"""Contract-text drift tests for Feature 488 (PR 1: T028, FR-4, FR-9.1, FR-23; PR 2: T086, sections 4 on).
 
 The scoring rules that PR 1 changed are stated in skills, schemas, templates, the hand-kept adapter copy and the architecture documents.
-This module keeps those places in step. It reads text, and it never runs a script, writes a file or touches the network. Lane S3 starts
-it; PR 2 adds its sections later. The count keys are pinned in ``test_contract_text_374.py`` (T085).
+This module keeps those places in step. It reads text and imports the rules and part-contract modules; it never runs a script, writes a
+file or touches the network. PR 1's count keys are pinned in ``test_contract_text_374.py`` (T085). PR 2's sections pin what ``tachi_parts``
+holds for the layer and ``AGP-`` plan files, the advisories, the likelihood counts and the warning codes against PR 2's contract.
 
 Inputs (read-only; repository-relative): the files of ``SWEPT_DOCS`` and ``SWEPT_SCRIPTS`` below,
-``specs/488-scoring-delta-rules/contracts/pr1-scoring.md`` and ``tests/scripts/generate_large_arch_fixture.py`` (its renderer-form
-methodology only: the generator's other methodology text reproduces what an older release wrote).
+``specs/488-scoring-delta-rules/contracts/pr1-scoring.md``, ``contracts/pr2-detection.md`` in the same folder,
+``specs/374-large-architecture-pipeline-resilience/contracts/part-files.md`` and ``tests/scripts/generate_large_arch_fixture.py`` (its
+renderer-form methodology only: the generator's other methodology text reproduces what an older release wrote).
 
 ``docs/guides/CONSUMER_GUIDE_TACHI.md`` is outside the sweep: the maintainer keeps it unchanged. The ADRs are outside it too, because
 they keep their history under dated notes.
@@ -21,12 +23,13 @@ from pathlib import Path
 
 import pytest
 
-from .test_contract_text_374 import section_text, table_after, text_of, ticks
+from .test_contract_text_374 import PART_FILES_CONTRACT, PR2_DETECTION, feature_488_key_sets, section_text, table_after, text_of, ticks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-import tachi_scoring_rules as rules  # noqa: E402  -- after the sys.path mutation
+import tachi_parts  # noqa: E402  -- after the sys.path mutation
+import tachi_scoring_rules as rules  # noqa: E402
 
 SKILL = ".claude/skills/tachi-risk-scoring"
 REFERENCES = SKILL + "/references"
@@ -179,3 +182,73 @@ def test_the_legend_maps_each_retired_flag_to_its_successor():
     assert len(paragraph) == 1 and all("`%s`" % flag in paragraph[0] for flag in retired)
     assert "it is now `unchecked:reachability:rule-not-applied`" in paragraph[0]
     assert "The second becomes `corrected:cvss_base:bound-removed`" in paragraph[0]
+
+
+# =============================================================================
+# 4. PR 2: the layer and AGP- plan schemas equal pr2 section 11 (T086; T069 pins the pass's five)
+# =============================================================================
+
+# The Feature 488 key sets that exist from T049. The pass's own come with T049b.
+PLAN_KEY_SETS = ("layers", "layers-component", "agp-plan", "agp-facts", "agp-new", "agp-cells", "agp-resolved", "advisory")
+SCHEMA_CONSTANTS = ("INVENTORY_SCHEMA", "LAYERS_SCHEMA", "AGP_PLAN_SCHEMA")
+CLOSED_VALUES = ("LAYER_RULES", "AGP_PATTERNS", "AGP_CAUSES", "AGP_CONDITIONS", "CHANGE_STATES", "ADVISORY_CODES")
+
+
+def pr2_row(anchor: str, name: str) -> list:
+    """The one row of the pr2 contract's table after ``anchor`` whose first cell names ``name``."""
+    rows = [row for row in table_after(text_of(PR2_DETECTION), anchor, where=PR2_DETECTION).rows if name in ticks(row[0])]
+    assert len(rows) == 1, "%s: %d rows name %s" % (PR2_DETECTION, len(rows), name)
+    return rows[0]
+
+
+@pytest.mark.parametrize("name", PLAN_KEY_SETS)
+def test_a_key_set_equals_the_contract_s_table(name):
+    assert name in feature_488_key_sets()
+    required, optional = tachi_parts.KEY_SETS[name]
+    assert (sorted(required), optional) == (sorted(ticks(pr2_row("**Key sets** (`KEY_SETS` names", name)[1])), ())
+
+
+@pytest.mark.parametrize("constant", SCHEMA_CONSTANTS)
+def test_a_schema_s_value_cap_and_validator_equal_the_contract_s(constant):
+    _, value, cap, validator, _ = pr2_row("## 11. Key sets", constant)
+    number, unit = cap.split()
+    schema = getattr(tachi_parts, constant)
+    assert [schema] == ticks(value)
+    assert tachi_parts.MAX_DOCUMENT_BYTES[schema] == int(number) * {"KiB": 1024, "MiB": 1024 * 1024}[unit]
+    assert callable(getattr(tachi_parts, ticks(validator)[0]))
+
+
+@pytest.mark.parametrize("name", CLOSED_VALUES)
+def test_a_closed_list_equals_the_contract_s(name):
+    # A value cell may go on after a semicolon to say what one object also takes.
+    assert list(getattr(tachi_parts, name)) == ticks(pr2_row("**Closed values:**", name)[1].split(";")[0])
+
+
+# =============================================================================
+# 5. PR 2: the likelihood counts, the warning codes and the advisory codes (pr2 sections 8 and 9)
+# =============================================================================
+
+
+def test_the_six_likelihood_counts_are_the_last_of_the_threat_model_s():
+    lines = [line for line in text_of(PR2_DETECTION).splitlines() if line.startswith("`THREAT_MODEL_COUNTS` gains, last and in this order: ")]
+    assert len(lines) == 1
+    keys = ticks(lines[0].split("in this order: ", 1)[1].split(". ", 1)[0])
+    assert len(keys) == 6 and list(tachi_parts.THREAT_MODEL_COUNTS[-6:]) == keys
+
+
+def pr2_warning_codes() -> list:
+    return [ticks(row[0])[0] for row in table_after(text_of(PR2_DETECTION), "Each warning's detail is at most", where=PR2_DETECTION).rows]
+
+
+def test_the_four_warning_codes_are_the_last_of_the_provenance_check_s():
+    codes = pr2_warning_codes()
+    assert len(codes) == 4 and list(tachi_parts.HANDOFF_WARNING_CODES_BY_CHECK["provenance"][-4:]) == codes
+
+
+def test_part_files_names_the_new_warning_and_advisory_codes():
+    text = text_of(PART_FILES_CONTRACT)
+    warnings = [line for line in text.splitlines() if line.startswith("| `warnings` |") and "The codes are closed" in line]
+    advisories = [line for line in text.splitlines() if line.startswith("- **Advisories**")]
+    assert len(warnings) == 1 and len(advisories) == 1
+    assert not set(pr2_warning_codes()) - set(ticks(warnings[0]))
+    assert not set(tachi_parts.ADVISORY_CODES) - set(ticks(advisories[0]))
