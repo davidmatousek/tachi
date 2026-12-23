@@ -33,6 +33,10 @@ layer table, deduplicated through Section 4a, with a zero-finding row's state re
 with none, the highest live or Section 4c ID); ``coverage-gap:unrecovered:<reason>``; and ``correlation-member-repeated`` (a finding that two or more of
 Section 4a's groups list). A warning never ends the run.
 
+**What it notes** (FR-11; pr2 §8). The counts hold the likelihoods of the NEW and the carried findings, ``AGP-`` left out. On a run with a baseline, two
+large groups whose HIGH shares are far apart give the ``likelihood-calibration`` advisory: a ``NOTE`` line, the hand-off's optional ``advisories`` and the
+printed object's. It changes no rating, status or exit code.
+
 **Exit 2** is a usage or guard failure and writes nothing: a directory option that isn't one, a plan ID off the allow-list, a hand-off place that is missing
 or a link, a ``threats.md`` or baseline that can't be read or whose Section 7 the reference-set reader refuses, and a forbidden character in a value that
 this check takes (P0-4). Its codes are 0, 2, 4 and 5 (contracts/cli.md). A defect is 4 (``run_entry``'s), and writes no hand-off, so ``close`` refuses the run.
@@ -93,6 +97,9 @@ ALLOWED_PREFIXES = {row[0]: frozenset(prefix for prefix in (row[2], row[3]) if p
 FOLDS = {row[2]: row[3] for row in ROSTER_TABLE if row[3]}   # a prefix that Phase 3 re-prefixes: OI and MI into LLM, TE into AG
 
 CARRIED_STATUSES = ("UNCHANGED", "UPDATED")
+LIKELIHOODS = ("HIGH", "MEDIUM", "LOW")
+CALIBRATION_MIN_FINDINGS = 30   # pr2 §8 (P-12): each group needs this many findings,
+CALIBRATION_GAP_POINTS = 15     # and their HIGH shares must be this many percentage points apart
 MARK_LABEL = "**ID high-water mark**: "
 _H2 = re.compile(r" {0,3}## ")
 _MARK_VALUE = re.compile(r"`([^`]*)`[ \t\r]*")
@@ -545,6 +552,37 @@ def reissued(reference: Dict[str, Any], baseline: Optional[Baseline], statuses: 
 
 
 # =============================================================================
+# The likelihood counts and the calibration advisory (FR-11; pr2 §8)
+# =============================================================================
+
+def likelihood_counts(text: str, statuses: Dict[str, str]) -> Dict[str, int]:
+    """The six counts: the Likelihood cells of the eight category tables, for the NEW and the carried open findings, ``AGP-`` left out."""
+    counts = {"likelihood_%s_%s" % (group, level.lower()): 0 for group in ("new", "carried") for level in LIKELIHOODS}
+    for rows in tp.baseline_rows(tachi_parsers, text.encode("utf-8")).values():
+        for finding, row in rows.items():
+            status = statuses.get(finding)
+            group = "new" if status == "NEW" else "carried" if status in CARRIED_STATUSES else None
+            name = "likelihood_%s_%s" % (group, row.get("likelihood", "").lower())
+            if name in counts and not finding.startswith("AGP-"):
+                counts[name] += 1
+    return counts
+
+
+def calibration_advisory(counts: Dict[str, int]) -> Optional[str]:
+    """The ``likelihood-calibration`` advisory's fixed text, or ``None`` when a group is too small or the HIGH shares are close. The comparison is in
+    integers, so no rounding decides it."""
+    new, carried = (sum(counts["likelihood_%s_%s" % (group, level.lower())] for level in LIKELIHOODS) for group in ("new", "carried"))
+    high_new, high_carried = counts["likelihood_new_high"], counts["likelihood_carried_high"]
+    if min(new, carried) < CALIBRATION_MIN_FINDINGS or 100 * abs(high_new * carried - high_carried * new) < CALIBRATION_GAP_POINTS * new * carried:
+        return None
+    share_new, share_carried = (_percentages((high, total - high))[0][0] for high, total in ((high_new, new), (high_carried, carried)))
+    return ("%d of %d new findings are rated HIGH for likelihood (%s%%), against %d of %d carried findings (%s%%). The difference may be legitimate: "
+            "the new findings may be of a different kind. Older ratings may also predate the rubric in "
+            ".claude/skills/tachi-shared/references/severity-bands-shared.md. No rating was changed. To check, compare a few HIGH and a few MEDIUM "
+            "findings of each group with the rubric." % (high_new, new, share_new, high_carried, carried, share_carried))
+
+
+# =============================================================================
 # Section 6 (FR-E.10)
 # =============================================================================
 
@@ -598,21 +636,21 @@ def _group_rows(text: str) -> Dict[str, Dict[str, str]]:
     return rows
 
 
-def section_6_mismatches(text: str, reference: Dict[str, Any], groups: Sequence[Dict[str, Any]], component_layer: Dict[str, int]) -> List[str]:
+def section_6_mismatches(text: str, reference: Dict[str, Any], groups: Sequence[Dict[str, Any]]) -> List[str]:
     """FR-E.10: each cell of Section 6's risk table and layer table that disagrees with the reference set, as a detail for ``section6:mismatch``.
 
     The counts are deduplicated, as ``output-schemas.md`` has them: a correlation group is one unit at its group risk level, in the layer of its component
-    (Section 4a's cells; Section 1's layers), and the raw count follows in parentheses where it differs. A zero-finding layer row's state is
+    (Section 4a's cells; the layers of :func:`tachi_parsers.parse_finding_layers` and ``component_layers``, pr2 §6), and the raw count follows in
+    parentheses where it differs. A zero-finding layer row's state is
     ``classify_maestro_coverage_state``'s reading of the cell (ADR-047 D2), never a re-derivation from Section 1."""
     layers_of = tachi_parsers.parse_finding_layers(text)
+    by_component = tachi_parsers.component_layers(text)   # None: Section 1 has no layer column, and each finding's own rows hold its layer
     risk_of: Dict[str, str] = {}
     layer_of: Dict[str, int] = {}
     for row in reference["open"]:
         canonical = tp.canonical_finding_id(row["id"])
         risk_of[canonical] = _level(row["risk_level"]) or "Note"
-        cell = layers_of.get(canonical)
-        # ADR-050 D2: a link of the chain is passed over only when it holds no value, so a non-layer cell such as `Unclassified` decides (S1P-A119)
-        layer_of[canonical] = _layer_number(cell) if str(cell or "").strip() else component_layer.get(_fold(row["component"]), 0)
+        layer_of[canonical] = _layer_number(layers_of.get(canonical))   # no entry, and `Unclassified`, count as no layer
     group_of = {member: group for group in groups for member in group["members"] if member in risk_of}
     cells = _group_rows(text)
     units: List[Tuple[str, int]] = []
@@ -625,7 +663,8 @@ def section_6_mismatches(text: str, reference: Dict[str, Any], groups: Sequence[
             done.add(group["group_id"])
             row = cells.get(group["group_id"], {})
             risk = _level(row.get("Risk Level")) or max((risk_of[m] for m in group["members"] if m in risk_of), key=lambda lv: tp.RISK_LEVELS[::-1].index(lv))
-            units.append((risk, component_layer.get(_fold(row.get("Component", "")), 0) or layer_of[group["primary"]]))
+            own = 0 if by_component is None else _layer_number(by_component.get(_fold(row.get("Component", ""))))
+            units.append((risk, own or layer_of[group["primary"]]))
     mismatches: List[str] = []
 
     def disagree(table: str, row: str, column: str, cell: str, expected: str) -> None:
@@ -707,17 +746,6 @@ def _error(code: str, what: str, ids: Sequence[str], finding_ids: bool, remedy: 
     return {"code": code, "message": message, "finding_ids": ordered[:MAX_LISTED] if finding_ids else [], "remedy": remedy}
 
 
-def _component_layers(text: str) -> Dict[str, int]:
-    """Each component's layer number, from Section 1's components table (FR-19): a blank cell has no entry, the first row of a name counts, and a file
-    with no MAESTRO Layer column gives none."""
-    found: Dict[str, int] = {}
-    for row in tachi_parsers.parse_markdown_table(text, "### Components"):
-        cell = row.get("MAESTRO Layer", "")
-        if cell:
-            found.setdefault(_fold(row.get("Component", "")), _layer_number(cell))
-    return found
-
-
 def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[Provenance], planned: Optional[Dict[str, List[str]]]) -> Optional[Dict[str, Any]]:
     """The first failed rule, in D12's order, or ``None``."""
     if not data.record_stems and not data.listing_problems:
@@ -773,13 +801,16 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
     statuses = provenance.statuses if provenance is not None else {tp.canonical_finding_id(r["id"]): r.get("delta_status") or "NEW" for r in reference["open"]}
     flagged = reissued(reference, baseline, statuses)
     counts["reused-id"] = len(flagged)
+    counts.update(likelihood_counts(text, statuses))
+    calibration = calibration_advisory(counts) if baseline is not None else None
+    advisories = [] if calibration is None else [{"code": "likelihood-calibration", "detail": calibration}]
     warnings: List[Dict[str, str]] = []
     for dsp, record in sorted(data.records.items()):
         if record["origin"] == "coverage-gap" and record["status"] == "unrecovered":
             warnings.append(tp.record_warning("coverage-gap:unrecovered:%s" % record["reason"], "%s, component %s" % (dsp, _safe(record["scope"]["components"][0], 120))))
     open_ids = [tp.canonical_finding_id(row["id"]) for row in reference["open"]]
     correlation = tachi_parsers.parse_correlation_groups(text, open_ids)
-    for detail in section_6_mismatches(text, reference, correlation["groups"], _component_layers(text)):
+    for detail in section_6_mismatches(text, reference, correlation["groups"]):
         warnings.append(tp.record_warning("section6:mismatch", detail))
     if flagged:
         warnings.append(tp.record_warning("id:reissued", "%d NEW finding%s reuse%s an ID of the baseline or sit%s at or below its high-water mark; %s" % (
@@ -796,6 +827,8 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
     if error is not None:
         error["message"] = tp.shorten("%s: %s" % (STAGE, error["message"]), 2000)
         document["error"] = error
+    if advisories:
+        document["advisories"] = advisories
     tp.validate_check_handoff(document)
     try:
         os.makedirs(handoff, exist_ok=True)
@@ -803,11 +836,13 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
     except OSError as exc:
         raise _stop(2, "checks/provenance.json could not be written (%s)" % (exc.strerror or "error"), "re-run the command") from None
     sys.stdout.write(tp.dump_json({"status": document["status"], "counts": counts, "batches": document["batches"], "warnings": document["warnings"],
-                                   "error": document["error"]}))
+                                   "advisories": advisories, "error": document["error"]}))
     if error is not None:
         raise _stop(4, error["message"][len(STAGE) + 2:], error["remedy"])
     for warning in warnings:
         sys.stderr.write("WARNING %s: %s\n" % (warning["code"], warning["detail"]))
+    for advisory in advisories:
+        sys.stderr.write("NOTE %s: %s\n" % (advisory["code"], advisory["detail"]))
     return 5 if warnings else 0
 
 

@@ -66,9 +66,9 @@ finding:
       - MEDIUM
       - HIGH
     description: >
-      Assessed probability of exploitation using OWASP likelihood
-      factors (skill level, motive, opportunity, size, ease of
-      discovery, ease of exploit, awareness, intrusion detection).
+      Assessed probability of exploitation, rated by the Likelihood Rubric in
+      .claude/skills/tachi-shared/references/severity-bands-shared.md
+      (attacker access, preconditions and known techniques).
 
   impact:
     type: string

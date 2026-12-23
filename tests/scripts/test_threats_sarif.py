@@ -368,9 +368,9 @@ def test_refusal_a_forbidden_character_in_a_name_it_writes_into_the_location_nev
     and the PR 1 renderers refuse these at intake too (their scope places); a generator that only had the output backstop would exit 4, so
     either code passes. What may not happen is a write: the file holds no forbidden character, and an earlier one is as it was."""
     text = make_threats_md()
-    assert E3_ROW in text
+    assert E3_ROW in text and "| edge-gateway | Process | L4" in text
     edits = {"component": (E3_ROW, E3_ROW.replace("edge-gateway", "edge" + char + "-gateway")),
-             "layer": (E3_ROW, E3_ROW.replace("L4", "L4" + char)),
+             "layer": ("| edge-gateway | Process | L4", "| edge-gateway | Process | L4" + char),   # Section 1's cell, the layer's one source (FR-19)
              "zone": ("| Edge DMZ | Semi-trusted |", "| Edge" + char + " DMZ | Semi-trusted |")}
     old, new = edits[cell]
     project = Project(generator, tmp_path, threats_text=text.replace(old, new))

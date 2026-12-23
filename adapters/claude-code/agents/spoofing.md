@@ -75,7 +75,7 @@ Each finding produced by this agent conforms to `../../../schemas/finding.yaml` 
 | `category` | Always `spoofing` | `spoofing` |
 | `component` | Name of the External Entity or Process under analysis | `LLM Agent Orchestrator` |
 | `threat` | Specific spoofing threat description — what the attacker does and what trust assumption they violate | `Attacker forges service identity tokens to impersonate the MCP Tool Server when communicating with the LLM Agent Orchestrator, because mutual authentication is not enforced on the inter-service channel` |
-| `likelihood` | Assessed using OWASP factors: attacker skill level, availability of tools, opportunity window, detection difficulty | `HIGH` |
+| `likelihood` | Rated by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md` | `HIGH` |
 | `impact` | Assessed using OWASP factors: loss of confidentiality, integrity, accountability; financial and reputation damage | `HIGH` |
 | `risk_level` | Computed from OWASP 3x3 matrix (likelihood x impact) | `Critical` |
 | `mitigation` | Actionable countermeasure — specific technology or configuration, not generic advice | `Enforce mutual TLS (mTLS) with certificate pinning between the LLM Agent Orchestrator and MCP Tool Server; validate service identity claims using signed JWTs with RS256 and audience restriction` |

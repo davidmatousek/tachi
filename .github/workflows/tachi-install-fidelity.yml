@@ -215,6 +215,12 @@ on:
       #     f374-py39-floor. Its other inputs match entries above: scripts/*.py,
       #     the skill references, the agents and the shipped examples ---
       - tests/scripts/test_maestro_rules.py           # F-488 (T043) — the layer, pattern, AGP- and routing rules
+      # --- Feature 488, PR 2 (T057): the two pattern modules join the same two
+      #     jobs, with their fixtures. Their other inputs match entries above:
+      #     scripts/*.py, schemas/** and the shipped examples ---
+      - tests/scripts/test_pattern_synthesis.py       # F-488 (T057) — synthesis through the rules module
+      - tests/scripts/test_pattern_classification_rules.py   # F-488 (T057) — the rule table's invariants
+      - tests/scripts/fixtures/pattern_synthesis/**   # F-488 (T057) — test_pattern_synthesis.py's architectures
   push:
     branches: [main]
     paths: *fidelity_paths
@@ -378,6 +384,8 @@ jobs:
             tests/scripts/test_trust_resolver.py \
             tests/scripts/test_scoring_rules_488.py \
             tests/scripts/test_maestro_rules.py \
+            tests/scripts/test_pattern_synthesis.py \
+            tests/scripts/test_pattern_classification_rules.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \
@@ -435,6 +443,8 @@ jobs:
             tests/scripts/test_trust_resolver.py \
             tests/scripts/test_scoring_rules_488.py \
             tests/scripts/test_maestro_rules.py \
+            tests/scripts/test_pattern_synthesis.py \
+            tests/scripts/test_pattern_classification_rules.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \

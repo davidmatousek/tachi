@@ -731,23 +731,52 @@ def test_the_unclassified_row_is_needed_when_a_finding_has_no_layer(world):
     assert len(found) == 1 and "Unclassified" in found[0]
 
 
-def test_section_1_gives_each_components_layer_by_its_casefolded_name_the_first_row_counting(chk):
-    table = ("### Components\n\n| Component | Type | MAESTRO Layer |\n|---|---|---|\n| Gate  Way | Process | L3 %s Agent Framework |\n"
-             "| gate way | Process | L4 %s Deployment Infrastructure |\n| Store | Data Store |  |\n" % (EM, EM))
-    assert chk._component_layers(table) == {"gate way": 3}   # the blank cell has no entry
-    assert chk._component_layers("### Components\n\n| Component | Type |\n|---|---|\n| Gateway | Process |\n") == {}
+def relayer_s1(w, layer):
+    """The ``truncation`` run's S-1, a Low finding on edge-gateway (an L4 component), with both of its own rows' layer cells set to ``layer``."""
+    w.replace("| S-1 | NEW | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | edge-gateway | %s |" % layer)
+    w.replace("| S-1 | NEW | Spoofing | — | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | Spoofing | — | edge-gateway | %s |" % layer)
 
 
-def unclassify_s1(w):
-    """The ``truncation`` run's S-1, a Low finding on edge-gateway (an L4 component), with both of its layer cells set to ``Unclassified``."""
-    w.replace("| S-1 | NEW | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | edge-gateway | Unclassified |")
-    w.replace("| S-1 | NEW | Spoofing | — | edge-gateway | L4 — Deployment Infrastructure |", "| S-1 | NEW | Spoofing | — | edge-gateway | Unclassified |")
+def drop_layer_column(w):
+    """A ``threats.md`` from before Section 1 had the column (pr2 §6, ruling 13): its findings keep their own rows' layers."""
+    path = w.run / "threats.md"
+    head, rest = path.read_text(encoding="utf-8").split("### Components\n", 1)
+    table, tail = rest.split("\n### ", 1)
+    assert "| MAESTRO Layer |" in table
+    rows = [line.split("|") for line in table.split("\n")]
+    table = "\n".join("|".join(cells[:3] + cells[4:] if len(cells) > 4 else cells) for cells in rows)
+    path.write_text(head + "### Components\n" + table + "\n### " + tail, encoding="utf-8")
 
 
-def test_a_finding_whose_layer_cells_say_unclassified_is_counted_unclassified_s1p_a119(world):
+def blank_layer_column(w):
+    """Section 1 keeps its MAESTRO Layer column, with no layer in any row."""
+    path = w.run / "threats.md"
+    head, rest = path.read_text(encoding="utf-8").split("### Components\n", 1)
+    table, tail = rest.split("\n### ", 1)
+    table, blanked = re.subn(r"(?m)^(\|[^|]*\|[^|]*\|) L[1-7][^|]*\|", r"\1  |", table)
+    assert blanked
+    path.write_text(head + "### Components\n" + table + "\n### " + tail, encoding="utf-8")
+
+
+def test_an_empty_layer_column_and_no_layer_column_are_read_differently(world):
+    w = world("forms")
+    drop_layer_column(w)   # no column: each finding's own rows hold its layer, and Section 6 agrees with them
+    result = w.check()
+    assert result.code == 0 and mismatches(result) == [], (result.code, mismatches(result))
+
+
+def test_a_column_with_no_layer_in_it_leaves_every_finding_unclassified(world):
+    w = world("forms")
+    blank_layer_column(w)   # the column is there, so the findings' own cells aren't read, for a correlation group neither
+    found = mismatches(w.check())
+    assert any("Unclassified" in f for f in found) and any("L3" in f and "'21'" in f and "gives '0'" in f for f in found), found
+
+
+def test_a_file_with_no_section_1_column_counts_a_finding_whose_cells_say_unclassified_there_s1p_a119(world):
     # ADR-050 D2's chain falls back to the component's layer only when no cell holds a value; `Unclassified` is a value (a cell the contract allows).
     w = world("truncation")
-    unclassify_s1(w)
+    drop_layer_column(w)
+    relayer_s1(w, "Unclassified")
     w.replace("| L4 — Deployment Infrastructure | 4 | Critical |", "| L4 — Deployment Infrastructure | 3 | Critical |\n| Unclassified | 1 | Low |")
     result = w.check()
     assert result.code == 0 and mismatches(result) == [], (result.code, mismatches(result))
@@ -755,11 +784,31 @@ def test_a_finding_whose_layer_cells_say_unclassified_is_counted_unclassified_s1
 
 def test_a_section_6_that_keeps_an_unclassified_finding_in_its_components_layer_is_a_mismatch_s1p_a119(world):
     w = world("truncation")
-    unclassify_s1(w)
+    drop_layer_column(w)
+    relayer_s1(w, "Unclassified")
     result = w.check()   # Section 6 still counts S-1 at L4 and has no Unclassified row
     found = mismatches(result)
     assert result.code == 5 and found, (result.code, result.out)
     assert any("Unclassified" in f for f in found) and any("L4" in f for f in found), found
+
+
+@pytest.mark.parametrize("cells", ["L2 — Data Operations", "Unclassified"])
+def test_section_6_counts_a_finding_in_its_components_section_1_layer_not_its_own_rows(world, cells):
+    w = world("truncation")   # its inventory is /2, which holds no layer: Section 1 of threats.md is the one source (pr2 §6)
+    inventory = json.loads((w.build / "phase1" / "inventory.json").read_text(encoding="utf-8"))
+    assert inventory["schema"] == "tachi.phase1-inventory/2" and not any("maestro_layer" in c for c in inventory["components"])
+    relayer_s1(w, cells)
+    result = w.check()
+    assert result.code == 0 and mismatches(result) == [], (result.code, mismatches(result))
+
+
+@pytest.mark.parametrize("cell,row", [("L2 — Data Operations", "L2"), ("", "Unclassified")], ids=["another-layer", "no-entry"])
+def test_a_component_layer_that_section_6_does_not_follow_is_a_mismatch(world, cell, row):
+    w = world("truncation")   # the findings' own rows still say L4, and Section 6 agrees with them, not with Section 1
+    w.replace("| edge-gateway | Process | L4 — Deployment Infrastructure |", "| edge-gateway | Process | %s |" % cell)
+    result = w.check()
+    found = mismatches(result)
+    assert result.code == 5 and any(row in f for f in found) and any("L4" in f for f in found), (result.code, found)
 
 
 def test_a_correlation_group_counts_once_at_its_group_risk_level(world):
@@ -779,6 +828,109 @@ def test_a_finding_that_two_groups_list_warns_once_and_changes_no_count(world):
     assert result.code == 5 and result.codes == ["correlation-member-repeated"]
     detail = result.printed["warnings"][0]["detail"]
     assert "I-1" in detail and detail.startswith("1 finding")
+
+
+# =============================================================================
+# The likelihood counts and the calibration advisory (FR-11; pr2 §8)
+# =============================================================================
+
+LIKELIHOODS = ("HIGH", "MEDIUM", "LOW")
+
+
+def rate(w, level_of):
+    """Set every open finding's Likelihood cell, in the eight category tables, to ``level_of(finding ID, its oracle status)``."""
+    findings, rated, column = w.expected["provenance"]["findings"], [], None
+    path = w.run / "threats.md"
+    lines = path.read_text(encoding="utf-8").split("\n")
+    for index, line in enumerate(lines):
+        cells = line.split("|")
+        if " Likelihood " in cells:
+            column = cells.index(" Likelihood ")
+        elif not line.startswith("|"):
+            column = None
+        elif column is not None and cells[1].strip() in findings:
+            finding = cells[1].strip()
+            cells[column] = " %s " % level_of(finding, findings[finding]["status"])
+            lines[index] = "|".join(cells)
+            rated.append(finding)
+    assert sorted(rated) == sorted(findings), "every open finding has one category-table row"
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def likelihood_counts(w, level_of):
+    """What the six counts must be: by the oracle's statuses, without ``AGP-``, with no baseline's cell and no resolved finding."""
+    counts = {"likelihood_%s_%s" % (group, level.lower()): 0 for group in ("new", "carried") for level in LIKELIHOODS}
+    for finding, item in w.expected["provenance"]["findings"].items():
+        if not finding.startswith("AGP-"):
+            counts["likelihood_%s_%s" % ("new" if item["status"] == "NEW" else "carried", level_of(finding, item["status"]).lower())] += 1
+    return counts
+
+
+def skewed(finding, status):
+    return "HIGH" if status == "NEW" else "LOW"
+
+
+def test_the_six_counts_are_the_new_and_carried_likelihoods_without_agp(world):
+    def mixed(finding, status):
+        return "HIGH" if finding.startswith("AGP-") else LIKELIHOODS[int(finding.split("-")[1]) % 3]
+
+    w = world("forms")
+    rate(w, mixed)
+    result = w.check()
+    wanted = likelihood_counts(w, mixed)
+    assert sum(wanted.values()) == 41 and {s for s in (i["status"] for i in w.expected["provenance"]["findings"].values())} == {"NEW", "UNCHANGED", "UPDATED"}
+    assert {name: result.printed["counts"][name] for name in wanted} == wanted
+    assert {name: result.handoff["counts"][name] for name in wanted} == wanted
+
+
+def test_a_skewed_baseline_run_gives_the_advisory_and_changes_no_rating_status_or_exit_code(world, chk, monkeypatch):
+    monkeypatch.setattr(chk, "CALIBRATION_MIN_FINDINGS", 5)   # the world has 8 NEW findings; test_likelihood_rubric.py holds the real minimum
+    w = world("forms")
+    rate(w, skewed)
+    before = (w.run / "threats.md").read_bytes()
+    result = w.check()
+    assert result.code == 0 and result.printed["status"] == "pass" and result.printed["warnings"] == [], result.err
+    advisories = result.printed["advisories"]
+    assert [a["code"] for a in advisories] == ["likelihood-calibration"]
+    detail = advisories[0]["detail"]
+    assert detail.startswith("8 of 8 new findings are rated HIGH for likelihood (100.0%), against 0 of 33 carried findings (0.0%).")
+    assert "The difference may be legitimate" in detail
+    assert "Older ratings may also predate the rubric in .claude/skills/tachi-shared/references/severity-bands-shared.md." in detail
+    assert "No rating was changed. To check, compare" in detail
+    assert "NOTE likelihood-calibration: %s\n" % detail in result.err and "WARNING" not in result.err
+    assert result.handoff["advisories"] == advisories and result.handoff["status"] == "pass"
+    tp.validate_check_handoff(result.handoff)
+    assert (w.run / "threats.md").read_bytes() == before
+
+
+def test_an_advisory_beside_a_warning_leaves_the_warnings_status_and_exit_code(world, chk, monkeypatch):
+    monkeypatch.setattr(chk, "CALIBRATION_MIN_FINDINGS", 5)
+    w = world("forms")
+    rate(w, skewed)
+    w.replace("| High | 6 (10 raw) | 18.2% |", "| High | 7 (10 raw) | 18.2% |")
+    result = w.check()
+    assert result.code == 5 and result.printed["status"] == "warn" and result.codes == ["section6:mismatch"]
+    assert [a["code"] for a in result.printed["advisories"]] == ["likelihood-calibration"]
+
+
+def test_a_run_whose_new_group_is_under_the_minimum_gives_no_advisory_and_no_key(world):
+    w = world("forms")
+    rate(w, skewed)
+    result = w.check()
+    assert result.code == 0 and result.printed["advisories"] == [] and "advisories" not in result.handoff and "NOTE" not in result.err
+
+
+def test_a_run_with_no_baseline_counts_new_findings_only_and_is_not_evaluated(world, chk, monkeypatch):
+    monkeypatch.setattr(chk, "CALIBRATION_MIN_FINDINGS", 0)   # with no floor, only the baseline's absence can keep the advisory quiet
+    monkeypatch.setattr(chk, "CALIBRATION_GAP_POINTS", 0)
+    w = world("truncation")
+    assert w.baseline is None
+    rate(w, skewed)
+    result = w.check()
+    wanted = likelihood_counts(w, skewed)
+    assert wanted["likelihood_new_high"] > 0 and not any(wanted[name] for name in wanted if "carried" in name)
+    assert result.code == 0 and {name: result.printed["counts"][name] for name in wanted} == wanted
+    assert result.printed["advisories"] == [] and "advisories" not in result.handoff
 
 
 # =============================================================================

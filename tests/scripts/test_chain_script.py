@@ -1004,6 +1004,18 @@ def test_set_a_finding_on_an_unclassified_layer_is_left_out(chains, tmp_path, ce
     assert listing(doc) == PATH3_LISTING and record["value"] == PATH3_RECORD
 
 
+def test_set_a_blank_section_7_cell_takes_the_components_layer_from_section_1(chains, tmp_path):
+    """A finding's layer is its component's (FR-19, pr2 §6), so the path of three chains although no Section 7 row says a layer."""
+    findings = [F("T-1", "ingest-gateway", 5, "High", cell=""), F("T-2", "policy-checker", 6, "Medium", cell=""),
+                F("E-1", "agent-core", 3, "Critical", cell="")]
+    table = ["## 1. System Overview", "", "### Components", "", "| Component | Type | MAESTRO Layer | Description |", "|---|---|---|---|"]
+    table += ["| %s | Process | %s | A component. |" % (f.comp, layer_cell(f.layer)) for f in findings] + ["", ""]
+    text = make_threats(findings).replace("## 5. Coverage Matrix", "\n".join(table) + "## 5. Coverage Matrix", 1)
+    project = Project(tmp_path, findings, flows=[("ingest-gateway", "policy-checker"), ("policy-checker", "agent-core")], threats=text)
+    flow, doc, record = observe(chains, project)
+    assert listing(doc) == PATH3_LISTING and record["value"] == PATH3_RECORD
+
+
 def test_set_component_names_compare_after_casefolding_and_collapsing_whitespace(chains, tmp_path):
     """'Gateway  Node', 'gateway node' and 'GATEWAY NODE' are one component (ADR-050 D13): the flow is found."""
     findings = [F("I-1", "Gateway  Node", 3, "High"), F("I-2", "Portal Node", 7, "Critical")]

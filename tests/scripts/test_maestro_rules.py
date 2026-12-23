@@ -25,6 +25,7 @@ import tachi_parsers  # noqa: E402
 import tachi_parts  # noqa: E402
 
 PATTERN_REFERENCE = ROOT / ".claude/skills/tachi-shared/references/maestro-agentic-patterns-shared.md"
+LAYER_REFERENCE = ROOT / ".claude/skills/tachi-shared/references/maestro-layers-shared.md"
 DISPATCH_REFERENCE = ROOT / ".claude/skills/tachi-orchestration/references/dispatch-rules.md"
 CORRELATION_REFERENCE = ROOT / ".claude/skills/tachi-orchestration/references/baseline-correlation.md"
 AGENTS = ROOT / ".claude/agents/tachi"
@@ -716,33 +717,16 @@ def _reference():
     return PATTERN_REFERENCE.read_text(encoding="utf-8")
 
 
-# pr2 §3's token changes, until T055 writes them into the reference: the module's stem for the reference's word, and
-# the added words. test_the_token_lists_are_the_contracts states the module's side.
-REFERENCE_WORDS = {"collud*": "collude", "gradual*": "gradual", "cascad*": "cascade", "impersonat*": "impersonate",
-                   "monopol*": "monopol"}
-ADDED_WORDS = ("coordinated", "jointly", "collusion")
-
-
-def _as_the_reference_words_them(rule):
-    conditions = dict(rule["match_conditions"])
-    if "description_contains" in conditions:
-        conditions["description_contains"] = [REFERENCE_WORDS.get(token, token)
-                                              for token in conditions["description_contains"]
-                                              if token not in ADDED_WORDS]
-    return dict(rule, match_conditions=conditions)
-
-
 def test_rules_equal_the_reference_yaml():
     text = _reference()
     stated = yaml.safe_load(re.search(r"```yaml\n(rules:.*?)```", text, re.S).group(1))["rules"]
+    assert [dict(rule) for rule in rules.RULES] == stated
+    assert [rule["priority"] for rule in rules.RULES] == sorted({rule["priority"] for rule in rules.RULES})
     # R-02's and R-04's finding-level tokens are the "Keyword indicators" of their patterns' definitions.
     for rule, section in (("R-02", "1.3"), ("R-04", "1.4")):
         body = text.split("### %s " % section)[1].split("### ")[0]
         indicators = re.findall(r"`([^`]+)`", re.search(r"\*\*Keyword indicators\*\*: (.*)", body).group(1))
-        entry = next(item for item in stated if item["rule_id"] == rule)
-        entry["match_conditions"].setdefault("description_contains", indicators)
-    assert [_as_the_reference_words_them(rule) for rule in rules.RULES] == stated
-    assert [rule["priority"] for rule in rules.RULES] == sorted({rule["priority"] for rule in rules.RULES})
+        assert indicators == next(item for item in stated if item["rule_id"] == rule)["match_conditions"]["description_contains"]
 
 
 def test_component_tokens_and_gate_keywords_equal_the_reference():
@@ -757,6 +741,32 @@ def test_component_tokens_and_gate_keywords_equal_the_reference():
         assert list(rules.COMPONENT_TOKENS[token]) == found
     keywords = re.search(r"keywords=\[([^\]]+)\]", text).group(1)
     assert list(rules.GATE_KEYWORDS) == re.findall(r'"([^"]+)"', keywords)
+    stated = re.search(r"The dispatch keywords are (.*?)\. Data stores", text).group(1)
+    assert list(rules.AGENT_KEYWORDS) == re.findall(r"`([^`]+)`", stated)
+    stated = re.search(r"a component whose name or type holds (.*?), as whole words", text).group(1)
+    assert list(rules.TOOL_SERVERS) == re.findall(r"`([^`]+)`", stated)
+
+
+def test_the_worked_examples_table_is_what_the_code_finds():
+    rows = tachi_parsers.parse_markdown_table(_reference(), section_header="### Worked Examples on the Tachi Examples")
+    assert len(rows) == 7
+    for row in rows:
+        components, flows, _ = _example(row["Example"])
+        gate = rules.multi_agent(components, flows)
+        text = "\n".join(c.name + "\n" + c.description for c in components).lower()
+        found = (str(len(gate.agents)), "yes" if "inter-agent data flow" in gate.reason else "no",
+                 ", ".join(k for k in rules.GATE_KEYWORDS if k in text) or "none", "yes" if gate.persistent_state else "no",
+                 "true" if gate.passed else "false")
+        assert found == tuple(row[column] for column in ("Agents (a)", "Inter-agent flow (b)", "Gate keywords (c)", "Persistent state",
+                                                          "Result")), row["Example"]
+
+
+def test_layer_keywords_are_the_references_word_for_word():
+    text = LAYER_REFERENCE.read_text(encoding="utf-8")
+    body = text.split("## Keyword-to-Layer Mapping")[1].split("## Output Format")[0]
+    stated = [(layer, tuple(re.findall(r"^\| `([^`]+)` \|$", block, re.M)))
+              for layer, block in re.findall(r"^### (L[1-7]) — [^\n]+\n(.*?)(?=^### |^---)", body, re.M | re.S)]
+    assert stated == list(rules.LAYER_KEYWORDS)
 
 
 def test_the_2025_rekey_equals_the_reference():

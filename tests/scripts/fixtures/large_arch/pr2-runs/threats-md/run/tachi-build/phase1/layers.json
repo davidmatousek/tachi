@@ -1,0 +1,65 @@
+{
+  "components": [
+    {
+      "keyword": "client",
+      "layer": "L7",
+      "name": "client-portal",
+      "rule": "name"
+    },
+    {
+      "keyword": "ingress",
+      "layer": "L4",
+      "name": "edge-gateway",
+      "rule": "type-description"
+    },
+    {
+      "keyword": "auth",
+      "layer": "L6",
+      "name": "auth-broker",
+      "rule": "name"
+    },
+    {
+      "keyword": "llm",
+      "layer": "L1",
+      "name": "intake-agent",
+      "rule": "type-description"
+    },
+    {
+      "keyword": "planner",
+      "layer": "L3",
+      "name": "planner-agent",
+      "rule": "name"
+    },
+    {
+      "keyword": "tool server",
+      "layer": "L3",
+      "name": "worker-2",
+      "rule": "type-description"
+    },
+    {
+      "keyword": "tool server",
+      "layer": "L3",
+      "name": "tool-server-1",
+      "rule": "name"
+    },
+    {
+      "keyword": "foundation model",
+      "layer": "L1",
+      "name": "model-gateway",
+      "rule": "type-description"
+    },
+    {
+      "keyword": "vector store",
+      "layer": "L2",
+      "name": "vector-store-a",
+      "rule": "name"
+    },
+    {
+      "keyword": "",
+      "layer": "Unclassified",
+      "name": "audit-ledger",
+      "rule": "none"
+    }
+  ],
+  "schema": "tachi.layers/1"
+}

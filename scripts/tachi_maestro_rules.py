@@ -3,7 +3,7 @@
 Every function is pure over its arguments, reads no file and builds no regex from input. The same inputs give
 byte-identical outputs. The data restates ``maestro-agentic-patterns-shared.md``, the AI dispatch keywords of
 ``dispatch-rules.md`` and the agents' declared OWASP tokens, which drift tests compare. The layer word lists are
-this module's, for ``maestro-layers-shared.md`` to state word for word.
+this module's, and ``maestro-layers-shared.md`` states them word for word.
 """
 from __future__ import annotations
 
@@ -135,9 +135,8 @@ COMPONENT_TOKENS: Dict[str, Tuple[str, ...]] = {
     "inter_agent_channel": (
         "inter-agent channel", "message bus", "agent communication channel", "shared queue", "shared memory"),
 }
-# The YAML of maestro-agentic-patterns-shared.md, Section 3, in priority order. R-02 and R-04 take their definitions'
-# "Keyword indicators" as their finding-level condition (FR-17). A token matches a whole word; one that ends in "*" is
-# a stem, which matches a word that starts with it (pr2 §3).
+# The YAML of maestro-agentic-patterns-shared.md, Section 3, in priority order. A token matches a whole word; one that
+# ends in "*" is a stem, which matches a word that starts with it (pr2 §3).
 RULES: Tuple[Dict[str, Any], ...] = (
     {"rule_id": "R-01", "pattern": "agent_collusion", "priority": 10,
      "match_conditions": {
@@ -146,6 +145,7 @@ RULES: Tuple[Dict[str, Any], ...] = (
          "description_contains": ["coordinate", "coordinated", "joint", "jointly", "collud*", "collusion",
                                   "cross-agent", "inter-agent", "shared channel", "shared memory"]},
      "generates_finding_when_no_match": True,
+     "owasp_reference": "ASI-07",
      "generation_template": """\
 Two or more agentic components in {component} coordinate over an inter-agent
 data flow, creating a potential for coordinated malicious action. Compromised
@@ -160,6 +160,7 @@ coordination throttles, and per-flow audit logging.
          "description_contains": ["sleeper", "time-delayed", "gradual*", "seasonal", "drift", "persistent state",
                                   "dormant", "re-training"]},
      "generates_finding_when_no_match": True,
+     "owasp_reference": "ASI-06",
      "generation_template": """\
 The architecture includes {component} \u2014 a persistent-state component
 (fine-tuning pipeline, persistent agent memory, or long-running learning
@@ -175,6 +176,7 @@ baselining against pre-training snapshots.
          "architecture_has": {"topology": ["multi_agent"]},
          "description_contains": ["cascad*", "unpredictable", "interaction", "emergent"]},
      "generates_finding_when_no_match": True,
+     "owasp_reference": "ASI-08",
      "generation_template": """\
 Multi-agent interactions in {component} exhibit the potential for emergent
 behavior \u2014 cascading failures, feedback amplification, or collective
@@ -344,7 +346,6 @@ def classify_pattern(finding: FindingText, gate: GateResult, component: Componen
 
 # --- AGP- generation (FR-20, S-15) -------------------------------------------------------------------------------
 
-_AGP_OWASP = {"agent_collusion": "ASI-07", "temporal_attack": "ASI-06", "emergent_behavior": "ASI-08"}
 _CONTROLS = "Recommended controls:"
 # pr2 §3's name for the condition that each topology indicator states.
 _CONDITIONS = {"multi_agent": "two-agents", "inter_agent_data_flow": "inter-agent-flow",
@@ -357,7 +358,7 @@ def _agp_cells(rule: Dict[str, Any], target: str) -> Dict[str, str]:
     return {"component": target, "threat": threat.replace("{component}", target),
             "likelihood": "MEDIUM", "impact": "MEDIUM", "risk_level": "Medium",
             "mitigation": _CONTROLS + " " + controls,
-            "owasp_reference": _AGP_OWASP[rule["pattern"]]}
+            "owasp_reference": rule["owasp_reference"]}
 
 
 def generate_agp(gate: GateResult, architecture: Architecture, baseline: BaselineAgp) -> AgpPlan:

@@ -1,22 +1,18 @@
-# Synthetic Phase 1 abstract for ascii-web-api baseline.
-# Expected: multi-agent gate predicate FALSE (no agentic components).
+# Synthetic Phase 1 abstract for the ascii-web-api baseline.
+# Expected: the multi-agent test fails (no agent).
 
 name: ascii-web-api
-description: >
-  A REST web API written in Go that exposes CRUD operations on a
-  resource collection backed by a MySQL database. Requests are
-  authenticated via API keys and logged to a file-based audit log.
 
 components:
   - name: Go API Server
-    category: process
+    type: Process
   - name: MySQL
-    category: data_store
+    type: Data Store
   - name: Audit Log
-    category: data_store
+    type: Data Store
 
 data_flows:
   - source: Go API Server
-    target: MySQL
+    destination: MySQL
   - source: Go API Server
-    target: Audit Log
+    destination: Audit Log

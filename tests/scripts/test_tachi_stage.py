@@ -4620,7 +4620,7 @@ def test_a_scorer_pointer_file_over_the_cap_is_refused(stage, cli, tmp_path, mon
 COMPONENTS_TABLE = [("Alpha", "Process", "L5 " + _DASH + " Evaluation and Observability"), ("Beta", "Process", "L3 " + _DASH + " Agent Frameworks"),
                     ("Gamma", "Process", ""), ("GAMMA", "Process", "L6 " + _DASH + " Security and Compliance")]
 LAYER_CELLS = {
-    "S-1": ("Alpha", "L2 " + _DASH + " Data Operations"),   # a Section 7 cell comes first, whatever its component's layer is
+    "S-1": ("Alpha", "L2 " + _DASH + " Data Operations"),   # a Section 7 cell counts for nothing when Section 1 has the column: Alpha's layer (pr2 §6)
     "T-2": ("Beta", ""),                                    # blank: the component's Section 1 layer
     "I-3": ("beta", ""),                                    # the same component in another case: found once the name isn't
     "D-1": ("Delta", ""),                                   # blank, and Section 1 doesn't list it
@@ -4628,13 +4628,14 @@ LAYER_CELLS = {
     "E-1": ("Gamma", ""),                                   # the name is listed, with no layer: that is the answer, and ``GAMMA`` isn't tried
     "R-1": ("GAMMA", ""),                                   # an exact name of its own
 }
-LAYERS = {"S-1": "L2 " + _DASH + " Data Operations", "T-2": "L3 " + _DASH + " Agent Frameworks", "I-3": "L3 " + _DASH + " Agent Frameworks",
+LAYERS = {"S-1": "L5 " + _DASH + " Evaluation and Observability", "T-2": "L3 " + _DASH + " Agent Frameworks", "I-3": "L3 " + _DASH + " Agent Frameworks",
           "D-1": "Unclassified", "D-2": "Unclassified", "E-1": "Unclassified", "R-1": "L6 " + _DASH + " Security and Compliance"}
 
 
-def with_layers(text, cells, components=COMPONENTS_TABLE):
+def with_layers(text, cells, components=COMPONENTS_TABLE, column=True):
     """``text`` with the Component and MAESTRO Layer cells of the listed Section 7 rows set (``{finding ID: (component, layer)}``), and a ``### Components``
-    table in Section 1: the two tables that the renderer reads a layer from."""
+    table in Section 1: the two tables that the renderer reads a layer from. With ``column`` false, that table has no MAESTRO Layer column, as in a
+    threat model of an earlier version (pr2 §6)."""
     lines = text.split("\n")
     for number, line in enumerate(lines):
         for finding_id, (component, layer) in cells.items():
@@ -4642,7 +4643,8 @@ def with_layers(text, cells, components=COMPONENTS_TABLE):
                 parts = line.split(" | ")
                 parts[4], parts[5] = component, layer
                 lines[number] = " | ".join(parts)
-    table = ["### Components", "", "| Component | Type | MAESTRO Layer |", "|---|---|---|"] + ["| %s | %s | %s |" % row for row in components] + [""]
+    table = (["### Components", "", "| Component | Type | MAESTRO Layer |", "|---|---|---|"] + ["| %s | %s | %s |" % row for row in components] if column
+             else ["### Components", "", "| Component | Type |", "|---|---|"] + ["| %s | %s |" % row[:2] for row in components]) + [""]
     return "\n".join(lines).replace("A synthetic system for the tests.\n", "A synthetic system for the tests.\n\n" + "\n".join(table), 1)
 
 
@@ -4682,7 +4684,7 @@ def test_a_numbered_list_section_7_gives_every_row_the_unclassified_layer_as_the
 
 
 # The v4.48.x form (T066's U-1, ADR-050 D2's chain, step 2): a threat model of that version holds each finding's layer in the MAESTRO Layer column of its
-# own row in a §3 or §4 table, and in no Section 7 or Section 1 cell. ``tachi_parsers.parse_finding_layers`` reads those rows for the planner and both
+# own row in a §3 or §4 table, and in no Section 7 cell, and its Section 1 has no such column (pr2 §6). ``tachi_parsers.parse_finding_layers`` reads those rows for the planner and both
 # renderers, so a row's ``layer`` and the renderer's ``maestro-layer`` are one value (a second copy of the chain would flag every such finding).
 
 FINDING_TABLE_HEAD = ["| ID | Status | Component | MAESTRO Layer | Threat | Likelihood | Impact | Risk Level | Mitigation |", "|---|---|---|---|---|---|---|---|---|"]
@@ -4699,13 +4701,13 @@ FINDING_TABLES = "\n".join(
         "", "```"] + FINDING_TABLE_HEAD + [
         "| E-1 | [NEW] | Gamma | L3 " + _DASH + " Agent Framework | A threat. | Medium | High | High | A fix. |", "```", ""])
 V48_CELLS = {"S-1": ("Alpha", ""), "T-2": ("Beta", ""), "I-3": ("beta", FOUNDATION), "D-1": ("Delta", ""), "D-2": ("", ""), "E-1": ("Gamma", ""), "R-1": ("GAMMA", "")}
-V48_LAYERS = {"S-1": DATA_OPS,                      # its own row, ahead of Alpha's Section 1 layer
-              "T-2": "L3 " + _DASH + " Agent Frameworks",   # no row of its own: Beta's Section 1 layer, as before
+V48_LAYERS = {"S-1": DATA_OPS,                      # its own row
+              "T-2": "Unclassified",                # no row of its own, and Section 1 holds no layer
               "I-3": FOUNDATION,                    # Section 7's cell, ahead of its row's
               "D-1": "Unclassified",                # a blank cell, and Section 1 doesn't list Delta
               "D-2": SECURITY,                      # a sub-table's row
-              "E-1": "Unclassified",                # its only row is quoted in a code fence, and Gamma's Section 1 cell is blank
-              "R-1": FOUNDATION}                    # a row wider than its header, read by position, ahead of GAMMA's Section 1 layer
+              "E-1": "Unclassified",                # its only row is quoted in a code fence
+              "R-1": FOUNDATION}                    # a row wider than its header, read by position
 
 
 def with_finding_tables(text, tables=FINDING_TABLES):
@@ -4716,7 +4718,7 @@ def with_finding_tables(text, tables=FINDING_TABLES):
 
 def v48_project(stage, cli, tmp_path, monkeypatch):
     h = controls_routed(stage, cli, tmp_path, monkeypatch, {finding_id: "NEW" for finding_id in V48_CELLS})
-    text = with_finding_tables(with_layers(h.threats.read_text(encoding="utf-8"), V48_CELLS))
+    text = with_finding_tables(with_layers(h.threats.read_text(encoding="utf-8"), V48_CELLS, column=False))
     h.threats.write_text(text, encoding="utf-8")
     return h, text
 
@@ -5858,28 +5860,29 @@ def test_fail_does_not_act_on_a_run_level_plan_the_pointer_no_longer_names(stage
 # splits the template's 24 tables into parts: a table keyed by row has the manifest's row count, and a table keyed by finding has the open IDs of its
 # prefixes (Section 7: every open ID; Section 4c: the resolved ones). The orchestrator writes each part itself, and ``reconcile`` validates them.
 
-_STRIDE_KEYS = ("finding_id", "status", "component", "maestro_layer", "threat", "likelihood", "impact", "risk_level", "mitigation")
-_AI_KEYS = ("finding_id", "status", "component", "maestro_layer", "threat", "owasp_reference", "likelihood", "impact", "risk_level", "mitigation")
-# (section, its units: "rows", "open", "resolved" or the finding prefixes of its table, the item keys in header order, the size per part), in the
-# template's order, as ``contracts/part-files.md`` lists them.
+_STRIDE_KEYS = ("finding_id", "status", "component", "threat", "likelihood", "impact", "risk_level", "mitigation")
+_AI_KEYS = ("finding_id", "status", "component", "threat", "owasp_reference", "likelihood", "impact", "risk_level", "mitigation")
+# (section, its units: "rows", "open", "resolved", the finding prefixes of its table, or "code" for a table that the joiner writes whole and that has
+# none; the item keys in header order, without those that the joiner fills; the size per part), in the template's order, as ``contracts/part-files.md``
+# lists them, with pr2 §4's ``/2`` forms.
 THREATS_MD = [
-    ("components", "rows", ("component", "type", "maestro_layer", "description"), 59), ("data_flows", "rows", ("source", "destination", "data", "protocol"), 59),
+    ("components", "rows", ("component", "type", "description"), 59), ("data_flows", "rows", ("source", "destination", "data", "protocol"), 59),
     ("technologies", "rows", ("category", "technology", "version"), 59), ("trust_zones", "rows", ("zone", "trust_level", "components"), 59),
     ("boundary_crossings", "rows", ("crossing", "from_zone", "to_zone", "components", "controls"), 59),
     ("spoofing", ("S",), _STRIDE_KEYS, 16), ("tampering", ("T",), _STRIDE_KEYS, 16), ("repudiation", ("R",), _STRIDE_KEYS, 16),
     ("information_disclosure", ("I",), _STRIDE_KEYS, 16), ("denial_of_service", ("D",), _STRIDE_KEYS, 16),
     ("elevation_of_privilege", ("E",), _STRIDE_KEYS, 16), ("agentic", ("AG", "AGP", "TE"), _AI_KEYS, 16), ("llm", ("LLM", "OI", "MI"), _AI_KEYS, 16),
-    ("correlated", "rows", ("group", "findings", "component", "threat_summary", "risk_level"), 27), ("patterns", "rows", ("pattern", "count", "findings"), 59),
+    ("correlated", "rows", ("group", "findings", "component", "threat_summary", "risk_level"), 27), ("patterns", "code", (), 59),
     ("resolved", "resolved", ("finding_id", "component", "threat", "last_risk_level", "resolution_reason"), 59),
     ("coverage", "rows", ("component", "s", "t", "r", "i", "d", "e", "ag", "llm", "total"), 59),
     ("gate_requirements", "rows", ("component", "determined_type", "required_categories", "evaluated", "gaps"), 59),
     ("gate_gaps", "rows", ("component", "missing_category", "agents_dispatched", "resolution", "findings_added"), 59),
-    ("risk_by_layer", "rows", ("maestro_layer", "finding_count", "highest_severity"), 59), ("risk_levels", "rows", ("risk_level", "count", "percentage"), 59),
-    ("actions", "open", ("finding_id", "status", "pattern", "component", "maestro_layer", "threat", "risk_level", "mitigation"), 41),
-    ("lifecycle", "rows", ("status", "count", "description"), 59), ("baseline_reference", "rows", ("field", "value"), 59),
+    ("risk_by_layer", "code", (), 59), ("risk_levels", "rows", ("risk_level", "count", "percentage"), 59),
+    ("actions", "open", ("finding_id", "status", "component", "threat", "risk_level", "mitigation"), 41),
+    ("lifecycle", "code", (), 59), ("baseline_reference", "rows", ("field", "value"), 59),
 ]
-ROWS_DEFAULT = {"components": 3, "data_flows": 2, "technologies": 1, "trust_zones": 2, "boundary_crossings": 1, "correlated": 0, "patterns": 0, "coverage": 3,
-                "gate_requirements": 3, "gate_gaps": 0, "risk_by_layer": 2, "risk_levels": 4, "lifecycle": 0, "baseline_reference": 0}
+ROWS_DEFAULT = {"components": 3, "data_flows": 2, "technologies": 1, "trust_zones": 2, "boundary_crossings": 1, "correlated": 0, "coverage": 3,
+                "gate_requirements": 3, "gate_gaps": 0, "risk_levels": 4, "baseline_reference": 0}
 ROWS_ZERO = {key: 0 for key in ROWS_DEFAULT}
 OPEN_DEFAULT = ["S-1", "S-2", "T-1", "I-1", "E-1", "AG-1", "LLM-1", "LLM-2"]
 BASELINE_FRONTMATTER = {"source": "reports/earlier/threats.md", "date": "2026-11-01", "finding_count": 5, "run_id": "2026-11-01T10-00-00"}
@@ -5887,18 +5890,45 @@ PART_FOR = {}  # stage -> the function that builds a valid part from a batch inp
 
 
 def sections_manifest(open_ids=OPEN_DEFAULT, resolved=None, rows=None):
-    """A valid ``tachi.sections/1`` manifest (``threat-model-records.md``, "The section manifest"). A run with a baseline has ``resolved`` IDs, and the
+    """A valid ``tachi.sections/2`` manifest (``threat-model-records.md``, "The section manifest"). A run with a baseline has ``resolved`` IDs, and the
     baseline's frontmatter values; one without has ``null`` for both."""
     counts = dict(ROWS_DEFAULT)
     counts.update(rows or {})
     baseline = dict(BASELINE_FRONTMATTER) if resolved is not None else {"source": None, "date": None, "finding_count": None, "run_id": None}
-    return {"schema": "tachi.sections/1",
+    return {"schema": "tachi.sections/2",
             "frontmatter": {"date": "2026-11-22", "input_format": "mermaid", "classification": "confidential", "run_id": "2026-11-22T10-00-00",
                             "baseline": baseline, "coverage_gate": {"status": "pass", "gaps": []}},
             "open": list(open_ids), "resolved": None if resolved is None else list(resolved), "rows": counts}
 
 
+PHASE1_INPUTS = {"layers", "inventory", "agp_plan"}  # pr2 §7a: what every threats-md plan pins beside the manifest
+
+
+def inventory_doc(components=("Gateway",), flows=()):
+    """``tachi.phase1-inventory/2``: each component a name, or ``(name, dfd_type, description)``; each flow ``(source, destination)``."""
+    rows = [(entry, "Process", "") if isinstance(entry, str) else entry for entry in components]
+    return {"schema": "tachi.phase1-inventory/2",
+            "components": [{"name": name, "dfd_type": kind, "description": text} for name, kind, text in rows],
+            "data_flows": [{"source": source, "destination": destination, "data": "messages", "protocol": "HTTPS"} for source, destination in flows],
+            "trust_zones": []}
+
+
+def write_phase1(h, digest=None):
+    """The three Phase 1 files that a ``threats-md`` plan pins, as hand-written documents whose ``agp.json`` was planned over ``digest``."""
+    phase1 = h.out / ".tachi-build" / "phase1"
+    phase1.mkdir(parents=True, exist_ok=True)
+    documents = {"inventory": inventory_doc(),
+                 "layers": {"schema": "tachi.layers/1", "components": [{"name": "Gateway", "layer": "Unclassified", "keyword": "", "rule": "none"}]},
+                 "agp": {"schema": "tachi.agp-plan/1", "baseline_sha256": digest, "facts": {"state": "none" if digest is None else "unknown", "changed_lines": []},
+                         "new": [], "cells": {}, "kept": [], "resolved": []}}
+    for name, document in documents.items():
+        (phase1 / ("%s.json" % name)).write_text(json.dumps(document), encoding="utf-8")
+    return phase1
+
+
 def write_sections(h, manifest, raw=None):
+    """The section manifest, and the Phase 1 files of a run with no pinned baseline (``write_phase1`` again for one with)."""
+    write_phase1(h)
     path = h.out / ".tachi-build" / "sections.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw if raw is not None else json.dumps(manifest, indent=2).encode("utf-8"))
@@ -5922,6 +5952,8 @@ def threats_md_sections(manifest):
     ids = sorted(manifest["open"], key=s2_key)
     found = []
     for section, which, _, size in THREATS_MD:
+        if which == "code":
+            continue
         if which == "rows":
             units = [{"section": section, "row": number} for number in range(1, manifest["rows"][section] + 1)]
         else:
@@ -5939,8 +5971,7 @@ def expected_threats_md_batches(manifest):
 
 
 def threats_md_item(section, keys, unit):
-    values = {"status": "NEW", "likelihood": "HIGH", "impact": "HIGH", "risk_level": "High", "last_risk_level": "High",
-              "maestro_layer": "L4 " + _DASH + " Deployment", "pattern": _DASH}
+    values = {"status": "NEW", "likelihood": "HIGH", "impact": "HIGH", "risk_level": "High", "last_risk_level": "High"}
     return {key: unit["finding_id"] if key == "finding_id" else values.get(key, "%s of %s" % (key, section)) for key in keys}
 
 
@@ -6005,7 +6036,7 @@ def test_the_threats_md_plan_makes_a_part_for_each_section_that_has_a_unit_in_th
     printed = needs(h.plan_cli(), 0, "plan --stage threats-md, from the section manifest").json
     assert set(printed) == {"plan_id", "plan_digest", "waves"}
     expected = expected_threats_md_batches(manifest)
-    assert len(expected) == 16, "the default manifest has 16 tables with a unit: 5 row tables, 4 STRIDE tables, 2 AI tables and 5 summary tables"
+    assert len(expected) == 15, "the default manifest has 15 tables with a unit: 5 row tables, 4 STRIDE tables, 2 AI tables and 4 summary tables"
     flat = wave_entries(printed)
     assert [entry["batch_id"] for entry in flat] == ["B%03d" % n for n in range(1, len(expected) + 1)]
     assert [entry["section"] for entry in flat] == [section for section, _ in expected]
@@ -6078,12 +6109,13 @@ def test_row_units_number_the_rows_of_their_section_and_finding_units_come_in_s2
     assert tampering[0]["finding_ids"] == ["T-1", "T-9", "T-10"]
 
 
-def test_a_baseline_run_plans_the_resolved_lifecycle_and_baseline_tables_too(stage, cli, tmp_path):
-    manifest = sections_manifest(resolved=["T-2", "LLM-9"], rows={"lifecycle": 3, "baseline_reference": 4})
+def test_a_baseline_run_plans_the_resolved_and_baseline_tables_and_no_table_that_the_joiner_writes_whole(stage, cli, tmp_path):
+    """pr2 §4: Sections 4b and Risk by MAESTRO Layer and §8's Finding Lifecycle are the joiner's, so the planner makes no unit for them."""
+    manifest = sections_manifest(resolved=["T-2", "LLM-9"], rows={"baseline_reference": 4})
     h = threats_md_run(stage, cli, tmp_path, manifest)
     sections = [h.batch_input(entry["batch_id"])["units"][0]["section"] for entry in h.plan_json()["batches"]]
     assert sections == [section for section, _ in expected_threats_md_batches(manifest)]
-    assert {"resolved", "lifecycle", "baseline_reference"} <= set(sections)
+    assert {"resolved", "baseline_reference"} <= set(sections) and not {"patterns", "risk_by_layer", "lifecycle"} & set(sections)
     resolved = h.batch_input("B%03d" % (sections.index("resolved") + 1))
     assert resolved["finding_ids"] == ["T-2", "LLM-9"]
 
@@ -6099,7 +6131,7 @@ def _manifest_raw(valid, variant):
     text = json.dumps(valid, indent=2)
     tail = text.rstrip()[:-1].rstrip()
     return {"not-json": b"{not json", "top-level-array": b"[]", "empty-file": b"",
-            "duplicate-key": (tail + ',\n  "schema": "tachi.sections/1"\n}').encode("utf-8"), "nan": (tail + ',\n  "x": NaN\n}').encode("utf-8"),
+            "duplicate-key": (tail + ',\n  "schema": "tachi.sections/2"\n}').encode("utf-8"), "nan": (tail + ',\n  "x": NaN\n}').encode("utf-8"),
             "over-256-kib": (tail + ',\n  "x": "%s"\n}' % ("A" * (256 * 1024))).encode("utf-8")}[variant]
 
 
@@ -6137,7 +6169,7 @@ def _no_rows_key(key):
 
 # (case, whether the base manifest has a baseline, what to break). Each is a rule of the manifest's contract, and each ends the plan with exit 2.
 MANIFEST_BREAKS = [
-    ("unknown-key", False, _set("extra", 1)), ("missing-key", False, _drop("rows")), ("wrong-schema", False, _set("schema", "tachi.sections/2")),
+    ("unknown-key", False, _set("extra", 1)), ("missing-key", False, _drop("rows")), ("wrong-schema", False, _set("schema", "tachi.sections/1")),
     ("no-open-findings", False, _set("open", [])), ("a-repeated-open-id", False, _set("open", ["T-1", "T-1"])),
     ("two-spellings-of-one-id", False, _set("open", ["T-1", "T-01"])), ("an-id-off-the-allow-list", False, _set("open", ["T-1", "X-1"])),
     ("resolved-overlaps-open", True, _set("resolved", ["T-1"])), ("the-same-id-in-two-spellings-across-the-lists", True, _set("resolved", ["S-01"])),
@@ -6263,8 +6295,8 @@ THREATS_MD_BREAKS = [
     ("a-risk-level-off-the-list", "tampering", _first("risk_level", BAD_VALUE), "risk_level", BAD_VALUE),
     ("a-status-off-the-list", "tampering", _first("status", BAD_VALUE), "status", BAD_VALUE),
     ("a-likelihood-off-the-list", "tampering", _first("likelihood", BAD_VALUE), "likelihood", BAD_VALUE),
-    ("a-layer-off-the-list", "tampering", _first("maestro_layer", BAD_VALUE), "maestro_layer", BAD_VALUE),
-    ("a-pattern-off-the-list", "actions", _first("pattern", BAD_VALUE), "pattern", BAD_VALUE),
+    ("a-layer-that-the-joiner-fills", "tampering", _first("maestro_layer", BAD_VALUE), "maestro_layer", BAD_VALUE),
+    ("a-pattern-that-the-joiner-fills", "actions", _first("pattern", BAD_VALUE), "pattern", BAD_VALUE),
     ("a-finding-outside-the-batch", "tampering", _first("finding_id", "T-99"), None, None),
     ("a-forbidden-character", "tampering", _first("mitigation", "fix\x1b[31m the thing"), "mitigation", "\x1b"),
     ("a-value-that-is-empty-once-its-edges-are-stripped", "components", _first("description", "   "), "description", None),
@@ -7658,6 +7690,22 @@ def test_a_chains_written_record_with_a_chain_file_that_cannot_be_used_plans_no_
     assert sections == BASE_SECTIONS and not [value for value in hr.plan_json()["inputs"].values() if Path(value["path"]).name == "attack-chains.md"]
 
 
+@pytest.mark.parametrize("column", [True, False], ids=["section-1-has-the-column", "no-column"])
+def test_a_report_units_category_row_shows_the_layer_of_the_findings_component_where_section_1_has_one(stage, column):
+    """Ruling 38 (pr2 §6): S-1's row disagrees with Section 1, and Section 1 lists no component for T-2. With no column in Section 1, each row's own
+    cell stands, as in a threat model of an earlier version. Every other cell is the row's own."""
+    own, of_component = "L2 " + _DASH + " Data Operations", "L4 " + _DASH + " Deployment Infrastructure"
+    head = ["| Component | Type | MAESTRO Layer |", "|---|---|---|", "| Gateway | Process | %s |" % of_component] if column else [
+        "| Component | Type |", "|---|---|", "| Gateway | Process |"]
+    table = ["| ID | Status | Component | MAESTRO Layer | Threat | Likelihood | Impact | Risk Level | Mitigation |", "|---|---|---|---|---|---|---|---|---|"]
+    text = "\n".join(["### Components", ""] + head + ["", "### 3.1 Spoofing (S)", ""] + table + [
+        "| S-1 | NEW | Gateway | %s | A threat | HIGH | HIGH | High | A fix |" % own,
+        "", "### 3.2 Tampering (T)", ""] + table + ["| T-2 | NEW | Broker | %s | A threat | HIGH | HIGH | High | A fix |" % own, ""])
+    rows = stage._category_rows(text)
+    assert (rows["S-1"]["maestro_layer"], rows["T-2"]["maestro_layer"]) == ((of_component, "Unclassified") if column else (own, own))
+    assert (rows["S-1"]["component"], rows["S-1"]["threat"], rows["T-2"]["mitigation"]) == ("Gateway", "A threat", "A fix")
+
+
 def test_a_report_unit_holds_the_rows_that_its_key_is_about(stage, cli, tmp_path):
     """What each unit holds (``_report_parts``), so that no report agent reads threats.md: the counts, the Critical and High rows, the tables of Sections 1, 2
     and 4a, a finding's Section 7 row with its category-table row, a group's members and Section 4c's rows."""
@@ -8292,6 +8340,8 @@ def baseline_plan(stage, cli, root, monkeypatch, source=None, **baseline):
     write_sections(h, manifest)
     if baseline:
         put_baseline(root, **baseline)
+    pinned = Path(root) / BASELINE_REL / "threats.md"
+    write_phase1(h, sha256_of(pinned) if pinned.is_file() else None)
     return h, h.plan_cli()
 
 
@@ -8301,7 +8351,7 @@ def test_the_threats_md_plan_pins_the_baseline_and_puts_its_directory_in_refs(st
     needs(res, 0, "plan --stage threats-md, with a baseline")
     plan = h.plan_json()
     assert plan["inputs"]["baseline_threats"] == {"path": str(path), "sha256": sha256_of(path), "bytes": path.stat().st_size}
-    assert set(plan["inputs"]) == {"sections", "baseline_threats"} and plan["refs"] == {"baseline_dir": str(path.parent)}
+    assert set(plan["inputs"]) == {"sections", "baseline_threats"} | PHASE1_INPUTS and plan["refs"] == {"baseline_dir": str(path.parent)}
     assert plan["params"] == {"scoring_date": DATE, "full_form": False} and all(entry["full_form"] is False and entry["problem"] is None for entry in wave_entries(res.json))
     assert h.batch_input("B001")["refs"] == {"baseline_dir": str(path.parent)}, "each batch input copies the plan's refs"
 
@@ -8310,7 +8360,7 @@ def test_a_threats_md_plan_with_no_baseline_source_has_no_pointer_and_full_form_
     monkeypatch.chdir(tmp_path)
     h = threats_md_run(stage, cli, tmp_path)
     plan = h.plan_json()
-    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} and plan["params"]["full_form"] is False
+    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} | PHASE1_INPUTS and plan["params"]["full_form"] is False
 
 
 @pytest.mark.parametrize("case,kwargs", [
@@ -8325,7 +8375,7 @@ def test_a_baseline_that_cannot_be_used_is_not_pinned_and_every_wave_entry_asks_
     h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md", **(kwargs or {}))
     needs(res, 0, "plan --stage threats-md, over %s" % case)
     plan = h.plan_json()
-    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} and plan["params"]["full_form"] is True
+    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} | PHASE1_INPUTS and plan["params"]["full_form"] is True
     entries = wave_entries(res.json)
     assert len(entries) == len(plan["batches"]) > 1 and all(entry["full_form"] is True and entry["problem"] is None for entry in entries)
     assert "WARNING: the baseline %s/threats.md is not used" % BASELINE_REL in res.err
@@ -8376,13 +8426,13 @@ def carried_plan(stage, cli, tmp_path, monkeypatch, open_ids=("S-1", "T-1")):
     manifest = sections_manifest(open_ids=["S-1", "T-1", "AG-1"], resolved=["S-9"])
     manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
     write_sections(h, manifest)
+    write_phase1(h, sha256_of(tmp_path / BASELINE_REL / "threats.md"))
     needs(h.plan_cli(), 0, "plan --stage threats-md, over a baseline with tables")
     return h
 
 
 def reference_item(item, table):
-    keys = {"spoofing": ("finding_id", "status", "maestro_layer"), "tampering": ("finding_id", "status", "maestro_layer"),
-            "agentic": ("finding_id", "status", "maestro_layer", "owasp_reference")}[table]
+    keys = {"spoofing": ("finding_id", "status"), "tampering": ("finding_id", "status"), "agentic": ("finding_id", "status", "owasp_reference")}[table]
     return {key: item[key] for key in keys}
 
 
@@ -8421,6 +8471,7 @@ def test_reconcile_holds_the_part_for_no_baseline_row_and_the_retry_has_the_same
     manifest = sections_manifest(open_ids=["S-1", "S-3"], resolved=["S-9"])  # S-3 is in no baseline table
     manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
     write_sections(h, manifest)
+    write_phase1(h, sha256_of(tmp_path / BASELINE_REL / "threats.md"))
     needs(h.plan_cli(), 0, "plan --stage threats-md")
     batch = batch_of(h, "spoofing")
     write_valid_parts(h, skip=[batch])
@@ -8899,3 +8950,295 @@ def test_rescore_is_the_scorers_alone(stage, cli, tmp_path, monkeypatch):
     assert res.code == 2, res.describe()
     assert "--rescore" in res.err and "compensating-controls" in res.err
     assert not (h.build / "current.json").exists()
+
+
+# ---------------------------------------------------------------------------- layers (F-488 T058; contracts/pr2-detection.md §2, §3, §5, §7a item 3, §12)
+#
+# ``layers`` writes ``phase1/layers.json`` and ``phase1/agp.json`` from the inventory, the baseline and the two architecture copies. The rules themselves
+# are ``test_maestro_rules.py``'s: these cases cover what the command reads, carries and writes, the rename match and ``removed``, and the plan's pins.
+
+AGENTS = (("Orchestrator", "Process", "An LLM agent orchestrator."), ("Worker Agent", "Process", "An agent that runs tools."))
+AGENT_FLOWS = (("Orchestrator", "Worker Agent"),)
+
+
+def layers_run(stage, cli, root, monkeypatch, components=AGENTS, flows=AGENT_FLOWS, architecture=None):
+    """A run directory with Phase 1's inventory (and ``architecture.md``), below the working directory."""
+    monkeypatch.chdir(root)
+    h = RunDir(stage, cli, root, "threats-md")
+    phase1 = h.out / ".tachi-build" / "phase1"
+    phase1.mkdir(parents=True, exist_ok=True)
+    (phase1 / "inventory.json").write_text(json.dumps(inventory_doc(components, flows)), encoding="utf-8")
+    if architecture is not None:
+        (h.out / "architecture.md").write_text(architecture, encoding="utf-8")
+    return h
+
+
+def plan_layers(h, baseline=None):
+    return h.cli("layers", "--out", h.out, *(["--no-baseline"] if baseline is None else ["--baseline", baseline]))
+
+
+def phase1_json(h, name):
+    return h.read_json(h.out / ".tachi-build" / "phase1" / ("%s.json" % name))
+
+
+def agp_baseline(rows, components=(), flows=(), preamble="", status=True):
+    """A baseline ``threats.md``: Section 1's two tables, and a Section 7 of ``rows``, each ``(finding ID, pattern, component)``."""
+    lines = ["# Threat Model", ""] + ([preamble, ""] if preamble else []) + ["## 1. System Overview", "", "### Components", "", "| Component | Type | Description |", "|---|---|---|"]
+    lines += ["| %s | %s | Part of the system |" % entry for entry in components]
+    lines += ["", "### Data Flows", "", "| Source | Destination | Data | Protocol |", "|---|---|---|---|"]
+    lines += ["| %s | %s | messages | HTTPS |" % flow for flow in flows]
+    head = ["Finding ID"] + (["Status"] if status else []) + ["Pattern", "Component", "Threat", "Risk Level", "Mitigation"]
+    lines += ["", "## 7. Recommended Actions", "", "| %s |" % " | ".join(head), "|%s" % ("---|" * len(head))]
+    for finding_id, pattern, component in rows:
+        cells = [finding_id] + (["UNCHANGED"] if status else []) + [pattern, component, "Threat of %s" % finding_id, "Medium", "Mitigate %s" % finding_id]
+        lines.append("| %s |" % " | ".join(cells))
+    return "\n".join(lines) + "\n"
+
+
+def put_run_baseline(root, text, architecture=None):
+    path = put_baseline(root, text)
+    if architecture is not None:
+        (path.parent / "architecture.md").write_text(architecture, encoding="utf-8")
+    return path
+
+
+def test_layers_with_no_baseline_writes_both_files_in_inventory_order_and_prints_its_object(stage, cli, tmp_path, monkeypatch):
+    components = AGENTS + (("Orders Database", "Data Store", ""), ("Thing", "Process", ""))
+    h = layers_run(stage, cli, tmp_path, monkeypatch, components=components)
+    res = needs(plan_layers(h), 0, "layers --no-baseline")
+    assert res.json == {"components": 4, "agp": {"new": ["AGP-1", "AGP-2"], "kept": [], "resolved": []}}
+    layers = stage.tp.read_document(h.out / ".tachi-build" / "phase1" / "layers.json", h.out, stage.tp.LAYERS_SCHEMA)
+    assert layers["components"] == [
+        {"name": "Orchestrator", "layer": "L3", "keyword": "orchestrator", "rule": "name"},
+        {"name": "Worker Agent", "layer": "Unclassified", "keyword": "", "rule": "none"},
+        {"name": "Orders Database", "layer": "L2", "keyword": "database", "rule": "name"},
+        {"name": "Thing", "layer": "Unclassified", "keyword": "", "rule": "none"}]
+    plan = stage.tp.read_document(h.out / ".tachi-build" / "phase1" / "agp.json", h.out, stage.tp.AGP_PLAN_SCHEMA)
+    assert plan["baseline_sha256"] is None and plan["facts"] == {"state": "none", "changed_lines": []}
+    assert [entry["pattern"] for entry in plan["new"]] == ["agent_collusion", "emergent_behavior"]
+    assert plan["cells"]["AGP-1"]["component"] == "Orchestrator" and plan["cells"]["AGP-1"]["risk_level"] == "Medium"
+
+
+def test_layers_writes_the_same_bytes_twice(stage, cli, tmp_path, monkeypatch):
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    files = [h.out / ".tachi-build" / "phase1" / name for name in ("layers.json", "agp.json")]
+    needs(plan_layers(h), 0, "layers")
+    first = [path.read_bytes() for path in files]
+    needs(plan_layers(h), 0, "layers, again")
+    assert [path.read_bytes() for path in files] == first
+
+
+BASE_COMPONENTS = (("Orchestrator", "Process"), ("Worker Agent", "Process"))
+
+
+@pytest.mark.parametrize("before,after,state,cause,lines", [
+    ("Orchestrator\nWorker Agent\n", "Orchestrator\nWorker Agent\n", "unchanged", "rule-change", []),
+    ("Orchestrator\n", "Orchestrator\nWorker Agent\n", "changed", "architecture-change", [2]),
+    (None, "Orchestrator\n", "unknown", "rule-change", []),
+])
+def test_layers_carries_the_baselines_open_agp_findings_and_states_the_cause(stage, cli, tmp_path, monkeypatch, before, after, state, cause, lines):
+    """``AGP-01`` is carried as ``AGP-1``. ``temporal_attack`` needs a component that keeps state, and nothing here does, so ``AGP-3`` is resolved."""
+    text = agp_baseline([("AGP-01", "agent_collusion", "Orchestrator"), ("AGP-3", "temporal_attack", "Worker Agent"), ("S-1", "\u2014", "Orchestrator")],
+                        BASE_COMPONENTS, AGENT_FLOWS)
+    h = layers_run(stage, cli, tmp_path, monkeypatch, architecture=after)
+    path = put_run_baseline(tmp_path, text, before)
+    res = needs(plan_layers(h, path), 0, "layers --baseline")
+    assert res.json["agp"] == {"new": ["AGP-4"], "kept": ["AGP-1"], "resolved": ["AGP-3"]}
+    plan = phase1_json(h, "agp")
+    assert plan["baseline_sha256"] == sha256_of(path) and plan["facts"] == {"state": state, "changed_lines": lines}
+    assert plan["new"] == [{"id": "AGP-4", "pattern": "emergent_behavior"}]
+    assert plan["resolved"] == [{"id": "AGP-3", "cause": cause, "condition": "persistent-state"}]
+
+
+@pytest.mark.parametrize("mark,resolved,first", [
+    ("**ID high-water mark**: `S-4, AGP-7`", (), "AGP-8"),
+    ("**ID high-water mark**: `S-4`", ("AGP-9",), "AGP-3"),   # a mark that reads and names no AGP- is the answer: only the open ID counts beside it
+    ("", ("AGP-9",), "AGP-10"),
+    ("**ID high-water mark**: AGP-7", (), "AGP-3"),            # a mark that doesn't read counts as absent
+])
+def test_layers_numbers_new_agp_findings_above_the_mark_else_above_the_highest_open_or_resolved(stage, cli, tmp_path, monkeypatch, mark, resolved, first):
+    text = agp_baseline([("AGP-2", "agent_collusion", "Orchestrator")], BASE_COMPONENTS, AGENT_FLOWS, preamble=mark)
+    if resolved:
+        text += "\n## 4c. Resolved Findings\n\n| ID | Component | Threat | Last Risk Level | Resolution Reason |\n|---|---|---|---|---|\n"
+        text += "".join("| %s | Orchestrator | Old | Medium | Gone |\n" % finding_id for finding_id in resolved)
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    res = needs(plan_layers(h, put_run_baseline(tmp_path, text)), 0, "layers --baseline")
+    assert res.json["agp"]["new"] == [first] and res.json["agp"]["kept"] == ["AGP-2"]
+
+
+@pytest.mark.parametrize("shape", ["a-list-form-section-7", "no-status-column"])
+def test_layers_reads_the_open_agp_findings_of_a_baseline_in_an_older_form(stage, cli, tmp_path, monkeypatch, shape):
+    """A list-form Section 7 has no pattern, so the category table's ``AGP-`` row is carried as ``none``, which only the multi-agent test resolves. A table
+    with no Status column still gives its ID and its pattern."""
+    if shape == "a-list-form-section-7":
+        text = "\n".join(["# Threat Model", "", "### 4.1 Agentic Threats (AG)", "", _AI_HEAD[0], _AI_HEAD[1],
+                          "| AGP-5 | NEW | Orchestrator | L3 | Threat | ASI-07 | MEDIUM | MEDIUM | Medium | Control |", "",
+                          "## 7. Recommended Actions", "", "1. **AGP-5**: Control", ""])
+        new = ["AGP-6", "AGP-7"]
+    else:
+        text = agp_baseline([("AGP-5", "emergent_behavior", "Orchestrator")], status=False)
+        new = ["AGP-6"]
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    res = needs(plan_layers(h, put_run_baseline(tmp_path, text)), 0, "layers --baseline, %s" % shape)
+    assert res.json["agp"] == {"new": new, "kept": ["AGP-5"], "resolved": []}
+
+
+def test_layers_plans_no_second_agp_finding_for_a_pattern_that_only_section_4b_gives(stage, cli, tmp_path, monkeypatch):
+    """``maestro-reference``'s Section 7 has no Pattern column and its Section 4b holds the three patterns (ruling 42), so each stays covered."""
+    text = (REPO_ROOT / "examples" / "maestro-reference" / "threats.md").read_text(encoding="utf-8")
+    h = layers_run(stage, cli, tmp_path, monkeypatch, components=AGENTS + (("Agent Memory", "Data Store", "Persistent agent memory."),))
+    res = needs(plan_layers(h, put_run_baseline(tmp_path, text)), 0, "layers --baseline, maestro-reference")
+    assert res.json["agp"] == {"new": [], "kept": ["AGP-1", "AGP-2", "AGP-3"], "resolved": []}
+
+
+def test_a_carried_agp_finding_on_a_removed_component_is_left_out_and_its_pattern_gets_a_new_one(stage, cli, tmp_path, monkeypatch):
+    """pr2 §2: ``checked.json`` resolves it as ``component-removed``, so it is in none of the three lists, and its number is not issued again."""
+    text = agp_baseline([("AGP-9", "emergent_behavior", "Planner Agent")], BASE_COMPONENTS + (("Planner Agent", "Process"),), AGENT_FLOWS)
+    h = layers_run(stage, cli, tmp_path, monkeypatch, architecture="Orchestrator\nWorker Agent\n")
+    res = needs(plan_layers(h, put_run_baseline(tmp_path, text, "Orchestrator\nWorker Agent\nPlanner Agent\n")), 0, "layers --baseline")
+    assert res.json["agp"] == {"new": ["AGP-10", "AGP-11"], "kept": [], "resolved": []}
+    assert [entry["pattern"] for entry in phase1_json(h, "agp")["new"]] == ["agent_collusion", "emergent_behavior"]
+    (h.out / "architecture.md").write_text("Orchestrator\nWorker Agent\nPlanner Agent is kept\n", encoding="utf-8")
+    again = needs(plan_layers(h, tmp_path / BASELINE_REL / "threats.md"), 0, "layers, while this run's copy still names it")
+    assert again.json["agp"] == {"new": ["AGP-10"], "kept": ["AGP-9"], "resolved": []}
+
+
+def _scope(components, flows=()):
+    return {"components": [{"name": name, "type": kind} for name, kind in components],
+            "data_flows": [{"source": source, "destination": destination} for source, destination in flows]}
+
+
+OLD_PARTS = (("Gateway", "Process"), ("Old Store", "Data Store"))
+
+
+@pytest.mark.parametrize("state,before,current,removed", [
+    ("changed", "Gateway\nOld Store\n", "Gateway\n", ["Old Store"]),
+    ("changed", "Gateway\nold   STORE holds orders\n", "Gateway\n", ["Old Store"]),
+    ("changed", "Gateway\nOld Store\n", "Gateway\nold store again\n", []),   # this run's copy holds the name: respelled, not removed
+    ("changed", "Gateway\n", "Gateway changed\n", []),                       # the baseline's copy doesn't hold it
+    ("changed", "Gateway\nOld Stores\n", "Gateway\n", []),                   # a whole word, not a part of one
+    ("unchanged", "Gateway\nOld Store\n", "Gateway\nOld Store\n", []),
+    ("unknown", "Gateway\nOld Store\n", None, []),
+])
+def test_a_component_is_removed_only_when_the_changed_file_shows_it(stage, state, before, current, removed):
+    inventory = inventory_doc(["Gateway"])
+    assert stage._renames_and_removed(_scope(OLD_PARTS), inventory, state, before, current) == ([], removed)
+
+
+@pytest.mark.parametrize("case,old,old_flows,new,new_flows,renames", [
+    ("same type and neighbours", ["A Store"], [("Gateway", "A Store")], ["B Store"], [("Gateway", "B Store")], [("A Store", "B Store")]),
+    ("the other direction", ["A Store"], [("Gateway", "A Store")], ["B Store"], [("b  store", "gateway")], [("A Store", "B Store")]),
+    ("no flows", ["A Store"], [], ["B Store"], [], []),
+    ("other neighbours", ["A Store"], [("Gateway", "A Store")], ["B Store"], [("Broker", "B Store")], []),
+    ("two new ones", ["A Store"], [("Gateway", "A Store")], ["B Store", "C Store"], [("Gateway", "B Store"), ("Gateway", "C Store")], []),
+    ("two old ones", ["A Store", "Z Store"], [("Gateway", "A Store"), ("Gateway", "Z Store")], ["B Store"], [("Gateway", "B Store")], []),
+])
+def test_a_rename_is_one_new_component_of_the_same_type_and_neighbours(stage, case, old, old_flows, new, new_flows, renames):
+    scope = _scope([("Gateway", "Process")] + [(name, "Data Store") for name in old], old_flows)
+    inventory = inventory_doc(["Gateway"] + [(name, "Data Store", "") for name in new], new_flows)
+    found, removed = stage._renames_and_removed(scope, inventory, "unchanged", "", "")
+    assert found == [{"from": was, "to": now} for was, now in renames] and removed == [], case
+
+
+def test_a_rename_needs_the_same_type_and_a_renamed_component_is_not_removed(stage):
+    scope = _scope([("Gateway", "Process"), ("A Store", "Data Store")], [("Gateway", "A Store")])
+    other = inventory_doc(["Gateway", ("B Service", "Process", "")], [("Gateway", "B Service")])
+    assert stage._renames_and_removed(scope, other, "changed", "A Store\n", "B Service\n") == ([], ["A Store"])
+    same = inventory_doc(["Gateway", ("B Store", "Data Store", "")], [("Gateway", "B Store")])
+    assert stage._renames_and_removed(scope, same, "changed", "A Store\n", "B Store\n") == ([{"from": "A Store", "to": "B Store"}], [])
+
+
+def test_a_baseline_name_that_is_no_name_and_a_baseline_with_no_table_remove_nothing(stage):
+    inventory = inventory_doc(["Gateway"])
+    long = "x" * 201
+    assert stage._renames_and_removed(_scope([(long, "Process")]), inventory, "changed", long + "\n", "Gateway\n") == ([], [])
+    assert stage._renames_and_removed(_scope([]), inventory, "changed", "Old Store\n", "Gateway\n") == ([], [])
+
+
+@pytest.mark.parametrize("case,code", [("no-inventory", 1), ("bad-inventory", 2), ("no-baseline-file", 1), ("another-name", 2), ("a-link", 2),
+                                       ("not-utf-8", 2)])
+def test_layers_refuses_a_missing_input_with_1_and_a_refused_one_with_2_and_writes_nothing(stage, cli, tmp_path, monkeypatch, case, code):
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    inventory = h.out / ".tachi-build" / "phase1" / "inventory.json"
+    baseline = put_run_baseline(tmp_path, agp_baseline([("S-1", "none", "Orchestrator")]))
+    if case == "no-inventory":
+        inventory.unlink()
+    elif case == "bad-inventory":
+        inventory.write_text('{"schema": "tachi.phase1-inventory/1"}', encoding="utf-8")
+    elif case == "no-baseline-file":
+        baseline.unlink()
+    elif case == "another-name":
+        baseline = baseline.rename(baseline.parent / "old.md") or baseline.parent / "old.md"
+    elif case == "a-link":
+        target = baseline.parent / "real.md"
+        baseline.rename(target)
+        baseline.symlink_to(target)
+    else:
+        baseline.write_bytes(b"\xff\xfe not utf-8")
+    refused(plan_layers(h, baseline), "THREAT-MODEL", "layers, %s" % case, code=code)
+    assert not (inventory.parent / "layers.json").exists() and not (inventory.parent / "agp.json").exists()
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-baseline", "--baseline", "threats.md"]])
+def test_layers_takes_exactly_one_of_its_two_baseline_flags(stage, cli, tmp_path, monkeypatch, flags):
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    assert cli("layers", "--out", h.out, *flags).code == 2
+
+
+@pytest.mark.parametrize("copy", [None, b"\xff\xfe", b"x" * (1024 * 1024 + 1)])
+def test_an_architecture_copy_that_cannot_be_read_gives_the_state_unknown(stage, cli, tmp_path, monkeypatch, copy):
+    h = layers_run(stage, cli, tmp_path, monkeypatch, architecture="Orchestrator\n")
+    path = put_run_baseline(tmp_path, agp_baseline([("S-1", "none", "Orchestrator")]))
+    if copy is not None:
+        (path.parent / "architecture.md").write_bytes(copy)
+    needs(plan_layers(h, path), 0, "layers --baseline")
+    assert phase1_json(h, "agp")["facts"] == {"state": "unknown", "changed_lines": []}
+
+
+# ---- the plan's Phase 1 pins
+
+
+def test_the_threats_md_plan_pins_what_layers_wrote_and_reconcile_holds_it_to_that(stage, cli, tmp_path, monkeypatch):
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    needs(plan_layers(h), 0, "layers")
+    manifest_path = h.out / ".tachi-build" / "sections.json"
+    manifest_path.write_text(json.dumps(sections_manifest()), encoding="utf-8")
+    needs(h.plan_cli(), 0, "plan --stage threats-md")
+    inputs = h.plan_json()["inputs"]
+    for name, filename in (("layers", "layers.json"), ("inventory", "inventory.json"), ("agp_plan", "agp.json")):
+        path = h.out / ".tachi-build" / "phase1" / filename
+        assert inputs[name] == {"path": str(path), "sha256": sha256_of(path), "bytes": path.stat().st_size}, name
+    path = h.out / ".tachi-build" / "phase1" / "layers.json"
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    refused(h.reconcile(), "THREATS-MD", "reconcile after layers.json changed")
+
+
+@pytest.mark.parametrize("name", ["layers", "inventory", "agp"])
+@pytest.mark.parametrize("fault,code", [("missing", 1), ("refused", 2)])
+def test_the_threats_md_plan_exits_1_for_a_missing_phase1_file_and_2_for_one_that_fails_its_loader(stage, cli, tmp_path, name, fault, code):
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    write_sections(h, sections_manifest())
+    path = h.out / ".tachi-build" / "phase1" / ("%s.json" % name)
+    if fault == "missing":
+        path.unlink()
+    else:
+        path.write_text("{}", encoding="utf-8")
+    refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s.json %s" % (name, fault), code=code)
+    assert not (h.build / "current.json").exists()
+
+
+@pytest.mark.parametrize("case", ["another-baseline", "planned-with-none", "a-digest-with-no-baseline"])
+def test_the_threats_md_plan_refuses_an_agp_plan_that_was_not_made_over_this_runs_baseline(stage, cli, tmp_path, monkeypatch, case):
+    monkeypatch.chdir(tmp_path)
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    if case == "a-digest-with-no-baseline":
+        write_sections(h, sections_manifest())
+        write_phase1(h, "0" * 64)
+    else:
+        put_baseline(tmp_path, baseline_with_tables())
+        manifest = sections_manifest(resolved=["S-9"])
+        manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
+        write_sections(h, manifest)
+        write_phase1(h, "0" * 64 if case == "another-baseline" else None)
+    res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s" % case)
+    assert "agp.json" in res.err and not (h.build / "current.json").exists()

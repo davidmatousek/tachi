@@ -1,23 +1,18 @@
-# Synthetic Phase 1 abstract for free-text-microservice baseline.
-# Expected: multi-agent gate predicate FALSE (no agentic components).
+# Synthetic Phase 1 abstract for the free-text-microservice baseline.
+# Expected: the multi-agent test fails (no agent).
 
 name: free-text-microservice
-description: >
-  A Python microservice that accepts free-text user input, performs
-  input validation, and stores submissions in a Redis cache. The
-  service exposes an HTTP endpoint and uses rate limiting to prevent
-  abuse.
 
 components:
   - name: Python Service
-    category: process
+    type: Process
   - name: Redis Cache
-    category: data_store
+    type: Data Store
   - name: Rate Limiter
-    category: process
+    type: Process
 
 data_flows:
   - source: Python Service
-    target: Redis Cache
+    destination: Redis Cache
   - source: Python Service
-    target: Rate Limiter
+    destination: Rate Limiter

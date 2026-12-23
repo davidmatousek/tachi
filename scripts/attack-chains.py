@@ -16,9 +16,9 @@ persisted Phase 1 inventory (``.tachi-build/phase1/inventory.json``), forms the 
 chains, which are the ones the orchestrator writes narratives for. It writes nothing else.
 
 - **The finding set.** The findings of Section 7 with a STRIDE prefix (S, T, R, I, D, E) on a layer from L1 to L7. A finding's layer is
-  the first of these that holds one: Section 7's MAESTRO Layer cell, or its own row in a per-finding table (both read by
-  ``tachi_parsers.parse_finding_layers``). A value that is not L1 to L7, such as ``Unclassified``, leaves the finding out, and so does
-  no value. Component names are compared after casefolding and collapsing whitespace.
+  its component's layer in Section 1, as ``tachi_parsers.parse_finding_layers`` gives it (FR-19; a file whose Section 1 has no MAESTRO
+  Layer column holds its layers on its findings' rows). A value that is not L1 to L7, such as ``Unclassified``, leaves the finding
+  out, and so does no value. Component names are compared after casefolding and collapsing whitespace.
 - **Links (S-3(b)).** F_a -> F_b is a link when the two findings are on different layers, one component is reachable from the other through
   the flow graph's transitive closure, in either direction (a direct flow is one hop), and (category, layer) -> (category, layer) is a row
   of ``TRANSITIONS``. Narrowing the closure or the table changes which findings can link, so it goes to the PM first (R-21).

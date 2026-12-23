@@ -348,11 +348,11 @@ def _refuse_forbidden_inputs(run: Run, reference: Mapping[str, Any], source: str
     remedy = "regenerate %s with /tachi.threat-model, or edit the value to remove the character, then re-run the command" % source
     for finding in list(reference["open"]) + list(reference["resolved"]):
         _refuse_forbidden(source, finding["id"], finding, remedy, kept)
-    for canonical, layer in run.finding_layer.items():
-        _refuse_forbidden(source, canonical, {"layer": layer}, remedy, kept)
     flows = [(flow["source"], flow["destination"], flow["data"]) for flow in run.flows]
     _refuse_forbidden(source, None, (run.component_info, run.zones, run.component_zone, flows), remedy, kept,
                       place=lambda char: _scope_place(run.threats_text, source, char))
+    for canonical, layer in run.finding_layer.items():   # after Section 1, so a layer from there is named by its cell
+        _refuse_forbidden(source, canonical, {"layer": layer}, remedy, kept)
 
 
 def _refuse_forbidden_baseline(run: Run, reference: Mapping[str, Any], kept: str) -> None:
@@ -501,7 +501,7 @@ def _prepare(run: Run, plan: Mapping[str, Any], inputs: Mapping[str, bytes], ref
             name = row.get("Component", "").strip()
             if name and name not in run.component_info:
                 run.component_info[name] = (row.get("Type", "").strip(), row.get("MAESTRO Layer", "").strip())
-        for canonical, layer in tachi_parsers.parse_finding_layers(text).items():   # D2's chain, steps 1 and 2: Section 7's cell, else the finding's own row in §3 or §4
+        for canonical, layer in tachi_parsers.parse_finding_layers(text).items():   # each finding's component's layer (FR-19)
             run.finding_layer.setdefault(canonical, layer)
         scope = tachi_parsers.parse_scope_data(text)
         run.flows = scope["data_flows"]
@@ -730,9 +730,8 @@ def _prepare_baseline(run: Run, plan: Mapping[str, Any], refs: Mapping[str, str]
 def _identity(run: Run, finding: Mapping[str, Any]) -> Row:
     """A row's identity, from the reference set and §1 of threats.md.
 
-    The layer is ADR-050 D2's chain: Section 7's cell, else the finding's own row in a per-finding table (both in ``run.finding_layer``,
-    from ``tachi_parsers.parse_finding_layers``), else the finding's own (the SARIF fallback's), else its component's §1 layer, else
-    ``Unclassified``.
+    The layer is ``tachi_parsers.parse_finding_layers``' (in ``run.finding_layer``; FR-19, pr2 §6), else the finding's own (the SARIF
+    fallback's, which reads no ``threats.md``), else ``Unclassified``.
     """
     component = finding["component"] or "Unspecified"
     info = run.component_info.get(component)
@@ -740,7 +739,7 @@ def _identity(run: Run, finding: Mapping[str, Any]) -> Row:
         folded = component.casefold()
         info = next((value for name, value in run.component_info.items() if name.casefold() == folded), ("", ""))
     canonical = tp.canonical_finding_id(finding["id"])
-    layer = run.finding_layer.get(canonical) or finding.get("layer") or info[1] or "Unclassified"
+    layer = run.finding_layer.get(canonical) or finding.get("layer") or "Unclassified"
     attribution = tuple(entry.get("id", "") for entry in finding.get("source_attribution", ()) if entry.get("id"))
     return Row(finding["id"], component, finding["threat"] or "No threat description.", finding["mitigation"], finding["risk_level"],
                layer, KIND_OF_DFD_TYPE.get(finding.get("type") or info[0], "process"), _delta_status(finding), attribution)

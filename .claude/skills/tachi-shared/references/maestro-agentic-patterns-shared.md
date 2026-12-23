@@ -1,7 +1,7 @@
 ---
 type: shared-reference
 name: maestro-agentic-patterns-shared
-version: 1.0.0
+version: 1.1.0
 source_schema: schemas/finding.yaml
 consumers:
   - orchestrator
@@ -10,13 +10,15 @@ consumers:
 
 # MAESTRO Agentic Patterns — Shared Reference
 
-Deterministic classification source for Phase 3.6 pattern synthesis. Defines the six canonical CSA MAESTRO cross-cutting agentic threat patterns, their coverage by existing tachi agents, the classification rule table consumed by the orchestrator at finding-emission time, and the multi-agent gate predicate that conditions non-`none` pattern assignment on architectural topology.
+Deterministic classification source for pattern synthesis (Phase 3.6). Defines the six canonical CSA MAESTRO cross-cutting agentic threat patterns, their coverage by existing tachi agents, the classification rule table, and the multi-agent gate predicate that conditions non-`none` pattern assignment on architectural topology.
+
+**Code applies this file**: `scripts/tachi_maestro_rules.py` embeds the rule table, the tokens and the gate, and tests keep the two the same. The patterns are assigned when `threats.md` is joined, and the `AGP-` findings are planned by `tachi-stage.py layers`. No agent assigns a pattern or writes a Section 4b row.
 
 **Source**: Cloud Security Alliance, "Agentic AI Threat Modeling Framework: MAESTRO", February 2025 ([blog post](https://cloudsecurityalliance.org/blog/2025/02/06/agentic-ai-threat-modeling-framework-maestro)). Pattern semantics derived verbatim from the CSA cross-cutting taxonomy. Detection criteria extended with tachi-specific architectural indicators (component types, topology signals) that the synthesis engine can evaluate deterministically from the Phase 1 component inventory and data flow graph.
 
 **Determinism Invariants**:
 - This file is the single source of truth for the component_type token list (Section 4) and the topology indicator list (Section 4). Adding new tokens or indicators requires a minor version bump on this file and triggers backward-compatibility revalidation against all 6 example architectures.
-- Rule evaluation is a pure function of finding fields (`category`, `maestro_layer`, `target_component`, `description`) and architectural metadata (component inventory + data flow graph). No LLM judgment is involved at the synthesis step (per ADR-021).
+- Rule evaluation is a pure function of the finding (its ID's category and its description, which is the category table's Threat cell), its target component, and the Phase 1 component inventory and data flow graph. No LLM judgment is involved at the synthesis step (per ADR-021).
 - The multi-agent gate predicate is evaluated EXACTLY ONCE per architecture and cached for the duration of Phase 3.6.
 
 ---
@@ -24,6 +26,8 @@ Deterministic classification source for Phase 3.6 pattern synthesis. Defines the
 ## Section 1: Six Canonical Pattern Definitions
 
 Canonical ordering: Agent Collusion, Emergent Behavior, Temporal Attacks, Trust Exploitation, Communication Vulnerabilities, Resource Competition. This ordering is used as the tertiary tiebreaker for threat-report subsection rendering (per data-model.md Entity 6).
+
+The definitions below describe each pattern. What assigns a pattern is Section 3's rule table: where a definition's Detection Criteria differ from it, Section 3 governs. The **Keyword indicators** of 1.3 and 1.4 are R-02's and R-04's finding-level tokens. An `agentic` or `llm` component is an agent as Section 4 defines it.
 
 ### 1.1 Agent Collusion
 
@@ -68,8 +72,8 @@ Canonical ordering: Agent Collusion, Emergent Behavior, Temporal Attacks, Trust 
 
 **Detection Criteria**:
 - **Architectural preconditions**: architecture contains at least one of: a fine-tuning pipeline component, a persistent agent memory store, or a long-running learning loop (persistent_state topology indicator)
-- **Keyword indicators**: `sleeper`, `time-delayed`, `gradual`, `seasonal`, `drift`, `persistent state`, `dormant`, `re-training`
-- **Finding signals**: ANY architectural context match (finding-level signals are weak for temporal attacks; architectural context dominates). Net-new finding emission MAY be triggered by R-02 when no existing finding carries the pattern.
+- **Keyword indicators**: `sleeper`, `time-delayed`, `gradual*`, `seasonal`, `drift`, `persistent state`, `dormant`, `re-training`
+- **Finding signals**: the description holds one of the keyword indicators, in an architecture with persistent state. A finding of any category can match. R-02 also generates an `AGP-` finding (Section 3).
 
 **CSA Citation**: <https://cloudsecurityalliance.org/blog/2025/02/06/agentic-ai-threat-modeling-framework-maestro>
 
@@ -84,8 +88,8 @@ Canonical ordering: Agent Collusion, Emergent Behavior, Temporal Attacks, Trust 
 
 **Detection Criteria**:
 - **Architectural preconditions**: ≥2 components classified `agentic` or `llm` (multi-agent topology; single-agent identity attacks are covered by spoofing)
-- **Keyword indicators**: `impersonate`, `trust`, `identity`, `peer`, `supervisor`, `reputation`, `credential forgery`, `inter-agent identity`
-- **Finding signals**: STRIDE category in [`spoofing`] OR AI category `agentic` on a component with multi-agent topology
+- **Keyword indicators**: `impersonat*`, `trust`, `identity`, `peer`, `supervisor`, `reputation`, `credential forgery`, `inter-agent identity`
+- **Finding signals**: category `spoofing` or `agentic`, AND one of the keyword indicators in the description, in an architecture with multi-agent topology
 
 **CSA Citation**: <https://cloudsecurityalliance.org/blog/2025/02/06/agentic-ai-threat-modeling-framework-maestro>
 
@@ -144,9 +148,9 @@ Every `Partial` row includes a 1-sentence Gap justification naming what the exis
 
 ## Section 3: Classification Rule Table
 
-Rule entries consumed by the orchestrator Phase 3.6 synthesis engine. Each rule is evaluated in ascending `priority` order (lowest priority value = most specific = evaluated first). The first matching rule wins; findings matching two or more rules with equal priority receive `agentic_pattern: multiple` per the tie-breaking rule in data-model.md Entity 3.
+Rule entries that the code applies to every finding once the multi-agent test (Section 4) passes. Each rule is evaluated in ascending `priority` order (lowest priority value = most specific = evaluated first). The first matching rule wins. No two rules share a priority.
 
-Rules with `generates_finding_when_no_match: true` may emit net-new findings (id prefix `AGP-`) when the architectural context matches and no existing finding already carries the pattern label. Net-new finding generation is a Phase 3.6 Step 3 operation that runs after Step 2 (existing-finding pattern assignment).
+Rules with `generates_finding_when_no_match: true` also generate a net-new finding (ID prefix `AGP-`), with the OWASP token stated beside the rule's template (see "`AGP-` findings" below).
 
 ```yaml
 rules:
@@ -162,13 +166,17 @@ rules:
           - inter_agent_data_flow
       description_contains:
         - coordinate
+        - coordinated
         - joint
-        - collude
+        - jointly
+        - collud*
+        - collusion
         - cross-agent
         - inter-agent
         - shared channel
         - shared memory
     generates_finding_when_no_match: true
+    owasp_reference: ASI-07
     generation_template: |
       Two or more agentic components in {component} coordinate over an inter-agent
       data flow, creating a potential for coordinated malicious action. Compromised
@@ -184,7 +192,17 @@ rules:
       architecture_has:
         topology:
           - persistent_state
+      description_contains:
+        - sleeper
+        - time-delayed
+        - gradual*
+        - seasonal
+        - drift
+        - persistent state
+        - dormant
+        - re-training
     generates_finding_when_no_match: true
+    owasp_reference: ASI-06
     generation_template: |
       The architecture includes {component} — a persistent-state component
       (fine-tuning pipeline, persistent agent memory, or long-running learning
@@ -205,11 +223,12 @@ rules:
         topology:
           - multi_agent
       description_contains:
-        - cascade
+        - cascad*
         - unpredictable
         - interaction
         - emergent
     generates_finding_when_no_match: true
+    owasp_reference: ASI-08
     generation_template: |
       Multi-agent interactions in {component} exhibit the potential for emergent
       behavior — cascading failures, feedback amplification, or collective
@@ -227,6 +246,15 @@ rules:
       architecture_has:
         topology:
           - multi_agent
+      description_contains:
+        - impersonat*
+        - trust
+        - identity
+        - peer
+        - supervisor
+        - reputation
+        - credential forgery
+        - inter-agent identity
     generates_finding_when_no_match: false
 
   - rule_id: R-05
@@ -258,7 +286,7 @@ rules:
           - multi_agent
       description_contains:
         - resource
-        - monopol
+        - monopol*
         - competition
         - priority
     generates_finding_when_no_match: false
@@ -266,99 +294,75 @@ rules:
 
 **R-01 refinement (Feature 142 P1 architect checkpoint, 2026-04-16)**: R-01 was initially authored with `architecture_has.topology: [multi_agent, inter_agent_data_flow]` as a disjunction and no `description_contains` filter. The P1 architect review surfaced that this caused R-01 to classify every agentic/llm finding in a multi-agent architecture as Agent Collusion, including findings that describe single-agent autonomy (e.g., `Autonomous execution of consequential tool calls`) rather than cross-agent coordination. The revised R-01 (Wave 3 Issue 2 remediation) requires BOTH the architectural precondition (inter_agent_data_flow topology) AND finding-level evidence of coordination semantics (`description_contains` with collusion-indicative tokens). This preserves the rule's semantic fidelity to the CSA Agent Collusion definition ("multiple compromised agents coordinating to achieve malicious objectives") and primarily surfaces the pattern via net-new AGP-NN generation (Step 3) rather than existing-finding classification (Step 2).
 
-**Rule Priority and Tie-Breaking**:
-- Rules evaluated in ascending `priority` order (10 → 20 → 30 → 40 → 50 → 60). Lowest value = most specific = first match wins.
-- If two rules share identical priority AND both match the same finding: the finding receives `agentic_pattern: multiple`.
+**Rule Priority**:
+- Rules are evaluated in ascending `priority` order (10 → 20 → 30 → 40 → 50 → 60). Lowest value = most specific = first match wins.
 - Findings matching no rule receive `agentic_pattern: none`.
-- Total-ordered priority (no two rules currently share a priority value) — no `multiple` assignments are emitted by the initial rule set R-01 through R-06. Future rule additions that share priority with an existing rule warrant a minor version bump on this file and an explicit tie-breaking design note.
+- No two rules share a priority, so the code assigns no `multiple`. The value stays valid for a baseline that holds it. A future rule that shares a priority needs a minor version bump on this file and an explicit tie-breaking design.
 
 **Match Condition Semantics**:
 - `category_in` — `finding.category` MUST be in the list (disjunction within the condition).
 - `maestro_layer_in` — `finding.maestro_layer` MUST be in the list (disjunction within the condition). Not used by R-01 through R-06; reserved for future rules.
 - `target_component_matches.type_or_name_regex` — case-insensitive regex match against the target component's type OR name.
 - `architecture_has.topology` — at least one listed topology indicator MUST evaluate true against the Phase 1 component inventory + data flow graph (disjunction within the condition).
-- `architecture_has.component_type` — at least one listed component_type token MUST evaluate true against the architecture description (disjunction within the condition). Not used by R-01 through R-06 at the rule level; component_type tokens are consumed transitively via the `persistent_state` and `inter_agent_channel` topology indicators.
-- `description_contains` — `finding.description` MUST contain at least one listed token (case-insensitive substring match; disjunction within the condition).
+- `architecture_has.component_type` — at least one listed component_type token MUST evaluate true against the component inventory (disjunction within the condition). Not used by R-01 through R-06 at the rule level; component_type tokens are consumed transitively via the `persistent_state` and `inter_agent_channel` topology indicators.
+- `description_contains` — `finding.description` MUST contain at least one listed token (disjunction within the condition). A token matches whole words only, without regard to case: `trust` matches neither `trusted` nor `distrust`. A token that ends in `*` is a stem, which matches a word that starts with it: `cascad*` matches `cascading`.
+- `category_in` reads the category from the finding's ID prefix: `AG`, `AGP` and `TE` are `agentic`; `LLM`, `OI` and `MI` are `llm`; `S`, `T`, `R`, `I`, `D` and `E` are the six STRIDE categories.
 
 All conditions within a single `match_conditions` block are conjoined (AND): a rule fires only when EVERY specified condition is satisfied.
 
-**Net-New Finding Generation Constraints**:
-- Only R-01, R-02, R-03 have `generates_finding_when_no_match: true` (the three previously-uncovered patterns).
-- R-04, R-05, R-06 have `generates_finding_when_no_match: false` — existing agents (spoofing, tool-abuse, info-disclosure, denial-of-service) produce findings that the rule retroactively classifies; no net-new generation needed.
-- Generation is suppressed when any existing finding already carries the pattern label (prevents duplicate coverage).
-- Maximum 1 net-new finding per pattern per architecture (no flooding).
-- Net-new finding id format: `AGP-NN` (sequential, aligned with the existing 1-4 letter prefix convention S/T/R/I/D/E/AG/LLM). The `schemas/finding.yaml` `id.pattern` regex is extended in Wave 0 to accept the new prefix.
+### `AGP-` findings
+
+Code plans them: `tachi-stage.py layers` writes the plan to `phase1/agp.json`, the orchestrator copies each planned finding's cells, and the join checks them.
+
+- Only R-01, R-02 and R-03 generate. R-04, R-05 and R-06 classify findings that the spoofing, tool-abuse, info-disclosure and denial-of-service agents produce.
+- One finding is generated for each of those three patterns whose architectural conditions hold (the multi-agent test passes and the rule's topology indicator holds), when the baseline carries no `AGP-` finding for that pattern. Another finding with the pattern's label doesn't suppress it. There is at most one per pattern.
+- IDs are `AGP-N`. They continue above the baseline's highest `AGP-` number, resolved findings included, and are given in priority order.
+- **Target component**: for `agent_collusion`, the first agent, in inventory order, at an end of a data flow between two agents. For `temporal_attack`, the first component whose name or type holds a `persistent_state` token, else the first whose own words do. For `emergent_behavior`, the first agent.
+- **Cells**: the threat is the template up to its "Recommended controls:" label, on one line, with the component's name filled in. The mitigation is the rest, label included. Likelihood is MEDIUM, impact is MEDIUM and the risk level is Medium. The OWASP reference is the rule's `owasp_reference`.
+- **Pattern**: an `AGP-` finding's text is never classified. Its pattern is the planned one, or for a carried finding the baseline's Section 7 pattern.
+- **Related line**: the join ends a new `AGP-` finding's description with `Related: <ID>, <ID> …`, the open findings, itself excluded, that have the same pattern, in finding-ID order, at most 5, then `and <n> more`. It is written only when there is at least one. It lists related findings, not duplicates.
+- **Carried findings**: a carried `AGP-` finding whose conditions fail is resolved. The cause is `architecture-change` when the architecture file changed, else `rule-change`. The condition recorded is the first that fails: `multi-agent-test`, then the pattern's own, which is `inter-agent-flow` (`agent_collusion`), `persistent-state` (`temporal_attack`), `two-agents` (`emergent_behavior`, `trust_exploitation`, `resource_competition`) or `inter-agent-channel` (`communication_vulnerability`). A carried finding with no rule's pattern is resolved only when the multi-agent test fails. A finding on a removed component is resolved as removed, before this test.
 
 ---
 
 ## Section 4: Multi-Agent Gate Predicate
 
-The multi-agent gate predicate is evaluated once per architecture at the start of Phase 3.6 (before rule table application). The predicate gates the assignment of any non-`none` `agentic_pattern` value: if the predicate returns `false`, every finding receives `agentic_pattern: none` and Phase 3.6 exits without modifying the finding IR further and without emitting net-new findings. If the predicate returns `true`, the classification rule table is applied to every finding.
+The multi-agent gate predicate is evaluated once per architecture, before the rule table is applied. It gates every non-`none` `agentic_pattern` value: when it returns `false`, every finding receives `agentic_pattern: none` and no `AGP-` finding is generated. When it returns `true`, the classification rule table is applied to every finding except the `AGP-` ones. It is the single enforcement point for FR-006 across all six patterns.
 
-The predicate is the single enforcement point for FR-006 across all six patterns. It is enforced regardless of which individual rule is under evaluation.
+### What makes an agent
+
+An agent is a `Process` component with a dispatch keyword, as a substring, in its name or in its own words. The dispatch keywords are `llm`, `model`, `gpt`, `claude`, `agent`, `autonomous`, `orchestrator`, `mcp server`, `tool server` and `plugin`. Data stores and external entities are never agents.
+
+- **Tool servers**: a component whose name or type holds `tool server*`, `mcp server*`, `mcp`, `plugin host*` or `function server*`, as whole words, isn't an agent.
+- **Own words**: a component's own words are its description, without regard to case and with whitespace collapsed, after every whole-word occurrence of another component's name is taken out. Longer names are taken out first, and a name of two characters or fewer is ignored. So a mention of another component doesn't make a component an agent. A shortened mention ("Orchestrator" for "LLM Agent Orchestrator") isn't a name, so it still counts.
 
 ### Predicate Specification
 
-The predicate returns `true` when at least one of three OR conditions (a, b, c) holds against the architecture description and component inventory. All three conditions are independently sufficient; any one triggers the `true` branch.
+The predicate returns `true` when at least one of three conditions holds. Each is sufficient on its own.
 
-**Condition (a) — Agentic Component Count**: at least 2 components are classified as `agentic` or `llm` category in the Phase 1 dispatch keywords. This condition alone — without inter-agent communication or explicit multi-agent keywords — is sufficient because two or more agents in the same architecture introduce the semantic surface for coordination, trust, and emergent interaction even if the current data flow graph does not yet encode the interaction explicitly.
-
-**Condition (b) — Inter-Agent Data Flow**: at least 1 inter-component data flow exists where BOTH source and target components are classified as `agentic` or `llm` category. A single `agentic` ↔ `data_store` or `agentic` ↔ `external_service` flow does NOT count — both endpoints must be agentic.
-
-**Condition (c) — Explicit Multi-Agent Keywords**: case-insensitive substring search on the architecture description matches at least one of: `multi-agent`, `swarm`, `supervisor`, `delegation`, `agent mesh`. This list is authoritative; expansion requires a minor version bump on this file.
-
-### Predicate Evaluation Algorithm
+- **Condition (a) — Agentic Component Count**: at least 2 components are agents. Two agents in one architecture open a surface for coordination, trust and emergent interaction, even when no data flow encodes it yet.
+- **Condition (b) — Inter-Agent Data Flow**: at least 1 data flow has an agent at both ends, two different agents. A flow between an agent and a data store or an external service does not count.
+- **Condition (c) — Explicit Multi-Agent Keywords**: a component's name or description holds one of `multi-agent`, `swarm`, `supervisor`, `delegation` or `agent mesh`, as a substring, without regard to case. The architecture file isn't read. This list is authoritative; expansion requires a minor version bump on this file.
 
 ```
-function evaluate_multi_agent_gate(architecture, components):
-    # Condition (a) — count components by dispatch keyword category
-    agentic_llm_count = count_components_with_category(
-        components,
-        categories=["agentic", "llm"]
-    )
-    condition_a = agentic_llm_count >= 2
-
-    # Condition (b) — inter-agent data flow endpoints
-    condition_b = exists_inter_component_data_flow(
-        components,
-        source_in_categories=["agentic", "llm"],
-        target_in_categories=["agentic", "llm"]
-    )
-
-    # Condition (c) — keyword match on architecture description
-    condition_c = any_keyword_match(
-        architecture.description,
-        keywords=["multi-agent", "swarm", "supervisor", "delegation", "agent mesh"],
-        case_insensitive=True
-    )
-
-    result = condition_a or condition_b or condition_c
-
-    return {
-        "result": result,
-        "condition_a": condition_a,
-        "condition_b": condition_b,
-        "condition_c": condition_c,
-        "evaluation_metadata": {
-            "agentic_llm_count": agentic_llm_count,
-            "matched_components": matched_component_list,
-            "matched_keywords": matched_keyword_list
-        }
-    }
+result = (count(agents) >= 2)
+         or exists(flow where flow.source and flow.destination are two different agents)
+         or any_keyword_match(component names and descriptions,
+                              keywords=["multi-agent", "swarm", "supervisor", "delegation", "agent mesh"])
 ```
 
-The evaluation is a pure function of the architecture description and component inventory (both produced by Phase 1). Predicate output is byte-identical across repeated runs with identical inputs (per ADR-021 determinism). The result is cached for the duration of Phase 3.6 and MUST NOT be re-evaluated per finding.
+The evaluation is a pure function of the component inventory and the data flows, so its output is the same across runs with the same inputs (per ADR-021 determinism).
 
 ### Component Type Token List (canonical, finite)
 
-The `architecture_has.component_type` condition uses this explicit finite token list. Tokens match case-insensitively against the architecture description's component types and component names. This list IS the source of truth — fuzzy matching, embedding-based similarity, and LLM-based interpretation are explicitly prohibited. Adding new tokens requires a minor version bump on this file.
+The `architecture_has.component_type` condition and the topology indicators use this explicit finite token list. Tokens match as substrings, without regard to case. The three `persistent_state` tokens are looked for in a component's name, type and own words; the `inter_agent_channel` token in its name and type only. This list IS the source of truth — fuzzy matching, embedding-based similarity, and LLM-based interpretation are explicitly prohibited. Adding new tokens requires a minor version bump on this file.
 
 | Token | Keyword Match Strings (case-insensitive; any match triggers the token) | Used By |
 |-------|-----------------------------------------------------------------------|---------|
 | `fine_tuning_pipeline` | "fine-tuning pipeline", "fine tuning pipeline", "training pipeline", "fine-tune pipeline" | R-02 (via `persistent_state` topology) |
 | `persistent_agent_memory` | "agent memory", "persistent memory", "memory store", "long-term memory", "agent state store" | R-02 (via `persistent_state` topology) |
 | `long_running_learning_loop` | "learning loop", "feedback loop", "continual learning", "RLHF loop", "reward model loop", "self-improvement loop" | R-02 (via `persistent_state` topology) |
-| `inter_agent_channel` | "inter-agent channel", "message bus" (when context is multi-agent), "agent communication channel", "shared queue" (when context is multi-agent), "shared memory" (when context is multi-agent) | R-05 (via `inter_agent_channel` topology) |
+| `inter_agent_channel` | "inter-agent channel", "message bus", "agent communication channel", "shared queue", "shared memory" | R-05 (via `inter_agent_channel` topology) |
 
 ### Topology Indicator List (canonical, finite)
 
@@ -366,27 +370,28 @@ The `architecture_has.topology` condition uses this explicit finite list of topo
 
 | Topology Indicator | Definition | Used By |
 |--------------------|------------|---------|
-| `multi_agent` | ≥2 components classified as `agentic` or `llm` category in Phase 1 dispatch keywords (matches multi-agent gate predicate condition (a)) | R-01, R-03, R-04, R-06 |
-| `inter_agent_data_flow` | ≥1 inter-component data flow where BOTH source and target components are `agentic` or `llm` (matches multi-agent gate predicate condition (b)) | R-01 |
-| `persistent_state` | At least one component matches any of the three `persistent_state`-related component_type tokens (`fine_tuning_pipeline`, `persistent_agent_memory`, `long_running_learning_loop`) — convenience grouping for R-02 | R-02 |
-| `inter_agent_channel` | At least one component matches the `inter_agent_channel` component_type token AND the architecture is `multi_agent` (composite; both conditions must hold) | R-05 |
+| `multi_agent` | ≥2 components are agents (multi-agent gate predicate condition (a)) | R-03, R-04, R-06 |
+| `inter_agent_data_flow` | ≥1 data flow with an agent at both ends (multi-agent gate predicate condition (b)) | R-01 |
+| `persistent_state` | At least one component's name, type or own words match any of the three `persistent_state`-related component_type tokens (`fine_tuning_pipeline`, `persistent_agent_memory`, `long_running_learning_loop`) — convenience grouping for R-02 | R-02 |
+| `inter_agent_channel` | At least one component's name or type matches the `inter_agent_channel` component_type token AND ≥2 components are agents (composite; both conditions must hold) | R-05 |
 
-### Worked Examples on the 6 Tachi Examples
+### Worked Examples on the Tachi Examples
 
-The table below evaluates the multi-agent gate predicate against the six existing tachi example architectures. It establishes the expected behavior against which Phase 5 regeneration validates the predicate is neither over-eager (false positives on single-agent baselines) nor under-eager (false negatives on the extended multi-agent example).
+The table below states what the code finds on tachi's example architectures, from each one's Components and Data Flows tables. A test compares it with the code.
 
-| Example | Condition (a): ≥2 agentic/llm | Condition (b): inter-agent flow | Condition (c): keyword match | Predicate Result | Pattern Findings Expected |
-|---------|-------------------------------|-------------------------------|------------------------------|------------------|---------------------------|
-| web-app | false | false | false | **false** | `agentic_pattern: none` on every finding |
-| microservices | false | false | false | **false** | `agentic_pattern: none` on every finding |
-| ascii-web-api | false | false | false | **false** | `agentic_pattern: none` on every finding |
-| mermaid-agentic-app | **true** (≥2 agents in Mermaid DFD) | false | false | **true** | predicate TRUE via (a) alone; rule table MUST NOT match any non-`none` pattern because no inter-agent communication, no persistent state, and no multi-agent keywords — any rule match on this architecture indicates a false positive and requires rule tightening |
-| free-text-microservice | false | false | false | **false** | `agentic_pattern: none` on every finding |
-| agentic-app (extended for Feature 142) | **true** (3 agents: Orchestrator + Specialist + Audit Logger's downstream Learning Loop subsystem) | **true** (Specialist ↔ Orchestrator via Inter-agent Channel) | **true** ("multi-agent" keyword in architecture description) | **true** | non-`none` patterns expected for ≥3 (Agent Collusion, Temporal Attack, Emergent Behavior); net-new AGP-NN findings expected for the three previously-uncovered patterns |
+| Example | Agents (a) | Inter-agent flow (b) | Gate keywords (c) | Persistent state | Result |
+|---------|------------|----------------------|-------------------|------------------|--------|
+| web-app | 0 | no | none | no | **false** |
+| microservices | 0 | no | none | no | **false** |
+| ascii-web-api | 0 | no | none | no | **false** |
+| free-text-microservice | 0 | no | none | no | **false** |
+| mermaid-agentic-app | 1 | no | none | no | **false** |
+| agentic-app | 5 | yes | supervisor, delegation | yes | **true** |
+| maestro-reference | 7 | yes | supervisor, delegation | yes | **true** |
 
-**Note on mermaid-agentic-app**: This architecture satisfies condition (a) alone — the Mermaid DFD contains multiple agent components — but lacks inter-agent communication channels, persistent-state components, and explicit multi-agent coordination keywords. The predicate evaluates `true`, so the rule table is applied, but no rule should match: R-01 requires `inter_agent_data_flow` (absent), R-02 requires `persistent_state` (absent), R-03 requires both `multi_agent` AND emergent-behavior description tokens (absent), R-04 requires a `spoofing`/`agentic` finding on multi-agent topology (no such finding in the current baseline), R-05 requires an `inter_agent_channel` component (absent), R-06 requires a `denial-of-service` finding with resource-competition tokens (absent from current baseline). Phase 5 regeneration validates that zero non-`none` patterns appear in mermaid-agentic-app output; if any rule incorrectly matches, the rule's `match_conditions` are tightened (typically by adding `description_contains` constraints) to exclude the false positive.
-
-**Note on backward compatibility**: The 5 single-predicate-false architectures (web-app, microservices, ascii-web-api, free-text-microservice, and mermaid-agentic-app) MUST produce zero non-`none` pattern findings after Feature 142 ships. This is the structural foundation for SC-004 (5 baseline PDFs byte-identical under SOURCE_DATE_EPOCH=1700000000). The mermaid-agentic-app case is a true-predicate-no-rule-match edge case that must be validated empirically during Phase 5.
+- **mermaid-agentic-app** has one agent, the LLM Agent Orchestrator. Its MCP Tool Server is a tool server, so the test fails.
+- **agentic-app** and **maestro-reference** pass, and on a first run each gets three `AGP-` findings, for agent collusion, temporal attacks and emergent behavior.
+- An architecture that fails the test gets `agentic_pattern: none` on every finding and no `AGP-` finding.
 
 ---
 
@@ -399,4 +404,4 @@ The table below evaluates the multi-agent gate predicate against the six existin
 - [attack-chain-patterns-shared.md](attack-chain-patterns-shared.md) — sister shared reference for Feature 141 Phase 3.5 cross-layer chain correlation; pattern synthesis (this file) and chain correlation are independent grouping mechanisms per FR-008 (a finding may appear in both a pattern subsection and a chain)
 - [maestro-layers-shared.md](maestro-layers-shared.md) — MAESTRO layer definitions; `agentic_pattern` field is independent of `maestro_layer` (a pattern finding can target a component with any layer value, including `Unclassified`)
 
-<!-- tachi-reference-check: 12cf1e51 -->
+<!-- tachi-reference-check: 6c317983 -->

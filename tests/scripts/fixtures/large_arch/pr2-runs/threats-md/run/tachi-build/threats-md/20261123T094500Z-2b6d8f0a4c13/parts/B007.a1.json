@@ -16,13 +16,11 @@
   "items": [
     {
       "finding_id": "AG-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "ASI-06",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "AG-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "ASI-10",
       "status": "UNCHANGED"
     },
@@ -31,7 +29,6 @@
       "finding_id": "AG-3",
       "impact": "HIGH",
       "likelihood": "HIGH",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Tag memory entries with provenance and trust level, sanitise them on read and let operators review and expire entries written by tool-server-1. Track coverage of this control as a release criterion for tool-server-1 and record any exception with an expiry date.",
       "owasp_reference": "ASI-06",
       "risk_level": "Critical",
@@ -40,13 +37,11 @@
     },
     {
       "finding_id": "AG-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "ASI-08",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "AG-5",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "ASI-02",
       "status": "UNCHANGED"
     },
@@ -55,7 +50,6 @@
       "finding_id": "AG-6",
       "impact": "LOW",
       "likelihood": "HIGH",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Apply per-task and per-tool quotas to planner-agent, alert on unusual call patterns and block calls once a cost ceiling is reached. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
       "owasp_reference": "ASI-08",
       "risk_level": "Medium",
@@ -67,7 +61,6 @@
       "finding_id": "AG-7",
       "impact": "LOW",
       "likelihood": "MEDIUM",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Neutralise urgency and pressure wording in intake-agent, present alternatives with their trade-offs and require a deliberate action to approve. Confirm the fix with a targeted test against intake-agent, and keep the evidence with the change record for later audits.",
       "owasp_reference": "ASI-09",
       "risk_level": "Low",
@@ -79,7 +72,6 @@
       "finding_id": "AGP-01",
       "impact": "MEDIUM",
       "likelihood": "MEDIUM",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Monitor combined activity across agents, set aggregate budgets for groups of workers and separate the channels that agents can use to coordinate. Recommended controls: behavioural baselining of the collective agent system and alerts on coordinated bursts.",
       "owasp_reference": "ASI-07",
       "risk_level": "Medium",
@@ -88,7 +80,6 @@
     },
     {
       "finding_id": "TE-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "ASI-09",
       "status": "UNCHANGED"
     }

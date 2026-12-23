@@ -64,6 +64,8 @@ sits just above PARTS, so that it merges beside T040's code and never inside it:
                             at and above it
   id-reuse/pr2-no-mark      the same baseline with no mark, as every pre-PR 2 baseline: the first PR 2 run seeds its mark from live IDs
                             and Section 4c (PM-T7)
+Feature 488's arch-change/ (T061) is a baseline run and the run after a seeded set of architecture changes, for the re-assessment pass; its
+code is just above PARTS, and materialize("arch-change", directory) builds it for a real directory.
 PR 2's run directories (T103) sit in pr2-runs/, six scenarios in the same layout (run/, baseline/ and expected-outcomes.json), and their code
 is the block that starts at "T103: PR 2's run directories", just above PARTS. The first four are for check-threat-model.py: forms (every provenance
 form), truncation (a stateless run whose dispatches are cut short and re-dispatched), and reissue-mark and reissue-no-mark (T148's id-reuse runs, with
@@ -77,6 +79,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import functools
 import hashlib
 import itertools
 import math
@@ -89,6 +92,7 @@ from fractions import Fraction
 from typing import Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+import tachi_maestro_rules  # noqa: E402  -- the layers that the threats-md stage's layers.json holds (pr2 section 2)
 import tachi_parts  # noqa: E402  -- the shipped fixed prompt (S1P-A141), so the records can't drift from it
 import tachi_parsers  # noqa: E402  -- the shipped tree reader (S1P-A163), so a report unit's tree_source is what the planner reads
 import tachi_scoring_rules  # noqa: E402  -- the resolver, entry points and reachability of pr1 sections 3 and 4, which are the oracle's too
@@ -5915,7 +5919,9 @@ def pr2r_provenance_expected(case: dict) -> str:
     counts = dict(prov["counts"], open=len(world["findings"]), resolved=len(world["resolved"]))
     counts["reused-id"] = len(flagged)
     counts = {key: counts[key] for key in ("open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id")}
-    counts.update(("likelihood_%s_%s" % (origin, level), 0) for origin in ("new", "carried") for level in ("high", "medium", "low"))  # zeros until T053
+    rated = [("new" if f["status"] == STATUS_NEW else "carried", f["like"]) for f in world["findings"] if f["prefix"] != "AGP"]  # pr2 section 8
+    counts.update(("likelihood_%s_%s" % (origin, level.lower()), rated.count((origin, level)))
+                  for origin in ("new", "carried") for level in ("HIGH", "MEDIUM", "LOW"))
     planned = [d for d in dispatches if d["origin"] == "planned"]
     stateless = case["stateless"]
     summary = {
@@ -6414,19 +6420,31 @@ def pr2r_threats_md_manifest(world: dict) -> str:
 
 
 def pr2r_threats_md_item(section: str, finding: dict, legacy: bool) -> dict:
-    """One finding's item in its table's part. An UNCHANGED item is the reference form, except against a legacy baseline, which has nothing to copy from."""
-    layer = layer_label(finding["layer"])
-    if section == "actions":
-        full = {"finding_id": finding["id"], "status": finding["status"], "pattern": EM if finding["pattern"] == "none" else finding["pattern"],
-                "component": finding["comp"], "maestro_layer": layer, "threat": finding["short"], "risk_level": finding["risk"], "mitigation": finding["mit_short"]}
-    else:
-        full = {"finding_id": finding["id"], "status": finding["status"], "component": finding["comp"], "maestro_layer": layer, "threat": finding["threat"],
-                "likelihood": finding["like"], "impact": finding["imp"], "risk_level": finding["risk"], "mitigation": finding["mit"]}
-        if section in ("agentic", "llm"):
-            full["owasp_reference"] = finding["ref"]
+    """One finding's item in its table's part. An UNCHANGED item is the reference form, except against a legacy baseline, which has nothing to copy from.
+    A NEW AGP- finding's Section 7 item holds its table's threat and mitigation whole, as the joiner holds both rows to agp.json's one set of cells."""
+    whole = section != "actions" or (finding["prefix"] == "AGP" and finding["status"] == STATUS_NEW)
+    full = {"finding_id": finding["id"], "status": finding["status"], "component": finding["comp"], "threat": finding["threat" if whole else "short"],
+            "likelihood": finding["like"], "impact": finding["imp"], "risk_level": finding["risk"], "mitigation": finding["mit" if whole else "mit_short"],
+            "owasp_reference": finding["ref"] if finding["prefix"] not in STRIDE_PREFIXES_ORDER else None}
     if finding["status"] == STATUS_UNCHANGED and not legacy:
         return {key: full[key] for key in tachi_parts.THREATS_MD_REFERENCE_KEYS[section]}
-    return full
+    return {key: full[key] for key in tachi_parts.item_keys(tachi_parts.THREATS_MD_BY_KEY[section])}
+
+
+def pr2r_threats_md_phase1(world: dict, baseline: str) -> dict:
+    """What Phase 1 leaves for the joiner (pr2 sections 1 to 3), by file name: the forms run's inventory, each component's layer, and the AGP- plan.
+    The plan is the run's own AGP- findings, over this baseline: NEW ones with their items' cells, carried ones kept. There is no architecture.md
+    beside the baseline, so the comparison's state is unknown."""
+    layers = [dict(tachi_maestro_rules.assign_layer(c["name"], c["dfd"], c["desc"])._asdict(), name=c["name"]) for c in world["components"]]
+    agp = [(tachi_parts.canonical_finding_id(f["id"]), f) for f in world["findings"] if f["prefix"] == "AGP"]
+    new = [(finding_id, f) for finding_id, f in agp if f["status"] == STATUS_NEW]
+    cells = {finding_id: {key: pr2r_threats_md_item("agentic", f, True)[key] for key in tachi_parts.KEY_SETS["agp-cells"][0]} for finding_id, f in new}
+    return {"inventory.json": pr2r_inventory_text(world),
+            "layers.json": dumps({"schema": tachi_parts.LAYERS_SCHEMA, "components": layers}),
+            "agp.json": dumps({"schema": tachi_parts.AGP_PLAN_SCHEMA, "baseline_sha256": pr2r_sha(baseline),
+                               "facts": {"state": "unknown", "changed_lines": []},
+                               "new": [{"id": finding_id, "pattern": f["pattern"]} for finding_id, f in new], "cells": cells,
+                               "kept": [finding_id for finding_id, f in agp if f["status"] != STATUS_NEW], "resolved": []})}
 
 
 def pr2r_threats_md_specs(world: dict, legacy: bool) -> list:
@@ -6477,11 +6495,15 @@ def pr2r_threats_md_stage(name: str, root: str) -> dict:
     inputs = {"sections": pr2r_plan_input(out + "/.tachi-build/sections.json", manifest)}
     if not legacy:  # an unreadable baseline is not pinned
         inputs[PR2R_THREATS_MD_BASELINE_INPUT] = pr2r_plan_input(root + "/baseline/threats.md", baseline)
+    phase1 = pr2r_threats_md_phase1(world, baseline)
+    for name_, filename in (("layers", "layers.json"), ("inventory", "inventory.json"), ("agp_plan", "agp.json")):
+        inputs[name_] = pr2r_plan_input(out + "/.tachi-build/phase1/" + filename, phase1[filename])
     plan = pr2r_plan_text("threats-md", inputs, refs, params, None, sum(len(spec["units"]) for spec in specs), entries)
     files = {rel + path: text for path, text in stage_files.items()}
     files[rel + "plan.json"] = plan
     files["run/tachi-build/threats-md/current.json"] = dumps({"schema": "tachi.plan-pointer/1", "plan_id": plan_id})
     files["run/tachi-build/sections.json"] = manifest
+    files.update({"run/tachi-build/phase1/" + filename: text for filename, text in phase1.items()})
     files["baseline/threats.md"] = baseline
     return {"files": files, "plan": plan, "plan_digest": pr2r_sha(plan), "specs": specs, "world": world, "baseline": baseline, "legacy": legacy}
 
@@ -6503,8 +6525,7 @@ def pr2r_threats_md_expected(name: str, root: str) -> str:
                      "params.full_form true, and every wave entry asks for the full form. Every UNCHANGED item is therefore the full form.")
     else:
         notes.append("The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item "
-                     "would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern "
-                     "in Section 7. NEW and UPDATED items, and Section 4c's rows, are the full form.")
+                     "would copy. Each UNCHANGED item is the reference form: finding_id, status and, in the AI tables, owasp_reference. NEW and UPDATED items, and Section 4c's rows, are the full form.")
     doc = {
         "schema": "tachi.fixture-expected/1", "variant": "pr2-runs", "scenario": name, "stage": "threats-md-join",
         "summary": "S-4's PR 2 threats-md parts with carried rows by reference (S1P-A147)" + (" against a legacy baseline." if legacy else "."),
@@ -6549,15 +6570,15 @@ _PR2R_ROOT_OK = re.compile(r"/[A-Za-z0-9_.+@=,~-]+(/[A-Za-z0-9_.+@=,~-]+)*")
 
 
 def materialize(scenario: str, dest: str) -> list:
-    """Write one pr2-runs scenario for a real directory, so that a script can run on it: dest/run is the run's {out}, with its tachi-build/ named
+    """Write one pr2-runs scenario, or arch-change, for a real directory, so that a script can run on it: dest/run is the run's {out}, with its tachi-build/ named
     .tachi-build/, dest/baseline is the baseline run directory where the scenario has one, and expected-outcomes.json sits beside them. Every
     absolute path in a record, a brief, a plan and a batch input names dest, and each digest that binds them is computed for it (the committed
     copy holds the same files built for PR2R_ROOT). dest must be an absolute path of plain characters. Returns the files written, relative to dest."""
-    if scenario not in PR2R_SCENARIOS:
+    if scenario not in PR2R_SCENARIOS + ("arch-change",):
         raise ValueError("unknown scenario: %r" % (scenario,))
     if not isinstance(dest, str) or not _PR2R_ROOT_OK.fullmatch(dest) or {".", ".."} & set(dest.split("/")):
         raise ValueError("dest must be an absolute path of letters, digits and . _ + @ = , ~ - only: %r" % (dest,))
-    files, written = pr2r_scenario_files(scenario, dest), []
+    files, written = (ac_files if scenario == "arch-change" else functools.partial(pr2r_scenario_files, scenario))(dest), []
     for path in sorted(files):
         target = "run/.tachi-build/" + path[len("run/tachi-build/"):] if path.startswith("run/tachi-build/") else path
         full = os.path.join(dest, *target.split("/"))
@@ -6566,6 +6587,278 @@ def materialize(scenario: str, dest: str) -> list:
             handle.write(_canonical_text(files[path]))
         written.append(target)
     return sorted(written)
+
+
+# --------------------------------------------------------------------------- arch-change (Feature 488, T061)
+# One baseline run and the run that follows it, for the re-assessment pass (pr2 section 5). The two architecture files differ by the seeded
+# changes of AC_CHANGES, each on a component of its own. baseline/risk-scores.md is not written from this code: it is what
+# scripts/render-risk-scores.py of v4.48.8 wrote for baseline/threats.md and baseline/architecture.md (S-17), kept byte for byte.
+AC_ROOT = "arch-change/"
+AC_CAPTURED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "large_arch", "arch-change", "baseline", "risk-scores.md")
+# (name, Mermaid id, DFD type, zone, layer, AI codes, description)
+AC_COMPONENTS = (
+    ("Dispatch Clerk", "dc", "External Entity", "Public zone", 7, (), "books deliveries through a web form."),
+    ("Intake API", "ia", "Process", "Edge zone", 4, (), "accepts booking requests over HTTPS."),
+    ("Partner Gateway", "pg", "Process", "Edge zone", 4, (), "exchanges booking updates with carriers."),
+    ("Planning Agent", "pa", "Process", "Reasoning zone", 3, ("AG:autonomy", "LLM:inject"),
+     "plans delivery routes from an agent memory of past runs."),
+    ("Routing Agent", "ra", "Process", "Reasoning zone", 3, ("AG:tool",), "assigns each planned route to a depot."),
+    ("Rule Catalog", "rc", "Data Store", "Reasoning zone", 2, (), "holds the delivery rules."),
+    ("Report Builder", "rb", "Process", "Reporting zone", 5, (), "compiles the daily delivery report."),
+    ("Chart Renderer", "cr", "Process", "Reporting zone", 5, (), "draws the charts of the daily report."),
+    ("Ledger Store", "ls", "Data Store", "Data zone", 2, (), "keeps the delivery ledger."),
+    ("Search Index", "si", "Data Store", "Data zone", 2, (), "answers lookups over past deliveries."),
+    ("Tile Store", "ts", "Data Store", "Data zone", 2, (), "holds the map tiles."),
+    ("Map Service", "ms", "Process", "Data zone", 4, (), "looks up distances between depots."),
+    ("Cache Proxy", "cp", "Data Store", "Data zone", 2, (), "caches recent distance lookups."),
+    ("Queue Worker", "qw", "Process", "Operations zone", 4, (), "runs the queued background jobs."),
+    ("Status Board", "sb", "Process", "Operations zone", 5, (), "shows the state of each delivery."),
+    ("Notice Sender", "ns", "Process", "Operations zone", 4, (), "sends arrival notices to customers."),
+    ("Legacy Exporter", "le", "Process", "Operations zone", 4, (), "writes a nightly export file."),
+)
+AC_BATCH_ARCHIVER = ("Batch Archiver", "ba", "Process", "Operations zone", 4, (), "packs old records into archive files.")
+AC_ZONES = (("Public zone", "Untrusted"), ("Edge zone", "Semi-Trusted"), ("Reasoning zone", "Trusted"),
+            ("Reporting zone", "Trusted"), ("Data zone", "Trusted"), ("Operations zone", "Trusted"))
+AC_FLOWS = (("Dispatch Clerk", "Intake API"), ("Intake API", "Planning Agent"), ("Planning Agent", "Routing Agent"),
+            ("Rule Catalog", "Planning Agent"), ("Partner Gateway", "Routing Agent"), ("Ledger Store", "Report Builder"),
+            ("Report Builder", "Chart Renderer"), ("Search Index", "Report Builder"), ("Map Service", "Search Index"),
+            ("Map Service", "Cache Proxy"), ("Queue Worker", "Tile Store"), ("Queue Worker", "Status Board"),
+            ("Status Board", "Notice Sender"))
+AC_CONTROLS = ("Request signatures are verified by the Intake API.", "Delivery records are encrypted in the Ledger Store.")
+AC_CONTROL_ADDED = "Rate limits are enforced on the Partner Gateway."
+AC_UNNAMED = "All services write their logs to one central sink."
+AC_REWORDED = "plans delivery routes from the current request alone."
+AC_RENAME = ("Notice Sender", "Alert Dispatcher")
+# The baseline's open findings: (ID, component, likelihood, impact, OWASP reference or Section 7 pattern)
+AC_FINDINGS = (
+    ("S-1", "Dispatch Clerk", "MEDIUM", "MEDIUM", None), ("S-2", "Intake API", "HIGH", "HIGH", None),
+    ("S-3", "Partner Gateway", "MEDIUM", "HIGH", None),
+    ("T-1", "Intake API", "HIGH", "MEDIUM", None), ("T-2", "Rule Catalog", "MEDIUM", "HIGH", None),
+    ("T-3", "Report Builder", "LOW", "MEDIUM", None), ("T-4", "Cache Proxy", "MEDIUM", "MEDIUM", None),
+    ("T-5", "Queue Worker", "MEDIUM", "MEDIUM", None), ("T-6", "Notice Sender", "LOW", "HIGH", None),
+    ("R-1", "Dispatch Clerk", "LOW", "MEDIUM", None), ("R-2", "Status Board", "LOW", "LOW", None),
+    ("I-1", "Partner Gateway", "MEDIUM", "HIGH", None), ("I-2", "Tile Store", "LOW", "LOW", None),
+    ("I-3", "Search Index", "MEDIUM", "MEDIUM", None), ("I-4", "Ledger Store", "MEDIUM", "HIGH", None),
+    ("I-5", "Chart Renderer", "LOW", "MEDIUM", None), ("I-6", "Cache Proxy", "LOW", "MEDIUM", None),
+    ("D-1", "Notice Sender", "MEDIUM", "LOW", None), ("D-2", "Legacy Exporter", "LOW", "LOW", None),
+    ("D-3", "Map Service", "MEDIUM", "MEDIUM", None), ("D-4", "Search Index", "MEDIUM", "LOW", None),
+    ("E-1", "Queue Worker", "LOW", "HIGH", None), ("E-2", "Report Builder", "LOW", "HIGH", None),
+    ("E-3", "Status Board", "LOW", "MEDIUM", None),
+    ("AG-1", "Planning Agent", "HIGH", "HIGH", "ASI-01"), ("AG-2", "Routing Agent", "MEDIUM", "HIGH", "ASI-02"),
+    ("LLM-1", "Planning Agent", "HIGH", "HIGH", "LLM01:2025"),
+    ("AGP-1", "Planning Agent", "MEDIUM", "MEDIUM", "agent_collusion"),
+    ("AGP-2", "Planning Agent", "MEDIUM", "MEDIUM", "temporal_attack"),
+    ("AGP-3", "Planning Agent", "MEDIUM", "MEDIUM", "emergent_behavior"),
+)
+AC_AGP_REFS = {"agent_collusion": "ASI-07", "temporal_attack": "ASI-06", "emergent_behavior": "ASI-08"}
+AC_TABLES = {"S": "spoofing", "T": "tampering", "R": "repudiation", "I": "information_disclosure", "D": "denial_of_service",
+             "E": "elevation_of_privilege", "AG": "agentic", "AGP": "agentic", "LLM": "llm"}
+AC_CATEGORY = {"S": "Spoofing", "T": "Tampering", "R": "Repudiation", "I": "Information Disclosure", "D": "Denial of Service",
+               "E": "Elevation of Privilege", "AG": "Agentic", "AGP": "Agentic", "LLM": "LLM"}
+
+
+def ac_components(current: bool) -> list:
+    """The components of one side, as the dicts that the T103 helpers read."""
+    rows = list(AC_COMPONENTS)
+    if current:
+        rows = [row for row in rows if row[0] not in ("Cache Proxy", "Legacy Exporter")] + [AC_BATCH_ARCHIVER]
+    out = []
+    for name, node, dfd, zone, layer, ai, desc in rows:
+        if current:
+            name = AC_RENAME[1] if name == AC_RENAME[0] else name
+            desc = AC_REWORDED if name == "Planning Agent" else desc
+            dfd = "Process" if name == "Rule Catalog" else dfd
+        out.append({"name": name, "node": node, "dfd": dfd, "zone": zone, "layer": layer, "ai": ai, "desc": desc, "traits": ""})
+    return out
+
+
+def ac_flows(current: bool) -> list:
+    flows = list(AC_FLOWS)
+    if current:
+        flows = [f for f in flows if f not in (("Map Service", "Cache Proxy"), ("Queue Worker", "Tile Store"))]
+        flows = [tuple(AC_RENAME[1] if end == AC_RENAME[0] else end for end in f) for f in flows] + [("Routing Agent", "Ledger Store")]
+    return [(source, destination, "delivery data", "HTTPS") for source, destination in flows]
+
+
+def ac_zones(current: bool) -> list:
+    comps = ac_components(current)
+    out = []
+    for name, level in AC_ZONES:
+        level = "Semi-Trusted" if current and name == "Reporting zone" else level
+        out.append({"name": name, "level": level, "members": [c["name"] for c in comps if c["zone"] == name]})
+    return out
+
+
+def ac_architecture(current: bool) -> str:
+    """The architecture file of one side. Every line with a letter or digit is unique, so each seeded change is one place."""
+    comps = ac_components(current)
+    lines = ["# Parcel Desk architecture", "", "An invented delivery planning service.", ""]
+    for zone in ac_zones(current):
+        lines += ["## %s (%s)" % (zone["name"], zone["level"]), ""]
+        for c in comps:
+            if c["zone"] == zone["name"]:
+                lines.append("- %s: %s" % (c["name"], c["desc"]))
+                if c["name"] == "Rule Catalog":
+                    lines.append("  - Kind: %s" % c["dfd"].lower())
+        lines.append("")
+    by_name = {c["name"]: c["node"] for c in comps}
+    lines += ["## Data flows", "", "```mermaid", "flowchart LR"]
+    lines += ["  %s[%s]" % (c["node"], c["name"]) for c in comps]
+    lines += ["  %s --> %s" % (by_name[source], by_name[destination]) for source, destination, _, _ in ac_flows(current)]
+    lines += ["```", "", "## Controls", ""]
+    controls = [AC_CONTROLS[1], AC_CONTROL_ADDED, AC_UNNAMED] if current else list(AC_CONTROLS)
+    lines += ["- %s" % control for control in controls]
+    return "\n".join(lines) + "\n"
+
+
+def ac_finding_cells(finding: tuple) -> dict:
+    fid, comp, like, imp, extra = finding
+    prefix = fid.partition("-")[0]
+    cells = {"finding_id": fid, "status": "NEW", "component": comp, "likelihood": like, "impact": imp,
+             "maestro_layer": layer_label(next(row[4] for row in AC_COMPONENTS if row[0] == comp)),
+             "threat": "%s threat to %s, recorded as %s." % (AC_CATEGORY[prefix], comp, fid),
+             "mitigation": "Apply the %s safeguard for %s." % (AC_CATEGORY[prefix].lower(), comp),
+             "risk_level": RISK_MATRIX[(like, imp)], "category": AC_CATEGORY[prefix],
+             "owasp_reference": AC_AGP_REFS.get(extra, extra), "pattern": extra if prefix == "AGP" else EM}
+    return cells
+
+
+def ac_baseline_threats() -> str:
+    """The baseline's threats.md, as a first run writes it: the MAESTRO Layer column in Section 1, the trust labels in Section 2."""
+    lines = ["---", 'schema_version: "1.4"', 'date: "2026-12-01"', 'input_format: "mermaid"', 'classification: "confidential"',
+             'run_id: "2026-12-01T09-00-00"', "baseline:", "  source: null", "  date: null", "  finding_count: null", "  run_id: null",
+             "coverage_gate:", '  status: "pass"', "  gaps: []", "---", "", "# Threat Model Report", "",
+             "## 1. System Overview", "", "### Components", "",
+             table(("Component", "Type", "MAESTRO Layer", "Description"),
+                   [(c["name"], c["dfd"], layer_label(c["layer"]), c["desc"]) for c in ac_components(False)]),
+             "", "### Data Flows", "", table(("Source", "Destination", "Data", "Protocol"), ac_flows(False)),
+             "", "## 2. Trust Boundaries", "", "### Trust Zones", "",
+             table(("Zone", "Trust Level", "Components"), [(z["name"], z["level"], ", ".join(z["members"])) for z in ac_zones(False)])]
+    findings = [ac_finding_cells(finding) for finding in AC_FINDINGS]
+    opened: list = []
+    for key in ("spoofing", "tampering", "repudiation", "information_disclosure", "denial_of_service", "elevation_of_privilege",
+                "agentic", "llm"):
+        section = tachi_parts.THREATS_MD_BY_KEY[key]
+        opened += [heading for heading in section.headings if heading not in opened]
+        for heading in section.headings:
+            if heading not in lines:
+                lines += ["", heading]
+        lines += ["", table(section.header, [[f[k] for k in section.keys] for f in findings
+                                              if AC_TABLES[f["finding_id"].partition("-")[0]] == key])]
+    section = tachi_parts.THREATS_MD_BY_KEY["actions"]
+    columns = ("finding_id", "status", "category", "pattern", "component", "maestro_layer", "threat", "risk_level", "mitigation")
+    ranked = sorted(findings, key=lambda f: -RISK_RANK[f["risk_level"]])
+    lines += ["", section.headings[-1], "", table(section.header, [[f[k] for k in columns] for f in ranked]),
+              "", "## Affected Assets", "", table(("Finding ID", "Affected Assets"), [(f["finding_id"], "[]") for f in findings])]
+    return "\n".join(lines) + "\n"
+
+
+# The seeded changes and what each makes of the baseline's findings, worked out from pr2 section 5: (change, the current file's changed
+# lines, the baseline file's, the findings it makes candidates, their "why").
+AC_CHANGES = (
+    ("control-added", ("- " + AC_CONTROL_ADDED,), (), ("I-1", "S-3"), "name-in-changed-line"),
+    ("control-removed", (), ("- " + AC_CONTROLS[0],), ("S-2", "T-1"), "name-in-changed-line"),
+    ("reworded-line", ("- Planning Agent: " + AC_REWORDED,),
+     ("- Planning Agent: plans delivery routes from an agent memory of past runs.",), ("AG-1", "LLM-1"), "name-in-changed-line"),
+    ("unnamed-line", ("- " + AC_UNNAMED,), (), (), None),
+    ("flow-added", ("  ra --> ls",), (), ("AG-2", "I-4"), "flow-neighbours"),
+    ("flow-removed", (), ("  qw --> ts",), ("E-1", "I-2", "T-5"), "flow-neighbours"),
+    ("type", ("  - Kind: process",), ("  - Kind: data store",), ("T-2",), "type"),
+    ("trust-level-heading", ("## Reporting zone (Semi-Trusted)",), ("## Reporting zone (Trusted)",), ("E-2", "I-5", "T-3"), "trust-level"),
+    ("rename", ("- Alert Dispatcher: sends arrival notices to customers.", "  ns[Alert Dispatcher]"),
+     ("- Notice Sender: sends arrival notices to customers.", "  ns[Notice Sender]"), ("D-1", "T-6"), "name-in-changed-line"),
+    ("isolated-pair", ("- Batch Archiver: packs old records into archive files.", "  ba[Batch Archiver]"),
+     ("- Legacy Exporter: writes a nightly export file.", "  le[Legacy Exporter]"), (), None),
+    ("removed-component", (), ("- Cache Proxy: caches recent distance lookups.", "  cp[Cache Proxy]"), ("D-3",), "flow-neighbours"),
+)
+
+
+def ac_expected() -> str:
+    current, baseline = ac_architecture(True).split("\n"), ac_architecture(False).split("\n")
+    number = {True: {text: n for n, text in enumerate(current, 1)}, False: {text: -n for n, text in enumerate(baseline, 1)}}
+    changes = []
+    for change, added, deleted, candidates, why in AC_CHANGES:
+        lines = [number[True][text] for text in added] + [number[False][text] for text in deleted]
+        changes.append({"change": change, "lines": lines, "candidates": list(candidates), "why": why})
+    # the removed component's flow line goes too
+    changes[-1]["lines"].append(number[False]["  ms --> cp"])
+    every = [n for change in changes for n in change["lines"]]
+    order = sorted(n for n in every if n > 0) + sorted((n for n in every if n < 0), reverse=True)
+    named = {change["change"]: change["lines"] for change in changes}
+    unnamed = (named["unnamed-line"] + named["flow-added"] + named["flow-removed"] + named["type"] + named["trust-level-heading"]
+               + [number[False]["  ms --> cp"]])
+    # The changed lines that name each component: its own name, under either name of a rename.
+    naming = {}
+    for name, change in (("Partner Gateway", "control-added"), ("Intake API", "control-removed"), ("Planning Agent", "reworded-line"),
+                         ("Alert Dispatcher", "rename")):
+        naming[name] = named[change]
+    naming["Cache Proxy"] = [n for n in named["removed-component"] if n not in unnamed]
+    flows = [(s, d) for s, d, _, _ in ac_flows(True)]
+    flows += [tuple(AC_RENAME[1] if end == AC_RENAME[0] else end for end in f) for f in AC_FLOWS]
+    component = {f[0]: AC_RENAME[1] if f[1] == AC_RENAME[0] else f[1] for f in AC_FINDINGS}
+    candidates = {}
+    for change in changes:
+        for fid in change["candidates"]:
+            comp = component[fid]
+            own = naming.get(comp, [])
+            near = {d if s == comp else s for s, d in flows if comp in (s, d)}
+            theirs = [n for other in near for n in naming.get(other, []) if n not in own]
+            candidates[fid] = {"component": comp, "why": change["why"],
+                               "lines": [n for n in order if n in own] + [n for n in order if n in theirs]}
+    return dumps({
+        "schema": "tachi.fixture-expected/1", "variant": "arch-change", "scenario": "arch-change", "stage": "reassess-plan",
+        "summary": "A baseline scored by v4.48.8 and the next run of an architecture with one seeded change of each kind.",
+        "run": {"state": "changed", "changed_lines": order, "unnamed_lines": [n for n in order if n in unnamed]},
+        "changes": changes,
+        "renames": [{"from": AC_RENAME[0], "to": AC_RENAME[1]}],
+        "removed": ["Cache Proxy", "Legacy Exporter"],
+        "component_removed": ["D-2", "I-6", "T-4"],
+        "candidates": candidates,
+        "not_candidates": ["AGP-1", "AGP-3", "D-4", "E-3", "I-3", "R-1", "R-2", "S-1"],
+        "left_out": [],
+        "agp": {"new": [], "kept": ["AGP-1", "AGP-3"],
+                "resolved": [{"id": "AGP-2", "cause": "architecture-change", "condition": "persistent-state"}]},
+        "notes": [
+            "A candidate's lines hold the lines that name its component, then those that name a flow neighbour of either run.",
+            "D-3 is the one candidate whose lines depend on 'either run': its neighbour Cache Proxy is in the baseline alone.",
+        ]})
+
+
+def ac_files(root: str) -> dict:
+    """The scenario's files for a root, relative to its directory: baseline/ and run/ (with tachi-build/: Phase 1's tables, and one brief
+    and one complete record, with no finding, for each planned dispatch)."""
+    out = root + "/run"
+    build = out + "/.tachi-build"
+    world = {"components": ac_components(True), "flows": ac_flows(True), "zones": ac_zones(True)}
+    with open(AC_CAPTURED, "r", encoding="utf-8", newline="") as handle:
+        scores = handle.read()
+    files = {"baseline/threats.md": ac_baseline_threats(), "baseline/architecture.md": ac_architecture(False),
+             "baseline/risk-scores.md": scores, "run/architecture.md": ac_architecture(True),
+             "run/tachi-build/phase1/inventory.json": pr2r_inventory_text(world),
+             "run/tachi-build/phase1/dispatch.json": dumps({"schema": "tachi.phase1-dispatch/1",
+                                                            "rows": [pr2r_dispatch_row(c) for c in world["components"]]}),
+             "expected-outcomes.json": ac_expected()}
+    covered: dict = {}
+    for fid, comp, _, _, _ in AC_FINDINGS:
+        prefix = fid.partition("-")[0]
+        covered.setdefault(AC_RENAME[1] if comp == AC_RENAME[0] else comp, set()).add("AG" if prefix == "AGP" else prefix)
+    for number, item in enumerate(pr2r_planned(world), start=1):
+        dispatch_id, brief = "dsp-%03d" % number, build + "/briefs/dsp-%03d.json" % number
+        files["run/tachi-build/records/%s.json" % dispatch_id] = dumps({
+            "schema": "tachi.dispatch-record/1", "dispatch_id": dispatch_id, "agent_type": item["agent"], "origin": "planned",
+            "scope": {"components": item["scope"]}, "brief": brief, "prompt": tachi_parts.FIXED_PROMPT % brief, "end_marker": True,
+            "status": "complete", "supersedes": None, "superseded_by": [], "reason": None, "count": 0, "local_ids": []})
+        files["run/tachi-build/briefs/%s.json" % dispatch_id] = dumps({
+            "schema": "tachi.brief/1", "dispatch_id": dispatch_id, "agent_type": item["agent"], "targets": item["scope"],
+            "inputs": {"architecture": out + "/architecture.md", "inventory": build + "/phase1/inventory.json",
+                       "dispatch_table": build + "/phase1/dispatch.json"},
+            "baseline_focus": [{"component": c, "covered": [k for k in PR2R_KEY_ORDER if k in covered.get(c, ())]} for c in item["scope"]]})
+    return files
+
+
+def part_arch_change(rng: Rng) -> dict:
+    """Feature 488's re-assessment case (T061), built for PR2R_ROOT. No seeded draw."""
+    return {AC_ROOT + path: text for path, text in ac_files(PR2R_ROOT + "/arch-change").items()}
 
 
 PARTS = {
@@ -6583,6 +6876,7 @@ PARTS = {
     "rules-upgrade": part_rules_upgrade,
     "chain-cap": part_chain_cap,
     "pr2-runs": part_pr2_runs,
+    "arch-change": part_arch_change,
 }
 
 

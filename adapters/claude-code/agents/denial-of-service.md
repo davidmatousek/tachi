@@ -102,7 +102,7 @@ Each finding produced by this agent conforms to `../../../schemas/finding.yaml` 
 | `category` | Always `denial-of-service` | `denial-of-service` |
 | `component` | Name of the Process, Data Store, or Data Flow under analysis | `LLM Agent Orchestrator` |
 | `threat` | Specific availability threat description — what resource is exhausted, how, and what service impact results | `Attacker sends concurrent requests with maximum-length prompts to the LLM Agent Orchestrator because no per-client rate limit or request size cap is enforced, exhausting memory and compute budget and blocking legitimate orchestration requests` |
-| `likelihood` | Assessed using OWASP factors: ease of exploit (often low-skill), attacker tooling availability, exposure surface | `HIGH` |
+| `likelihood` | Rated by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md` | `HIGH` |
 | `impact` | Assessed using OWASP factors: availability loss duration, blast radius (single service vs system-wide), data loss potential | `HIGH` |
 | `risk_level` | Computed from OWASP 3x3 matrix (likelihood x impact) | `Critical` |
 | `mitigation` | Actionable countermeasure — specific limit, timeout, circuit breaker, or scaling mechanism | `Enforce per-client rate limit of 10 requests/minute on the orchestrator endpoint; cap prompt input at 4096 tokens; configure request timeout at 30 seconds with circuit breaker after 5 consecutive failures; set memory limit at 1GB per worker with OOM-kill restart policy` |

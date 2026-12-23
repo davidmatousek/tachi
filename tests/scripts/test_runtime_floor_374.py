@@ -887,11 +887,10 @@ def _drive_generate_threats_sarif(interp, workdir):
 # ---- Section 8's tables.
 
 _JOIN_PLAN = "20261125T090000Z-0a1b2c3d4e5f"
-_JOIN_LAYER = "L4 \u2014 Deployment Infrastructure"
-# In S-2 order: (ID, component, risk level, pattern, OWASP reference, status in a baseline-aware run).
-_JOIN_FINDINGS = (("S-1", "Gateway", "Critical", "\u2014", "ASI-01", "NEW"),
-                  ("AG-1", "Planner Agent", "High", "temporal_attack", "ASI-06", "UNCHANGED"),
-                  ("LLM-1", "Planner Agent", "Medium", "\u2014", "LLM01:2026", "UPDATED"))
+# In S-2 order: (ID, component, risk level, OWASP reference, status in a baseline-aware run).
+_JOIN_FINDINGS = (("S-1", "Gateway", "Critical", "ASI-01", "NEW"),
+                  ("AG-1", "Planner Agent", "High", "ASI-06", "UNCHANGED"),
+                  ("LLM-1", "Planner Agent", "Medium", "LLM01:2026", "UPDATED"))
 _JOIN_RESOLVED = {"finding_id": "I-7", "component": "Legacy Cache", "threat": "Stale entries leak data", "last_risk_level": "Medium",
                   "resolution_reason": "Component removed from the architecture"}
 _JOIN_MATRIX = {"Critical": ("HIGH", "HIGH"), "High": ("MEDIUM", "HIGH"), "Medium": ("MEDIUM", "MEDIUM")}  # likelihood and impact of a risk level
@@ -899,30 +898,51 @@ _JOIN_MATRIX = {"Critical": ("HIGH", "HIGH"), "High": ("MEDIUM", "HIGH"), "Mediu
 
 def _join_values(finding, baseline):
     """Every value that a finding's rows can hold, under the key names of ``tachi_parts.THREATS_MD_SECTIONS``."""
-    finding_id, component, risk, pattern, owasp, status = finding
+    finding_id, component, risk, owasp, status = finding
     likelihood, impact = _JOIN_MATRIX[risk]
-    return {"finding_id": finding_id, "status": status if baseline else "NEW", "component": component, "maestro_layer": _JOIN_LAYER,
+    return {"finding_id": finding_id, "status": status if baseline else "NEW", "component": component,
             "threat": "Threat %s against %s" % (finding_id, component), "likelihood": likelihood, "impact": impact, "risk_level": risk,
-            "mitigation": "Mitigation for %s" % finding_id, "owasp_reference": owasp, "pattern": pattern}
+            "mitigation": "Mitigation for %s" % finding_id, "owasp_reference": owasp}
+
+
+def _join_phase1(out):
+    """Phase 1's inventory and the two files that ``layers`` writes, under ``phase1/``, as the plan's pinned inputs."""
+    tp = _shipped()[0]
+    names = ("Gateway", "Planner Agent")
+    documents = (
+        ("inventory", "inventory.json", {"schema": tp.INVENTORY_SCHEMA, "data_flows": [], "trust_zones": [], "components": [
+            {"name": name, "dfd_type": "Process", "description": ""} for name in names]}),
+        ("layers", "layers.json", {"schema": tp.LAYERS_SCHEMA, "components": [
+            {"name": name, "layer": "L4", "keyword": "gateway", "rule": "name"} for name in names]}),
+        ("agp_plan", "agp.json", {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": None, "facts": {"state": "none", "changed_lines": []},
+                                  "new": [], "cells": {}, "kept": [], "resolved": []}))
+    inputs = {}
+    for name, filename, document in documents:
+        path = out / tp.BUILD_DIR / "phase1" / filename
+        _put_json(path, document)
+        inputs[name] = _plan_input(path)
+    return inputs
 
 
 def _join_world(out, baseline):
     """The section manifest, and a ``threats-md`` plan with a part for every table that has a row. Returns the plan's digest."""
     tp = _shipped()[0]
     rows = {section.key: 0 for section in tp.THREATS_MD_SECTIONS if section.keyed == "row"}
-    rows.update(components=1, data_flows=1, lifecycle=int(baseline), baseline_reference=int(baseline))
+    rows.update(components=1, data_flows=1, baseline_reference=int(baseline))
     batches = []
     for section in tp.THREATS_MD_SECTIONS:
         if section.keyed == "row":
             units = [{"section": section.key, "row": number} for number in range(1, rows[section.key] + 1)]
-            items = [{name: "%s %d" % (name, unit["row"]) for name in section.keys} for unit in units]
+            items = [{name: "%s %d" % (name, unit["row"]) for name in tp.item_keys(section)} for unit in units]
+        elif section.keyed == "code":
+            units = []
         elif section.keyed == "resolved":
             units = [{"section": section.key, "finding_id": _JOIN_RESOLVED["finding_id"]}] if baseline else []
             items = [dict(_JOIN_RESOLVED)] if baseline else []
         else:
             chosen = [f for f in _JOIN_FINDINGS if section.keyed == "open" or f[0].partition("-")[0] in section.prefixes]
             units = [{"section": section.key, "finding_id": f[0]} for f in chosen]
-            items = [{name: _join_values(f, baseline)[name] for name in section.keys} for f in chosen]
+            items = [{name: _join_values(f, baseline)[name] for name in tp.item_keys(section)} for f in chosen]
         if units:
             batches.append({"units": units, "items": items})
     front_baseline = ({"source": "baseline/threats.md", "date": "2026-11-18", "finding_count": 4, "run_id": "2026-11-18T09-00-00"} if baseline
@@ -934,7 +954,7 @@ def _join_world(out, baseline):
                         "baseline": front_baseline, "coverage_gate": {"status": "pass", "gaps": []}},
         "open": [f[0] for f in _JOIN_FINDINGS], "resolved": [_JOIN_RESOLVED["finding_id"]] if baseline else None, "rows": rows})
     return _batch_stage(out, "threats-md", "tachi-orchestrator", _JOIN_PLAN, batches, {"scoring_date": "2026-11-25"},
-                        {"sections": _plan_input(manifest)}, None)
+                        dict(_join_phase1(out), sections=_plan_input(manifest)), None)
 
 
 def _drive_join_threats_md(interp, workdir):

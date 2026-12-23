@@ -1,26 +1,22 @@
-# Synthetic Phase 1 abstract for web-app baseline.
-# Expected: multi-agent gate predicate FALSE (no agentic components).
+# Synthetic Phase 1 abstract for the web-app baseline.
+# Expected: the multi-agent test fails (no agent).
 
 name: web-app
-description: >
-  A traditional three-tier web application with a React frontend,
-  Node.js backend API, and a PostgreSQL database. The backend
-  authenticates users via JWT and writes orders to the database.
 
 components:
   - name: React Frontend
-    category: process
+    type: Process
   - name: Node API
-    category: process
+    type: Process
   - name: PostgreSQL
-    category: data_store
+    type: Data Store
   - name: Auth Service
-    category: process
+    type: Process
 
 data_flows:
   - source: React Frontend
-    target: Node API
+    destination: Node API
   - source: Node API
-    target: PostgreSQL
+    destination: PostgreSQL
   - source: Node API
-    target: Auth Service
+    destination: Auth Service

@@ -218,7 +218,7 @@ When constructing a finding, populate each field as follows:
 - **`category`**: Use the canonical enum value from the Category Enum Values section — not a display name.
 - **`component`**: Use the exact component name from your brief's `targets`. Do not paraphrase or abbreviate.
 - **`threat`**: 1–3 sentences describing what the attacker does AND which trust assumption they violate. Be concrete about the attack path on this specific component — avoid generic CVE-style descriptions.
-- **`likelihood`** / **`impact`**: Assess using OWASP factors (attacker skill, opportunity, detection difficulty for likelihood; loss of confidentiality/integrity/availability + accountability for impact). Pick `LOW`, `MEDIUM`, or `HIGH`.
+- **`likelihood`** / **`impact`**: Rate `likelihood` by the Likelihood Rubric in `severity-bands-shared.md`. Assess `impact` using OWASP factors (loss of confidentiality/integrity/availability + accountability). Pick `LOW`, `MEDIUM`, or `HIGH`.
 - **`risk_level`**: Compute via the OWASP 3x3 matrix in the Risk Level Computation section — do not assign independently. Mismatches are corrected by the orchestrator.
 - **`mitigation`**: Actionable, technology-specific guidance. Name the mechanism (mTLS with certificate pinning, Argon2id password hashing, step-up auth for admin operations). Do not emit generic advice ("use strong auth").
 - **`references`**: Required for `agentic` and `llm` categories, optional for STRIDE. Cite from your agent's Primary Sources list in `detection-patterns.md` to maintain traceability.

@@ -2282,9 +2282,9 @@ def pseudo_json_keys(text: str, where: str) -> Dict[Tuple[str, ...], List[str]]:
 
 
 def parse_section_manifest(text: str) -> Dict[str, Tuple[FrozenSet[str], FrozenSet[str]]]:
-    """The 6 key sets of the section manifest (``sections.json``): its top level, the frontmatter's objects and the 14 row-count names."""
+    """The 6 key sets of the section manifest (``sections.json``): its top level, the frontmatter's objects and the 11 row-count names."""
     where = "threat-model-records.md"
-    body = contract_block(text, '"tachi.sections/1"', where)
+    body = contract_block(text, '"tachi.sections/2"', where)
     rows = re.search(r"(?m)^rows \{([^}]*)\}", body)
     start = body.find("frontmatter {")
     if rows is None or start < 0:
@@ -2493,7 +2493,7 @@ def test_the_pr2_parsers_find_the_counts_the_contracts_state():
     assert len(templates["dispatch-record"][0]) == 14
     assert [len(part_files[name][0]) for name in ("check-handoff", "handoff-counts", "handoff-error")] == [8, 14, 4]
     assert part_files["check-handoff"][1] == frozenset(["advisories"])
-    assert [len(records[name][0]) for name in ("sections-rows", "chains", "chain", "chain-member")] == [14, 9, 6, 3]
+    assert [len(records[name][0]) for name in ("sections-rows", "chains", "chain", "chain-member")] == [11, 9, 6, 3]
     assert records["trees-item"] == (frozenset(["finding_id", "delta_status", "action"]), frozenset(["similarity_score"]))
     assert sorted(parse_pr2_stage_agents(contract)) == ["report", "threat-model", "threats-md", "trees"]
     sizes = {stage: len(keys) for stage, keys in parse_pr2_counts(contract).items()}
@@ -4313,7 +4313,7 @@ ORCHESTRATOR_BARE = frozenset({"{plan_id}", "{plan_digest}", "{date}", "{stage}"
 # the trees stage and its assembly, the report stage's plan, and `fail` for a batch stage (ADR-050 D4, RR3).
 ORCHESTRATOR_RUNS = {
     ("tachi-stage.py", "watch"), ("tachi-stage.py", "plan"), ("tachi-stage.py", "reconcile"), ("tachi-stage.py", "fail"),
-    ("attack-chains.py", "plan"), ("attack-chains.py", "render"), ("join-threats-md.py", None), ("assemble-report.py", "trees"),
+    ("tachi-stage.py", "layers"), ("attack-chains.py", "plan"), ("attack-chains.py", "render"), ("join-threats-md.py", None), ("assemble-report.py", "trees"),
     ("populate-affected-assets.py", None), ("tachi-stage.py", "baseline-index"),
 }
 
@@ -4357,10 +4357,12 @@ def _orchestrator_section_table() -> Dict[str, Tuple[str, ...]]:
     return found
 
 
-def test_the_orchestrators_24_section_table_is_the_joiners_threats_md_sections():
+def test_the_orchestrators_section_table_is_the_threats_md_sections_it_writes():
+    # pr2 section 4: of the 24, the joiner writes the three `code` tables alone, and fills the `filled` columns of the others.
     found = _orchestrator_section_table()
-    code = {section.key: section.keys for section in tachi_parts.THREATS_MD_SECTIONS}
-    assert len(code) == 24 and set(found) == set(code), sorted(set(found) ^ set(code))
+    code = {section.key: tuple(key for key in section.keys if key not in section.filled)
+            for section in tachi_parts.THREATS_MD_SECTIONS if section.keyed != "code"}
+    assert len(tachi_parts.THREATS_MD_SECTIONS) == 24 and len(code) == 21 and set(found) == set(code), sorted(set(found) ^ set(code))
     for key, keys in code.items():
         assert found[key] == keys, "%s: the orchestrator lists %s, the joiner takes %s" % (key, found[key], keys)
 
@@ -4374,7 +4376,7 @@ def test_the_orchestrators_manifest_key_lists_are_the_manifest_key_sets():
         start = text.index(marker) + len(marker)
         return ticks(text[start:].split("\n")[0].split(". ")[0])
 
-    top = [key for key in after("It is a JSON object with exactly the keys ") if key != "tachi.sections/1"]
+    top = [key for key in after("It is a JSON object with exactly the keys ") if key != "tachi.sections/2"]
     assert top == list(keys["sections"][0]) and not keys["sections"][1], top
     assert tuple(after("- `frontmatter`: exactly ")[:6]) == keys["sections-frontmatter"][0]
     assert tuple(after("`baseline` has exactly ")[:4]) == keys["sections-baseline"][0]
@@ -4558,11 +4560,28 @@ def test_phase_1a_works_from_the_projection_and_phase_3a_matches_on_the_location
     assert "The registry holds none" in phase_3a
 
 
+def test_code_assigns_the_layers_before_any_brief_and_the_orchestrator_copies_the_planned_agp_findings():
+    text = spec_text("orchestrator")
+    section = _orchestrator_phase("#### Assign Layers and Plan the AGP Findings")
+    calls = [f.body.strip() for f in fences(section) if f.label.lower() in SHELL_LABELS]
+    assert calls == ["python3 scripts/tachi-stage.py layers --out '{out}' %s" % flag for flag in ("--baseline '{baseline_path}'", "--no-baseline")], calls
+    assert text.index("#### Persist the Dispatch Table") < text.index("#### Assign Layers") < text.index("#### Write a Brief")
+    assert "`TACHI THREAT MODEL FAILED:`" in section and "write no brief" in section
+    agp = _orchestrator_phase("### Planned AGP Findings")
+    assert text.index("### Planned AGP Findings") < text.index("### Correlation Detection"), "Section 4a counts them"
+    assert "`phase1/agp.json`" in agp and "copied exactly" in agp and "no `Related:` line" in agp
+    assert "goes in the manifest's `resolved` list and in Section 4c, not in `open`" in agp
+    synthesis = section_text(text, "## Phase 3.6: Pattern Synthesis Engine (Feature 142)", ORCHESTRATOR_SPEC)
+    assert "You assign no agentic pattern and generate no finding here" in synthesis
+    for gone in ("MAESTRO Layer Classification", "re-inheritance", "inherit MAESTRO layer", "Multi-Agent Gate", "R-01", "Jaccard"):
+        assert gone not in text, "the orchestrator still says %r, which code does now" % gone
+
+
 def test_phase_4_writes_unchanged_items_by_reference_and_never_reads_the_baseline_whole():
     section = _orchestrator_phase("### Write the Parts")
     bullet = next(line for line in section.splitlines() if line.startswith("- **An UNCHANGED finding is written by reference.**"))
-    assert "only `finding_id`, `status` (`UNCHANGED`) and `maestro_layer`, and in `agentic` and `llm` also `owasp_reference`" in bullet
-    assert "only `finding_id`, `status`, `maestro_layer` and `pattern`" in bullet, "Section 7's reference form"
+    assert "only `finding_id` and `status` (`UNCHANGED`), and in `agentic` and `llm` also `owasp_reference`" in bullet
+    assert "In `actions`, its item holds only `finding_id` and `status`." in bullet, "Section 7's reference form"
     assert "copies `component`, `threat`, `likelihood`, `impact`, `risk_level` and `mitigation` from the baseline's row for the same ID in a category table" in bullet
     assert "and `component`, `threat`, `risk_level` and `mitigation` only in `actions`" in bullet, "ADR-050 rev. 4: Section 7 has no likelihood or impact"
     assert "you never Read the baseline whole" in bullet

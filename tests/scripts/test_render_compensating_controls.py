@@ -103,6 +103,7 @@ import os
 import re
 import shutil
 import sys
+import types
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
@@ -3741,27 +3742,25 @@ def test_layer_every_controls_result_has_the_scorers_maestro_layer_for_the_same_
         assert {result["properties"]["maestro-layer"] for result in controls.values()} <= {layer for _kind, layer in COMPONENTS.values()}, "the component's layer, never Unclassified"
 
 
-def blank_component_layers(text):
-    """``threats.md`` with the MAESTRO Layer cell of every Section 1 component emptied, so the chain's last step finds nothing."""
-    out, inside = [], False
-    for line in text.split("\n"):
-        if line.startswith("### "):
-            inside = line.startswith("### Components")
-        elif inside and line.startswith("| ") and not line.startswith("| Component") and "|--" not in line:
-            cells = line.split(" | ")
-            cells[2] = ""
-            line = " | ".join(cells)
-        out.append(line)
-    return "\n".join(out)
+def the_harness_takes_a_section_1_with_no_layer_column(identity, monkeypatch):
+    """T052's ``write_parts`` reads each component's ``MAESTRO Layer`` cell for the agent's row, which these cases overwrite. The v4.48.x
+    form has no such column (FR-19.1), so for that module alone the cell reads as blank."""
+    real = identity.tachi_parsers
+
+    def table(text, heading):
+        return [dict({"MAESTRO Layer": ""}, **row) for row in real.parse_markdown_table(text, heading)]
+
+    monkeypatch.setattr(identity, "tachi_parsers", types.SimpleNamespace(**dict(vars(real), parse_markdown_table=table)))
 
 
-def test_v48_a_controls_result_has_the_scorers_layer_when_only_the_findings_own_rows_hold_it(identity, rrs, entries, tmp_path):
-    """T066's U-1, gap B end to end. The threat model is in the v4.48.x form: Section 7 and Section 1 hold no layer, and each finding's is in its own row of a
+def test_v48_a_controls_result_has_the_scorers_layer_when_only_the_findings_own_rows_hold_it(identity, rrs, entries, tmp_path, monkeypatch):
+    """T066's U-1, gap B end to end. The threat model is in the v4.48.x form (FR-19.1): Section 7 and Section 1 hold no layer, and each finding's is in its own row of a
     §3 or §4 table (a row wider than its header, and a bold-labelled sub-table, among them), E-5's excepted, which has no row. Both renderers read those rows through
     ``tachi_parsers.parse_finding_layers``, so every controls result's ``maestro-layer`` is the scorer's, and an agent that copies the layer into its Section 2
     cell is not flagged ``input:maestro_layer:sources-disagree``."""
+    the_harness_takes_a_section_1_with_no_layer_column(identity, monkeypatch)
     project = identity.make_project(identity.CONTROLS_FILE, rrs, entries, tmp_path)
-    text = blank_component_layers(blank_section_7_layers(project.threats.read_text(encoding="utf-8")))
+    text = rrs.drop_column(blank_section_7_layers(project.threats.read_text(encoding="utf-8")), "### Components", "MAESTRO Layer")
     project.threats.write_text(text.replace("## 6. Risk Summary", rrs.v48_tables() + "\n## 6. Risk Summary", 1), encoding="utf-8")
     wanted = {item["id"]: "Unclassified" if item["id"] == rrs.V48_NO_ROW else COMPONENTS[item["component"]][1] for item in rrs.SPECS}
     res = project.run(mutate=together(*[with_cells(finding_id, {"MAESTRO Layer": layer}) for finding_id, layer in wanted.items()]))
@@ -3774,10 +3773,11 @@ def test_v48_a_controls_result_has_the_scorers_layer_when_only_the_findings_own_
     assert {layer for layer in wanted.values()} - {"Unclassified"}, "layers were read, so the check is not vacuous"
 
 
-def test_v48_an_agent_cell_that_differs_from_the_row_layer_is_flagged_once_and_the_sarif_follows_the_row(identity, rrs, entries, tmp_path):
+def test_v48_an_agent_cell_that_differs_from_the_row_layer_is_flagged_once_and_the_sarif_follows_the_row(identity, rrs, entries, tmp_path, monkeypatch):
     """The structured value wins (ADR-050 D2): S-2's row says edge-gateway's layer, and an agent that wrote another is flagged, with the SARIF unchanged."""
+    the_harness_takes_a_section_1_with_no_layer_column(identity, monkeypatch)
     project = identity.make_project(identity.CONTROLS_FILE, rrs, entries, tmp_path)
-    text = blank_component_layers(blank_section_7_layers(project.threats.read_text(encoding="utf-8")))
+    text = rrs.drop_column(blank_section_7_layers(project.threats.read_text(encoding="utf-8")), "### Components", "MAESTRO Layer")
     project.threats.write_text(text.replace("## 6. Risk Summary", rrs.v48_tables() + "\n## 6. Risk Summary", 1), encoding="utf-8")
     wanted = {item["id"]: "Unclassified" if item["id"] == rrs.V48_NO_ROW else COMPONENTS[item["component"]][1] for item in rrs.SPECS}
     agent = {finding_id: layer for finding_id, layer in wanted.items() if finding_id != "S-2"}

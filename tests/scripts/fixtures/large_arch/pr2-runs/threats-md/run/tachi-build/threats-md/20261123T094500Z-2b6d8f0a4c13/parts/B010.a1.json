@@ -28,140 +28,98 @@
   "items": [
     {
       "finding_id": "S-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "S-3",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "S-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "trust_exploitation",
       "status": "UNCHANGED"
     },
     {
       "component": "tool-server-1",
       "finding_id": "S-5",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Remove implicit trust in route names: authenticate every route of tool-server-1, including callbacks and health checks, and drop requests that...",
-      "pattern": "trust_exploitation",
       "risk_level": "Medium",
       "status": "NEW",
       "threat": "An unauthenticated callback or health route on tool-server-1 accepts requests that downstream code treats as..."
     },
     {
       "finding_id": "T-1",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "T-2",
-      "maestro_layer": "L2 \u2014 Data Operations",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "T-3",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "component": "auth-broker",
       "finding_id": "T-4",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "mitigation": "Validate credential assertions and session grants against a strict schema at the boundary of auth-broker, reject unknown fields and normalise...",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "NEW",
       "threat": "Unsanitised credential assertions and session grants reach auth-broker and are processed as trusted..."
     },
     {
       "finding_id": "R-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "R-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "R-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "I-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "I-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "I-4",
-      "maestro_layer": "L1 \u2014 Foundation Model",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "component": "vector-store-a",
       "finding_id": "I-5",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "mitigation": "Grant access to embedded documents and metadata per workload identity with least privilege, enforce it at vector-store-a and remove...",
-      "pattern": "\u2014",
       "risk_level": "Critical",
       "status": "NEW",
       "threat": "embedded documents and metadata held by vector-store-a are readable by any service in the Data Zone that..."
     },
     {
       "finding_id": "D-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "D-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "D-3",
-      "maestro_layer": "L2 \u2014 Data Operations",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "E-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "E-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "E-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     }
   ],

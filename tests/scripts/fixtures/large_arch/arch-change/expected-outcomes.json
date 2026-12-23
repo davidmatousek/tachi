@@ -1,0 +1,348 @@
+{
+  "agp": {
+    "kept": [
+      "AGP-1",
+      "AGP-3"
+    ],
+    "new": [],
+    "resolved": [
+      {
+        "cause": "architecture-change",
+        "condition": "persistent-state",
+        "id": "AGP-2"
+      }
+    ]
+  },
+  "candidates": {
+    "AG-1": {
+      "component": "Planning Agent",
+      "lines": [
+        16,
+        -16,
+        -79
+      ],
+      "why": "name-in-changed-line"
+    },
+    "AG-2": {
+      "component": "Routing Agent",
+      "lines": [
+        16,
+        77,
+        -16
+      ],
+      "why": "flow-neighbours"
+    },
+    "D-1": {
+      "component": "Alert Dispatcher",
+      "lines": [
+        37,
+        58,
+        -38,
+        -60
+      ],
+      "why": "name-in-changed-line"
+    },
+    "D-3": {
+      "component": "Map Service",
+      "lines": [
+        -32,
+        -57
+      ],
+      "why": "flow-neighbours"
+    },
+    "E-1": {
+      "component": "Queue Worker",
+      "lines": [],
+      "why": "flow-neighbours"
+    },
+    "E-2": {
+      "component": "Report Builder",
+      "lines": [],
+      "why": "trust-level"
+    },
+    "I-1": {
+      "component": "Partner Gateway",
+      "lines": [
+        77
+      ],
+      "why": "name-in-changed-line"
+    },
+    "I-2": {
+      "component": "Tile Store",
+      "lines": [],
+      "why": "flow-neighbours"
+    },
+    "I-4": {
+      "component": "Ledger Store",
+      "lines": [],
+      "why": "flow-neighbours"
+    },
+    "I-5": {
+      "component": "Chart Renderer",
+      "lines": [],
+      "why": "trust-level"
+    },
+    "LLM-1": {
+      "component": "Planning Agent",
+      "lines": [
+        16,
+        -16,
+        -79
+      ],
+      "why": "name-in-changed-line"
+    },
+    "S-2": {
+      "component": "Intake API",
+      "lines": [
+        -79,
+        16,
+        -16
+      ],
+      "why": "name-in-changed-line"
+    },
+    "S-3": {
+      "component": "Partner Gateway",
+      "lines": [
+        77
+      ],
+      "why": "name-in-changed-line"
+    },
+    "T-1": {
+      "component": "Intake API",
+      "lines": [
+        -79,
+        16,
+        -16
+      ],
+      "why": "name-in-changed-line"
+    },
+    "T-2": {
+      "component": "Rule Catalog",
+      "lines": [
+        16,
+        -16
+      ],
+      "why": "type"
+    },
+    "T-3": {
+      "component": "Report Builder",
+      "lines": [],
+      "why": "trust-level"
+    },
+    "T-5": {
+      "component": "Queue Worker",
+      "lines": [],
+      "why": "flow-neighbours"
+    },
+    "T-6": {
+      "component": "Alert Dispatcher",
+      "lines": [
+        37,
+        58,
+        -38,
+        -60
+      ],
+      "why": "name-in-changed-line"
+    }
+  },
+  "changes": [
+    {
+      "candidates": [
+        "I-1",
+        "S-3"
+      ],
+      "change": "control-added",
+      "lines": [
+        77
+      ],
+      "why": "name-in-changed-line"
+    },
+    {
+      "candidates": [
+        "S-2",
+        "T-1"
+      ],
+      "change": "control-removed",
+      "lines": [
+        -79
+      ],
+      "why": "name-in-changed-line"
+    },
+    {
+      "candidates": [
+        "AG-1",
+        "LLM-1"
+      ],
+      "change": "reworded-line",
+      "lines": [
+        16,
+        -16
+      ],
+      "why": "name-in-changed-line"
+    },
+    {
+      "candidates": [],
+      "change": "unnamed-line",
+      "lines": [
+        78
+      ],
+      "why": null
+    },
+    {
+      "candidates": [
+        "AG-2",
+        "I-4"
+      ],
+      "change": "flow-added",
+      "lines": [
+        71
+      ],
+      "why": "flow-neighbours"
+    },
+    {
+      "candidates": [
+        "E-1",
+        "I-2",
+        "T-5"
+      ],
+      "change": "flow-removed",
+      "lines": [
+        -72
+      ],
+      "why": "flow-neighbours"
+    },
+    {
+      "candidates": [
+        "T-2"
+      ],
+      "change": "type",
+      "lines": [
+        19,
+        -19
+      ],
+      "why": "type"
+    },
+    {
+      "candidates": [
+        "E-2",
+        "I-5",
+        "T-3"
+      ],
+      "change": "trust-level-heading",
+      "lines": [
+        21,
+        -21
+      ],
+      "why": "trust-level"
+    },
+    {
+      "candidates": [
+        "D-1",
+        "T-6"
+      ],
+      "change": "rename",
+      "lines": [
+        37,
+        58,
+        -38,
+        -60
+      ],
+      "why": "name-in-changed-line"
+    },
+    {
+      "candidates": [],
+      "change": "isolated-pair",
+      "lines": [
+        38,
+        59,
+        -39,
+        -61
+      ],
+      "why": null
+    },
+    {
+      "candidates": [
+        "D-3"
+      ],
+      "change": "removed-component",
+      "lines": [
+        -32,
+        -57,
+        -71
+      ],
+      "why": "flow-neighbours"
+    }
+  ],
+  "component_removed": [
+    "D-2",
+    "I-6",
+    "T-4"
+  ],
+  "left_out": [],
+  "not_candidates": [
+    "AGP-1",
+    "AGP-3",
+    "D-4",
+    "E-3",
+    "I-3",
+    "R-1",
+    "R-2",
+    "S-1"
+  ],
+  "notes": [
+    "A candidate's lines hold the lines that name its component, then those that name a flow neighbour of either run.",
+    "D-3 is the one candidate whose lines depend on 'either run': its neighbour Cache Proxy is in the baseline alone."
+  ],
+  "removed": [
+    "Cache Proxy",
+    "Legacy Exporter"
+  ],
+  "renames": [
+    {
+      "from": "Notice Sender",
+      "to": "Alert Dispatcher"
+    }
+  ],
+  "run": {
+    "changed_lines": [
+      16,
+      19,
+      21,
+      37,
+      38,
+      58,
+      59,
+      71,
+      77,
+      78,
+      -16,
+      -19,
+      -21,
+      -32,
+      -38,
+      -39,
+      -57,
+      -60,
+      -61,
+      -71,
+      -72,
+      -79
+    ],
+    "state": "changed",
+    "unnamed_lines": [
+      19,
+      21,
+      71,
+      78,
+      -19,
+      -21,
+      -71,
+      -72
+    ]
+  },
+  "scenario": "arch-change",
+  "schema": "tachi.fixture-expected/1",
+  "stage": "reassess-plan",
+  "summary": "A baseline scored by v4.48.8 and the next run of an architecture with one seeded change of each kind.",
+  "variant": "arch-change"
+}

@@ -1,32 +1,40 @@
-# Synthetic Phase 1 abstract for mermaid-agentic-app baseline.
-# Expected: multi-agent gate predicate TRUE via condition (a) alone
-# (≥2 agentic/llm components present), BUT classification rule table
-# MUST NOT match any non-`none` pattern — no inter-agent data flow,
-# no persistent state, no multi-agent coordination keywords.
+# The Components and Data Flows tables of examples/mermaid-agentic-app/threats.md; a test compares them.
+#
+# Expected: the multi-agent test fails. There is one agent, and the MCP Tool Server is a tool server (M-3).
 
 name: mermaid-agentic-app
-description: >
-  A simple agentic application with two independent LLM agents that
-  handle user queries. Agent One answers factual questions; Agent Two
-  handles task execution. Each agent is invoked directly by the user
-  interface and returns results without cross-agent collaboration.
 
 components:
-  - name: Agent One
-    category: agentic
-  - name: Agent Two
-    category: agentic
-  - name: User Interface
-    category: process
-  - name: Query Log
-    category: data_store
+  - name: User
+    type: External Entity
+    description: "End user who sends prompts and queries to the agentic application and receives responses"
+  - name: LLM Agent Orchestrator
+    type: Process
+    description: "Central orchestration layer that receives user prompts, retrieves context from the knowledge base, dispatches tool calls to the MCP Tool Server, and generates responses using an LLM"
+  - name: MCP Tool Server
+    type: Process
+    description: "Model Context Protocol server that executes tool calls requested by the orchestrator and interfaces with external APIs"
+  - name: Knowledge Base
+    type: Data Store
+    description: "Document store used for retrieval-augmented generation (RAG), providing context documents to the orchestrator"
+  - name: External API
+    type: External Entity
+    description: "Third-party service called by the MCP Tool Server to fulfill tool execution requests"
 
 data_flows:
-  - source: User Interface
-    target: Agent One
-  - source: User Interface
-    target: Agent Two
-  - source: Agent One
-    target: Query Log
-  - source: Agent Two
-    target: Query Log
+  - source: User
+    destination: LLM Agent Orchestrator
+  - source: LLM Agent Orchestrator
+    destination: Knowledge Base
+  - source: Knowledge Base
+    destination: LLM Agent Orchestrator
+  - source: LLM Agent Orchestrator
+    destination: MCP Tool Server
+  - source: MCP Tool Server
+    destination: LLM Agent Orchestrator
+  - source: MCP Tool Server
+    destination: External API
+  - source: External API
+    destination: MCP Tool Server
+  - source: LLM Agent Orchestrator
+    destination: User

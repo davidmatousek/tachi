@@ -50,6 +50,26 @@ The item forms, the layer source, the verdict and return files, who decides and 
 27. **An UPDATED finding's reason is shown in §8 of `threats.md` (§7),** because US-5 scenario 3 asks for it and no output held it.
 28. **The table-section type (§4)** gains the `code` kind and the `filled` keys.
 
+## W1′ rulings (2026-12-23, Accepted by the architect)
+
+The build lanes raised these readings. Each is folded into the section it names.
+
+29. **Whose neighbours count for a candidate's `lines` (§5): either run's.** A component is often a candidate because it lost a neighbour, and only the deleted lines name that neighbour. This run's neighbours alone would leave the agent with no line to read or to cite. On the `arch-change` fixture, D-3 gets -32 and -57. The fixture stands.
+30. **A usable baseline row (§5): defined,** with the joiner's own conditions on a carried cell. A candidate whose row fails one goes to `left_out` as `invalid`, before the cap is counted. So the writer never puts a blank or an open level in `carried_data`, and the loader's looser check (text on one line, not empty) stands (§11). Measured: in the 11 shipped threat models with category tables, only seven rows fail, all in one old test output whose cells are shifted.
+    - `checked.json` still names every open finding, so a component cell that can't be used is written there as an em dash (§7a).
+31. **`reassess-input-candidate.component` is text, not a `NAME`: accepted** (§11). It can be a baseline's cell, as in the other sets of that list.
+32. **An `unassessed` entry uses the key set `reassess-left-out`,** with its reason from `UNASSESSED_REASONS`: accepted (§11).
+33. **The open `AGP-` rows (§2): accepted as built.** `baseline_rows` gives no Section 7 row when the table has no Status column, so the IDs come from `parse_reference_set`, and the patterns from the reader of ruling 42, which starts from it. `maestro-reference` is such a file, and its three `AGP-` rows are in Section 7 alone. The joiner's Section 4c fill needs the same source (§7a).
+34. **An ID mark that is too low (§2): accepted as built.** A new `AGP-` ID is above the mark and above every open `AGP-` ID.
+35. **Where a tie names both levels (§8a): in the finding's `threat` text.** S-10 says "the rationale", and a finding has no such field. In the re-assessment pass they go in the verdict's `reason`, because a changed `threat` would make the finding UPDATED.
+36. **Stakes set `impact`, never `risk_level` (§8a): two agents change.** "High-stakes means HIGH or CRITICAL" is a scale of the agent's own, and it contradicts the matrix: LOW likelihood with HIGH impact is Medium. §8a holds the replacement text. The severity floor in the model-theft pattern file (Pattern Category 11) has the same flaw, but ADR-034 decided it and tests pin it, so it stays and needs its own follow-up.
+37. **The two extractors' per-finding layers (§6): from the one source, accepted as built.** They parse the Section 3 and 4 tables as well as the Risk by MAESTRO Layer table, and FR-19 covers every reader. Without the column in Section 1, the row's cell stands.
+38. **The report's unit rows (§6): fixed in W1′.** `category_row` copies the row's own layer, so for an earlier file the narrative could show another layer than every other reader. The change is small, and it is in `tachi-stage.py`'s `_category_rows`. Measured: in every shipped model and fixture that has the column, the two agree, so no output moves.
+39. **A finding whose component only this run lists (§5): accepted as built.** Its `inventory` is the current entry, and its `changes` are empty, because the baseline gives nothing to compare.
+40. **`left_out` holds would-be candidates only (§5): accepted as built.** A finding that nothing touched isn't work the pass missed.
+41. **A carried `AGP-` row's pattern when no baseline is pinned (§3, §4): an em dash, accepted. No new key.** A run gets that far with an unpinned baseline because its Section 7 isn't a table that reads. `layers` reads the pattern through the reader of ruling 42, which gives nothing for such a file, so a key in `agp.json` would hold `none`. The cost is one possible repeat: `layers` may plan a new `AGP-` finding for a pattern that the old row had. The new row holds its pattern, so later runs add no more.
+42. **A carried `AGP-` pattern when Section 7 has no Pattern column (§2, §3): from the baseline's Section 4b,** through one reader that `layers` and the joiner share. The duplicates were wrong by FR-20, and not rare: every shipped model that has an `AGP-` finding has a Section 7 without that column, and holds the pattern in Section 4b. It lands in W1′, because both callers are new in this wave. Measured with the rule below: `maestro-reference` as a baseline of a multi-agent architecture keeps AGP-1 to AGP-3 and plans none.
+
 ## 1. `inventory.json`: `tachi.phase1-inventory/2` (P-5, FR-19)
 
 | Key | Change from `/1` |
@@ -70,8 +90,19 @@ Written by `tachi-stage.py layers <out>` after Phase 1's two files and before an
 
 **What `layers` reads** (ruling 16):
 - the inventory, with its flows;
-- with a baseline, its `threats.md`: the open `AGP-` rows and their Section 7 patterns, through `tachi_parts.baseline_rows` (a missing cell or an em dash is `none`), and the highest `AGP-` number, which is the ID mark's when the mark line reads (`id-mark`'s reader), else the highest open or resolved `AGP-` ID;
+- with a baseline, its `threats.md`:
+  - the open `AGP-` findings, as §5 defines the baseline's open findings. Their IDs come from `parse_reference_set`, which also reads a Section 7 with no Status column. Their patterns come from `carried_agp_patterns` (below). Their component is the category table's cell, through `tachi_parts.baseline_rows`, else Section 7's (ruling 33);
+  - the highest `AGP-` number: the ID mark's when the mark line reads (`id-mark`'s reader), else the highest open or resolved `AGP-` ID. When the mark is below an open `AGP-` ID, one on a removed component included, that ID's number is used (ruling 34);
 - `{out}/architecture.md` and the baseline run's `architecture.md`, for `architecture_change`'s state (PR 1 contract §5). Each is read with `check_run_file` and `read_capped`, at `MAX_COMPARED_BYTES`. A copy that can't be read gives `unknown`.
+
+**The pattern of a carried `AGP-` finding** (ruling 42) has one reader, `tachi_parsers.carried_agp_patterns(threats_md: str) -> Dict[str, str]`. `layers` and the joiner both call it, and neither reads such a pattern in another way. Its keys are the canonical IDs of the open `AGP-` findings.
+1. It gives an empty result when `parse_reference_set` refuses the file, or reads Section 7 as a list. This is the case in which the planner pins no baseline.
+2. A finding's pattern is its Section 7 cell, as `parse_reference_set` gives it (`agentic_pattern`).
+3. When that is `none` (no column, a blank cell or an em dash), Section 4b is asked. That is the first table under the heading `^#{2,3}\s+(?:Section\s+)?4b[.:]`, outside code fences, and only when it has the columns `Pattern` and `Findings`. In each row, the pattern goes through `parse_finding_pattern`, and a row that gives `none` or `multiple` is skipped. The IDs are split at commas, stripped, checked with `id_matches` and compared in canonical form.
+4. A finding that several rows list takes the first of its patterns, in row order, that no other open `AGP-` finding has, by its Section 7 cell or by a row of Section 4b. When there is none, it takes the first. In `maestro-reference`, AGP-03 is listed under `agent_collusion`, as AGP-01 is, and under `emergent_behavior`, so it takes `emergent_behavior`.
+5. A finding that nothing gives a pattern is `none`.
+
+It is for `AGP-` findings alone. `parse_reference_set` doesn't change, so no other reader's output moves.
 
 A carried `AGP-` finding on a removed component (§5) isn't passed to `generate_agp`. `checked.json` resolves it as `resolved:component-removed`, and a new finding for its pattern can take its place in the same run.
 
@@ -124,7 +155,7 @@ def route(finding_id: str, owasp_reference: str) -> str   # one agent name
   - `description_contains` matches whole words. A token that ends in `*` is a stem: it matches a word that starts with it.
   - After ruling 3, R-01's list is `coordinate`, `coordinated`, `joint`, `jointly`, `collud*`, `collusion`, `cross-agent`, `inter-agent`, `shared channel` and `shared memory`. R-02's `gradual` becomes `gradual*`, R-03's `cascade` becomes `cascad*`, R-04's `impersonate` becomes `impersonat*`, and R-06's `monopol` becomes `monopol*`. The other tokens stay. T055 writes these into the YAML and into sections 1.3 and 1.4. Until it lands, the module's drift test maps the changed tokens to the reference's words.
   - The `persistent_state` indicator holds when a component's name, type or own words hold one of its tokens, as a substring. `inter_agent_channel` looks at the name and the type.
-  - **An `AGP-` row isn't classified.** Its pattern is `agp.json`'s for a new finding, and the baseline's Section 7 pattern for a carried one. A target's name can put another rule's token in the text: "Inter-Agent Communication Channel" does.
+  - **An `AGP-` row isn't classified.** Its pattern is `agp.json`'s for a new finding, and for a carried one the baseline's, as `tachi_parsers.carried_agp_patterns` gives it (§2, ruling 42). With no pinned baseline, a carried one's pattern is `none`, so its cell is an em dash (ruling 41). A target's name can put another rule's token in the text: "Inter-Agent Communication Channel" does.
   - Every other finding, carried ones included, is classified by the code.
   - The module is pure: the same inputs give byte-identical outputs.
 - **`AGP-` generation.** One finding per pattern whose architectural conditions hold, when the baseline carries no `AGP-` finding for that pattern. `tachi-stage.py layers` writes the plan to `phase1/agp.json`:
@@ -173,7 +204,7 @@ def route(finding_id: str, owasp_reference: str) -> str   # one agent name
 - The joiner's layout keeps every column. `ThreatsMdSection` gains a last field, `filled: Tuple[str, ...] = ()`: the keys that the joiner fills (`maestro_layer` in `components`, the category tables and `actions`; `pattern` in `actions`). `keys` still lists every column's key in header order, and a part's item holds `keys` without `filled` (ruling 28).
 - `patterns`, `risk_by_layer` and `lifecycle` take the new `keyed` value `code`: the planner makes no unit for them, and the manifest counts no row.
 - An UPDATED item may also be in the reference form (the same keys). `_threats_md_item` accepts it, `baseline_item`/`baseline_problem` and the joiner's `_carry` fill it from the baseline row, and the joiner refuses (exit 2, §7a) a reference-form UPDATED item whose ID isn't `updated` in the pinned `checked.json`. A NEW finding is written in full. No UPDATED finding comes from Phase 2: only `checked.json` makes one (§7a).
-- **With `params.full_form`** (a baseline that the planner can't pin; ruling 18), every carried item is written in full, Section 4c's included. The joiner then takes the item's own cells where it would take the baseline row's, and every overlay, fixed text and check of §7a applies as it stands.
+- **With `params.full_form`** (a baseline that the planner can't pin; ruling 18), every carried item is written in full, Section 4c's included. The joiner then takes the item's own cells where it would take the baseline row's (an item has no `pattern`; §3 says what a carried `AGP-` row gets), and every overlay, fixed text and check of §7a applies as it stands.
 - A Section 4c item may be in the reference form (`finding_id` only): `THREATS_MD_REFERENCE_KEYS` gains `resolved: ("finding_id",)`, and `_threats_md_item` accepts it without a `status` key (DX-1).
 - **`sections.json`'s `rows`** loses `patterns`, `risk_by_layer` and `lifecycle`, so it has 11 keys.
 - **The joiner** fills the dropped cells and tables from `layers.json`, the rules module and the joined statuses.
@@ -208,7 +239,8 @@ It writes `reassess/plan.json`:
 - **`renames`** (P-10). A rename is matched when a baseline component is absent from this run, exactly one new component has its type and the same non-empty set of flow neighbours (itself excluded), and that new component matches no other absent one. Two components with no flows never match. Names are compared by `name_key`. The rename match and `removed` are one function in `tachi-stage.py`, which `layers` uses too (§2).
 - **`removed`** lists baseline components absent from this run and not matched as a rename (P-10). A component is removed only when the state is `changed`, a line of the baseline's copy holds the name as a whole word, and no line of this run's copy does (ruling 14). With `unknown`, nothing is removed. The word test is `architecture_change`'s own: `architecture_change(copy, "", names).named` holds every name that a copy contains. A baseline whose Section 1 table can't be read removes nothing. Their findings are never candidates and are never dispatched; they are `resolved:component-removed` (§7a).
 - **Changed lines** are PR 1's `architecture_change` facts, called with this run's component names, the baseline's, and the carried findings' component cells. A positive number is a line of this run's copy. A negative number is a line that only the baseline's copy has, by its number there (ruling 19). `facts.unnamed_lines` holds the changed lines that `named` has no key for.
-- **A candidate's `lines`** are the changed lines that name its component (under either name of a rename) or a flow neighbour: the first 20, its own lines before its neighbours', each group in `facts.changed_lines`' order. The list can be empty for a candidate chosen by type, level or neighbours alone.
+- **A candidate's `lines`** are the changed lines that name its component (under either name of a rename) or a flow neighbour of either run (ruling 29): the first 20, its own lines before its neighbours', each group in `facts.changed_lines`' order. The list can be empty for a candidate chosen by type, level or neighbours alone.
+  - The neighbours are the union of `flow_neighbours` in this run and in the baseline, after the baseline's names are mapped through `renames`. A renamed neighbour counts under both its names.
 - **A component has changed** (FR-13) when its type, its resolved trust level, or its flow-neighbour set differs from the baseline's, or when its name is in a changed line.
 
 **What has changed, exactly.** For a component that both runs hold (a rename counts as one component), code compares:
@@ -220,9 +252,17 @@ It writes `reassess/plan.json`:
 `why` holds the first that applies, in this order. The input lists all of them (`changes`).
 
 - **A zone heading that changes alone** (ruling 12) names no component. Test 3 finds every component whose resolved level moved with it. A new label that resolves to the same level changes nothing. The heading's line stays in `unnamed_lines` either way.
-- **A finding whose component the baseline's Section 1 doesn't list** is a candidate only by test 1. It is never `removed`. A baseline name that isn't a `NAME` (§11) counts as not listed.
+- **A finding whose component the baseline's Section 1 doesn't list** is a candidate only by test 1. It is never `removed`. When this run has the component, `inventory` holds its current entry, and `changes` is empty as below (ruling 39). A baseline name that isn't a `NAME` (§11) counts as not listed.
 - **A component that only the baseline holds,** and that is neither renamed nor removed, is a candidate by test 1 alone. Its `inventory` is `null`, and its findings keep the baseline's name. In its `changes`, `type` and `trust_level` are `null` and both neighbour lists are empty.
-- **The baseline's open findings** are those of its Section 7 where that is in the table form, else those of its eight category tables. A candidate takes its row from its category table. One with no usable row there goes to `left_out` with the reason `invalid`.
+- **The baseline's open findings** are those of its Section 7 where that is in the table form, else those of its eight category tables. A candidate takes its row from its category table. One with no usable row there goes to `left_out` with the reason `invalid`, before the cap's walk, so it takes no place in it.
+- **A row is usable** (ruling 30) when all of these hold:
+  - it has the six cells of `carried_data`;
+  - `likelihood` and `impact` are `LOW`, `MEDIUM` or `HIGH`, and `risk_level` is one of `RISK_LEVELS`, each exactly as the parser gives it: `High` isn't a likelihood;
+  - `component`, `threat` and `mitigation` aren't blank, and `closed_string` accepts them.
+
+  A row is tested only for a finding that would otherwise be a candidate. So an unusable row whose component didn't change isn't in `left_out`, and `left_out` is empty when the state is `unchanged` (ruling 40).
+
+  These are the conditions that `tachi_parts.baseline_item` puts on the same cells, so the pass never sends a finding whose row the joiner couldn't carry. No value is repaired, and the risk level isn't compared with the matrix. An OWASP or layer cell that is missing doesn't matter here.
 - **`facts.state == "unchanged"`** gives no candidates.
 - **`unknown`** uses only the type, level and neighbours, plus the warning.
 - **Generated `AGP-` findings** are never candidates.
@@ -312,8 +352,10 @@ A finding's layer is its component's layer, by the component cell of its Section
 - `attack-chains.py` and `check-threat-model.py` use it.
 - `parse_finding_layers` keeps its name and becomes `component_layers` applied per finding, so its callers change with it: `generate-threats-sarif.py`, `render-compensating-controls.py` and `tachi-stage.py`'s `_finding_layers` (L-2).
 - The risk renderer's `_identity` takes the layer from `parse_finding_layers` alone, and drops its own Section 1 step. A value from the SARIF fallback stays as it is, because that path reads no `threats.md`.
-- `extract-report-data.py` and `extract-infographic-data.py` read the Risk by MAESTRO Layer table, which the joiner now writes.
-- A drift test lists every one of these readers and asserts that no other reader of layers remains.
+- `extract-report-data.py` and `extract-infographic-data.py` read the Risk by MAESTRO Layer table, which the joiner now writes. For the findings that they read from the Section 3 and 4 tables, they take each layer from `parse_finding_layers` when `component_layers` isn't `None`. Otherwise the row's cell stands, as before (ruling 37).
+- The report plan's `category_row` (`tachi-stage.py`'s `_category_rows`) does the same: when `component_layers` isn't `None`, its `maestro_layer` is the finding's layer from `parse_finding_layers`, or `Unclassified`. Otherwise the row's cell stands. Every other cell stays the row's own. This governs over F-374's `part-files.md`, whose `category_row` bullet gains the same sentence in W2′ (ruling 38).
+- `baseline-index` still prints the baseline row's own `maestro_layer`. It describes that row, and no output takes a layer from it, so it isn't a reader in this sense.
+- A drift test (`LAYER_READERS` in `test_tachi_parsers.py`) lists every one of these readers, `_category_rows` included, and asserts that no other reader of layers remains. It finds a function that names the column or calls the source. It can't find one that copies a whole row, so a new use of `_table_rows` or `baseline_rows` that shows a layer is for the reviewer to catch.
 - Release notes item 4 says: "For a `threats.md` from an earlier version, tachi now shows each finding the layer of its component in Section 1, not the layer in the finding's own row. If Section 1 has no MAESTRO Layer column, its layers are read as before." No shipped model's layer changes by it: in the five that have the column, the two agree on every finding.
 
 ## 7. Joiner rows (P-8, S-12, S-14)
@@ -377,7 +419,7 @@ Under the table, each only when it has an entry:
    - `resolved:component-removed`: the component is in `plan.json`'s `removed` (§5). This is never a candidate and is never dispatched;
    - `resolved:agp-conditions`, with cause `rule-change` or `architecture-change`.
 
-   Each entry also holds `component`: this run's component name, or the baseline's where this run has no such component. It differs from the baseline's when P-10 matched a rename, and it applies with every outcome except `resolved:*`, whose Section 4c row keeps the baseline's name.
+   Each entry also holds `component`: this run's component name, or the baseline's where this run has no such component. It differs from the baseline's when P-10 matched a rename, and it applies with every outcome except `resolved:*`, whose Section 4c row keeps the baseline's name. A component cell of the baseline that is blank, or that `closed_string` refuses, is written as an em dash. The joiner never puts that em dash in a row (ruling 30).
 2. **The orchestrator writes by reference.**
    - Before Phase 3 it takes the outcomes from the object that `reassess-check` prints, which holds what `checked.json` decided: `updated` (each ID with its new risk level), `resolved`, `renames` and the counts. Every other carried finding is `unchanged`. It need not open `checked.json` (ruling 22). It reads `phase1/agp.json` (§3).
    - In Phase 3 it matches Phase 2's findings against the carried findings that stay open. A finding that matches only a `resolved:*` one is NEW, with an ID above the high-water mark (ruling 15). So no `=`, `~` or `>` disposition names a resolved ID.
@@ -396,7 +438,7 @@ Under the table, each only when it has an entry:
    - It fills each reference-form item from the baseline row, then applies `checked.json`:
      - `updated` overlays the fields and recomputes `risk_level` from the matrix;
      - `component` from `checked.json` replaces the baseline's when they differ.
-   - It fills each 4c reference item's `component`, `threat` and `last_risk_level` from the baseline's category-table row (its Section 7 row where that table has none), and its `resolution_reason` from `checked.json` (§7's texts). It refuses a 4c item whose ID isn't `resolved:*` in `checked.json`.
+   - It fills each 4c reference item's `component`, `threat` and `last_risk_level` from the baseline's category-table row (its Section 7 row, as `parse_reference_set` gives it, where that table has none; ruling 33), and its `resolution_reason` from `checked.json` (§7's texts). It refuses a 4c item whose ID isn't `resolved:*` in `checked.json`.
    - It refuses (exit 2, "the parts disagree with the checked outcomes") when any of these differs from `checked.json` and `agp.json`:
      - an item's status;
      - the manifest's `open` or `resolved` set;
@@ -423,6 +465,27 @@ Under the table, each only when it has an entry:
 - **No effect on status:** `close_stage` doesn't count `advisories` toward its status or exit code.
 - **Where users see it:** `/tachi.threat-model` Step "Report" prints advisories under "Notes".
 - **Not in `threats.md`:** the message isn't written into `threats.md` §8, because the check runs after the join and writes no output. The closing summary's Notes and the stage record carry it (S-11, PM I-1).
+
+## 8a. The rubric and the agents (FR-10, S-10)
+
+- **The tie-break's last step** (ruling 35). When no dimension separates two levels, the likelihood is MEDIUM, and the finding's `threat` text names both levels that were weighed. In the re-assessment pass, the verdict's `reason` names them instead, and the Re-assessment Reply section says so.
+- **`risk_level` comes from the matrix alone** (ruling 36). An agent may say what sets `impact`. It may not tie a kind of deployment to a likelihood or a risk level, or set a floor for either. The two agents that did take these texts, word for word:
+
+  `human-trust-exploitation.md`, step 4:
+
+  ```markdown
+  4. **Severity assignment via OWASP 3×3 matrix**: load `.claude/skills/tachi-shared/references/severity-bands-shared.md`, rate `likelihood` by its Likelihood Rubric, assign `impact`, and compute `risk_level` from the matrix alone. What is at stake sets `impact` and nothing else. Consumer-facing high-stakes deployments (legal, medical, financial advisory, mental health) have HIGH impact. Internal low-stakes deployments have LOW impact. A vulnerable-population deployment in category 5 (Synthetic-Relationship Exploitation — mental-health / eldercare / minors / cognitive-impairment users) has HIGH impact, and the vulnerable-population safeguards layer applies.
+  ```
+
+  `misinformation.md`, step 4:
+
+  ```markdown
+  4. Load `.claude/skills/tachi-shared/references/severity-bands-shared.md`. For every finding, rate `likelihood` by its Likelihood Rubric, assign `impact`, and compute `risk_level` from the OWASP 3×3 matrix alone. For overreliance findings, what is at stake sets `impact` and nothing else: **consumer-facing high-stakes** output (clinical, legal, financial) has HIGH impact, and **internal low-stakes** output (internal triage without direct human consequence) has LOW impact.
+  ```
+
+- **Their examples follow.**
+  - In `human-trust-exploitation.md`, the first two examples pair HIGH likelihood and HIGH impact with `risk_level: High`. Both become `risk_level: Critical`, as the matrix gives.
+  - In `misinformation.md`'s third example, `Consumer-facing high-stakes (HIGH or CRITICAL risk level per OWASP 3×3)` becomes `Consumer-facing high-stakes (HIGH impact)`. In its mitigation, `(HIGH/CRITICAL, mandatory HITL)` becomes `(mandatory HITL)`, and `(MEDIUM or below, advisory review optional)` becomes `(advisory review optional)`.
 
 ## 9. Warnings and notes (FR-13, FR-15)
 
@@ -549,14 +612,14 @@ The caps are sized above the largest file that a run within the limits below wri
 | `ADVISORY_CODES` | `likelihood-calibration`, `reassess:lowered`, `reassess:resolved` |
 
 **Types and rules**, beside the ones that §2 to §9 state:
-- **Text.** A name is a `NAME` (1 to 200 characters, no tab or newline). Every other text goes through `closed_string`, a return's `text` excepted. The `component` of `agp-cells`, `reassess-candidate`, `reassess-outcome` and `reassess-carried` is such a text, because a baseline's cell can be longer than a `NAME`. `baseline_sha256` is 64 hex digits, or null in `agp-plan` alone, where it is null exactly when `facts.state` is `none`.
+- **Text.** A name is a `NAME` (1 to 200 characters, no tab or newline). Every other text goes through `closed_string`, a return's `text` excepted. The `component` of `agp-cells`, `reassess-candidate`, `reassess-input-candidate`, `reassess-outcome` and `reassess-carried` is such a text, because a baseline's cell can be longer than a `NAME`. `baseline_sha256` is 64 hex digits, or null in `agp-plan` alone, where it is null exactly when `facts.state` is `none`.
 - **Lines** are integers other than 0, from -20,000 to 20,000, with none twice in a list. `reassess-facts`' two lists hold at most 40,000 each, and every other list of line numbers at most 20. `unnamed_lines` is a subset of `changed_lines`. Both are empty unless the state is `changed`.
 - **`layers`:** 1 to 500 components. `layer` is `Unclassified` and `keyword` is `""` exactly when `rule` is `none`. Otherwise `keyword` has 1 to 40 characters.
 - **`agp-plan`:** `new` holds at most 3 entries, with patterns from `AGP_PATTERNS` and none twice. `cells` has exactly `new`'s IDs as keys. `kept`, `resolved` and `new` share no ID, and every ID is a canonical `AGP-` ID. `risk_level` is what `risk_level(likelihood, impact)` gives.
 - **`reassess-plan`:** at most 200 candidates, at most 40 for each route, with no ID both in `candidates` and in `left_out`. `dispatches` has one entry for each route that has a candidate, `count` is its number of candidates, and `input` is `reassess/inputs/<route>.json`. `candidates` and `dispatches` are empty when the state is `unchanged`.
-- **`reassess-input`:** 1 to 40 candidates, and at most 800 `changed_lines` entries. Every line that a candidate names is in `changed_lines`. In `reassess-change`, a `from` or `to` is text, or null for a trust level that has none.
+- **`reassess-input`:** 1 to 40 candidates, and at most 800 `changed_lines` entries. Every line that a candidate names is in `changed_lines`. In `reassess-change`, a `from` or `to` is text, or null for a trust level that has none. Every value of `reassess-carried` is text on one line, not empty. The loader doesn't check its levels against their closed sets, because the writer takes only a usable row (§5).
 - **`verdicts`:** at most 200 entries. A bad top level makes the route `invalid`. An entry is checked by `verdict_problem(entry, candidate) -> Optional[str]`, which returns the reason and never raises, so one bad entry costs only its own candidate. A `cause` with an empty `lines` needs a `note`.
-- **`reassess-checked`:** `outcomes` has one key for each open baseline finding, canonical. `fields` and `reason` go with `updated`. `reason` and a `verdict-cause` go with `resolved:verdict`. An `agp-cause` goes with `resolved:agp-conditions`. The other two outcomes hold only `outcome` and `component`. Every ID in `unassessed` has the outcome `unchanged`, and appears once, in finding-ID order.
+- **`reassess-checked`:** `outcomes` has one key for each open baseline finding, canonical. `fields` and `reason` go with `updated`. `reason` and a `verdict-cause` go with `resolved:verdict`. An `agp-cause` goes with `resolved:agp-conditions`. The other two outcomes hold only `outcome` and `component`. An entry of `unassessed` has the key set `reassess-left-out`, with a `reason` from all of `UNASSESSED_REASONS` (ruling 32). Every ID in `unassessed` has the outcome `unchanged`, and appears once, in finding-ID order.
 
 **Names that several lanes use:**
 

@@ -1,63 +1,51 @@
-# Synthetic Phase 1 abstract for the Feature-142-extended agentic-app
-# (post-T020 Path 1 extension per plan.md Component 7).
+# Synthetic Phase 1 abstract of an extended agentic application.
 #
-# Expected: multi-agent gate predicate TRUE via ALL three conditions:
-#   (a) 3 agentic/llm components (Orchestrator, Specialist, Learning Loop)
-#   (b) inter-agent data flow: Orchestrator <-> Specialist via Inter-Agent Channel
-#   (c) architecture description contains "multi-agent" keyword
-#
-# Expected: non-`none` patterns for ≥3 previously-uncovered patterns
-# (Agent Collusion, Temporal Attack, Emergent Behavior) + net-new
-# AGP-NN finding emission for each of those three patterns.
+# Expected: the multi-agent test passes on all three conditions: several agents,
+# a data flow between two agents, and a multi-agent keyword in a description.
+# It has persistent state and an inter-agent channel, so R-01, R-02 and R-03 each
+# generate an AGP- finding.
 
 name: agentic-app-extended
-description: >
-  A multi-agent agentic application. An LLM Agent Orchestrator
-  coordinates with a Specialist Agent (peer LLM) through an
-  inter-agent communication channel to plan and execute user tasks.
-  A long-running learning loop periodically fine-tunes both agents
-  from Audit Logger output (RLHF feedback loop). The Audit Logger
-  records agent outputs, and a persistent agent memory store retains
-  conversation context across sessions.
 
 components:
   - name: LLM Agent Orchestrator
-    category: agentic
+    type: Process
+    description: Plans and runs user tasks in a multi-agent application
   - name: Specialist Agent
-    category: agentic
+    type: Process
   - name: Learning Loop
-    category: agentic
+    type: Process
   - name: Inter-Agent Channel
-    category: process
+    type: Process
   - name: Audit Logger
-    category: data_store
+    type: Data Store
   - name: Agent Memory Store
-    category: data_store
+    type: Data Store
   - name: User Interface
-    category: process
+    type: Process
 
 data_flows:
   - source: User Interface
-    target: LLM Agent Orchestrator
+    destination: LLM Agent Orchestrator
   - source: LLM Agent Orchestrator
-    target: Inter-Agent Channel
+    destination: Inter-Agent Channel
   - source: Inter-Agent Channel
-    target: Specialist Agent
+    destination: Specialist Agent
   - source: Specialist Agent
-    target: Inter-Agent Channel
+    destination: Inter-Agent Channel
   - source: Inter-Agent Channel
-    target: LLM Agent Orchestrator
+    destination: LLM Agent Orchestrator
   - source: LLM Agent Orchestrator
-    target: Audit Logger
+    destination: Audit Logger
   - source: Specialist Agent
-    target: Audit Logger
+    destination: Audit Logger
   - source: Audit Logger
-    target: Learning Loop
+    destination: Learning Loop
   - source: Learning Loop
-    target: LLM Agent Orchestrator
+    destination: LLM Agent Orchestrator
   - source: Learning Loop
-    target: Specialist Agent
+    destination: Specialist Agent
   - source: LLM Agent Orchestrator
-    target: Agent Memory Store
+    destination: Agent Memory Store
   - source: Specialist Agent
-    target: Agent Memory Store
+    destination: Agent Memory Store

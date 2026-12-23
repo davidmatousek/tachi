@@ -85,7 +85,7 @@ Each finding produced by this agent conforms to `../../../schemas/finding.yaml` 
 | `category` | Always `repudiation` | `repudiation` |
 | `component` | Name of the External Entity or Process under analysis | `LLM Agent Orchestrator` |
 | `threat` | Specific repudiation threat description — what action is deniable and why the system cannot prove it occurred | `LLM Agent Orchestrator executes tool calls to MCP Tool Server without logging the originating user request, selected tool, parameters, or tool response — an operator can deny having triggered a destructive action and the system lacks evidence to attribute it` |
-| `likelihood` | Assessed using OWASP factors: attacker motivation to deny actions, log coverage gaps, detection difficulty | `MEDIUM` |
+| `likelihood` | Rated by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md` | `MEDIUM` |
 | `impact` | Assessed using OWASP factors: accountability loss, compliance violations, financial dispute exposure, forensic investigation capability | `HIGH` |
 | `risk_level` | Computed from OWASP 3x3 matrix (likelihood x impact) | `High` |
 | `mitigation` | Actionable countermeasure — specific logging enhancement, integrity control, or non-repudiation mechanism | `Instrument the LLM Agent Orchestrator to emit structured audit events for every tool dispatch: record authenticated user ID, tool name, input parameters, response summary, and UTC timestamp; forward events to append-only SIEM within 60 seconds` |
