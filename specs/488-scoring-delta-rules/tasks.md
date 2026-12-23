@@ -80,6 +80,8 @@ Round 1: Architect CHANGES_REQUESTED (H-1 to H-4, M-1 to M-11, L-1 to L-14), Tea
 - **R2-L6 is adopted.** T048a pushes W0′'s commit, so TW-CI sees the `/2` cascade on its own. W1′ doesn't wait for that run.
 - **The schedule takes the team-lead's R2-1 to R2-4 as written,** re-summed with this round's folds (W0′ 0.51, W1′ 1.28). T005a takes R2-5's wording.
 
+**2026-12-23, T046 accepted (99 tasks, 25.75 d).** The architect's W0′ rulings and the PM's wording are in `contracts/pr2-detection.md`, which governs where a task words something differently. T044a is new. T045, T048a, T053, T056, T058, T062, T063, T065, T066, T069, T081 and T086 follow the contract, and the efforts of T049, T049b, T058, T062, T063, T065 and T066 are re-priced.
+
 ## Lanes and agents
 
 **One writer per file per wave.** A lane owns its files only for the waves listed.
@@ -185,6 +187,8 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
 - **What the answer gates:** D2's T043 and every PR 2 wave.
 - **PR 1 isn't held.** Its W1 starts at T005 as planned.
 - **T048:** records the answer, and re-checks TW-0 on PR 1's actuals.
+
+**Re-checked 2026-12-23 on PR 1's actuals (team-lead):** TW-0 doesn't fire. The projection is 3.9 / **6.1** / 9.5 days, with 99 tasks and 25.75 effort-days. PR 2's windows are now W0′ 0.60, W1′ 1.38, W2′ 1.20, W3′ 0.40, W4′ 1.30 and W5′ 0.20, 5.08 in all. They replace the PR 2 rows of the table below. T048 records it.
 
 **Trip-wires and the tasks that evaluate them**
 
@@ -421,10 +425,17 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 - [X] T044 [US7] (W1 · D2 · senior-backend-engineer) The new module, pure and stdlib-only (pr2 §3):
   - `assign_layer`, `multi_agent` (with the tool-server rule), `classify_pattern` and `generate_agp`;
   - the closed data `ROUTE_NAMES` and `TOKEN_ROUTES`, with `route` (0.60 d) — scripts/tachi_maestro_rules.py
+- [ ] T044a [US7] (W0′ · D2 · senior-backend-engineer) After T048, beside T045, on `refs/488/d2` with the accepted contract. The module changes of the W0′ rulings (pr2 §3), test-first:
+  - a component's own words, found by scanning, for agents and for `persistent_state`;
+  - the five stems and three added words, with a map of the changed tokens in the drift test until T055;
+  - `AGP-` cells rated MEDIUM, MEDIUM, Medium, and the target of each pattern;
+  - `condition` in each `resolved` entry.
+
+  Lands in T048a (0.20 d) — scripts/tachi_maestro_rules.py, tests/scripts/test_maestro_rules.py
 
 ## Phase 2.1: PR 2 setup (drafted in PR 1's W2–W3; W0′)
 
-- [ ] T045 (W0′ · X · devops) After PR 1 merges, cut `488-detection` from `main` and push it. Open its draft PR titled `fix(488): detection rules for likelihood, delta and labels`, with "Closes #488". Cherry-pick T043, T044 and T046's drafts, and wire the module in the same commit (H6; architect M-6, team-lead W-10):
+- [ ] T045 (W0′ · X · devops) After PR 1 merges, cut `488-detection` from `main` and push it. Open its draft PR titled `fix(488): detection rules for likelihood, delta and labels`, with "Closes #488". Cherry-pick T043, T044 and T046's accepted text (its named files, `data-model.md`, `spec.md` and ADR-047), and wire the module in the same commit (H6; architect M-6, team-lead W-10):
   - `tachi_maestro_rules.py` in `INSTALL_MANIFEST.md`'s three places, with the importer column and the import note;
   - `REQUIRED_SCRIPT_NAMES`, and `DISTRIBUTED_HELPERS` (the S-13 import-gate allowance), in `test_install_manifest_completeness.py`;
   - `REQUIRED_NOW` in `test_runtime_floor_374.py`. Commit this first; D4's T049a edits that file only on this commit;
@@ -442,7 +453,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - module-signatures: the optional `advisories` key and the new counts (0.45 d) — docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md, docs/architecture/02_ADRs/ADR-020-maestro-layer-classification.md, docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md, docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md, specs/374-large-architecture-pipeline-resilience/contracts/module-signatures.md, specs/488-scoring-delta-rules/contracts/pr2-detection.md
 - [ ] T047 [P] (W0′ · PM · product-manager) P-12's confirmation on public counts only: (a) must fire, (b) must not fire, (c) and (d) recorded, and the margin stated. A change to either threshold goes back to the PM before W1′ (0.10 d) — specs/488-scoring-delta-rules/test-results/p12-thresholds.md
 - [ ] T048 (W0′ · G · orchestrator) At W0′'s start, before any W0′ build task, run TW-ADR for PR 2: T046 accepted in the ADR lane's worktree, the record committed in T048a; M-2 to M-4 confirmed on 2026-12-21. Record T005a's answer, and re-check TW-0 on the measured basis after PR 1's actuals (0.05 d) — specs/488-scoring-delta-rules/test-results/gates.md
-- [ ] T048a (W0′ · G · orchestrator) At W0′'s end, integrate W0′'s lanes onto T045's commit as one commit: D1's T049, D4's T049a, O3's T086 and F's T088. Use `git cherry-pick --no-commit` of each lane, then one commit. This commit must be green: no known-red set (R2-H1). Push it once (R2-L6), so that TW-CI sees the `/2` cascade on its own; W1′'s lanes branch from this commit and don't wait for the run. Record T047's thresholds, confirmed or re-ruled by the PM (L-8) (0.10 d) — specs/488-scoring-delta-rules/test-results/gates.md
+- [ ] T048a (W0′ · G · orchestrator) At W0′'s end, integrate W0′'s lanes onto T045's commit as one commit: D2's T044a, D1's T049, D4's T049a, O3's T086 and F's T088. Use `git cherry-pick --no-commit` of each lane, then one commit. This commit must be green: no known-red set (R2-H1). Push it once (R2-L6), so that TW-CI sees the `/2` cascade on its own; W1′'s lanes branch from this commit and don't wait for the run. Record T047's thresholds, confirmed or re-ruled by the PM (L-8) (0.10 d) — specs/488-scoring-delta-rules/test-results/gates.md
 
 ## Phase 2.2: PR 2 foundational (W0′)
 
@@ -454,7 +465,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - the schemas, key sets, size caps and strict loaders of `tachi.layers/1` and `tachi.agp-plan/1` (D4 writes them in T058; D1, D2 and D4 read them in W1′; architect H-3);
   - the threat-model declared-path grammar (`_threat_model_declared`) gains `phase1/layers.json`, `phase1/agp.json` and `reassess/{plan.json, checked.json, inputs/<route>.json, returns/<route>.json, returns/<route>.retry.json}`. `<route>` is checked against `tachi_maestro_rules.ROUTE_NAMES`' closed set, restated as data in `tachi_parts` so that it imports nothing new. A test checks that every file of a full baseline run is declared (architect H-2). A test in `test_tachi_parts.py` asserts the restated set equals `tachi_maestro_rules.ROUTE_NAMES` (the module is on T045's commit) (R2-L3).
 
-  `sections/2`, the item forms and the reference form move to T059a, which lands them with the joiner (R2-H1) (0.40 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
+  `sections/2`, the item forms and the reference form move to T059a, which lands them with the joiner (R2-H1) (0.50 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
 - [ ] T049a [P] (W0′ · D4 · senior-backend-engineer) Keep the `/2` readers green in T049's integration commit (architect H-4):
   - check-threat-model.py's _component_layers reads each component's layer from the run's threats.md Section 1 components table, and attack-chains.py drops its inventory fallback and uses the finding's own layer (tachi_parsers.parse_finding_layers, already its first source); neither reads layers.json in W0′. T053 and T056 later move both reads to component_layers (R2-M1);
   - the synthetic inventories of `test_runtime_floor_374.py` and `test_tachi_stage.py` become `/2`. `test_runtime_floor_374.py`'s join world (`_join_values`, `_join_world`) and `test_tachi_stage.py`'s `sections/1` manifests stay as they are for T059a and T063. Edit `test_runtime_floor_374.py` only on T045's commit (H4);
@@ -466,7 +477,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - `part-files.md` gains the optional `advisories` key, `ADVISORY_CODES` and the six likelihood counts;
   - `part-file-contract-shared.md`'s stage-record keys gain `advisories`, and its check line is updated (H7);
   - `test_contract_text_374.py`'s `TEMPLATES` and `TEMPLATE_KEY_SETS` pins follow. The `sections` pin and `threat-model-records.md` move to T060 in W1′, with T059a's forms (R2-H1);
-  - the 488 key sets are excluded from line 2453's union (all seven names, so W1′ adds none to it); test_contract_text_488.py pins layers and agp-plan against contracts/pr2-detection.md now. The five pass key sets exist only from T049b, so T069 pins them after it (R2-M2);
+  - every Feature 488 key set of pr2 §11, nested ones included, is excluded from line 2453's union, so W1′ adds none to it; test_contract_text_488.py pins layers and agp-plan against contracts/pr2-detection.md now. The five pass key sets exist only from T049b, so T069 pins them after it (R2-M2);
   - orchestrator.md's inventory key list ("The inventory is a JSON object with exactly these keys:", lines 232–237) becomes /2 in the same commit: schema tachi.phase1-inventory/2; components without maestro_layer; trust_zones with trust_level (at most 200 characters, exactly as Section 2 will show it); and the character-limits test in test_contract_text_374.py expects four limits. Phase 1's layer-classification prose stays for T060 (architect R3-H1).
 
   (0.35 d) — .claude/agents/tachi/orchestrator.md, .claude/skills/tachi-shared/references/dispatch-record-brief-shared.md, .claude/skills/tachi-shared/references/part-file-contract-shared.md, specs/374-large-architecture-pipeline-resilience/contracts/part-files.md, tests/scripts/test_contract_text_374.py, tests/scripts/test_contract_text_488.py
@@ -479,9 +490,9 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - `tachi.reassess-input/1`;
   - `tachi.reassess-return/1`;
   - `tachi.verdicts/1`;
-  - `tachi.reassess-checked/1`, for `checked.json`. Its keys: `schema`; `outcomes` as `{finding_id → {outcome, component, fields?, reason?, cause?}}`; `unassessed` as `[{finding_id, reason}]`; and an `ignored` count.
+  - `tachi.reassess-checked/1`, for `checked.json` (pr2 §11 has every key set, limit and shared function). Its keys: `schema`; `outcomes` as `{finding_id → {outcome, component, fields?, reason?, cause?}}`; `unassessed` as `[{finding_id, reason}]`; an `ignored` count; and `baseline_sha256`.
 
-  Also `REASSESS_FIXED_PROMPT`, the pass's fixed prompt, beside `FIXED_PROMPT`. It names the input path and `finding-format-shared.md`'s Re-assessment Reply section (architect M-9). Commit on D1's branch before D4's T062 starts (H4; R2-L2) (0.25 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
+  Also `REASSESS_FIXED_PROMPT`, the pass's fixed prompt, beside `FIXED_PROMPT`. It names the input path and `finding-format-shared.md`'s Re-assessment Reply section (architect M-9). Commit on D1's branch before D4's T062 starts (H4; R2-L2) (0.40 d) — scripts/tachi_parts.py, tests/scripts/test_tachi_parts.py
 
 ## Phase 2.3: User Story 6 — A likelihood I can explain (Priority: P1 · PR 2) · FR-10, FR-11
 
@@ -490,7 +501,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 - [ ] T050 [US6] (W1′ · D3 · senior-backend-engineer) The rubric: three levels by attacker access, preconditions and known techniques, mapped to the OWASP Risk Rating factors and stated as tachi's. S-10's tie-break, with MEDIUM as the last step. No "worst case" or "rate higher" wording (0.15 d) — .claude/skills/tachi-shared/references/severity-bands-shared.md
 - [ ] T051 [US6] (W1′ · D3 · senior-backend-engineer) The 14 agents' inline factor lists and the 6 adapters' "OWASP factors" become a one-line pointer to the rubric. `finding.yaml`'s `likelihood` description points there (0.25 d) — .claude/agents/tachi/{agent-autonomy,data-poisoning,denial-of-service,human-trust-exploitation,info-disclosure,misinformation,model-theft,output-integrity,privilege-escalation,prompt-injection,repudiation,spoofing,tampering,tool-abuse}.md, adapters/claude-code/agents/{denial-of-service,info-disclosure,privilege-escalation,repudiation,spoofing,tampering}.md, schemas/finding.yaml
 - [ ] T052 [US6] (W1′ · D3 · senior-backend-engineer) Test-first: FR-10's drift checks (one rubric; no agent states a scale; no up-biased wording) and pr2 §8 on seeded skewed, balanced and small sets, plus P-12's sets (a) to (d) (SC-7) (0.20 d) — tests/scripts/test_likelihood_rubric.py
-- [ ] T053 [US6] (W1′ · D3 · senior-backend-engineer) The likelihood counts after the join (six keys, `AGP-` excluded) and the `likelihood-calibration` advisory into the hand-off's `advisories`, with `NOTE:` on stdout. The status and exit code are unchanged. The advisory's fixed text says three things: the difference may be legitimate, older ratings may predate the rubric, and what to do (PM I-3). `check-threat-model.py`'s two layer reads (`parse_finding_layers` and `_component_layers`) stop reading the inventory's `maestro_layer`, which inventory `/2` drops, and read through `tachi_parsers.component_layers` (pr2 §6, L-2). That function is taken from D2's T056 by mid-wave hand-off (H4; architect M-4, team-lead W-4) (0.27 d) — scripts/check-threat-model.py
+- [ ] T053 [US6] (W1′ · D3 · senior-backend-engineer) The likelihood counts after the join (six keys, `AGP-` excluded) and the `likelihood-calibration` advisory into the hand-off's `advisories`, with a `NOTE` line on stderr and `advisories` in the stdout object (pr2 §8). The status and exit code are unchanged. The advisory's fixed text says three things: the difference may be legitimate, older ratings may predate the rubric, and what to do (PM I-3). `check-threat-model.py`'s two layer reads (`parse_finding_layers` and `_component_layers`) stop reading the inventory's `maestro_layer`, which inventory `/2` drops, and read through `tachi_parsers.component_layers` (pr2 §6, L-2). That function is taken from D2's T056 by mid-wave hand-off (H4; architect M-4, team-lead W-4) (0.27 d) — scripts/check-threat-model.py
 - [ ] T054 [P] [US6] (W1′ · D3 · senior-backend-engineer) Test-first for T053, run before it: the counts, the advisory and its three fixed elements, the status rule, a run with no baseline, and the Section 6 layer check on a `/2` inventory (0.15 d) — tests/scripts/test_threat_model_checks.py
 
 ## Phase 2.4: User Story 7 — Labels that mean something (Priority: P2 · PR 2) · FR-17 to FR-20
@@ -504,7 +515,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - `component_layers`, with `parse_finding_layers` as its per-finding form, and its unit tests in the ratchet file. Commit it first on D2's branch, for D3's T053 (H4);
   - `attack-chains.py` reads through it;
   - `extract-report-data.py` and `extract-infographic-data.py` read the joiner-written table;
-  - the risk renderer's `_identity` uses `component_layers` as its single fallback-free source;
+  - the risk renderer's `_identity` takes the layer from `parse_finding_layers` alone, which keeps the finding-level reading for a file with no layer column in Section 1 (pr2 §6);
   - the moved goldens of `test_threats_sarif.py`, `test_render_compensating_controls.py`, `test_render_risk_scores.py`, `test_extract_report_data.py` and `test_extract_infographic_data.py` are re-attributed (FR-24);
   - a drift test lists every reader;
   - `tachi_parsers` imports no new module (L-14).
@@ -514,7 +525,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - they import the module, and the YAML mirror is deleted;
   - `arch_mermaid_agentic_app` is rebuilt from the real example;
   - both modules join `f374-offline` and `f374-py39-floor` in this commit, with `paths:` entries for both modules and for `tests/scripts/fixtures/pattern_synthesis/**` (L-4, H6, architect M-7) (0.25 d) — tests/scripts/test_pattern_synthesis.py, tests/scripts/test_pattern_classification_rules.py, tests/scripts/fixtures/pattern_synthesis/, .github/workflows/tachi-install-fidelity.yml
-- [ ] T058 [US7] (W1′ · D4 · senior-backend-engineer) D4's first W1′ task. `tachi-stage.py layers <out>` writes `phase1/layers.json` and `phase1/agp.json` (new IDs, cells, kept, resolved with cause). `plan --stage threats-md` pins `phase1/layers.json`, `phase1/inventory.json` and `phase1/agp.json` as digest-checked inputs beside `baseline_threats`, which is pr2 §7a item 3's form with no baseline. These pins stay in PR 2 under V3 (team-lead W-4). `_finding_layers`' tests move to T063's slot, after T056's checkpoint (R2-L2). With its tests (pr2 §2, §3) (0.30 d) — scripts/tachi-stage.py, tests/scripts/test_tachi_stage.py
+- [ ] T058 [US7] (W1′ · D4 · senior-backend-engineer) D4's first W1′ task. `tachi-stage.py layers <out>` writes `phase1/layers.json` and `phase1/agp.json` (new IDs, cells, kept, resolved with cause and condition). It reads the baseline's `AGP-` rows, the ID mark and both architecture copies, and it holds the one function for the rename match (P-10) and `removed`. `plan --stage threats-md` pins `phase1/layers.json`, `phase1/inventory.json` and `phase1/agp.json` as digest-checked inputs beside `baseline_threats`, which is pr2 §7a item 3's form with no baseline. These pins stay in PR 2 under V3 (team-lead W-4). `_finding_layers`' tests move to T063's slot, after T056's checkpoint (R2-L2). With its tests (pr2 §2, §3) (0.50 d) — scripts/tachi-stage.py, tests/scripts/test_tachi_stage.py
 - [ ] T059a [US7] (W1′ · D1 · senior-backend-engineer) After T049b. The `/2` forms that only the joiner consumes, moved from T049 so that every wave's base commit stays green (R2-H1 (b)):
   - `sections/2`;
   - item forms without layer and pattern keys;
@@ -546,10 +557,10 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 
   Commit on F's branch as soon as it is done, for D4's T062 (H4) (0.40 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/arch-change/, tests/scripts/test_fixture_374.py
 - [ ] T088b (W1′ · F · tester) After T059 commits on D1's branch (H4): regenerate pr2-runs/threats-md and threats-md-legacy (sections.json and the parts' item forms) under /2, attributing each moved byte (FR-24) (0.10 d) — tests/scripts/generate_large_arch_fixture.py, tests/scripts/fixtures/large_arch/pr2-runs/, tests/scripts/test_fixture_374.py
-- [ ] T062 [US5] (W1′ · D4 · senior-backend-engineer) After T058, and once T061 is committed on F's branch (L-13). Test-first: pr2 §10's `test_reassessment_pass.py` cases, including US-5 #6: no Phase 2 brief holds carried data, and `reassess/inputs/` is absent until Phase 2's records are complete (0.35 d) — tests/scripts/test_reassessment_pass.py
+- [ ] T062 [US5] (W1′ · D4 · senior-backend-engineer) After T058, and once T061 is committed on F's branch (L-13). Test-first: pr2 §10's `test_reassessment_pass.py` cases, including US-5 #6: no Phase 2 brief holds carried data, and `reassess/inputs/` is absent until Phase 2's records are complete (0.40 d) — tests/scripts/test_reassessment_pass.py
 - [ ] T063 [US5] (W1′ · D4 · senior-backend-engineer) After D1's T049b. `reassess-plan` (pr2 §5):
   - S-1's facts through PR 1's `architecture_change`;
-  - the rename match (P-10) and `removed`;
+  - the rename match and `removed`, through T058's function;
   - FR-13's candidates, cap and routes;
   - `plan.json` first, then `inputs/` (carried data marked as data);
   - it refuses (exit 2) while any dispatch in `phase1/dispatch.json` lacks its record (US-5 #6, L-13).
@@ -558,7 +569,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - after T056's checkpoint, `_finding_layers`' tests follow `parse_finding_layers`' new source (architect M-4);
   - after T059 commits on D1's branch, `test_tachi_stage.py`'s section manifests become `/2`.
 
-  (0.54 d) — scripts/tachi-stage.py, tests/scripts/test_tachi_stage.py
+  (0.50 d) — scripts/tachi-stage.py, tests/scripts/test_tachi_stage.py
 - [ ] T071a (W1′ · G · orchestrator) At W1′'s exit, integrate W1′'s lanes (D1, D2, D3, D4, O3, F) by cherry-pick, and commit without pushing (H5). This commit is W2′'s base, so D4's T067 builds on D3's `check-threat-model.py`. It must be green: T059a, T059, T060 and T088b land together here (R2-H1). Evaluate TW-ESC here: a W1′ lane more than 50% over, or more than 4.0 days left. If it fires, the PM rules on V3 before any W2′ lane starts (architect M-8, team-lead W-3) (0.10 d) — specs/488-scoring-delta-rules/test-results/gates.md
 - [ ] T064 [US5] (W2′ · D4 · senior-backend-engineer) In `tachi-stage.py`, with their tests (pr2 §5, §7a items 1 and 3, §8; architect M-5, PM W-4, team-lead W-4):
   - `reassess-check`: per-verdict validation, and `checked.json` (`tachi.reassess-checked/1`) with one outcome per baseline finding;
@@ -574,20 +585,21 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - the four refusals and the read-back exemptions;
   - `baseline_problem`'s exemptions;
   - §8 Finding Lifecycle's "carried, not re-assessed" line, with the count and IDs from the pinned `checked.json` (S-14, US-5 #5);
-  - the Section 4c reasons of pr2 §7, tested word for word, each escaped by the shared code (FR-22). They are the verdict reason plus `Cause:`; `component-removed`'s fixed text; and S-15's three `AGP-` texts (`rule-change` with the copy unchanged, `rule-change` with `unknown`, and `architecture-change` with its line numbers) (PM W-5);
+  - the Section 4c reasons of pr2 §7, tested word for word, each escaped by the shared code (FR-22), with §8's list of UPDATED findings and their reasons. They are the verdict reason plus `Cause:`; `component-removed`'s fixed text; and S-15's three `AGP-` texts (`rule-change` with the copy unchanged, `rule-change` with `unknown`, and `architecture-change` with its line numbers) (PM W-5);
   - V3's fallback. With no `checked.json`, the 4c reason for `agp.json`'s `resolved` IDs is S-15's fixed text, chosen from `agp.json`'s `cause` (PM I-4);
-  - extended tests (0.60 d) — scripts/join-threats-md.py, scripts/tachi_parts.py, tests/scripts/test_threats_md_join.py, tests/scripts/test_tachi_parts.py
+  - extended tests (0.70 d) — scripts/join-threats-md.py, scripts/tachi_parts.py, tests/scripts/test_threats_md_join.py, tests/scripts/test_tachi_parts.py
 - [ ] T066 [US5] (W2′ · D1 · senior-backend-engineer) The pass steps in `orchestrator.md`:
   - run `reassess-plan` after Phase 2's records;
   - one dispatch per route with the fixed prompt line;
   - start the watch in the background;
   - return files written once;
   - the retry wave;
-  - read `checked.json` before Phase 3;
+  - take the outcomes before Phase 3 from the object that `reassess-check` prints, not from `checked.json`;
+  - a Phase 2 finding that matches only a resolved finding is NEW (pr2 §7a);
   - a Phase 2 `=` or `~` never changes a carried status;
   - Phase 1a states FR-12's rule only as a pointer to `baseline-correlation.md` (L-12).
 
-  Hand the moved orchestrator lines to O3 for T087 (H4) (0.32 d) — .claude/agents/tachi/orchestrator.md
+  Hand the moved orchestrator lines to O3 for T087 (H4) (0.35 d) — .claude/agents/tachi/orchestrator.md
 - [ ] T067 [US5] (W2′ · D4 · senior-backend-engineer) In `check-threat-model.py`, with tests:
   - the pass's warnings, naming a whole failed route;
   - the notes (`reassess:lowered`, `reassess:resolved`);
@@ -602,7 +614,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - the `threats` template's §8 descriptions and the "carried, not re-assessed" line;
   - `output-schemas.md`;
   - `dispatch-rules.md`'s routing note (0.45 d) — .claude/skills/tachi-orchestration/references/baseline-correlation.md, .claude/commands/tachi.threat-model.md, .claude/skills/tachi-shared/references/dispatch-record-brief-shared.md, .claude/skills/tachi-shared/references/finding-format-shared.md, templates/tachi/output-schemas/threats.md, .claude/skills/tachi-orchestration/references/output-schemas.md, .claude/skills/tachi-orchestration/references/dispatch-rules.md
-- [ ] T069 [US5] (W2′ · O3 · senior-backend-engineer) PR 2's drift checks: one statement of the delta rule; the six joiner surfaces absent from orchestrator text; the brief's data marking; the Notes channel; `REASSESS_FIXED_PROMPT` equals the reference's text (architect M-9); and pins the five pass key sets (reassess-plan, reassess-input, reassess-return, verdicts, reassess-checked) against contracts/pr2-detection.md (R2-M2) (0.20 d) — tests/scripts/test_contract_text_488.py
+- [ ] T069 [US5] (W2′ · O3 · senior-backend-engineer) PR 2's drift checks: one statement of the delta rule; the six joiner surfaces absent from orchestrator text; the brief's data marking; the Notes channel; `REASSESS_FIXED_PROMPT` equals the reference's text (architect M-9); and pins the five pass key sets (reassess-plan, reassess-input, reassess-return, verdicts, reassess-checked) against contracts/pr2-detection.md (R2-M2). Also give `assemble-report.py`'s `LIFECYCLE` and the `threat-report.md` template pr2 §7's descriptions, as T068 gives the `threats.md` template, with one drift check over all of them (PM W-6) (0.20 d) — tests/scripts/test_contract_text_488.py, scripts/assemble-report.py, tests/scripts/test_report_assembly.py, templates/tachi/output-schemas/threat-report.md, tests/scripts/generate_large_arch_fixture.py
 - [ ] T087 (W2′ · O3 · senior-backend-engineer) Update `test_contract_text_374.py`'s orchestrator pins for any Phase 1 or Phase 3.6 pin that T066 moves, from D1's hand-off, beside T069. T060's pins moved in W1′ (architect H-1) (0.10 d) — tests/scripts/test_contract_text_374.py
 
 ## Phase 2.6: PR 2 wiring and validation (W2′ exit to W4′)
@@ -654,12 +666,13 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - the §9 warning codes and notes, and which of them change the run's status;
   - the 30-finding condition;
   - the `AGP-` `Related:` line;
-  - the components table's layer column now comes from code, and a v4.48.x `threats.md` now shows its components' layers, not its finding cells (FR-25 item 4, L-2);
+  - the components table's layer column now comes from code, and an earlier `threats.md` shows its layers as pr2 §6's release note says (FR-25 item 4, L-2);
+  - from T046's PM review: an `AGP-` finding can be resolved on an unchanged file; a finding can be RESOLVED and come back as NEW in one run, with a new alert and review date; generated findings are Medium, at most three a run; a mention isn't an agent, and labels match whole words and stems; Section 8 lists each UPDATED finding; when a component counts as removed; and pr2's known limits (descriptions, shortened mentions, respelled names, no comparable file, a moved section);
   - in item 5: "Section 4c's rows for resolved findings are filled by tachi from the baseline row and the validated reason" (PM ruling on the sixth surface);
   - in item 7: the layer and pattern variance from T076's counts (SC-5);
   - in item 8: the pass's cost from T077 (the candidate count, peak context, and dispatch durations).
 
-  Show the maintainer S-15's rule-caused RESOLVED text beside M-4. Public text only (H8). Copy them into the PR body (PM W-2) (0.25 d) — specs/488-scoring-delta-rules/release-notes-pr2.md
+  Show the maintainer, beside M-4, S-15's three RESOLVED texts, the description limit on `AGP-` findings, and the RESOLVED and NEW pair. Public text only (H8). Copy them into the PR body (PM W-2) (0.25 d) — specs/488-scoring-delta-rules/release-notes-pr2.md
 - [ ] T082 (W5′ · ADR · architect) After T083: set the PR 2 amendments' status with PR 2's merge SHA, and PR 1's with T042's. This lands on `main`, in the deliver-stage docs commit. The script re-amend lives in T079 and T079a (architect M-11) (0.05 d) — docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md, docs/architecture/02_ADRs/ADR-020-maestro-layer-classification.md, docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md, docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md
 - [ ] T083 (W5′ · X · devops) Merge PR 2: check H10; check its title starts `fix(488):`; squash-merge; confirm the release-please PR opens, with a marker commit if not (0.15 d) — (GitHub)
 - [ ] T084 (W5′ · X · devops) Follow-ups (H11):
@@ -677,7 +690,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 - **1.3 to 1.6 → 1.7:** every PR 1 story task, and T085, land before T030.
 - **1.7 → 1.8:** T031 to T040 green, and TW-SC9 not fired, before T041 and T042.
 - **1.9 runs off-branch** during W1 to W3, after S4 returns (the cap) and after T005a's answer. If V2 is taken, T043 and T044 don't start.
-- **2.1 → 2.2:** T042 (PR 1 merged), then T048 (TW-ADR), then W0′'s lanes: T045, T049, T049a, T086, T088 and T047. T048a integrates them.
+- **2.1 → 2.2:** T042 (PR 1 merged), then T048 (TW-ADR), then W0′'s lanes: T044a, T045, T049, T049a, T086, T088 and T047. T048a integrates them.
 - **2.2 → 2.3 to 2.5:** T048a's integration commit gates W1′.
 - **Within PR 2:**
   - US6 (T050 to T054) and US7's references and readers (T055 to T057) start first;
@@ -693,7 +706,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 - US1, US2 and US3 are independent once T011 lands.
 - US4 needs US3's resolver and raise (T019), because FR-5's trust row recomputes with them.
 - PR 2's US6 is independent.
-- US7 needs T044 and T049.
+- US7 needs T044, T044a and T049.
 - US5 needs US7's `layers` (T058) and joiner tables (T059), T049b's pass schemas, and PR 1's `architecture_change`. FR-12 to FR-16 ship together, never before FR-10 (T050).
 
 ### The critical path
@@ -701,14 +714,14 @@ T003 → T005 → T010 → T011 → T019 → T015 → T024a → T017 → T024b �
 
 **The bottlenecks:**
 - **W1:** S2, the renderer. It starts on T011's commit (0.55 d) and runs 1.40 d of serial work (T019 → T015 → T024a → T017 → T024b), which makes W1 2.20 d on the plan basis to the gate. S1's T021 lands at 1.50 d, 0.15 d before T024b needs it.
-- **D1:** `tachi_parts.py` and the joiner, 2.32 d on the plan basis across W0′ to W2′:
+- **D1:** `tachi_parts.py` and the joiner, 2.70 d on the plan basis across W0′ to W2′:
 
   | T049 | T049b | T059a | T059 | T065 | T066 |
   |---|---|---|---|---|---|
-  | 0.40 | 0.25 | 0.25 | 0.50 | 0.60 | 0.32 |
+  | 0.50 | 0.40 | 0.25 | 0.50 | 0.70 | 0.35 |
 
-  It paces W0′ (0.40), and, with O3's T087 after T066, W2′ (1.02). In W1′ it carries 1.00 d. T060 is on O3, so D1 doesn't pace W1′.
-- **D4:** paces W1′, at 1.29 d with T061's wait and T063's two late slots.
+  It paces W0′ (0.50), and, with O3's T087 after T066, W2′ (1.15). In W1′ it carries 1.15 d. T060 is on O3, so D1 doesn't pace W1′.
+- **D4:** paces W1′, at 1.40 d.
 
 Neither S2 nor D1 can be split by file.
 
@@ -719,7 +732,7 @@ Neither S2 nor D1 can be split by file.
 - S4 runs T023 → T022 (after T016);
 - D2 runs T043 → T044 once S4 returns and T005a's answer allows it.
 
-**W0′:** T048 first. Then D1: T049; D4: T049a (its `test_runtime_floor_374.py` edit after T045); O3: T086; F: T088; X: T045; PM: T047. T048a integrates and pushes.
+**W0′:** T048 first. Then D2: T044a; D1: T049; D4: T049a (its `test_runtime_floor_374.py` edit after T045); O3: T086; F: T088; X: T045; PM: T047. T048a integrates and pushes.
 
 **W1′** (five SBE lanes, at the cap):
 - D3: T052 → T050 → T051 → T054 → T053 (T053 after T056's `component_layers` commit);
@@ -757,7 +770,7 @@ T071a integrates the wave.
   - `tester` lanes write pytest or records only.
   - Gates go to `orchestrator`.
 - **Parallel execution: PASS.**
-  - Five SBE lanes run in W1, with D2 deferred by the cap. W0′ runs three, W1′ five (D1 to D4 and O3) and W2′ three.
+  - Five SBE lanes run in W1, with D2 deferred by the cap. W0′ runs four, W1′ five (D1 to D4 and O3) and W2′ three.
   - One writer per file per wave:
     - `check-threat-model.py` passes from D4 (W0′) to D3 (W1′) to D4 (W2′);
     - `test_contract_text_374.py` passes from S3 (W1) to O3 (W0′, W1′ and W2′);

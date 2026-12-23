@@ -8,6 +8,17 @@
 
 > **Note (2026-11-22, Feature 374)**: At PR 2, [ADR-050](ADR-050-large-architecture-output-authority.md) D4 and D13 move Phase 3.5's chain formation into a shipped script, which runs on the joined `threats.md`. So Phase 3.6 no longer follows Phase 3.5. It runs after Phase 3's compilation and before Phase 4, and before any `threats.md` part is written, because Sections 4b and 7 carry its results. From PR 2, Decision item 1's "after Feature 141's Phase 3.5" reads "after Phase 3". The invariants stand: no edit to the detection agents, independence from Phase 3.5, and determinism.
 
+> **Note (2026-12-23, Feature 488, PR 2). Accepted.** Shipped code assigns the patterns and plans the `AGP-` findings. Option C stands: a finding's pattern still comes after detection, from its text and the whole architecture. What changes is who evaluates the rules. The orchestrator did, and `scripts/tachi_maestro_rules.py` does now.
+>
+> - **When.** `tachi-stage.py layers` runs the multi-agent test and plans the `AGP-` findings after Phase 1 (`phase1/agp.json`). The joiner assigns each finding's pattern while it joins `threats.md`, because no finding's text is on disk before then. The orchestrator authors no pattern cell and no Section 4b row, so its Phase 3.6 no longer does either.
+> - **R-02 and R-04 gain a finding-level condition,** as R-01 has. Without one, they matched almost any finding in a multi-agent system. `description_contains` matches whole words and a few listed stems, not substrings.
+> - **The multi-agent test.** A tool or MCP server isn't an agent. A component isn't an agent only because its description mentions another component.
+> - **`AGP-` findings** depend on the architecture and on whether the baseline carries one for the pattern. The label check and the 80% overlap check against existing findings go, because they made a finding come and go with wording. A generated finding names up to five related findings instead. It is rated MEDIUM, MEDIUM, Medium, as before.
+> - **A carried `AGP-` finding** keeps its pattern. It becomes RESOLVED when its pattern's architectural conditions no longer hold, with a reason that names the condition and says whether the architecture file changed.
+> - **Determinism** is now structural. The module is pure, and the tests import it in place of their own copy of the rules. The shared reference still states the rules, and a drift test compares the two.
+> - **What this replaces.** In the Decision: Phase 3.6 as the place that evaluates (items 1, 2 and 4), and "when no existing finding carries the pattern" in item 4. In the 2026-11-22 note: Phase 3.6's place after Phase 3 and before the parts. In Reason 4: "case-insensitive substring match". The field, its eight values, the zero-edit rule and the independence from Phase 3.5 stand.
+> - **The rules:** [`pr2-detection.md`](../../../specs/488-scoring-delta-rules/contracts/pr2-detection.md) §3 and §7, and [ADR-050](ADR-050-large-architecture-output-authority.md) D1.
+
 ---
 
 ## Context
@@ -62,7 +73,7 @@ The implementation adds:
 1. A new orchestrator pipeline phase **Phase 3.6** ("Pattern Synthesis Engine") that runs **after** Feature 141's Phase 3.5 cross-layer chain correlation and **before** Phase 4 assessment.
 2. A new shared reference `.claude/skills/tachi-shared/references/maestro-agentic-patterns-shared.md` containing the six canonical pattern definitions, the coverage mapping table (FR-002), the **classification rule table** consumed by Phase 3.6, and the multi-agent gate predicate specification (FR-006).
 3. A new `agentic_pattern` enum field on `schemas/finding.yaml` (eight values: six canonical patterns plus `none` and `multiple`), with **schema_version bumped 1.3 → 1.4** under the extended minor-bump rule (see Schema Versioning Rule Extension below).
-4. Phase 3.6 evaluates the multi-agent gate predicate against the architecture; if false, every finding receives `agentic_pattern: none` and the synthesis exits. If true, Phase 3.6 evaluates the classification rule table against each deduplicated finding (assigning the first matching pattern, or `multiple` on equal-priority match, or `none` if no rule matches), then optionally generates net-new findings for the three previously-uncovered patterns (Agent Collusion, Emergent Behavior, Temporal Attack) when no existing finding carries the pattern.
+4. Phase 3.6 evaluates the multi-agent gate predicate against the architecture; if false, every finding receives `agentic_pattern: none` and the synthesis exits. If true, Phase 3.6 evaluates the classification rule table against each deduplicated finding (assigning the first matching pattern, or `multiple` on equal-priority match, or `none` if no rule matches), then optionally generates net-new findings for the three previously-uncovered patterns (Agent Collusion, Emergent Behavior, Temporal Attack) when no existing finding carries the pattern. (Amended 2026-12-23, Feature 488: when the baseline carries no `AGP-` finding for the pattern, whatever other findings say.)
 5. Downstream propagation: the new field is surfaced as a column in `threats.md` (after Category, before Component) with conditional Section 4b "Findings by Agentic Pattern"; the `threat-report.md` agent adds a conditional "Agentic Pattern Analysis" section after Cross-Layer Attack Chains (Feature 141); SARIF emits `maestro-pattern:<name>` tags matching the existing `maestro-layer:<L#>` convention.
 
 **Critical invariants preserved**:
@@ -136,7 +147,7 @@ The classification rule table is a pure function of finding fields and architect
 - `maestro_layer in [list]` — exact enum match
 - `target_component_matches: regex` — deterministic regex evaluation
 - `architecture has: [topology indicator]` — boolean evaluation against architecture description (deterministic per ADR-021)
-- `description contains: [tokens]` — case-insensitive substring match
+- `description contains: [tokens]` — case-insensitive substring match (whole words and listed stems since the 2026-12-23 amendment)
 
 The same architecture + same rule table produces identical pattern assignments on every run. This matches Feature 141's transition lookup table determinism (per ADR-020 Phase 2 Section "Correlation Algorithm — table-based, no probabilistic scoring").
 
@@ -280,3 +291,5 @@ The orchestrator assigns `agentic_pattern` at the same point it currently assign
 ## Revision History
 
 **2026-04-16 (Initial — Feature 142)**: Records the Hybrid Post-Hoc Synthesis (Option C) decision for MAESTRO Phase 3 agentic pattern classification mechanism. Documents four-option trade-off across pattern semantics ownership / schema write-back location / existing-agent regression footprint axes. Extends the Feature 136 enum-VALUE-rename minor-bump rule to cover NEW enum-typed field additions under three additive-compatibility conditions. Establishes the precedent that post-hoc synthesis phases MAY write back to the finding IR when the synthesized field is finding-level metadata (architectural divergence from Feature 141's aggregate-only model).
+
+**2026-12-23 (Feature 488, PR 2). Accepted**: Patterns in code, finding-level conditions on R-02 and R-04, tool servers out of the multi-agent test, and `AGP-` findings that depend on the architecture alone. See the note of that date at the top.

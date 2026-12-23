@@ -39,6 +39,10 @@
   - changed: the scorer's flag vocabulary gains eleven strings and retires two; `VectorCheck.step` takes the new table's values; `score_bounds` becomes legacy and read-only; `reachability.trust_level` holds the effective level; and a peer is copied only within its own scoring category.
   - removed, by the architect's W0 rulings (2026-12-22): `cvss_chain`'s `score_bounds` keyword and `CvssChain.score_bounds`. No fresh score can be bounded, and the old rule's value comes from `asset_outcome` over a clamped base.
   - The new functions and types are specified in pr1 §0 to §8, with their signatures, and aren't restated here. The W0 rulings at the head of pr1 settle the four interfaces that this amendment first listed as open.
+- **Amended for Feature 488 PR 2 (2026-12-23, T046). Accepted.** The source of record is `specs/488-scoring-delta-rules/contracts/pr2-detection.md` ("pr2" below), which governs where this file and pr2 disagree on PR 2's rules. Each change is marked "Feature 488 PR 2" where it applies:
+  - additive: the optional key `advisories` in `KEY_SETS["check-handoff"]` and `KEY_SETS["stage-record"]`, with `ADVISORY_CODES`; six count keys, last, in `THREAT_MODEL_COUNTS`; four warning codes, last, in `HANDOFF_WARNING_CODES_BY_CHECK["provenance"]`; `ThreatsMdSection.filled`, last, with a default; `tachi_parsers.component_layers`; the pass's watch, `watch_reassess` and `WATCH_SECONDS_REASSESS`; and pr2 §11's schemas, key sets and functions;
+  - changed: `INVENTORY_SCHEMA` and `SECTIONS_SCHEMA` go to `/2`, and only `/2` loads; the item keys and reference forms of the `threats-md` stage (pr2 §4); and `parse_finding_layers`' source (its section below);
+  - no function is renamed or removed, and no existing signature changes. The new module, `scripts/tachi_maestro_rules.py`, has its signatures in pr2 §3.
 
 **Shared conventions.**
 - Every module has `from __future__ import annotations` and runs on Python 3.9 (S-11). Annotations use `typing` forms, so nothing here needs 3.10.
@@ -516,6 +520,9 @@ def parse_finding_layers(content: str) -> Dict[str, str]: ...  # canonical findi
   - A table whose first header cell isn't `ID` is never read: the Phase 1 inventory (`Component`), §6's `Risk by MAESTRO Layer` (`MAESTRO Layer`) and §4b's tables (`Finding ID`), for example.
 - **What it doesn't do.** It raises nothing on content, and it flags nothing when the two sources disagree: Section 7 wins (ADR-050 D2). It never reads the component's layer or infers one from other findings. The renderers' P0-4 intake checks every value it returns, as the renderers already check `finding_layer`.
 - **Who calls it.** The scorer renderer's `_prepare` and the controls renderer's `_read_reference`, each in place of its own Section 7 loop and keeping its `setdefault`, and the planner's controls unit row (T067b's M3, `layer`). So the unit row's `layer` equals the renderer's structured value, which `_check_cells` compares with the agent's §2 cell.
+- **Amended (Feature 488 PR 2, 2026-12-23; pr2 §6). Accepted.** Where Section 1's components table has a MAESTRO Layer column, the function returns each finding's component's layer from there, and the two sources above aren't read. They stay for a `threats.md` without the column. The signature stays, and an ID with no layer still has no entry.
+  - `component_layers(content: str) -> Optional[Dict[str, str]]` is the reader of that table: the component's name, casefolded with whitespace collapsed, to its layer cell. A blank cell has no entry, and the first row of a name counts. `None` means that the table, or its column, isn't there.
+  - "It never reads the component's layer", above, holds for the second case only. A caller's own Section 1 step goes, because this function covers it.
 - **Tests** go in `tests/scripts/test_tachi_parsers.py`, the ratchet file. The shipped examples are read-only inputs for them (S-12(a)).
 
 ## `scripts/tachi_parsers.py`: one PR 2 addition (ruled at W2′'s entry, S1′, 2026-11-24; T116's first slice, lane OC)
@@ -659,6 +666,10 @@ def forbidden_character(text: str) -> Optional[str]: ...
   - from pr1 §4, §4a and §6: `flows_unmatched`, `level_differences` and `kept_after_change`.
 
   `STAGE_COUNT_KEYS["compensating-controls"]` keeps the 16 and gains none, and `COUNT_KEYS` stays the union. The counts per flag kind stay as they are, except that `divergent` no longer counts `divergent:cvss_base:category-default`. One commit lands the split in `tachi_parts`, `test_tachi_parts.py`'s key sets, the shared reference's §5 `counts` row (one set per stage) and `test_contract_text_374.py`, whose test that the two stages hold one set becomes one comparison per stage (T012, T085).
+- **The `threat-model` stage's counts and the `advisories` key (Feature 488 PR 2, 2026-12-23; pr2 §8, §11). Accepted.**
+  - `THREAT_MODEL_COUNTS` keeps its eight keys and gains six, for 14: `likelihood_new_high`, `likelihood_new_medium`, `likelihood_new_low`, `likelihood_carried_high`, `likelihood_carried_medium` and `likelihood_carried_low`. They count the category tables' Likelihood cells, without `AGP-`. Carried means UNCHANGED or UPDATED. All 14 are in every `provenance` hand-off, and the carried three are 0 with no baseline. `STAGE_COUNT_KEYS["threat-model"]` and `COUNT_KEYS` follow from it.
+  - `advisories` is the one optional key of a hand-off and of a stage record: 1 to 10 entries, each exactly `{code, detail}`, with a code from `ADVISORY_CODES = ("likelihood-calibration", "reassess:lowered", "reassess:resolved")`, none twice, and a detail of 0 to 2,000 characters. A writer leaves the key out when it has no entry. Only the `provenance` hand-off and a `threat-model` record may hold it. The check is its own, not `_warning_entry`, whose detail stops at 500.
+  - The status rules of `validate_check_handoff` and `close_stage` don't read it. `close_stage` copies it from the hand-off to the record and prints it; `fail_stage` doesn't.
 - **Who calls it (P0-4, ADR-050 D3).** Step 10 itself, on every string of a part. A renderer, at the point it takes a value from an input that isn't a part, refusing the value with exit 2. `_check_staged`'s whole-file backstop, on the staged markdown and every decoded SARIF string, with exit 4. The controls renderer and PR 2's writers call it too, so the set has one definition.
 
 **The controls item's structural checks (recorded at W3's closing sweep, 2026-11-23, from FX0c, `c6ee943`).** They carry out ADR-050 D2's cell table, where a structural mismatch rejects the item and its batch is re-dispatched. They run at `read_part` time, so `reconcile` retries the batch (exit 3) instead of the render failing after the agents have run.
@@ -855,6 +866,18 @@ def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS,
 - **How it waits.** The deadline is `seconds` on `time.monotonic()`, from the end of the checks. It looks once before the first sleep, so a wave that is already recorded returns at once, and once more after each sleep of `poll`. The last sleep is cut to what is left, so it returns at the deadline, and a record that lands during that sleep still counts. A record counts when its path passes D3's guard under `out` (`tp.path_guard_problem` is `None`): a regular file, with no link in its place or in the place of `records/` or `.tachi-build/`. The file is never opened.
 - **What it doesn't do.** It writes nothing: no record, no stage record and no directory. The orchestrator writes each `timed_out` record from exit 3 (ADR-050 D6). It reads no environment variable, and the command line takes no deadline, so `seconds` and `poll` are the one way a test sets smaller ones.
 - **`WATCH_SECONDS`' line.** In the script it is the one line `WATCH_SECONDS = 5400`, unannotated and with nothing after it, because T160's live demonstration lowers the deadline to 300 by editing that line in an installed copy (ADR-050 D6). A W5′ re-amendment changes the value here, in ADR-050 D6 and in its Known limitations together.
+- **The re-assessment pass's mode (Feature 488 PR 2, 2026-12-23; pr2 §5, §12; ADR-050 D6). Accepted.** `watch`'s signature and behavior don't change. A second function serves `watch --pass reassess [--retry]`:
+
+  ```python
+  WATCH_SECONDS_REASSESS = 1800
+
+  def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = WATCH_SECONDS_REASSESS,
+                     poll: float = WATCH_POLL_SECONDS) -> Tuple[int, Dict[str, Any]]: ...
+  ```
+
+  - It takes 1 to 14 names of `tachi_parts.REASSESS_ROUTES`, none twice, and anything else is exit 2 before it waits.
+  - It polls `reassess/returns/<route>.json` under `.tachi-build/`, or `<route>.retry.json` with `retry`, by the same path guard and clock as `watch`, and it returns the same two forms, with routes in `pending`. It writes nothing.
+  - The constant is one unannotated line with nothing after it, as `WATCH_SECONDS` is. It is provisional: L6's measured durations can re-amend it, here, in ADR-050 D6 and in pr2 §5 together.
 - **Private names.** `_watch_ids(dispatch_ids) -> List[str]`, `_recorded(out, dispatch_id) -> bool`, `_run_watch(args) -> int` and `WATCH_STAGE`, the refusals' banner, aren't signatures of record. If T161 fires, it removes this section's names with the code.
 - **Tests** are in `tests/scripts/test_tachi_stage.py`, in-process with `time.monotonic` and `time.sleep` replaced (H15), with one real-interpreter case for the exit codes.
 

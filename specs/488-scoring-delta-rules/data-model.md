@@ -67,10 +67,10 @@ The persistent flags are `rule-not-applied` and `borrowed-primary=<ID>`. They ap
 |---|---|
 | `name` | An inventory component |
 | `layer` | `L1` to `L7` or `Unclassified` |
-| `keyword` | The keyword that decided it, or `null` |
+| `keyword` | The keyword that decided it, or `""` when `rule` is `none` |
 | `rule` | `name` \| `type-description` \| `none` |
 
-This is the one stored layer source during the run. After the run, it is Section 1's components table.
+This is the one stored layer source during the run. After the run, it is Section 1's components table. A file whose table has no layer column keeps the finding-level reading (contracts/pr2-detection.md §6).
 
 ### PatternAssignment
 A finding ID → one pattern token or `none`, from the rules module at the join. The tokens are `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition` and `multiple`.
@@ -81,15 +81,16 @@ Written by `tachi-stage.py layers` after Phase 1 (M-6); read by the orchestrator
 | Field | Rule |
 |---|---|
 | `new` | `{id, pattern}`, with IDs above the baseline's highest `AGP-`. `related` is computed by the joiner at the join, not stored here |
-| `cells` | New ID → its cells (component, threat, likelihood, impact, risk level, mitigation, `"owasp_reference": "<the pattern template's token>"`) from the pattern's generation template. The orchestrator copies them; the joiner checks them before appending the `Related:` line |
+| `cells` | New ID → its cells (component, threat, likelihood, impact, risk level, mitigation, `"owasp_reference": "<the pattern template's token>"`) from the pattern's generation template, rated MEDIUM, MEDIUM and Medium. The orchestrator copies them; the joiner checks them before appending the `Related:` line |
 | `kept` | Carried `AGP-` IDs whose conditions still hold |
-| `resolved` | `{id, cause}`, with cause `rule-change` or `architecture-change` |
+| `resolved` | `{id, cause, condition}`, with cause `rule-change` or `architecture-change`, and the first condition that fails |
+| `baseline_sha256`, `facts` | The baseline's digest, and the architecture comparison's state with its first changed lines (contracts/pr2-detection.md §3, §11) |
 
 ### Candidate
 | Field | Rule |
 |---|---|
-| `finding_id` | A carried, non-`AGP-` finding whose component is still present (a removed component's findings are never candidates) |
-| `component` | Its component's name in this run (after a rename) |
+| `finding_id` | A carried, non-`AGP-` finding whose component isn't `removed` (contracts/pr2-detection.md §5) |
+| `component` | Its component's name in this run (after a rename), or the baseline's where this run has no such component |
 | `route` | One agent (P-6) |
 | `why` | `name-in-changed-line` \| `type` \| `trust-level` \| `flow-neighbours` |
 | `lines` | The changed lines that name its component or a flow neighbour; may be empty |
@@ -111,7 +112,7 @@ Each verdict is validated on its own; a bad one makes only its candidate unasses
 
 ```
 not a candidate ─────────────────────────────> UNCHANGED
-component removed, no rename match ──────────> RESOLVED (resolved:component-removed, listed)
+component removed (contracts §5), no rename match ──────────> RESOLVED (resolved:component-removed, listed)
 candidate ── verdict unchanged ──────────────> UNCHANGED (new component name if renamed)
 candidate ── verdict changed ────────────────> UPDATED (risk level recomputed; new component name if renamed; scorer re-scores)
 candidate ── verdict no-longer-applies ──────> RESOLVED (§4c, listed)

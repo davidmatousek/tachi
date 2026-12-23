@@ -21,6 +21,16 @@
 > - **Why:** the clamp hid the vector's own score, so a reader couldn't tell a bounded score from an assessed one.
 > - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D2, D9 and D10, and [`pr1-scoring.md`](../../../specs/488-scoring-delta-rules/contracts/pr1-scoring.md) §1.
 
+> **Note (2026-12-23, Feature 488, PR 2). Accepted.** One rule now says when a carried finding is UPDATED, and code applies it. The four phases stand, and a separate re-assessment pass runs between Phase 2 and Phase 3.
+>
+> - **The rule** is stated once, in `baseline-correlation.md` ("The delta rule"). This ADR and `orchestrator.md` point to it and keep no second statement. The words "changed description or context" no longer decide a status.
+> - **Who decides.** The model no longer judges in Phase 1 whether a carried finding still applies. Shipped code compares the two runs and picks the findings whose component changed. A typed threat agent re-assesses each one, and `tachi-stage.py reassess-check` records one outcome for every open baseline finding. When the architecture file is unchanged, no finding is re-assessed.
+> - **UNCHANGED** covers a renamed component's findings when the agent judges them unchanged. They take the new name.
+> - **RESOLVED** has three causes, and each is listed with its reason: an agent's verdict, a component that the architecture file no longer names, or an `AGP-` finding whose pattern's conditions no longer hold.
+> - **A finding that couldn't be re-assessed** keeps UNCHANGED. The run counts it in a warning and lists it in Section 8.
+> - **Isolation (Phase 2) is stronger.** Carried text is written to disk only after Phase 2's records are complete. A Phase 2 finding never changes a carried finding's status.
+> - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D1, D3, D4 and D6, and [`pr2-detection.md`](../../../specs/488-scoring-delta-rules/contracts/pr2-detection.md) §5 and §7a.
+
 ---
 
 ## Context
@@ -42,7 +52,7 @@ We will implement an **Enhanced Hybrid 4-phase baseline-aware pipeline** that co
 
 **4-Phase Architecture**:
 
-1. **Carry-Forward (Phase 1)**: Load previous `threats.md` as baseline, extract finding registry with fingerprints, verify each finding against current architecture, classify as UNCHANGED/UPDATED/RESOLVED.
+1. **Carry-Forward (Phase 1)**: Load previous `threats.md` as baseline, extract finding registry with fingerprints. (Amended 2026-12-23, Feature 488: the status of each finding is decided after Phase 2, by the delta rule; originally "verify each finding against current architecture, classify as UNCHANGED/UPDATED/RESOLVED" here.)
 
 2. **Isolated Discovery (Phase 2)**: Spawn a fresh discovery context with architecture input and a coverage summary only (component names + covered categories). Discovery agents receive NO full finding text from the baseline, preventing anchoring bias.
 
@@ -57,16 +67,16 @@ We will implement an **Enhanced Hybrid 4-phase baseline-aware pipeline** that co
 
 **Delta Classification**:
 - `NEW`: No baseline match. Score fresh. A CVSS base score more than 1.0 from the category default is flagged, not clamped (amended 2026-12-22, Feature 488; originally "bounded within +/-1.0 of category defaults").
-- `UNCHANGED`: Baseline match with same assessment. Inherit all scores and control status.
-- `UPDATED`: Baseline match with changed description or context. Re-score fresh.
-- `RESOLVED`: Baseline finding with no current match. Retain last-known scores for audit.
+- `UNCHANGED`: Carried, and the delta rule doesn't make it UPDATED. Inherit all scores and control status (amended 2026-12-23, Feature 488; originally "Baseline match with same assessment").
+- `UPDATED`: As the delta rule in `baseline-correlation.md` says. Re-score fresh (amended 2026-12-23, Feature 488; originally "Baseline match with changed description or context").
+- `RESOLVED`: A carried finding that ended, for one of the three causes in the 2026-12-23 note. Retain last-known scores for audit (originally "Baseline finding with no current match").
 
 ---
 
 ## Rationale
 
 **Reasons**:
-1. **Deterministic by design**: Fingerprint-based correlation using SHA-256 hashing produces identical matches for identical inputs. No LLM judgment in the matching step -- only in the verification step (Phase 1) where agents assess whether a finding still applies.
+1. **Deterministic by design**: Fingerprint-based correlation using SHA-256 hashing produces identical matches for identical inputs. No LLM judgment in the matching step -- only in the verification step, where agents assess whether a finding still applies (Phase 1 originally; the re-assessment pass after Phase 2 since the 2026-12-23 amendment).
 2. **Anchoring bias prevention**: Phase 2 (Isolated Discovery) receives only a coverage summary, not full baseline findings. This ensures new threats are discovered based on the architecture, not influenced by what the baseline already found.
 3. **Backward compatible**: When no baseline exists, the pipeline falls through to stateless mode (Phase 2 only), producing identical results to the pre-Feature-074 behavior. All schema and template changes are additive.
 4. **Incremental efficiency**: UNCHANGED findings skip scoring and control re-scanning entirely. Only NEW and UPDATED findings trigger fresh analysis, reducing pipeline overhead for stable architectures.
