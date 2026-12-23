@@ -32,6 +32,14 @@ The architect settled these items before W1. Each is folded into the section it 
 24. **The printed `--rescore` command** stops at 500 IDs or 4,096 characters, and says how many it left out (§4a, §10).
 25. **A peer known only from a legacy SARIF reference** is scored on its reference's own text, or refused when there is none (§7).
 
+**P1 rulings (2026-12-22),** from the checkpoint, security and code reviews of PR 1. Each is folded into the section it names.
+- **The comparison** is `_changed_lines`, not `difflib`, and a name over 200 characters is ignored (§5).
+- **A moved component** takes its new zone: `rule_change_corrections` gains `moved_to`, and `Corrections` gains `zone` (§6).
+- **The printed `--rescore` command** names the input folder, adds `--output-dir` when the output folder is another one, quotes folders and stands in backticks (§4a).
+- **One line each.** The trust label, the source name and the data cell are printed with their whitespace collapsed, the label cut to the part that is matched (§3, §4). A persisted `raised_by` is collapsed, and one with a newline or tab is refused on read (§4).
+- **Borrowed scores.** The reader keeps one flag for a row and drops one that names the row's own ID. The flag may name a RESOLVED finding (§8).
+- **The category-default line** says that the score is compared before any asset-tag elevation (§4a).
+
 **Test pins, by lane:**
 
 | Pin | Moves because of | Lane (task) |
@@ -60,7 +68,7 @@ All are in `scripts/tachi_scoring_rules.py` unless the table says otherwise. T01
 | `name_key`, `EntryPoints`, `entry_points`, `reachability_score` | 4 | real (T011) |
 | `MAX_COMPARED_BYTES`, `MAX_COMPARED_LINES`, `ArchitectureChange`, `architecture_change`, `flow_neighbours` | 5 | real (T011) |
 | `BASELINE_FILE_NAMES` with `"architecture.md"`, last | 5 | real (T011, not T021): S4's T022 resolves the baseline copy through it |
-| `Corrections`, `rule_change_corrections` | 6 | T021 |
+| `Corrections`, `rule_change_corrections` | 6 | T021; `zone` and `moved_to` added at P1 |
 | `route_scorer_units`' `rescore` | 7 | T016 |
 | `tachi_parsers.parse_sarif_member_set`'s `reference_details` key | 7 | S4, with T022 |
 | `borrowed_from` | 8 | T021 |
@@ -76,7 +84,7 @@ This amends F-374's closed list (`specs/374-large-architecture-pipeline-resilien
 |---|---|---|---|---|
 | `divergent:cvss_base:category-default` | Freshly assessed rows whose CVSS base score before the asset modifier (`chain.base`) is more than 1.0 from the category default (strictly greater) | Not carried | Its own summary line; never `run.warn` | `category_default` |
 | `corrected:cvss_base:bound-removed` | A carried row whose stored CVSS equals the bounded value of its vector and not the base (the decision table below) | Once | Corrections | `rule_changes` |
-| `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7 | Once | Corrections | `rule_changes` |
+| `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7, or because its component is in another zone in this run | Once | Corrections | `rule_changes` |
 | `corrected:reachability:trust-or-flows-differ` | A marker-era carried row whose reachability moves when it is recomputed under S-1's narrowing | On the run whose change caused it | Corrections | `recomputed_after_change` |
 | `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | `rule_changes` |
 | `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | `recomputed_after_change` |
@@ -270,6 +278,7 @@ Under `no-match`, a scorer's Untrusted stands (W-6). Other wordings, such as `fo
 - It is written for a row whose label this run resolved: a fresh row, a copied peer, or a carried row that §6 recomputed.
 - It is never written into Scoring Inputs. `reachability.trust_level` there is a closed enum, and the next run would drop a row that held more.
 - The label is escaped by the shared code (FR-22).
+- The line prints the part of the label that is matched, its first 200 characters, with its whitespace collapsed, so an input adds no line to Section 3 (amended at P1).
 
 ## 4. The entry-point raise (FR-7, FR-8, S-6)
 
@@ -304,19 +313,19 @@ def reachability_score(trust_level: Optional[str], zone: Optional[str], *, auth_
   - with no Data Flows row, D8's SARIF fallback included, one run warning, code `flows-missing`;
   - with unmatched flows, one warning, code `flows-unmatched`, whose detail starts with the count: `<n> data flows name no known component, so they raise nothing`.
 - **Persisted:** `reachability.trust_level` holds the effective level, and `reachability.raised_by` the source (P-2).
-- **`reachability.raised_by`** joins `_INPUT_FIELDS` as text of 1 to 200 characters, the component-name limit, checked for forbidden characters like `reachability.zone` (`_refuse_forbidden_baseline`). It is read into `BaselineRow.raised_by` (§8). A source name over 200 characters, which only a hand-written `threats.md` can hold, is cut to 200 when it is persisted. It is written first among Section 6's extra fields. A copied peer takes it from its primary with the other reachability inputs. A carried raised row's reason line reads `**Trust**: Raised to Semi-Trusted: receives data from <source> (Untrusted)`, because the data cell isn't stored (L-8).
+- **`reachability.raised_by`** joins `_INPUT_FIELDS` as text of 1 to 200 characters, the component-name limit, checked for forbidden characters like `reachability.zone` (`_refuse_forbidden_baseline`). It is read into `BaselineRow.raised_by` (§8). A source name over 200 characters, which only a hand-written `threats.md` can hold, is cut to 200 when it is persisted. It is persisted with its whitespace collapsed, and a value with a newline or tab is refused on read, so tachi never writes one that its next run refuses (amended at P1). It is written first among Section 6's extra fields. A copied peer takes it from its primary with the other reachability inputs. A carried raised row's reason line reads `**Trust**: Raised to Semi-Trusted: receives data from <source> (Untrusted)`, because the data cell isn't stored (L-8). Both forms of the line print `<data>` and `<source>` with their whitespace collapsed (amended at P1).
 
 ## 4a. Summary lines (notes, never `run.warn`)
 
 The renderer's summary (stdout) prints these on their own lines, after the integrity-flags line and before the warnings, in this order. Each prints only when its count isn't 0, or its state holds. None of them changes the run's status or exit code:
-- `Far from category default: <n> findings assessed in this run have a CVSS score more than 1.0 from their category's default (Section 6 lists them).`
+- `Far from category default: <n> findings assessed in this run have a CVSS score, before any asset-tag elevation, more than 1.0 from their category's default (Section 6 lists them).`
 - `Corrections: <n> corrected values (<r> by a tachi rule change, <a> by an architecture change, <o> for other reasons).`
 - `Reachability rule not applied: <n> carried findings have no stored barrier counts, so they kept their reachability.`
 - `Borrowed scores: <n> carried findings keep a score taken from a primary in another category (<IDs>).`
 - `Re-scored on request: <n> (<IDs>)`
 - `Kept after architecture change: <n> carried findings kept their stored trust level (their component's level and flows didn't change, or the changed lines don't name it).`
 - `Architecture not compared: <where> has no usable architecture.md (missing, unreadable, or over 1 MiB or 20,000 lines), so carried trust levels weren't updated for architecture changes.`
-- `Trust levels differ on <component>: NEW findings use <level>, carried findings keep <level> (<IDs>). To score the carried ones again: /tachi.risk-score <out> --baseline <dir> --rescore <IDs>.`
+- ``Trust levels differ on <component>: NEW findings use <level>, carried findings keep <level> (<IDs>). To score the carried ones again: `/tachi.risk-score <in> [--output-dir <out>] --baseline <dir> --rescore <IDs>`.``
 
 Details:
 - **The Corrections line adds up:** `<n>` = `<r>` + `<a>` + `<o>`, and all three print, 0 included. Each `corrected` flag is counted once:
@@ -327,6 +336,7 @@ Details:
   - `<o>` is the rest: `vector`, `arithmetic`, `band-mapping`, `rounding` and `trust-label`, and governance flags on any other finding, a re-scored one included. It has no record key.
 - The integrity-flags line counts no finding whose only flag is `divergent:cvss_base:category-default`.
 - `<IDs>` follows the ten-ID rule of ADR-050 D2, except inside the `--rescore` command, which names the IDs in finding-ID order up to the first of two limits: 500 IDs (`MAX_IDS`, what `params.rescore` holds) and 4,096 characters of ID list (§10). When it is cut, the line ends with ` <k> more don't fit in one command.`, where `<k>` counts the IDs left out.
+- `<in>` is the folder of the input `threats.md`, and `--output-dir <out>` is printed only when the output folder is another one. The three folders are quoted with `shlex.quote`. The backticks are part of the line: the planner refuses a path that holds a backtick or a control character, so none can end it early. `<component>` is printed with its whitespace collapsed.
 - "Architecture not compared" prints when a baseline is in use and `facts.state` is `unknown`. `<where>` follows `facts.unusable` (§5): `run` gives `this run's folder`, `baseline` gives `the baseline run folder`, and `both` gives `neither this run's folder nor the baseline run folder`, with `has a usable` in place of `has no usable`. "Kept after architecture change" prints only when the state is `changed`.
 - **Level differences.** Components are compared by `name_key`. A line is written for a component when a carried row with a stored level uses a level that none of its fresh or copied rows uses. `<level>` is the levels in use, least trusted first, joined by ` and `. `<IDs>` are those carried rows. `level_differences` counts the lines.
 
@@ -357,14 +367,14 @@ def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozense
 - An edited line is a deletion and an addition, so it appears twice, as `n` and as `-m`. Its old text is searched for names too, so a name that the edit removed still counts.
 - `flow_neighbours` ignores an empty endpoint and keeps one that matches no component.
 - Lines are compared after removing `\r` and trailing whitespace, and after dropping lines that hold no letter or digit (blank lines, rules, fences, table separators). A copy that is identical after this is `unchanged`. Line numbers are those of the original copies.
-- The comparison is `difflib.SequenceMatcher(None, baseline_lines, current_lines, autojunk=False)` (L-3).
-- A name is found as a whole word, casefolded, by scanning. A name of 2 characters or fewer is ignored. No regex is built from input.
+- The comparison is `_changed_lines` (it replaces `difflib`, L-3; amended at P1). A line that stands once in each copy is an anchor when no other such line changed sides with it. Between two anchors, lines that are equal from the top, then from the bottom, are unchanged. Every other line is changed. So a moved line is reported with each line it passed, and never fewer lines are reported than changed. The cost is near-linear.
+- A name is found as a whole word, casefolded, by scanning. A name of 2 characters or fewer, or of more than 200, is ignored. No regex is built from input.
 - **Pinned inputs.** `tachi-stage.py plan --stage risk-score` pins, when present and when they pass `check_run_file`:
   - `architecture_copy`: `<run dir of the input threats.md>/architecture.md`;
   - `baseline_architecture_copy`: `<baseline run dir>/architecture.md`;
   - `baseline_threats`: `<baseline run dir>/threats.md`.
 
-  The two architecture copies are capped at 1 MiB (`MAX_COMPARED_BYTES`), because they are compared line by line. `baseline_threats` has the input `threats.md`'s own cap, `tachi_parts.MAX_AGENT_INPUT_BYTES` (16 MiB): it is only parsed, by the readers that already parse the input at that size, and borrowed scores can be identified on one run only, so a skip on a large baseline would be permanent. `"architecture.md"` joins `BASELINE_FILE_NAMES`. The renderer reads only the pinned bytes. A copy that is absent or refused gives `unknown`.
+  The two architecture copies are capped at 1 MiB (`MAX_COMPARED_BYTES`), because they are compared line by line. `baseline_threats` has the input `threats.md`'s own cap, `tachi_parts.MAX_AGENT_INPUT_BYTES` (16 MiB): it is only parsed, by the readers that already parse the input at that size, and borrowed scores can be identified on one run only, so a skip on a large baseline would be permanent. `"architecture.md"` joins `BASELINE_FILE_NAMES`. The renderer reads only the pinned bytes. A copy that is absent or refused gives `unknown`. The planner reads all three through `tachi_parts.read_capped`, so it follows no link (amended at P1).
   - The names are the plan's `inputs` keys. The `threats-md` stage pins its own `baseline_threats`, at the same cap.
   - **When `baseline_threats` isn't pinned or isn't UTF-8,** nothing stops. No borrowed score is identified (§8). `flows_differ` is false, and neighbours and component names come from this run alone. When a baseline is in use, one Input Issues line says so: `The baseline threats.md was not read, so borrowed scores and the baseline's data flows were not checked`.
 - **Components** are this run's Section 1 names together with the baseline `threats.md`'s.
@@ -374,7 +384,7 @@ def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozense
 ```python
 def rule_change_corrections(row: BaselineRow, *, marker: Optional[int], facts: ArchitectureChange,
                             run_level: Optional[TrustResolution], raised_by: Optional[str],
-                            named: bool, flows_differ: bool) -> Corrections
+                            named: bool, flows_differ: bool, moved_to: Optional[str] = None) -> Corrections
 
 @dataclass(frozen=True)
 class Corrections:
@@ -384,12 +394,14 @@ class Corrections:
     flags: Tuple[str, ...]            # at most one, on reachability
     recomputed: bool                  # the level was resolved in this run, so §3's label line applies
     kept: bool                        # counted as kept_after_change
+    zone: Optional[str] = None        # the zone to use and store
 ```
 
 It covers reachability only: the CVSS score is `check_carried_vector`'s, and the derived values are `derived_cause`'s.
 
 - `marker` is `read_rules_marker`'s value; "no marker" below means written before this rule (§2).
 - `run_level` is the resolution of this run's §2 label for `row.zone` (the stored zone). When that zone is no longer in §2, it is the label of the component's own §2 zone. When there is neither, or the row stores no zone, it is `None`, and `None` carries the stored level, with no flag.
+- `moved_to` is the component's own §2 zone in this run, when its own zone in the baseline's §2 was `row.zone` and is now another one. Otherwise it is `None`. When it is set, `run_level` is the resolution of its label. A row that is recomputed then uses and stores that zone, keywords included.
 - `raised_by` is the source in `EntryPoints.raised` for the row's component, or `None`.
 - **This run's effective level** is `effective_trust_level(run_level, row.trust_level, raised=raised_by is not None)`. Levels are compared as effective levels, because the stored level is one.
 - `named` is true when a changed line names the component or one of its flow neighbours, in this run's §1 flows or the baseline's.
@@ -403,10 +415,10 @@ The first matching row decides:
 | No counts, with or without a marker | Keep R and the stored level; `rule-not-applied` |
 | No marker, `run_level` set | Recompute R from this run's effective level and the stored counts. Store the level. `trust-rule` if R moved |
 | Marker present, `facts.state != "changed"` | Carry the stored level |
-| Marker present, changed, `named`, `run_level` set, and this run's effective level differs from the stored level or `flows_differ` | Recompute, as above; `trust-or-flows-differ` if R moved |
+| Marker present, changed, `named`, `run_level` set, and this run's effective level differs from the stored level, `flows_differ`, or `moved_to` is set | Recompute, as above; `trust-or-flows-differ` if R moved |
 | Otherwise | Carry the stored level |
 
-- **R** is always `reachability_score(level, row.zone, …)` over the stored counts, with the recomputed or the carried level. The stored zone gives the keywords (P-3).
+- **R** is always `reachability_score(level, row.zone, …)` over the stored counts, with the recomputed or the carried level. The stored zone gives the keywords (P-3), or `moved_to` when the row was recomputed with it.
 - **An error wins.** When the stored R isn't `None` and differs from `reachability_score(row.trust_level, row.zone, …)`, the old rule didn't give it, and a moved R is `corrected:reachability:arithmetic`.
 - **`raised_by` out** is the input `raised_by` when the row was recomputed and the raise changed its level, `row.raised_by` when it was carried, and otherwise `None`.
 - **`kept`** is true only for a row with counts that is carried while `facts.state` is `changed`, so the summary line is true of every finding it counts.
@@ -446,7 +458,9 @@ The groups are the baseline `threats.md`'s own Section 4a groups (from the pinne
     raised_by: Optional[str] = None         # §4's reachability.raised_by
 ```
 
-The reader keeps only `unchecked:cvss_base:borrowed-primary=<ID>`, whose `<ID>` must pass the finding-ID pattern, and `unchecked:reachability:rule-not-applied`. It drops every other flag silently, the retired ones included, because each is recomputed. The renderer re-emits the first from `persisted_flags`. The second follows from the missing counts on every run (§6), so the row carries it once either way.
+The reader keeps only `unchecked:cvss_base:borrowed-primary=<ID>`, whose `<ID>` must pass the finding-ID pattern and not be the row's own, one for a row (the first), and `unchecked:reachability:rule-not-applied`. It drops every other flag silently, the retired ones included, because each is recomputed. The renderer re-emits the first from `persisted_flags`. The second follows from the missing counts on every run (§6), so the row carries it once either way.
+
+**A RESOLVED primary (amended at P1).** The primary may be RESOLVED in this run or a later one, and the flag keeps naming it. So the SARIF self-check's RESOLVED scan (ADR-050 D8) leaves out one string: a `score-flags` entry of `risk-scores.sarif` that is exactly `unchecked:cvss_base:borrowed-primary=<valid ID>`. A RESOLVED ID anywhere else still fails the check.
 
 ## 9. Review dates (S-4)
 

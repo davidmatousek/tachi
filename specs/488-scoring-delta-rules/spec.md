@@ -227,7 +227,7 @@ Each FR keeps its PRD wording. Where the spec refines one, the refinement follow
 
   - **FR-5.1** "Written before this rule" is decided from the baseline's rules marker (S-2).
   - **FR-5.2** "The architecture file changed" is decided by the architecture-change facts (S-1). `unknown` counts as unchanged.
-  - **FR-5.3** After a real change, only a component that the changed lines name, or whose flow neighbour they name, is recomputed, and only when its trust level or flows differ from the baseline's. Every other component keeps its stored level, and those kept are counted on one line (S-1; the architect's v1.3 concern).
+  - **FR-5.3** After a real change, only a component that the changed lines name, or whose flow neighbour they name, is recomputed, and only when its trust level or flows differ from the baseline's, or it moved to another trust zone, which is then used and stored. Every other component keeps its stored level, and those kept are counted on one line (S-1; the architect's v1.3 concern).
   - **FR-5.4** Flag causes, their precedence and the retired `unchecked` flags follow S-3. Review dates follow S-4.
   - **FR-5.5** Borrowed scores are identified and remembered as S-8 says.
   - **FR-5.6** The release notes say how to have a kept finding scored again and what that costs (S-16).
@@ -407,7 +407,7 @@ Made in this spec. Each names the PRD point or reviewer item it settles. The PM 
   - A shared helper compares this run's architecture copy with the baseline run folder's copy, after normalizing line endings and trailing whitespace. It reports `unchanged`, `changed` (the changed line numbers, and the known component names each changed line contains, matched as whole words, case-insensitive), or `unknown` (either copy missing or unreadable).
   - FR-5 uses it in PR 1; FR-13 reuses it in PR 2, so the two can't disagree.
   - `unknown` counts as unchanged for scoring: stored levels are carried after the one correction, and one note says that text changes weren't checked. A test covers a baseline with no copy.
-  - After a real change, FR-5 recomputes only a component that the changed lines name, or one of whose flow neighbours (in this run's or the baseline's Section 1) they name, and only when its trust level or flows differ from the baseline's. Others keep their stored level and are counted.
+  - After a real change, FR-5 recomputes only a component that the changed lines name, or one of whose flow neighbours (in this run's or the baseline's Section 1) they name, and only when its trust level or flows differ from the baseline's, or it moved to another trust zone, which is then used and stored. Others keep their stored level and are counted.
   - The flag's cause says that the component's trust level or flows differ from the baseline, not that the architecture was redesigned, because after an unrelated edit the difference may be only the model's reading.
 - **S-2. "Written before this rule" comes from the baseline's rules marker.** *(Architect v1.3; PL-1 at the plan review.)* A baseline `risk-scores.md` with no `<!-- tachi-scoring-rules: N -->` line, or a malformed one, or N below 2, was written before this rule. The one-time corrections apply to it, and to no later baseline. The marker replaces the version stamp, because the stamp's version doesn't change until release (plan PL-1).
 - **S-3. Flag causes, precedence and retirements.** *(PM For-spec 3, 12; architect "Flag strings", "One flag per kind and field", "Legacy rows", FR-1's flag.)* Proposed strings, which the plan amends into the closed vocabulary (P-1):
@@ -466,7 +466,7 @@ Made in this spec. Each names the PRD point or reviewer item it settles. The PM 
 |---|---|---|
 | P-1 | The final flag strings, and the amendment to the closed vocabulary (F-374's module-signature contract and its copies), with S-3's "On later runs" column in the template's flag legend, so the legend and the contract agree | PR1 |
 | P-2 | Where the level used and the raise's reason are stored, within schema 1.1 | PR1 |
-| P-3 | A recompute uses the stored zone name for the ±0.5 keywords, not this run's. Zone-keyword matching is otherwise unchanged | PR1 |
+| P-3 | A recompute uses the stored zone name for the ±0.5 keywords, not this run's, unless the component moved to another zone: then the new zone is used and stored. Zone-keyword matching is otherwise unchanged | PR1 |
 | P-4 | Counts stored under the Trusted reading often land a recomputed finding on 4.0 beside a fresh sibling at 5.0 or 5.5. Expected: add a fixture row | PR1 |
 | P-5 | The source of a component's trust level before Phase 2, since `inventory.json` zones hold none | PR2 |
 | P-6 | The routing table, by OWASP reference for AG and LLM, with a stated default for each | PR2 |

@@ -52,7 +52,6 @@ Rules this module holds:
 """
 from __future__ import annotations
 
-import difflib
 import os
 import re
 import sys
@@ -633,6 +632,8 @@ def _parse_input(name: str, value: str) -> Any:
         return int(value)
     if name in ("reachability.zone", "reachability.raised_by"):
         limit = 120 if name == "reachability.zone" else 200   # a zone name's limit, and a component name's
+        if name == "reachability.raised_by" and ("\n" in value or "\t" in value):
+            raise ValueError("not one line of text")
         try:
             return tachi_parts.closed_string(value, name, 1, limit)
         except tachi_parts.PartError:
@@ -719,14 +720,15 @@ def _persisted_flags(lines: List[str], outline: List[Tuple[int, int, str, int]])
     names = [tachi_parsers.normalize_header(tachi_parsers.strip_bold(cell)) for cell in header]
     if not {"id", "flag", "field", "cause"} <= set(names):
         return {}
-    found: Dict[str, Dict[str, None]] = {}
+    found: Dict[str, Dict[str, str]] = {}
     for _, cells in rows:
         finding_id = _finding_id(cells[names.index("id")])
         flag = ":".join(_decode(cells[names.index(name)]) for name in ("flag", "field", "cause"))
         head, _, primary = flag.partition("=")
-        if finding_id is not None and (flag == _RULE_NOT_APPLIED or (head == _BORROWED and tachi_parts.id_matches("finding", primary))):
-            found.setdefault(finding_id, {})[flag] = None
-    return {finding_id: tuple(flags) for finding_id, flags in found.items()}
+        if finding_id is not None and (flag == _RULE_NOT_APPLIED or (head == _BORROWED and tachi_parts.id_matches("finding", primary)
+                                                                     and tachi_parts.canonical_finding_id(primary) != finding_id)):
+            found.setdefault(finding_id, {}).setdefault(head, flag)
+    return {finding_id: tuple(flags.values()) for finding_id, flags in found.items()}
 
 
 # ---------------------------------------------------------------------------- §3
@@ -1352,6 +1354,42 @@ def _compared_lines(text: Optional[str]) -> Optional[List[Tuple[int, str]]]:
     return [(number, line) for number, line in cleaned if any(char.isalnum() for char in line)]
 
 
+def _changed_lines(before: List[Tuple[int, str]], after: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
+    """The lines of ``after`` that changed, then those of ``before`` with their numbers negated, in near-linear time.
+
+    A line that stands once in each text is an anchor when no other such line changed sides with it. Between two
+    anchors, the lines that are equal from the top or from the bottom are unchanged, and every other line is changed.
+    So a line that moved is reported with each line it passed: a component that passes a zone's heading is named,
+    whichever of the two was moved.
+    """
+    def once(lines: List[Tuple[int, str]]) -> Dict[str, int]:
+        found: Dict[str, int] = {}
+        for index, (_, line) in enumerate(lines):
+            found[line] = -1 if line in found else index
+        return {line: index for line, index in found.items() if index >= 0}
+
+    old, new = once(before), once(after)
+    pairs = [(index, new[line]) for line, index in old.items() if line in new]   # in ``before``'s order
+    anchors, highest = [], -1
+    for (index, place), rank in zip(pairs, sorted(place for _, place in pairs)):
+        highest = max(highest, place)
+        if place == highest == rank:   # every pair before it stays before it, and every later one after it
+            anchors.append((index, place))
+    added: List[Tuple[int, str]] = []
+    removed: List[Tuple[int, str]] = []
+    top, new_top = 0, 0
+    for index, place in anchors + [(len(before), len(after))]:
+        end, new_end = index, place
+        while top < end and new_top < new_end and before[top][1] == after[new_top][1]:
+            top, new_top = top + 1, new_top + 1
+        while top < end and new_top < new_end and before[end - 1][1] == after[new_end - 1][1]:
+            end, new_end = end - 1, new_end - 1
+        added += after[new_top:new_end]
+        removed += [(-number, line) for number, line in before[top:end]]
+        top, new_top = index + 1, place + 1
+    return added + removed
+
+
 def _holds_word(text: str, word: str) -> bool:
     """True when ``word`` is in ``text`` with no letter or digit on either side. Found by scanning, not by a pattern."""
     start = text.find(word)
@@ -1375,17 +1413,10 @@ def architecture_change(current: Optional[str], baseline: Optional[str], compone
     if before is None or after is None:
         unusable = "both" if before is None and after is None else "run" if after is None else "baseline"
         return ArchitectureChange("unknown", (), {}, unusable)
-    matcher = difflib.SequenceMatcher(None, [line for _, line in before], [line for _, line in after], autojunk=False)
-    added: List[Tuple[int, str]] = []
-    removed: List[Tuple[int, str]] = []
-    for tag, old_start, old_end, new_start, new_end in matcher.get_opcodes():
-        if tag != "equal":
-            added.extend(after[new_start:new_end])
-            removed.extend((-number, line) for number, line in before[old_start:old_end])
-    changed = added + removed
+    changed = _changed_lines(before, after)
     names: Dict[str, str] = {}
     for name in components:
-        if len(name_key(name)) > 2:
+        if 2 < len(name_key(name)) <= 200:   # the component-name limit
             names.setdefault(name_key(name), name)
     named: Dict[int, Tuple[str, ...]] = {}
     for number, line in changed:
@@ -1873,24 +1904,26 @@ class Corrections:
     flags: Tuple[str, ...]            # at most one, on reachability
     recomputed: bool                  # the level was resolved in this run
     kept: bool                        # counted as kept_after_change
+    zone: Optional[str] = None        # the zone to use and store: the component's new one when it moved and the row was recomputed
 
 
 def rule_change_corrections(row: BaselineRow, *, marker: Optional[int], facts: ArchitectureChange,
                             run_level: Optional[TrustResolution], raised_by: Optional[str],
-                            named: bool, flows_differ: bool) -> Corrections:
+                            named: bool, flows_differ: bool, moved_to: Optional[str] = None) -> Corrections:
     """A carried row's reachability under the new rules (pr1 §6). The CVSS score is ``check_carried_vector``'s.
 
     A row with no stored counts keeps its score. Otherwise the score is recomputed from the stored counts: with
     this run's level for a baseline written before these rules, or, for a later one, only when the architecture
     changed in lines that are ``named`` for the component and its level or flows differ; else with the stored
-    level. A move that the stored level and counts never explained is ``arithmetic``.
+    level. ``moved_to`` is the component's zone in this run when it left ``row.zone``: it then replaces that zone, and
+    counts as a level that differs. A move that the stored level and counts never explained is ``arithmetic``.
     """
     stored = row.stored.get("reachability")
     if row.auth_barriers is None or row.network_boundaries is None:
-        return Corrections(stored, row.trust_level, row.raised_by, (_RULE_NOT_APPLIED,), False, False)
+        return Corrections(stored, row.trust_level, row.raised_by, (_RULE_NOT_APPLIED,), False, False, row.zone)
 
-    def score(level: Optional[str]) -> Decimal:
-        return reachability_score(level, row.zone, auth_barriers=row.auth_barriers,
+    def score(level: Optional[str], zone: Optional[str]) -> Decimal:
+        return reachability_score(level, zone, auth_barriers=row.auth_barriers,
                                   network_boundaries=row.network_boundaries)
 
     level = None if run_level is None else effective_trust_level(run_level, row.trust_level, raised=raised_by is not None)
@@ -1899,10 +1932,11 @@ def rule_change_corrections(row: BaselineRow, *, marker: Optional[int], facts: A
     else:
         cause = "trust-or-flows-differ"
         recompute = (facts.state == "changed" and named and level is not None
-                     and (level != row.trust_level or flows_differ))
-    old = score(row.trust_level)
+                     and (level != row.trust_level or flows_differ or moved_to is not None))
+    old, zone = score(row.trust_level, row.zone), row.zone
     if recompute:
-        value = score(level)
+        zone = moved_to or row.zone
+        value = score(level, zone)
         raise_counted = level != effective_trust_level(run_level, row.trust_level, raised=False)
         source = raised_by if raise_counted else None
     else:
@@ -1910,7 +1944,7 @@ def rule_change_corrections(row: BaselineRow, *, marker: Optional[int], facts: A
     flags: Tuple[str, ...] = ()
     if stored is not None and value != stored:
         flags = ("corrected:reachability:%s" % (cause if stored == old else "arithmetic"),)
-    return Corrections(value, level, source, flags, recompute, facts.state == "changed" and not recompute)
+    return Corrections(value, level, source, flags, recompute, facts.state == "changed" and not recompute, zone)
 
 
 def borrowed_from(peer: BaselineRow, primary: BaselineRow) -> bool:

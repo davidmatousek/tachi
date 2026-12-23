@@ -2615,7 +2615,7 @@ def test_the_renderer_form_baseline_follows_the_1_1_template(committed):
             "Remediation tracking metadata for each scored finding. Default values are severity-driven and intended for manual override by "
             "security managers during risk review.",
             "What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has "
-            "nothing to correct, so its Score Flags table is empty.",
+            "nothing to correct, so its Score Flags table holds no `corrected` baseline value.",
             "> **Correlated findings**: For correlation groups (Section 4a of the source threat model), the primary finding is "
             "scored independently. A NEW or UPDATED peer takes its primary's assessment, and is scored with its own asset tags, only "
             "when both are in the same scoring category and the scorer assessed the primary in this run. Every other NEW or UPDATED "

@@ -29,6 +29,8 @@ Consider user input before proceeding (if not empty).
 
 7. If `$ARGUMENTS` contains `--rescore <ID>[,<ID>…]`:
    - Set `rescore_ids` to the comma-separated list, as written
+   - Stop unless the list holds only letters, digits, hyphens and commas: print `--rescore takes finding IDs separated by commas, such as S-1,AG-2`, and run nothing.
+   - Quotes around a folder name in `$ARGUMENTS`, as the printed `--rescore` command has them, aren't part of the name.
    - Strip `--rescore <list>` from `$ARGUMENTS` (trim extra whitespace)
 8. Default: `rescore_ids = null`
 
@@ -170,7 +172,7 @@ python3 scripts/populate-affected-assets.py \
    - Add `--rescore '{rescore_ids}'` when `--rescore` was given. For an ID that needs no re-score, `plan` writes `<ID> is already scored fresh in this run` on stderr: print each such line to the user, exactly as written.
    - Always pass the `threats.md` path, even when only `threats.sarif` exists: `plan` reads `threats.sarif` when `threats.md` is absent.
 
-3. `plan` prints one JSON object: `plan_id`, `plan_digest`, and `waves`, a list of waves with at most 16 batches each. Every batch is `{batch_id, input_path}`. Keep `plan_id` and the latest `plan_digest` for every later step. A step that prints a newer `plan_digest` replaces it. The plan can hold fewer findings than `threats.md` lists: a correlated peer takes its primary's assessment, and an UNCHANGED finding with a baseline row keeps its inputs, so neither goes to an agent, and the renderer scores both.
+3. `plan` prints one JSON object: `plan_id`, `plan_digest`, and `waves`, a list of waves with at most 16 batches each. Every batch is `{batch_id, input_path}`. Keep `plan_id` and the latest `plan_digest` for every later step. A step that prints a newer `plan_digest` replaces it. The plan can hold fewer findings than `threats.md` lists: a correlated peer in its primary's scoring category takes its primary's assessment when this run assesses the primary, and an UNCHANGED finding with a baseline row keeps its inputs, so neither goes to an agent, and the renderer scores both.
 
 4. Route by the exit code:
 

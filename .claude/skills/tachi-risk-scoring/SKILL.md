@@ -38,7 +38,7 @@ When a finding has `delta_status: UNCHANGED`, all scoring fields are inherited v
 | `composite_score` | Copy verbatim | Derived from unchanged inputs |
 | `severity_band` | Copy verbatim | Derived from unchanged composite |
 
-The renderer recomputes the derived values from these inherited inputs and flags each change (ADR-050 D9). When a tachi rule changes, it corrects a carried finding once. It recomputes a carried reachability after that only when the architecture file, and that component's trust level or flows, changed. `--rescore` sends named findings back to the agent.
+The renderer recomputes the derived values from these inherited inputs and flags each change (ADR-050 D9). When a tachi rule changes, it corrects a carried finding once. It recomputes a carried reachability after that only when the architecture file, and that component's trust zone, trust level or flows, changed. `--rescore` sends named findings back to the agent.
 
 **When to inherit**: Only when `delta_status` is `UNCHANGED`. The finding's component, threat, likelihood, and impact must all match the baseline exactly.
 

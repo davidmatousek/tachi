@@ -3676,7 +3676,7 @@ Boundary values map to the higher band (e.g., a composite score of exactly 7.0 m
 Scoring draws on the following inputs:
 
 - **Threat findings**: Parsed from `threats.md` (markdown table format) or `threats.sarif` (SARIF 2.1.0 JSON). All original threat metadata (ID, component, category, description, likelihood, impact) is preserved through the scoring pipeline.
-- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0.
+- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0. A `Trusted` component that receives data from an Untrusted source in the Section 1 Data Flows is scored as `Semi-Trusted`.
 - **Architecture documentation**: When `architecture.md` is available, it provides supplementary context such as authentication barriers and network exposure details that refine the baseline reachability score derived from trust zones.
 - **Category default vectors**: CVSS 3.1 baseline vectors are defined per STRIDE threat category in `schemas/risk-scoring.yaml`. This includes tachi-specific defaults for AI threat categories (agentic and LLM) that lack standard CVSS mappings. Per-threat analysis may refine these baselines based on the specific threat description.
 - **The baseline**: When a baseline `risk-scores.md` is available, a carried finding's inputs (its vector, sub-scores, reachability inputs and human governance fields) come from it, and Section 6 records which baseline was used.
@@ -3685,7 +3685,7 @@ When trust zone data is unavailable (no Section 2 in `threats.md` and no `archit
 
 ### 5.6 Reproducibility
 
-The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM at temperature 0, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
+The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
 
 Everything the renderer computes from those assessments is deterministic: the averages, the CVSS base score, the composite, the severity band, the SLA and the review date. The renderer uses exact decimal arithmetic and takes the date as an input, so the same parts and the same date give the same file, byte for byte. The composite formula, weights, and severity band mappings carry no tolerance."""
 
@@ -3817,7 +3817,7 @@ def renderer_form_md(world: dict, rows: dict, tag_source: str = "block", version
                     rows[f["id"]]["disposition"], dash(rows[f["id"]]["review"])) for f in order]), "", "---", "",
             SCORING_METHOD_11.rstrip("\n"), "", "---", "", "## 6. Score Integrity", "",
             "What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has "
-            "nothing to correct, so its Score Flags table is empty.", "",
+            "nothing to correct, so its Score Flags table holds no `corrected` baseline value.", "",
             "### Integrity Summary", "", table(("Kind", "Cause", "Count"), []), "", "**Normalized (rounding only)**: 0", "",
             "**Baseline source**: none", "", "**Tag source**: %s" % tag_source, "",
             "### Score Flags", "", table(("ID", "Flag", "Field", "Stored", "Rendered", "Cause"), []), "",

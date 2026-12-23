@@ -2902,9 +2902,9 @@ WRITES_NO_SCRIPT = "It writes no script of its own, and it stops on a failure ra
 NO_OTHER_CODE_RULE = ("Its only `python3` calls are those scripts, and it runs no other code, not even to inspect a file: "
                       "no `-c`, `-m` or heredoc program, no other interpreter, and no copy of a script's output in a file.")   # E8
 CHECKS_ARE_THE_SCRIPTS = "`reconcile` and the renderer are the checks, and a listing or a file test is enough for Step 1."   # E8
-PLAN_FEWER_FINDINGS = ("The plan can hold fewer findings than `threats.md` lists: a correlated peer takes its primary's assessment, "
-                       "and an UNCHANGED finding with a baseline row keeps its inputs, so neither goes to an agent, "
-                       "and the renderer scores both.")   # E9: the scorer's plan, which the controls command doesn't share
+PLAN_FEWER_FINDINGS = ("The plan can hold fewer findings than `threats.md` lists: a correlated peer in its primary's scoring category takes "
+                       "its primary's assessment when this run assesses the primary, and an UNCHANGED finding with a baseline row keeps its inputs, "
+                       "so neither goes to an agent, and the renderer scores both.")   # E9: the scorer's plan, which the controls command doesn't share
 
 
 def shipped_or_wired_by_t047() -> Set[str]:

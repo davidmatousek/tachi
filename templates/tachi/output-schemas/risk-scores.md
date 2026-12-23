@@ -315,7 +315,7 @@ Boundary values map to the higher band (e.g., a composite score of exactly 7.0 m
 Scoring draws on the following inputs:
 
 - **Threat findings**: Parsed from `threats.md` (markdown table format) or `threats.sarif` (SARIF 2.1.0 JSON). All original threat metadata (ID, component, category, description, likelihood, impact) is preserved through the scoring pipeline.
-- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0.
+- **Trust zone data**: Extracted from `threats.md` Section 2 (trust zone table) as the primary source for reachability scoring. Components in Untrusted/External zones score 8.0-10.0 reachability; Semi-Trusted/Application zones score 4.0-7.0; Trusted/Internal zones score 1.0-4.0. A `Trusted` component that receives data from an Untrusted source in the Section 1 Data Flows is scored as `Semi-Trusted`.
 - **Architecture documentation**: When `architecture.md` is available, it provides supplementary context such as authentication barriers and network exposure details that refine the baseline reachability score derived from trust zones.
 - **Category default vectors**: CVSS 3.1 baseline vectors are defined per STRIDE threat category in `schemas/risk-scoring.yaml`. This includes tachi-specific defaults for AI threat categories (agentic and LLM) that lack standard CVSS mappings. Per-threat analysis may refine these baselines based on the specific threat description.
 - **The baseline**: When a baseline `risk-scores.md` is available, a carried finding's inputs (its vector, sub-scores, reachability inputs and human governance fields) come from it, and Section 6 records which baseline was used.
@@ -324,7 +324,7 @@ When trust zone data is unavailable (no Section 2 in `threats.md` and no `archit
 
 ### 5.6 Reproducibility
 
-The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM at temperature 0, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
+The scorer's assessments (the CVSS vector, the eight sub-scores and the reachability inputs) are produced by an LLM, and can differ between runs on the same threat model. The range observed across repeated scorings of public inputs is published at https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md. It is the observed range on those inputs, not a guarantee, and it covers scoring only, not the variation of the threat model itself.
 
 Everything the renderer computes from those assessments is deterministic: the averages, the CVSS base score, the composite, the severity band, the SLA and the review date. The renderer uses exact decimal arithmetic and takes the date as an input, so the same parts and the same date give the same file, byte for byte. The composite formula, weights, and severity band mappings carry no tolerance.
 
@@ -332,7 +332,7 @@ Everything the renderer computes from those assessments is deterministic: the av
 
 ## 6. Score Integrity
 
-What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has nothing to correct, so its Score Flags table is empty.
+What the renderer checked, corrected or could not check, and the inputs it scored from. A first run with no baseline has nothing to correct, so its Score Flags table holds no `corrected` baseline value.
 
 ### Integrity Summary
 
@@ -362,17 +362,17 @@ A flag reads `kind:field:cause`. A flag that isn't shown again on a later run do
 
 | Flag | Fires on | On later runs |
 |------|----------|---------------|
-| `divergent:cvss_base:category-default` | A freshly assessed finding whose CVSS base score, before the asset modifier, is more than 1.0 from its category's default. A peer that copies its primary's assessment doesn't carry it | Not carried |
+| `divergent:cvss_base:category-default` | A freshly assessed finding whose CVSS base score, compared before any asset-tag elevation, is more than 1.0 from its category's default. A peer that copies its primary's assessment doesn't carry it | Not carried |
 | `corrected:cvss_base:bound-removed` | A carried finding whose stored CVSS was held by the old bound, and is now the vector's own score | Once |
-| `corrected:reachability:trust-rule` | A carried finding, from a baseline written before the current rules, whose reachability moves under the trust resolver or the entry-point raise | Once |
-| `corrected:reachability:trust-or-flows-differ` | A carried finding whose reachability moves because the architecture file, and its component's trust level or flows, changed | On the run whose change caused it |
+| `corrected:reachability:trust-rule` | A carried finding, from a baseline written before the current rules, whose reachability moves under the trust resolver or the entry-point raise, or because its component is in another zone in this run | Once |
+| `corrected:reachability:trust-or-flows-differ` | A carried finding whose reachability moves because the architecture file, and its component's trust zone, trust level or flows, changed | On the run whose change caused it |
 | `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | A composite score or band that moved only because of a rule-change cause above | With the cause |
 | `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | A composite score or band that moved because of the architecture change above | With the cause |
 | `unchecked:reachability:rule-not-applied` | A carried finding with no stored barrier counts (scored before v4.48.5), which keeps its reachability | Every run |
 | `unchecked:cvss_base:borrowed-primary=<ID>` | A carried peer that keeps a score taken, in an earlier release, from a primary in another scoring category | Every run (read back) |
 | `override:cvss_base:rescored` | A finding listed in `--rescore`. Stored and Rendered hold the old and new CVSS | Once, on the run that re-scored it |
 
-**Retired flags.** `unchecked:reachability:compound-trust-label` and `unchecked:cvss_base:bound-n17c` are never written again. A baseline that carries one is read without error, and the flag is dropped. The first appeared only on carried findings without stored counts, so it is now `unchecked:reachability:rule-not-applied`: the finding keeps its reachability, and `--rescore` scores it under the new rules and shows its label. The second becomes `corrected:cvss_base:bound-removed`, plus `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified.
+**Retired flags.** `unchecked:reachability:compound-trust-label` and `unchecked:cvss_base:bound-n17c` are never written again. A baseline that carries one is read without error, and the flag is dropped. The first appeared only on carried findings without stored counts, so it is now `unchecked:reachability:rule-not-applied`: the finding keeps its reachability, and `--rescore` scores it under the new rules and shows its label. The second becomes `corrected:cvss_base:bound-removed`, plus `unchecked:cvss_base:borrowed-primary=<ID>` where the copy is identified. `input:reachability:out-of-range` is found only in files from v4.48.5 to v4.48.7: the findings it checked now carry `unchecked:reachability:rule-not-applied`.
 
 ### Input Issues
 

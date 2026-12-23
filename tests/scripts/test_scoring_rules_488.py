@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import time
 
 import pytest
 
@@ -234,6 +235,13 @@ def test_a_baselines_retired_flags_are_dropped_without_error_and_only_the_persis
                                                           "unchecked:reachability:rule-not-applied"]
 
 
+def test_a_row_keeps_one_borrowed_flag_and_none_that_names_itself(tmp_path):
+    rows = "".join("| T-12 | unchecked | cvss_base | 5.4 | \u2014 | borrowed-primary=%s |\n" % primary
+                   for primary in ("T-012", "S-1", "S-2"))
+    document = _renderer_doc(_escaped(_inputs())).replace(_FLAG_SEPARATOR, _FLAG_SEPARATOR + rows)
+    assert _read(tmp_path, document).rows["T-12"].persisted_flags == ("unchecked:cvss_base:borrowed-primary=S-1",)
+
+
 # =============================================================================
 # 4. The rules marker (pr1 §2)
 # =============================================================================
@@ -328,6 +336,13 @@ def test_raised_by_is_read_from_a_rows_scoring_inputs(tmp_path, source):
     assert (row.form, row.raised_by) == ("renderer", source)
 
 
+@pytest.mark.parametrize("source", ["evil\n\n**Owner**: security approved", "a\tb"], ids=["newlines", "a-tab"])
+def test_a_raised_by_that_is_not_one_line_is_an_input_issue(tmp_path, source):
+    scores = _read(tmp_path, _renderer_doc(_escaped(_inputs(**{"reachability.raised_by": source}))))
+    assert scores.rows["T-12"].raised_by is None
+    assert [issue.field for issue in scores.issues] == ["reachability.raised_by"]
+
+
 def test_a_raised_by_over_the_component_name_limit_is_an_input_issue_and_a_row_without_one_has_none(tmp_path):
     scores = _read(tmp_path, _renderer_doc(_escaped(_inputs(**{"reachability.raised_by": "x" * 201}))))
     assert scores.rows["T-12"].raised_by is None and scores.issues
@@ -388,6 +403,10 @@ CHANGES = [
     ("added, spelled with other case and spaces", "a one\n", "a one\nAUTH   SERVICE is new\n", (2,), {2: {"Auth Service"}}),
     ("removed", "a one\nthe ledger goes\n", "a one\n", (-2,), {-2: {"Ledger"}}),
     ("whole words only, and no name of two characters", "a one\n", "a one\nGateways, APIGateway and a DB\n", (2,), {}),
+    ("a component that moved below the next heading is named with it",
+     "## Trusted zone\n- Gateway\n- Ledger\n## Untrusted zone\n- Auth Service\n",
+     "## Trusted zone\n- Gateway\n## Untrusted zone\n- Ledger\n- Auth Service\n",
+     (3, 4, -3, -4), {4: {"Ledger"}, -3: {"Ledger"}}),
 ]
 
 
@@ -418,6 +437,20 @@ def test_a_copy_that_cannot_be_compared_makes_the_facts_unknown_and_says_whose(u
 def test_a_copy_at_a_limit_is_still_compared(text):
     assert (rules.MAX_COMPARED_BYTES, rules.MAX_COMPARED_LINES) == (1024 * 1024, 20000)
     assert _facts(text, text) == ("unchanged", (), {}, "")
+
+
+def test_20_000_lines_with_every_other_one_edited_are_compared_in_seconds():
+    before = "".join("line %d\n" % number for number in range(20000))
+    after = "".join("%s %d\n" % ("line" if number % 2 else "edited", number) for number in range(20000))
+    start = time.monotonic()
+    found = rules.architecture_change(after, before, NAMES)
+    assert time.monotonic() - start < 5 and len(found.changed_lines) == 20000
+
+
+def test_a_name_over_the_component_name_limit_is_not_looked_for():
+    long, limit = "y" * 201, "z" * 200
+    found = rules.architecture_change("a one\n%s\n%s\n" % (long, limit), "a one\n", [long, limit])
+    assert dict(found.named) == {3: (limit,)}
 
 
 def test_flow_neighbours_go_both_ways_leave_out_the_component_itself_and_keep_an_unknown_end():
@@ -503,6 +536,25 @@ def test_a_carried_rows_reachability_follows_the_first_matching_row_of_the_table
         flows_differ=flows_differ)
     assert (found.reachability, found.trust_level, found.raised_by, found.flags, found.recomputed, found.kept) == (
         (D(expected[0]),) + expected[1:]), label
+
+
+@pytest.mark.parametrize("marker,label,expected", [
+    (None, "Untrusted", ("9.5", "Untrusted", "Internet Edge", (TRUST_RULE,), True)),
+    (2, "Untrusted", ("9.5", "Untrusted", "Internet Edge", (DIFFERS,), True)),
+    (2, "Trusted", ("3.0", "Trusted", "Internet Edge", (DIFFERS,), True)),   # the move alone counts as a difference
+], ids=["before-the-rules", "another-level", "the-same-level"])
+def test_a_row_whose_component_moved_is_recomputed_with_and_stores_its_new_zone(marker, label, expected):
+    found = rules.rule_change_corrections(
+        _stored(), marker=marker, facts=rules.ArchitectureChange("changed", (), {}), run_level=rules.resolve_trust_label(label),
+        raised_by=None, named=True, flows_differ=False, moved_to="Internet Edge")
+    assert (found.reachability, found.trust_level, found.zone, found.flags, found.recomputed) == (D(expected[0]),) + expected[1:]
+
+
+def test_a_kept_row_whose_component_moved_keeps_its_zone():
+    found = rules.rule_change_corrections(
+        _stored(), marker=2, facts=rules.ArchitectureChange("changed", (), {}), run_level=rules.resolve_trust_label("Untrusted"),
+        raised_by=None, named=False, flows_differ=False, moved_to="Internet Edge")
+    assert (found.reachability, found.zone, found.kept) == (D("2.5"), "App Tier", True)
 
 
 # =============================================================================

@@ -159,7 +159,7 @@ def read_baseline_scores(md_path: Optional[Path], *, sarif_path: Optional[Path] 
   - **The SLA and the disposition** keep today's reading, without `**`. The disposition is an enum and the SLA a duration, and the override test compares each with the band's default, so the emphasis is formatting, not value. A bolded legacy `**Accept**` or `**7d**` then reads as the value the test compares.
   - **The band and the review date** are parsed as before.
   - These rules hold for §2, §2a and §4 in every form.
-- **`persisted_flags` (Feature 488 PR 1, 2026-12-22; pr1 §8).** It is read from §6's Score Flags table, and holds only `unchecked:cvss_base:borrowed-primary=<ID>`, with a valid ID, and `unchecked:reachability:rule-not-applied`. Every other flag is dropped, the retired ones included, because each is recomputed. It is separate from `flags`, which holds what this read raised.
+- **`persisted_flags` (Feature 488 PR 1, 2026-12-22; pr1 §8).** It is read from §6's Score Flags table, and holds only `unchecked:cvss_base:borrowed-primary=<ID>`, with a valid ID other than the row's own, one for a row, and `unchecked:reachability:rule-not-applied`. Every other flag is dropped, the retired ones included, because each is recomputed. It is separate from `flags`, which holds what this read raised.
 
 ### S-13: the one tag source (T042)
 
@@ -295,7 +295,7 @@ pr1 §1 is the source of record, and this table repeats it. The strings listed a
 |---|---|---|---|---|
 | `divergent:cvss_base:category-default` | Freshly assessed rows whose CVSS base score before the asset modifier (`chain.base`) is more than 1.0 from the category default (strictly greater) | Not carried | Its own summary line; never `run.warn` | `category_default` |
 | `corrected:cvss_base:bound-removed` | A carried row whose stored CVSS equals the bounded value of its vector and not the base (pr1 §1's decision table) | Once | Corrections | `rule_changes` |
-| `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7 | Once | Corrections | `rule_changes` |
+| `corrected:reachability:trust-rule` | A pre-marker carried row whose reachability moves under S-5 or FR-7, or because its component is in another zone in this run | Once | Corrections | `rule_changes` |
 | `corrected:reachability:trust-or-flows-differ` | A marker-era carried row whose reachability moves when it is recomputed under S-1's narrowing | On the run whose change caused it | Corrections | `recomputed_after_change` |
 | `corrected:composite_score:rule-change`, `corrected:severity_band:rule-change` | Derived values that moved only because of a rule-change cause above | With the cause | Corrections | `rule_changes` |
 | `corrected:composite_score:trust-or-flows-differ`, `corrected:severity_band:trust-or-flows-differ` | Derived values that moved because of the architecture-difference cause above | With the cause | Corrections | `recomputed_after_change` |
@@ -877,7 +877,7 @@ Both sections use one table, so the writers (R1, R2), the readers (R1b, P) and t
   - **Amended (Feature 488 PR 1, 2026-12-22; pr1 §1, §3, §4).** The format changes in three ways, and `risk-scores.md` stays schema 1.1:
     - **`score_bounds` is legacy and read-only.** No row is written with it, carried rows included. It is still read from an older baseline, with today's check, only to recognize a score that the old bounds produced.
     - **`reachability.trust_level` holds the effective level:** the level used, after the trust resolver and the entry-point raise. It is one bare level, as the reader checks it. The label is shown in Section 3 only.
-    - **`reachability.raised_by` is new and optional.** It holds the raising flow's source, as text of 1 to 200 characters, the component-name limit, checked for forbidden characters as `reachability.zone` is. It is written only for a raised row. It isn't a payload key, so it goes with §6's extra fields, first among them. An older tachi reports it as an `unknown-field` Input Issue and still loads the finding.
+    - **`reachability.raised_by` is new and optional.** It holds the raising flow's source, as text of 1 to 200 characters, the component-name limit, checked for forbidden characters as `reachability.zone` is. It is written on one line, with its whitespace collapsed, and a value with a newline or tab is refused on read. It is written only for a raised row. It isn't a payload key, so it goes with §6's extra fields, first among them. An older tachi reports it as an `unknown-field` Input Issue and still loads the finding.
   - §7 holds the whole controls item (D2, AR-T3's reading).
 - **Values** are escaped on write by D3's table-cell rule, and decoded on read with `decode_references`. Narrative values keep their slot tokens. Booleans are `true` or `false`, and integers are written in decimal. No value has edge whitespace, because `tachi_parts` removes it at intake (`part-files.md`), so the readers' cell strip loses nothing.
 - **Reading.**

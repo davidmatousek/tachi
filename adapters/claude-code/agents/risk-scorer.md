@@ -1038,7 +1038,7 @@ Reproduce the methodology content defined in `templates/tachi/output-schemas/ris
 3. **Composite Score Formula**: The weighted sum formula with the actual weights used
 4. **Severity Band Mapping**: Table mapping composite score ranges to severity bands with default SLAs and dispositions
 5. **Data Sources**: Description of inputs consumed (threat findings, trust zone data, architecture documentation, category default vectors)
-6. **Reproducibility**: Temperature 0 setting, and the observed range between runs on public inputs (scoring only, not a guarantee): https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md
+6. **Reproducibility**: The observed range between runs on public inputs (scoring only, not a guarantee): https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md
 
 **Generation rules**:
 - The methodology section content is static for a given schema version -- it does not vary between scoring runs

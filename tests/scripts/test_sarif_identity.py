@@ -1491,6 +1491,30 @@ def test_a_resolved_id_may_not_appear_in_a_property_however_deep(tool):
     assert "S-1: the RESOLVED finding R-09 appears in properties.notes[1].deep" in problems, problems
 
 
+BORROWED_R9 = "unchecked:cvss_base:borrowed-primary=R-9"
+
+
+def test_the_scorers_borrowed_primary_flag_may_name_a_resolved_finding():
+    """Feature 488 pr1 §8: it says where a carried peer's score came from."""
+    results, assignments = build_run(tool=SCORER)
+    results[0]["properties"]["score-flags"] = [BORROWED_R9]
+    check(results, assignments, tool=SCORER)
+
+
+@pytest.mark.parametrize("tool,key,value", [
+    (SCORER, "score-flags", [BORROWED_R9 + " R-9"]),
+    (SCORER, "score-flags", ["unchecked:reachability:borrowed-primary=R-9"]),
+    (SCORER, "score-flags", [BORROWED_R9, "R-9"]),
+    (SCORER, "notes", [BORROWED_R9]),
+    (CONTROLS, "score-flags", [BORROWED_R9]),
+    (THREATS, "score-flags", [BORROWED_R9]),
+], ids=["more-than-an-id", "another-flag", "beside-it", "another-property", "controls", "threats"])
+def test_no_other_string_may_name_a_resolved_finding(tool, key, value):
+    results, assignments = build_run(tool=tool)
+    results[0]["properties"][key] = value
+    assert [problem for problem in problems_of(results, assignments, tool=tool) if "the RESOLVED finding R-9" in problem]
+
+
 def test_a_resolved_id_that_a_member_also_uses_is_not_resolved_for_this_check():
     results, assignments = build_run()
     check(results, assignments, resolved=["S-1", "R-9"])  # S-1 is a member (a reused ID), so it may appear

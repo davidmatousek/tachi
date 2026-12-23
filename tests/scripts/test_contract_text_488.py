@@ -116,6 +116,7 @@ def test_the_two_peer_limits_are_documented(path):
 def test_the_tolerance_claim_is_gone_and_the_variance_record_is_cited(path):
     text = text_of(path)
     assert not hits(TOLERANCE_CLAIM, text), path
+    assert "temperature 0" not in text.lower(), "%s: tachi sets no temperature" % path
     assert VARIANCE_RECORD in text, path
 
 

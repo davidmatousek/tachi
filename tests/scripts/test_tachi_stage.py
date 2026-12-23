@@ -38,6 +38,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -8720,6 +8721,30 @@ def test_a_copy_that_is_absent_or_refused_is_left_out_and_the_plan_goes_on(stage
     res = h.plan_cli("--baseline-dir", "baseline-runs/prev")
     assert res.code == 0, res.describe()
     assert pins(h) == set(PINNED) - {name}
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo"])
+def test_a_file_swapped_for_a_link_or_a_pipe_after_the_check_is_not_pinned(stage, tmp_path, kind):
+    """``_pin`` runs after ``check_run_file``, so its own read follows no link and never blocks on a pipe."""
+    path = tmp_path / "architecture.md"
+    if kind == "symlink":
+        (tmp_path / "real.md").write_bytes(b"# elsewhere\n")
+        path.symlink_to(tmp_path / "real.md")
+    else:
+        os.mkfifo(path)
+
+    def blocked(*_args):
+        raise AssertionError("the read blocked on the pipe")
+
+    previous = signal.signal(signal.SIGALRM, blocked)
+    signal.alarm(10)
+    try:
+        inputs = {}
+        stage._pin("risk-score", inputs, "architecture_copy", path, MIB)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+    assert inputs == {}
 
 
 def test_a_copy_outside_the_working_directory_is_not_pinned(stage, cli, tmp_path, monkeypatch):

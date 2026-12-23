@@ -24,7 +24,7 @@ The effective level is Semi-Trusted, and reachability starts at 5.5.
 | Field | Type | Rule |
 |---|---|---|
 | `state` | `unchanged` \| `changed` \| `unknown` | `unknown` counts as unchanged for scoring; a copy that is absent, refused, over 1 MiB or over 20,000 lines is `unknown` |
-| `changed_lines` | line numbers | Compared after normalizing line endings and trailing whitespace and dropping lines with no letter or digit; `difflib` with `autojunk=False` |
+| `changed_lines` | line numbers | Compared after normalizing line endings and trailing whitespace and dropping lines with no letter or digit; anchored on the lines that stand once in each copy, so a moved line counts with the lines it passed (contract §5) |
 | `named` | line → component names | Whole-word, casefolded; names of ≤2 characters ignored |
 
 ### Carried score row (`risk-scores.md` §6 Scoring Inputs, schema 1.1)

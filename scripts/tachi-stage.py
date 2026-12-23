@@ -494,12 +494,8 @@ def _pin(stage: str, inputs: Dict[str, Dict[str, Any]], name: str, path: Optiona
     """
     if path is None:
         return
-    try:
-        with open(path, "rb") as handle:
-            raw = handle.read(cap + 1)
-    except OSError:
-        return
-    if len(raw) <= cap:
+    raw, _ = tp.read_capped(path, cap)   # through no link, so a file swapped since the check is left out too
+    if raw is not None:
         inputs[name] = _input_entry(stage, os.fspath(path), raw)
 
 

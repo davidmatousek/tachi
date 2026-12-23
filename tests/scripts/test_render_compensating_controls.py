@@ -4570,3 +4570,14 @@ def test_r34_section_4_a_body_form_that_the_validator_accepts_is_rendered_and_re
     properties = results_by_id(project.sarif)["E-3"]["properties"]
     assert properties["effort-estimate"] == "Low" and properties["recommendation"] == read_findings(project.md)[canon("E-3")]["recommendation"]
     assert_nothing_counted(project.record)
+
+
+def test_488_this_stage_accepts_a_scorer_file_whose_borrowed_flag_names_a_resolved_primary(identity, rrs, entries, tmp_path):
+    rows = rrs.PEER_ROWS[:2]
+    scorer = rrs.upgrade_project(entries[0], entries[1], tmp_path, rows, groups=rrs.PEER_GROUPS[:1])
+    rrs.resolve_primary(scorer, rows[1])
+    project = identity.ControlsProject(rrs, entries, scorer, renderer=entries.controls)
+    res = project.run()
+    assert res.code in (0, 5), res.describe()
+    assert rrs.BORROWED_T1 in identity.results_by(project.scorer_sarif)["S-2"]["properties"]["score-flags"]
+    assert sorted(identity.results_by(project.sarif)) == ["S-2"]

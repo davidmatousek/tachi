@@ -118,7 +118,7 @@ Section 3 of risk-scores.md provides per-finding breakdowns. One subsection per 
 
 ### Correlation Group Display in Breakdown
 
-A finding in a correlation group has a `**Correlation Group**:` line after the Category line, and every member has its own subsection. A primary's line names its group and its peers (up to ten, then a count). A NEW or UPDATED peer that takes its primary's assessment (the same scoring category only) has a rationale that is its primary's text with the slots filled against the peer's own values, and its table is scored with the peer's own asset tags. With equal tags the table equals its primary's. Its line reads `Scores inherited from primary finding {primary_id} ({group})` while its table equals its primary's, and `Assessment inherited from primary finding {primary_id} ({group}); scored with its own asset tags` when its own tags moved its CVSS score. A peer whose own tags moved its composite also carries the `divergent` flag in its Integrity line. An UNCHANGED peer's line says that it keeps its own score, its table shows its own scores, and its Integrity line carries `divergent` when they differ from its primary's.
+A finding in a correlation group has a `**Correlation Group**:` line after the Category line, and every member has its own subsection. A primary's line names its group and its peers (up to ten, then a count). A NEW or UPDATED peer that takes its primary's assessment (the same scoring category only) has a rationale that is its primary's text with the slots filled against the peer's own values, and its table is scored with the peer's own asset tags. With equal tags the table equals its primary's. Its line reads `Scores inherited from primary finding {primary_id} ({group})` while its table equals its primary's, and `Assessment inherited from primary finding {primary_id} ({group}); scored with its own asset tags` when its own tags moved its CVSS score. A peer whose own tags moved its composite also carries the `divergent` flag in its Integrity line. An UNCHANGED peer's line says that it keeps its own score (its own category, when its primary is in another one), its table shows its own scores, and its Integrity line carries `divergent` when they differ from its primary's.
 
 ---
 
@@ -174,7 +174,7 @@ Section 5 of risk-scores.md documents how scores were calculated. This section i
 3. **Composite Score Formula**: Weighted sum formula with actual weights
 4. **Severity Band Mapping**: Score ranges to bands with SLAs and dispositions
 5. **Data Sources**: Inputs consumed (findings, trust zones, architecture, category defaults)
-6. **Reproducibility**: Temperature 0 for the agent's assessments, which can still differ between runs (the observed range on public inputs, covering scoring only and not a guarantee, is in https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md), and exact, deterministic arithmetic for everything the renderer computes
+6. **Reproducibility**: The agent's assessments, which can differ between runs (the observed range on public inputs, covering scoring only and not a guarantee, is in https://github.com/davidmatousek/tachi/blob/main/docs/guides/RISK_SCORE_VARIANCE.md), and exact, deterministic arithmetic for everything the renderer computes
 
 **Rules**:
 - Content is static -- does not vary between scoring runs

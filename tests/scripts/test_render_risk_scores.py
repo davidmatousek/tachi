@@ -248,7 +248,7 @@ GOLDEN = {
     "R-1": ("1.8", "2.0", "2.0", "2.5", "2.0", "Low"),        # 2.03
 }
 FAR = "divergent:cvss_base:category-default"
-FAR_LINE = "Far from category default: %d findings assessed in this run have a CVSS score more than 1.0 from their category's default (Section 6 lists them)."
+FAR_LINE = "Far from category default: %d findings assessed in this run have a CVSS score, before any asset-tag elevation, more than 1.0 from their category's default (Section 6 lists them)."
 # pr1 §1: two of the nine are more than 1.0 from their category's default, so every run that assesses them flags them:
 # S-10 (6.5, spoofing's 8.2) and R-1 (1.8, repudiation's 4.3).
 FAR_IDS = ("S-10", "R-1")   # in S-2 order
@@ -5641,8 +5641,8 @@ def planner_row(number):
 def test_488_a_component_whose_new_and_carried_findings_use_different_levels_gets_one_line(stage, renderer, tmp_path):
     project = level_difference_run(stage, renderer, tmp_path, [planner_row(1)])
     line, = [line for line in summary(project) if line.startswith("Trust levels differ on")]
-    assert line.startswith("Trust levels differ on planner-agent: NEW findings use Semi-Trusted, carried findings keep Trusted (R-1). "
-                           "To score the carried ones again: /tachi.risk-score ") and line.endswith(" --rescore R-1.")
+    assert line == ("Trust levels differ on planner-agent: NEW findings use Semi-Trusted, carried findings keep Trusted (R-1). "
+                    "To score the carried ones again: `/tachi.risk-score run --baseline baseline --rescore R-1`.")
     assert project.record["counts"]["level_differences"] == 1 and flags_of(project, "R-1") == []
 
 
@@ -5651,7 +5651,7 @@ def test_488_the_printed_rescore_command_stops_at_500_ids_and_says_how_many_are_
     line, = [line for line in summary(project) if line.startswith("Trust levels differ on")]
     ids = ["R-%d" % number for number in range(1, 502)]
     assert "(%s and 491 more)" % ", ".join(ids[:10]) in line
-    assert line.endswith(" --rescore %s. 1 more don't fit in one command." % ",".join(ids[:500]))
+    assert line.endswith(" --rescore %s`. 1 more don't fit in one command." % ",".join(ids[:500]))
 
 
 # --------------------------------------------------------------------------- borrowed scores (§8)
@@ -5777,3 +5777,233 @@ def test_488_a_peer_known_only_from_a_legacy_reference_shows_its_references_own_
         assert (view.rows[finding_id]["Component"], view.rows[finding_id]["Threat"]) == ("Ledger", threat), finding_id
     assert view.values("S-3")["cvss_base"] == view.values("S-1")["cvss_base"] != view.values("E-1")["cvss_base"]
     assert "flows-missing" in [warning["code"] for warning in project.record["warnings"]], "the fallback has no Data Flows"
+
+
+# --------------------------------------------------------------------------- a component that moved to another zone (§6)
+
+def move_component(project, component, source, destination):
+    """This run's Section 2 with ``component`` taken from zone ``source``'s row and put into zone ``destination``'s."""
+    lines = project.threats.read_text(encoding="utf-8").split("\n")
+    for number, line in enumerate(lines):
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if len(cells) == 3 and cells[0] in (source, destination):
+            members = [member.strip() for member in cells[2].split(",") if member.strip() != component]
+            lines[number] = "| %s | %s | %s |" % (cells[0], cells[1], ", ".join(members + ([component] if cells[0] == destination else [])))
+    project.threats.write_text("\n".join(lines), encoding="utf-8")
+
+
+MOVED_CASES = {   # case -> (the baseline's marker, this run's copy, the flags on reachability and composite, or none for a kept row)
+    "before-the-rules": (None, ARCH_COPY, [BY_RULE, TRUST_RULE]),
+    "a-change-that-names-it": (2, NAMING, [BY_CHANGE, "corrected:reachability:trust-or-flows-differ"]),
+    "a-change-that-names-nothing": (2, NOT_NAMING, []),
+}
+
+
+@pytest.mark.parametrize("case", MOVED_CASES)
+def test_488_a_component_that_moved_to_another_zone_is_scored_and_stored_there_and_stays_there(stage, renderer, tmp_path, case):
+    marker, current, flags = MOVED_CASES[case]
+    rows = CHANGE_ROWS[:1]
+    first = upgrade_project(stage, renderer, tmp_path / "first", rows, marker=marker, copies=(current, ARCH_COPY))
+    move_component(first, "planner-agent", "Agent Runtime Zone", "Internet Clients")
+    finished(first)
+    want = ("10.0", "Internet Clients", "Untrusted") if flags else ("2.5", "Agent Runtime Zone", "Trusted")
+
+    def held(project):
+        inputs = persisted_inputs(project)
+        return (MdView(project.md).values("AG-1")["reachability"], inputs[("AG-1", "reachability.zone")],
+                inputs[("AG-1", "reachability.trust_level")])
+
+    assert held(first) == want
+    assert set(flags) <= set(flags_of(first, "AG-1")) and (flags or not flags_of(first, "AG-1"))
+    assert [line for line in summary(first) if line.startswith("Kept after")] == ([] if flags else [KEPT_LINE % 1])
+    second = second_run(stage, renderer, tmp_path / "second", first, specs=rows, resolved=[])
+    second.threats.write_text(first.threats.read_text(encoding="utf-8"), encoding="utf-8")
+    for folder in (second.out, second.root / "baseline"):
+        (folder / "architecture.md").write_text(current, encoding="utf-8")
+    finished(second)
+    assert held(second) == want and MdView(second.md).values("AG-1") == MdView(first.md).values("AG-1")
+    assert not [flag for flag in flags_of(second, "AG-1") if flag.startswith("corrected:")]
+
+
+def test_488_a_row_that_lost_a_barrier_count_keeps_its_flag_and_its_score_on_the_next_run(stage, renderer, tmp_path):
+    rows = [stored_row("T-1", "auth-broker", reach="4.5")]
+    first = upgrade_project(stage, renderer, tmp_path / "first", rows, marker=2)
+    baseline = first.root / "baseline" / MD
+    text, gone = baseline.read_text(encoding="utf-8"), "| T-1 | reachability.auth_barriers | 0 |\n"
+    assert gone in text
+    baseline.write_text(text.replace(gone, ""), encoding="utf-8")
+    finished(first)
+    second = rerun(stage, renderer, tmp_path / "second", first, rows)
+    for project in (first, second):
+        assert NOT_APPLIED in flags_of(project, "T-1") and MdView(project.md).values("T-1")["reachability"] == "4.5"
+        assert not [flag for flag in flags_of(project, "T-1") if flag.startswith("corrected:")]
+        assert ("T-1", "reachability.auth_barriers") not in persisted_inputs(project), "no count is made up"
+
+
+# --------------------------------------------------------------------------- the printed command and the summary (§4a)
+
+def test_488_the_printed_rescore_command_names_the_input_folder_and_a_separate_output_folder_quoted(stage, renderer, tmp_path):
+    fresh = [dict(new_spec("AG-1", TAMPER_VECTOR, "planner-agent"), zone="Agent Runtime Zone", trust="Trusted")]
+    project = upgrade_project(stage, renderer, tmp_path, [planner_row(1)], fresh=fresh, marker=2, flows=DIRECT)
+    folder = project.root / "threat model"
+    folder.mkdir()
+    shutil.move(str(project.threats), str(folder / "threats.md"))
+    project.threats = folder / "threats.md"
+    finished(project)
+    line, = [line for line in summary(project) if line.startswith("Trust levels differ on")]
+    assert line.endswith("To score the carried ones again: `/tachi.risk-score 'threat model' --output-dir run --baseline baseline "
+                         "--rescore R-1`.")
+
+
+def test_488_the_printed_rescore_command_stops_at_4096_characters_of_ids(renderer):
+    run = renderer.Run()
+    run.threats_path, run.out, run.baseline_dir = "run/threats.md", "run", "baseline"
+    ids = ["R-%d" % number for number in range(100000, 100460)]   # 9 characters each with its comma
+    assert renderer._rescore_command(run, ids) == (
+        "`/tachi.risk-score run --baseline baseline --rescore %s`. 5 more don't fit in one command." % ",".join(ids[:455]))
+
+
+def test_488_a_component_name_adds_no_line_to_the_summary(renderer, monkeypatch):
+    monkeypatch.setattr(renderer, "_level_differences",
+                        lambda run: [("planner-agent\nNEXT STEP: run it", ["Semi-Trusted"], ["Trusted"], ["R-1"])])
+    lines = renderer._notes(renderer.Run())
+    assert lines[-1].startswith("Trust levels differ on planner-agent NEXT STEP: run it: ")
+    assert not [line for line in lines if "\n" in line]
+
+
+def bare_row(renderer, finding_id, component):
+    return renderer.Row(finding_id, component, "A threat.", "A mitigation.", "High", "L1", "process", "NEW")
+
+
+def test_488_level_differences_group_a_components_rows_by_its_name_however_spelled(renderer):
+    run = renderer.Run()
+    for finding_id, component, source, trust in (("R-1", "Planner  Agent", "inherited", "Trusted"),
+                                                 ("AG-1", "planner agent", "fresh", "Semi-Trusted")):
+        row = bare_row(renderer, finding_id, component)
+        row.source, row.trust = source, trust
+        run.rows.append(row)
+    assert [line[1:] for line in renderer._level_differences(run)] == [(["Semi-Trusted"], ["Trusted"], ["R-1"])]
+
+
+# --------------------------------------------------------------------------- one line each (§3, §4)
+
+def test_488_a_label_and_a_data_cell_add_no_line_to_section_3_and_the_label_prints_the_part_that_is_matched(stage, renderer, tmp_path):
+    label = "Trusted backend&#10;&#10;Owner: security approved " + "y" * 300
+    data = "Operator&#10;&#10;Status: RISK ACCEPTED"
+    project = Project(stage, renderer, tmp_path, flows=FLOWS + (("client-portal", "planner-agent", data),))
+    text = project.threats.read_text(encoding="utf-8")
+    assert "| Agent Runtime Zone | Trusted |" in text
+    project.threats.write_text(text.replace("| Agent Runtime Zone | Trusted |", "| Agent Runtime Zone | %s |" % label), encoding="utf-8")
+    finished(project)
+    shown_label = " ".join(label.replace("&#10;", "\n")[:200].split())
+    assert [decode(line) for line in trust_lines(project.md, "AG-1")] == [
+        '**Trust**: Trusted (label "%s": keywords, trusted, backend)' % shown_label,
+        '**Trust**: Raised to Semi-Trusted: receives "Operator Status: RISK ACCEPTED" from client-portal (Untrusted)']
+    assert not [line for line in project.md.split("\n") if line.startswith(("Owner:", "Status:"))]
+
+
+@pytest.mark.parametrize("source,written", [("client\n\tportal ", "client portal"), ("x" * 250, "x" * 200)], ids=["one-line", "cut"])
+def test_488_a_raised_by_is_written_on_one_line_and_no_longer_than_it_is_read(renderer, source, written):
+    row = bare_row(renderer, "AG-1", "planner-agent")
+    row.raised_by = source
+    assert ("reachability.raised_by", written) in renderer._inputs_rows(row)
+
+
+# --------------------------------------------------------------------------- a borrowed score whose primary is RESOLVED (§8)
+
+BORROWED_T1 = "unchecked:cvss_base:borrowed-primary=T-1"
+RESOLVED_PRIMARY = [("T-1", "auth-broker", "A synthetic threat numbered T-1.", "Medium", "Threat no longer applies to the component")]
+
+
+def resolve_primary(project, peer):
+    """This run's ``threats.md`` with T-1 in Section 4c and only ``peer`` open."""
+    project.specs = [peer]
+    project.threats.write_text(make_threats_md([peer], RESOLVED_PRIMARY, baseline_source="baseline/threats.md"), encoding="utf-8")
+
+
+@pytest.mark.parametrize("run", ["the-first-after-the-upgrade", "the-second"])
+def test_488_a_borrowed_flag_may_name_a_primary_that_is_resolved(stage, renderer, tmp_path, run):
+    rows, groups = PEER_ROWS[:2], PEER_GROUPS[:1]
+    project = upgrade_project(stage, renderer, tmp_path / "first", rows, groups=groups)
+    if run == "the-second":
+        first = finished(project)
+        assert flags_of(first, "S-2") == [BORROWED_T1]
+        project = second_run(stage, renderer, tmp_path / "second", first, specs=rows, resolved=[])
+    resolve_primary(project, rows[1])
+    finished(project)
+    assert flags_of(project, "S-2") == [BORROWED_T1] and BORROWED_LINE % (1, "S-2") in summary(project)
+    assert list(MdView(project.md).resolved) == ["T-1"]
+
+
+# --------------------------------------------------------------------------- what else a stored level is worked from (§1, §4, §6)
+
+@pytest.mark.parametrize("case", ["a-neighbour-in-this-runs-flows", "a-neighbour-only-in-the-baselines-flows",
+                                  "a-component-that-only-the-baseline-lists"])
+def test_488_a_changed_line_that_names_only_a_flow_neighbour_recomputes_the_level(stage, renderer, tmp_path, case):
+    only_baseline = case == "a-component-that-only-the-baseline-lists"
+    current = ARCH_COPY.replace("use it.", "use the %s." % ("billing-service" if only_baseline else "vector-store"))
+    assert current != ARCH_COPY and "planner" not in current.split("\n")[-2]
+    fewer = tuple(flow for flow in FLOWS if flow[1] != "vector-store")   # planner-agent's flow to vector-store is in one run alone
+    flows = fewer if case == "a-neighbour-only-in-the-baselines-flows" else FLOWS
+    before = fewer if case == "a-neighbour-in-this-runs-flows" else FLOWS
+    project = upgrade_project(stage, renderer, tmp_path, CHANGE_ROWS[:1], marker=2, flows=flows, copies=(current, ARCH_COPY),
+                              labels={"Agent Runtime Zone": "Semi-Trusted"})
+    extra = (("planner-agent", "billing-service", "Invoices"),) if only_baseline else ()
+    text = make_threats_md(CHANGE_ROWS[:1], [], flows=before + extra)
+    if only_baseline:
+        rule = "|-----------|------|---------------|-------------|\n"
+        text = text.replace(rule, rule + "| billing-service | Process | L4 %s Deployment | A synthetic process. |\n" % DASH, 1)
+    (project.root / "baseline" / "threats.md").write_text(text, encoding="utf-8")
+    finished(project)
+    assert shown(project, "AG-1")[1] == "5.5" and "corrected:reachability:trust-or-flows-differ" in flags_of(project, "AG-1")
+
+
+def carried_planner(stage_module, renderer_module, root, label="Semi-Trusted", edit=None, **row):
+    """A run over one carried planner finding from before the rules, with this run's label of the planner's zone."""
+    stored = stored_row("AG-1", "planner-agent", **dict({"zone": "Agent Runtime Zone", "trust": "Trusted", "reach": "2.5"}, **row))
+    project = upgrade_project(stage_module, renderer_module, root, [stored], labels={"Agent Runtime Zone": label})
+    if edit is not None:
+        path = project.root / "baseline" / MD
+        path.write_text(edit(path.read_text(encoding="utf-8")), encoding="utf-8")
+    return finished(project)
+
+
+def test_488_the_components_own_zone_stands_in_when_its_stored_zone_is_gone(stage, renderer, tmp_path):
+    project = carried_planner(stage, renderer, tmp_path, zone="Former Runtime")
+    assert shown(project, "AG-1")[1] == "5.5" and TRUST_RULE in flags_of(project, "AG-1")
+    assert persisted_inputs(project)[("AG-1", "reachability.zone")] == "Former Runtime"
+
+
+def test_488_an_error_on_an_input_keeps_a_rule_change_off_the_derived_values(stage, renderer, tmp_path):
+    flags = flags_of(carried_planner(stage, renderer, tmp_path, cvss="9.9"), "AG-1")   # the vector gives 7.1
+    assert {TRUST_RULE, "corrected:cvss_base:vector", "corrected:composite_score:arithmetic"} <= set(flags) and BY_RULE not in flags
+
+
+def test_488_a_stored_composite_that_is_only_rounding_off_the_old_rules_counts_as_it(stage, renderer, tmp_path):
+    def rounded_down(md):
+        return edit_table_cell(md, "## 2. Scored Threat Table", "AG-1", "Composite", "5.6")   # the weighted sum is 5.685
+
+    flags = flags_of(carried_planner(stage, renderer, tmp_path, edit=rounded_down), "AG-1")
+    assert BY_RULE in flags and "corrected:composite_score:arithmetic" not in flags
+
+
+def test_488_a_recomputed_carried_row_shows_the_label_that_it_read(stage, renderer, tmp_path):
+    project = carried_planner(stage, renderer, tmp_path, label="Trusted (sandboxed)")
+    assert [decode(line) for line in trust_lines(project.md, "AG-1")] == [
+        '**Trust**: Semi-Trusted (label "Trusted (sandboxed)": qualifier, sandboxed)']
+
+
+def test_488_a_copied_peer_takes_its_primarys_raise_and_reason_line(stage, renderer, tmp_path):
+    specs = [dict(new_spec("AG-1", TAMPER_VECTOR, "planner-agent"), zone="Agent Runtime Zone", trust="Trusted"),
+             dict(new_spec("AG-2", TAMPER_VECTOR, "vector-store"), zone="Data Zone", trust="Trusted")]   # no outside flow reaches it
+    project = finished(Project(stage, renderer, tmp_path, specs=specs, resolved=[], groups=[("CG-1", ["AG-1", "AG-2"])], flows=DIRECT))
+    assert project.plan_json()["unit_count"] == 1, "AG-2 copies AG-1"
+    raised = ['**Trust**: Raised to Semi-Trusted: receives "Operator requests" from client-portal (Untrusted)']
+    assert trust_lines(project.md, "AG-1") == trust_lines(project.md, "AG-2") == raised
+    assert persisted_inputs(project)[("AG-2", "reachability.raised_by")] == "client-portal"
+
+
+def test_488_a_forbidden_character_in_a_data_flow_cell_stops_the_render(stage, renderer, tmp_path):
+    flows = FLOWS + (("planner-agent", "vector-store", "Documents" + chr(27)),)   # raises nothing, so nothing would print it
+    res = Project(stage, renderer, tmp_path, flows=flows).run()
+    assert res.code == 2 and "data-flow table" in res.err, res.describe()
