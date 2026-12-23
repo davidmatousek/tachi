@@ -409,7 +409,7 @@ That is +1.30 effort-days. At the check's duration ratio of 0.45, it adds +0.6 d
     - SC-10's table from T031.
 
   Public text only (H8). Copy them into #489's body (PM W-1) (0.25 d) — specs/488-scoring-delta-rules/release-notes-pr1.md
-- [ ] T042 (W3 · X · devops) Merge PR 1:
+- [X] T042 (W3 · X · devops) Merge PR 1:
   - check H10;
   - mark #489 ready, check its title starts `fix(488):`, and squash-merge;
   - confirm the release-please PR opens, and push a `fix(488):` marker commit if it doesn't;

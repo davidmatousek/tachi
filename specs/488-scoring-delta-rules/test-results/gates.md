@@ -91,6 +91,12 @@ One row per gate or trip-wire, recorded when it is evaluated.
 | Gate | Task | Outcome | Evidence |
 |---|---|---|---|
 | G-5 (PR 1), release notes | T041 | **PM: approved.** The notes were checked against the contract, the code at `ec3f06ae` and T041's list, and no scoring rule, flag or figure differed. The PM asked for eight wording changes, with approval if they were applied exactly as worded. They were, and so were its two optional ones | `release-notes-pr1.md`, the text of #489's body |
+| H10 | T042 | **Passed** before the merge: the branch was current, `main` equalled `origin/main` by a full-tree diff, and no PR was stacked on the branch | CI green at `3d85e2e2`, 12 of 12 |
+| G-5 (PR 1), merge and release | T042 | **Passed.** #489 was squash-merged as `dd9b0df4`, whose tree equals the branch's. #499 opened without a marker commit and was merged as `1d31e508` on the maintainer's go-ahead. **v4.48.8** was published on 2026-12-23 | `main`'s CI green at `dd9b0df4`, 10 of 10 |
 
 - **What the PM's changes fixed:** the upgrade steps (update the clone first; make a new run with the last one as the baseline), the cost when many groups cross categories, two limits on a moved component, and two claims that said more than the evidence.
-- **The version, v4.48.8,** is the next patch after v4.48.7. T042 checks it against the release PR.
+- **The version, v4.48.8,** matched the release PR.
+- **The release page** carries the full notes, as v4.48.5's and v4.48.6's do.
+- **#488 closed when #499 merged, and was reopened.** release-please turned the squash body's "Refs #488" into "closes #488". Its board status is still Build.
+- **#397 and #414:** N13's bound and N17 (b) and (c) are ticked on #397, which stays open. #414 is closed with a pointer to the release.
+- **W2's eight follow-ups** are #490 to #497.
