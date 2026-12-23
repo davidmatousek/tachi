@@ -1118,6 +1118,13 @@ Reference: PRD #296, BLP-04 Adoption Push Wave 1 (Distribution Launch).
 
 ---
 
+## [4.48.8](https://github.com/davidmatousek/tachi/compare/v4.48.7...v4.48.8) (2026-12-23)
+
+
+### Bug Fixes
+
+* **488:** scoring rules for bounds, peers and reachability ([#489](https://github.com/davidmatousek/tachi/issues/489)) ([dd9b0df](https://github.com/davidmatousek/tachi/commit/dd9b0df4de7159f2c92aafafc4c85ed18805b2fe)), closes [#488](https://github.com/davidmatousek/tachi/issues/488)
+
 ## [4.48.7](https://github.com/davidmatousek/tachi/compare/v4.48.6...v4.48.7) (2026-12-22)
 
 
