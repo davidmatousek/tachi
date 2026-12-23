@@ -8,6 +8,7 @@ Used by extract-report-data.py and extract-infographic-data.py to ensure
 consistent, cross-output-identical parsing of the same source artifacts.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import json
@@ -1894,11 +1895,12 @@ def carried_agp_patterns(threats_md: str) -> Dict[str, str]:
     cells = {tachi_parts.canonical_finding_id(finding["id"]): finding["agentic_pattern"] for finding in reference["open"]}
     cells = {finding_id: cell for finding_id, cell in cells.items() if finding_id.startswith("AGP-")}
     listed = _section_4b_patterns(threats_md)
+    # Each row's patterns are counted once, so the cost is linear in the rows. A row holds each of its own, so another has one when two do.
+    holders = Counter(held for finding_id, cell in cells.items() for held in {cell, *listed.get(finding_id, [])})
     patterns: Dict[str, str] = {}
     for finding_id, cell in cells.items():
         own = listed.get(finding_id, [])
-        taken = {held for other in cells if other != finding_id for held in [cells[other]] + listed.get(other, [])}
-        patterns[finding_id] = cell if cell != "none" else next((p for p in own if p not in taken), own[0] if own else "none")
+        patterns[finding_id] = cell if cell != "none" else next((p for p in own if holders[p] == 1), own[0] if own else "none")
     return patterns
 
 

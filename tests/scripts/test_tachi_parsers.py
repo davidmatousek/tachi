@@ -96,6 +96,7 @@ from tachi_parsers import (  # noqa: E402  -- import after sys.path mutation
     finding_layer_of,
     carried_agp_patterns,
     _assign_correlation_groups,
+    _section_4b_patterns,
     _find_table_with_column,
     _ids_of_a_bolded_lead,
     _per_finding_layers,
@@ -4368,6 +4369,52 @@ def test_a_section_4b_that_gives_no_pattern_leaves_none(section_4b):
 ], ids=["list-form", "no-findings", "no-section-7", "a-refused-row"])
 def test_carried_agp_patterns_is_empty_where_no_baseline_is_pinned_and_raises_nothing(section_7):
     assert carried_agp_patterns(_layers_doc(_patterns_table([("agent_collusion", "AGP-1")]), section_7)) == {}
+
+
+def _carried_row_by_row(threats_md):
+    """pr2 §2's rule as a loop that asks every other row, the reference for the counted form. Its cost is the square of the rows."""
+    cells = {tachi_parts.canonical_finding_id(finding["id"]): finding["agentic_pattern"] for finding in parse_reference_set(threats_md)["open"]}
+    cells = {finding_id: cell for finding_id, cell in cells.items() if finding_id.startswith("AGP-")}
+    listed = _section_4b_patterns(threats_md)
+    patterns = {}
+    for finding_id, cell in cells.items():
+        own = listed.get(finding_id, [])
+        taken = {held for other in cells if other != finding_id for held in [cells[other]] + listed.get(other, [])}
+        patterns[finding_id] = cell if cell != "none" else next((p for p in own if p not in taken), own[0] if own else "none")
+    return patterns
+
+
+def test_carried_agp_patterns_agrees_with_the_row_by_row_rule_over_random_baselines():
+    """Few patterns and few IDs, so that they collide: a row's cell and its own 4b list name one pattern, a list repeats it, two
+    spellings of an ID are one row, a cell reads ``none`` or ``multiple``, and 4b lists findings that Section 7 doesn't."""
+    chosen = random.Random(488)
+    words = ["agent_collusion", "emergent_behavior", "temporal_attack"]
+    ids = ["AGP-1", "AGP-01", "AGP-2", "AGP-3", "AGP-4", "AGP-9", "S-1"]
+    passed_over = 0
+    for _ in range(1500):
+        rows = chosen.sample(ids, chosen.randint(1, 6))
+        cells = chosen.choice([None, chosen.choices(words + ["", "", "", "\u2014", "none", "multiple"], k=len(rows))])
+        listed = [(chosen.choice(words + ["multiple", "none"]), ", ".join(chosen.choices(ids, k=chosen.randint(1, 6))))
+                  for _ in range(chosen.randint(0, 6))]
+        doc = _layers_doc(_patterns_table(listed), _agp_section_7(rows, cells))
+        patterns = carried_agp_patterns(doc)
+        assert patterns == _carried_row_by_row(doc), doc
+        own = _section_4b_patterns(doc)
+        passed_over += sum(finding_id in own and pattern in own[finding_id] and pattern != own[finding_id][0]
+                           for finding_id, pattern in patterns.items())
+    assert passed_over > 50, "premise: the search often passes over a taken pattern"
+
+
+def test_carried_agp_patterns_of_20000_rows_is_read_in_linear_time():
+    """The size is the test, as in S7-1's: a baseline is a file that the scanned repository writes, and asking every other row about each
+    of these is 400 million steps, minutes. Counting each pattern's holders once takes about a second, and the bound only turns a slow
+    pass into a failure."""
+    ids = ["AGP-%d" % number for number in range(1, 20001)]
+    doc = _layers_doc(_patterns_table([("temporal_attack", ", ".join(ids)), ("agent_collusion", ", ".join(ids[1:]))]), _agp_section_7(ids))
+    started = time.perf_counter()
+    patterns = carried_agp_patterns(doc)
+    assert time.perf_counter() - started < 10, "the carried patterns are no longer read in linear time"
+    assert patterns == dict.fromkeys(ids, "temporal_attack"), "every pattern is taken, so each finding keeps its first"
 
 
 # =============================================================================
