@@ -5059,6 +5059,34 @@ def test_close_prints_one_json_object_that_names_the_record_and_holds_its_two_li
     assert printed["warnings"] == h.record()["warnings"] == [WARN_REISSUED] and printed["undeclared_paths"] == h.record()["undeclared_paths"] == ["gen.py"]
 
 
+# Feature 488 (pr2 §8): the hand-off's optional ``advisories`` reach the record and the printed object, and no status counts them.
+ADVISORIES = [{"code": "likelihood-calibration", "detail": "40 of 50 new findings are rated HIGH."},
+              {"code": "reassess:resolved", "detail": "1 findings were resolved: " + "x" * 1900}]
+
+
+def advised(h, warnings=()):
+    h.write_handoff("provenance", warnings=warnings, mutate=lambda body: body.update(advisories=ADVISORIES))
+
+
+@pytest.mark.parametrize("warnings,code,status", [((), 0, "success"), ((WARN_REISSUED,), 5, "success-with-warnings")])
+def test_close_copies_the_advisories_to_the_record_and_prints_them_and_no_status_counts_them(stage, cli, tmp_path, warnings, code, status):
+    h = closeable(stage, cli, tmp_path)
+    advised(h, warnings=warnings)
+    printed = needs(h.close(), code, "close, with advisories").json
+    record = h.record()
+    assert record["advisories"] == printed["advisories"] == ADVISORIES and record["status"] == status
+    assert set(printed) == {"record", "warnings", "undeclared_paths", "advisories"} and set(record) == RECORD_KEYS | {"advisories"}
+
+
+def test_close_leaves_the_advisories_key_out_when_the_hand_off_has_none_and_fail_copies_none(stage, cli, tmp_path):
+    h = closeable(stage, cli, tmp_path / "closed")
+    assert "advisories" not in needs(h.close(), 0, "close, with no advisory").json and "advisories" not in h.record()
+    failed = closeable(stage, cli, tmp_path / "failed")
+    advised(failed)
+    needs(failed.fail("render-failed"), 0, "fail, over a hand-off with advisories")
+    assert "advisories" not in failed.record()
+
+
 def test_close_writes_the_stage_record_and_nothing_else(stage, cli, tmp_path):
     """``close`` moves and restores nothing: the files the run wrote stay where they are, and the only new file is the record."""
     h = closeable(stage, cli, tmp_path)
@@ -5902,6 +5930,8 @@ def sections_manifest(open_ids=OPEN_DEFAULT, resolved=None, rows=None):
 
 
 PHASE1_INPUTS = {"layers", "inventory", "agp_plan"}  # pr2 §7a: what every threats-md plan pins beside the manifest
+PASS_INPUTS = {"reassess_plan", "reassess_checked"}  # and what a run with a baseline pins beside those
+ANOTHER_DIGEST = "0" * 64
 
 
 def inventory_doc(components=("Gateway",), flows=()):
@@ -5926,8 +5956,23 @@ def write_phase1(h, digest=None):
     return phase1
 
 
+def write_reassess(h, digest=None, outcomes=None):
+    """The two files of the re-assessment pass that a run with a baseline pins, as hand-written documents planned over ``digest``, ``checked.json`` with
+    ``outcomes``."""
+    reassess = h.out / ".tachi-build" / "reassess"
+    reassess.mkdir(parents=True, exist_ok=True)
+    stamp = digest or ANOTHER_DIGEST
+    documents = {"plan": {"schema": "tachi.reassess-plan/1", "baseline_sha256": stamp,
+                          "facts": {"state": "unchanged", "changed_lines": [], "unnamed_lines": []},
+                          "renames": [], "removed": [], "candidates": [], "left_out": [], "dispatches": []},
+                 "checked": {"schema": "tachi.reassess-checked/1", "baseline_sha256": stamp, "ignored": 0, "outcomes": outcomes or {}, "unassessed": []}}
+    for name, document in documents.items():
+        (reassess / ("%s.json" % name)).write_text(json.dumps(document), encoding="utf-8")
+    return reassess
+
+
 def write_sections(h, manifest, raw=None):
-    """The section manifest, and the Phase 1 files of a run with no pinned baseline (``write_phase1`` again for one with)."""
+    """The section manifest, and the Phase 1 files of a run with no pinned baseline (``write_phase1`` and ``write_reassess`` for one with)."""
     write_phase1(h)
     path = h.out / ".tachi-build" / "sections.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -6021,7 +6066,10 @@ def wave_entries(printed):
 
 def threats_md_run(stage, cli, root, manifest=None):
     h = RunDir(stage, cli, root, "threats-md")
-    write_sections(h, manifest or sections_manifest())
+    manifest = manifest or sections_manifest()
+    write_sections(h, manifest)
+    if manifest["frontmatter"]["baseline"]["source"] is not None:
+        write_reassess(h)
     needs(h.plan_cli(), 0, "plan --stage threats-md, from the section manifest")
     return h
 
@@ -8341,7 +8389,9 @@ def baseline_plan(stage, cli, root, monkeypatch, source=None, **baseline):
     if baseline:
         put_baseline(root, **baseline)
     pinned = Path(root) / BASELINE_REL / "threats.md"
-    write_phase1(h, sha256_of(pinned) if pinned.is_file() else None)
+    digest = sha256_of(pinned) if pinned.is_file() else None
+    write_phase1(h, digest)
+    write_reassess(h, digest)
     return h, h.plan_cli()
 
 
@@ -8351,14 +8401,17 @@ def test_the_threats_md_plan_pins_the_baseline_and_puts_its_directory_in_refs(st
     needs(res, 0, "plan --stage threats-md, with a baseline")
     plan = h.plan_json()
     assert plan["inputs"]["baseline_threats"] == {"path": str(path), "sha256": sha256_of(path), "bytes": path.stat().st_size}
-    assert set(plan["inputs"]) == {"sections", "baseline_threats"} | PHASE1_INPUTS and plan["refs"] == {"baseline_dir": str(path.parent)}
+    assert set(plan["inputs"]) == {"sections", "baseline_threats"} | PHASE1_INPUTS | PASS_INPUTS and plan["refs"] == {"baseline_dir": str(path.parent)}
     assert plan["params"] == {"scoring_date": DATE, "full_form": False} and all(entry["full_form"] is False and entry["problem"] is None for entry in wave_entries(res.json))
     assert h.batch_input("B001")["refs"] == {"baseline_dir": str(path.parent)}, "each batch input copies the plan's refs"
 
 
 def test_a_threats_md_plan_with_no_baseline_source_has_no_pointer_and_full_form_false(stage, cli, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    h = threats_md_run(stage, cli, tmp_path)
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    write_sections(h, sections_manifest())
+    write_reassess(h)  # left by nothing that a run with no baseline does, so it is not read
+    needs(h.plan_cli(), 0, "plan --stage threats-md, with no baseline")
     plan = h.plan_json()
     assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} | PHASE1_INPUTS and plan["params"]["full_form"] is False
 
@@ -8375,7 +8428,7 @@ def test_a_baseline_that_cannot_be_used_is_not_pinned_and_every_wave_entry_asks_
     h, res = baseline_plan(stage, cli, tmp_path, monkeypatch, source=BASELINE_REL + "/threats.md", **(kwargs or {}))
     needs(res, 0, "plan --stage threats-md, over %s" % case)
     plan = h.plan_json()
-    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} | PHASE1_INPUTS and plan["params"]["full_form"] is True
+    assert plan["refs"] == {} and set(plan["inputs"]) == {"sections"} | PHASE1_INPUTS | PASS_INPUTS and plan["params"]["full_form"] is True
     entries = wave_entries(res.json)
     assert len(entries) == len(plan["batches"]) > 1 and all(entry["full_form"] is True and entry["problem"] is None for entry in entries)
     assert "WARNING: the baseline %s/threats.md is not used" % BASELINE_REL in res.err
@@ -8418,15 +8471,17 @@ def test_the_planner_takes_no_baseline_flag(stage, cli, tmp_path, monkeypatch):
 
 # ---- reconcile holds a threats-md part to the baseline (part-files.md, "Carried rows by reference")
 
-def carried_plan(stage, cli, tmp_path, monkeypatch, open_ids=("S-1", "T-1")):
-    """A plan over the baseline ``baseline_with_tables`` writes, for the findings S-1 (Spoofing), T-1 (Tampering) and AG-1 (Agentic), all UNCHANGED."""
+def carried_plan(stage, cli, tmp_path, monkeypatch, outcomes=None, resolved=("S-9",)):
+    """A plan over the baseline ``baseline_with_tables`` writes, for the findings S-1 (Spoofing), T-1 (Tampering) and AG-1 (Agentic), all UNCHANGED, with
+    ``checked.json``'s ``outcomes`` and ``resolved`` findings."""
     put_baseline(tmp_path, baseline_with_tables())
     monkeypatch.chdir(tmp_path)
     h = RunDir(stage, cli, tmp_path, "threats-md")
-    manifest = sections_manifest(open_ids=["S-1", "T-1", "AG-1"], resolved=["S-9"])
+    manifest = sections_manifest(open_ids=["S-1", "T-1", "AG-1"], resolved=list(resolved))
     manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
     write_sections(h, manifest)
     write_phase1(h, sha256_of(tmp_path / BASELINE_REL / "threats.md"))
+    write_reassess(h, sha256_of(tmp_path / BASELINE_REL / "threats.md"), outcomes)
     needs(h.plan_cli(), 0, "plan --stage threats-md, over a baseline with tables")
     return h
 
@@ -8472,6 +8527,7 @@ def test_reconcile_holds_the_part_for_no_baseline_row_and_the_retry_has_the_same
     manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
     write_sections(h, manifest)
     write_phase1(h, sha256_of(tmp_path / BASELINE_REL / "threats.md"))
+    write_reassess(h, sha256_of(tmp_path / BASELINE_REL / "threats.md"))
     needs(h.plan_cli(), 0, "plan --stage threats-md")
     batch = batch_of(h, "spoofing")
     write_valid_parts(h, skip=[batch])
@@ -8505,6 +8561,48 @@ def test_reconcile_marks_a_full_form_unchanged_item_that_differs_from_the_baseli
     res = needs(h.reconcile(), 3, "reconcile --stage threats-md, a full-form item that differs")
     problem = wave_entries(res.json)[0]["problem"]
     assert problem == "T-1's %s differs from the baseline row" % key and value not in problem
+
+
+# pr2 §7a item 3: the hold takes the joiner's exemptions from the pinned ``checked.json``, and holds Section 4c's reference form too.
+
+T1_ROW = {"finding_id": "T-1", "component": "Gateway", "threat": "Request bodies are altered in transit", "likelihood": "LOW", "impact": "HIGH",
+          "risk_level": "Low", "mitigation": "Pin the transport"}
+T1_UPDATED = {"T-1": {"outcome": "updated", "component": "Gateway", "fields": {"likelihood": "HIGH"}, "reason": "Uploads are open now."}}
+
+
+def reconcile_tampering(stage, cli, tmp_path, monkeypatch, outcomes, status, **cells):
+    """``reconcile`` over a part whose T-1 is the baseline's row with ``status`` and ``cells``, in the full form."""
+    h = carried_plan(stage, cli, tmp_path, monkeypatch, outcomes=outcomes)
+    batch = batch_of(h, "tampering")
+    write_valid_parts(h, skip=[batch])
+    write_part(h, batch, mutate=lambda part, bi: part["items"].__setitem__(0, dict(part["items"][0], status=status, **dict(T1_ROW, **cells))))
+    return h.reconcile()
+
+
+def test_reconcile_lets_the_component_that_checked_json_renamed_differ_from_the_baseline_row(stage, cli, tmp_path, monkeypatch):
+    renamed = {"T-1": {"outcome": "unchanged", "component": "Edge Gateway"}}
+    needs(reconcile_tampering(stage, cli, tmp_path, monkeypatch, renamed, "UNCHANGED", component="Edge Gateway"), 0, "reconcile, a renamed component")
+
+
+def test_reconcile_lets_an_updated_items_overlaid_cells_differ_and_holds_every_other(stage, cli, tmp_path, monkeypatch):
+    overlaid = {"likelihood": "HIGH", "risk_level": "High"}
+    needs(reconcile_tampering(stage, cli, tmp_path / "ok", monkeypatch, T1_UPDATED, "UPDATED", **overlaid), 0, "reconcile, an UPDATED item's overlaid cells")
+    res = needs(reconcile_tampering(stage, cli, tmp_path / "bad", monkeypatch, T1_UPDATED, "UPDATED", mitigation="Another fix", **overlaid), 3,
+                "reconcile, an UPDATED item with another cell changed")
+    assert wave_entries(res.json)[0]["problem"] == "T-1's mitigation differs from the baseline row"
+
+
+@pytest.mark.parametrize("finding,problem", [("S-2", None), ("S-9", "S-9 has no baseline row in its category table or Section 7")])
+def test_reconcile_holds_a_section_4c_item_in_the_reference_form_to_the_baseline_rows(stage, cli, tmp_path, monkeypatch, finding, problem):
+    h = carried_plan(stage, cli, tmp_path, monkeypatch, resolved=(finding,))
+    batch = batch_of(h, "resolved")
+    write_valid_parts(h, skip=[batch])
+    write_part(h, batch, mutate=lambda part, bi: part["items"].__setitem__(0, {"finding_id": finding}))
+    res = h.reconcile()
+    if problem is None:
+        needs(res, 0, "reconcile, a reference-form 4c item with a baseline row")
+    else:
+        assert wave_entries(needs(res, 3, "reconcile, a reference-form 4c item with no row").json)[0]["problem"] == problem
 
 
 def test_reconcile_accepts_a_full_form_unchanged_item_with_no_baseline_row_and_a_new_item_always(stage, cli, tmp_path, monkeypatch):
@@ -9242,3 +9340,54 @@ def test_the_threats_md_plan_refuses_an_agp_plan_that_was_not_made_over_this_run
         write_phase1(h, "0" * 64 if case == "another-baseline" else None)
     res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s" % case)
     assert "agp.json" in res.err and not (h.build / "current.json").exists()
+
+
+# ---- the plan's pins of the re-assessment pass (pr2 §7a; a run with a baseline)
+
+
+def over_baseline(stage, cli, tmp_path, monkeypatch):
+    """A ``threats-md`` run over a usable baseline, with the Phase 1 files and the pass's two, not yet planned: ``(run, baseline digest)``."""
+    path = put_baseline(tmp_path, baseline_with_tables())
+    monkeypatch.chdir(tmp_path)
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    manifest = sections_manifest(resolved=["S-9"])
+    manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
+    write_sections(h, manifest)
+    write_phase1(h, sha256_of(path))
+    write_reassess(h, sha256_of(path))
+    return h, sha256_of(path)
+
+
+@pytest.mark.parametrize("name", ["plan", "checked"])
+def test_the_threats_md_plan_pins_the_passs_files_and_reconcile_holds_them_to_that(stage, cli, tmp_path, monkeypatch, name):
+    h, _ = over_baseline(stage, cli, tmp_path, monkeypatch)
+    needs(h.plan_cli(), 0, "plan --stage threats-md, over a baseline")
+    inputs = h.plan_json()["inputs"]
+    for pinned, filename in (("reassess_plan", "plan.json"), ("reassess_checked", "checked.json")):
+        path = h.out / ".tachi-build" / "reassess" / filename
+        assert inputs[pinned] == {"path": str(path), "sha256": sha256_of(path), "bytes": path.stat().st_size}, pinned
+    path = h.out / ".tachi-build" / "reassess" / ("%s.json" % name)
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    refused(h.reconcile(), "THREATS-MD", "reconcile after %s.json changed" % name)
+
+
+@pytest.mark.parametrize("name", ["plan", "checked"])
+@pytest.mark.parametrize("fault,code", [("missing", 1), ("refused", 2)])
+def test_the_threats_md_plan_exits_1_for_a_missing_file_of_the_pass_and_2_for_one_that_fails_its_loader(stage, cli, tmp_path, monkeypatch, name, fault, code):
+    h, _ = over_baseline(stage, cli, tmp_path, monkeypatch)
+    path = h.out / ".tachi-build" / "reassess" / ("%s.json" % name)
+    if fault == "missing":
+        path.unlink()
+    else:
+        path.write_text("{}", encoding="utf-8")
+    refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s.json %s" % (name, fault), code=code)
+    assert not (h.build / "current.json").exists()
+
+
+@pytest.mark.parametrize("name", ["plan", "checked"])
+def test_the_threats_md_plan_refuses_a_file_of_the_pass_that_was_made_over_another_baseline(stage, cli, tmp_path, monkeypatch, name):
+    h, digest = over_baseline(stage, cli, tmp_path, monkeypatch)
+    path = h.out / ".tachi-build" / "reassess" / ("%s.json" % name)
+    path.write_text(path.read_text(encoding="utf-8").replace(digest, ANOTHER_DIGEST), encoding="utf-8")
+    res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s.json of another baseline" % name)
+    assert "reassess/%s.json" % name in res.err and not (h.build / "current.json").exists()

@@ -221,6 +221,13 @@ on:
       - tests/scripts/test_pattern_synthesis.py       # F-488 (T057) — synthesis through the rules module
       - tests/scripts/test_pattern_classification_rules.py   # F-488 (T057) — the rule table's invariants
       - tests/scripts/fixtures/pattern_synthesis/**   # F-488 (T057) — test_pattern_synthesis.py's architectures
+      # --- Feature 488, PR 2 (T070): two more modules for the same two jobs,
+      #     and the ADR that PR 2's drift checks read. The modules' other inputs
+      #     match entries above: scripts/*.py, schemas/**, the agents, skills and
+      #     adapters, and the large_arch fixtures ---
+      - tests/scripts/test_likelihood_rubric.py       # F-488 (T052) — the likelihood rubric's drift checks and advisory
+      - tests/scripts/test_reassessment_pass.py       # F-488 (T062) — the re-assessment pass
+      - docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md   # F-488 (T070) — PR 2's drift checks (input)
   push:
     branches: [main]
     paths: *fidelity_paths
@@ -386,6 +393,8 @@ jobs:
             tests/scripts/test_maestro_rules.py \
             tests/scripts/test_pattern_synthesis.py \
             tests/scripts/test_pattern_classification_rules.py \
+            tests/scripts/test_likelihood_rubric.py \
+            tests/scripts/test_reassessment_pass.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \
@@ -445,6 +454,8 @@ jobs:
             tests/scripts/test_maestro_rules.py \
             tests/scripts/test_pattern_synthesis.py \
             tests/scripts/test_pattern_classification_rules.py \
+            tests/scripts/test_likelihood_rubric.py \
+            tests/scripts/test_reassessment_pass.py \
             tests/scripts/test_render_risk_scores.py \
             tests/scripts/test_render_compensating_controls.py \
             tests/scripts/test_threats_md_join.py \

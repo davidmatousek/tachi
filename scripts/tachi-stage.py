@@ -19,7 +19,9 @@ isn't, never from an agent's reply (ADR-050 D3, D4, D6; ``contracts/cli.md``).
     python3 scripts/tachi-stage.py id-mark   --threats FILE (--baseline FILE | --no-baseline)
     python3 scripts/tachi-stage.py layers    --out DIR (--baseline FILE | --no-baseline)
     python3 scripts/tachi-stage.py reassess-plan --out DIR --baseline FILE
+    python3 scripts/tachi-stage.py reassess-check --out DIR --baseline FILE
     python3 scripts/tachi-stage.py watch     --out DIR DSP [DSP ...]
+    python3 scripts/tachi-stage.py watch     --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]
 
 Each command prints one JSON object on stdout and errors on stderr, in D4's four-line form (``TACHI <STAGE>
 FAILED``, the batch or agent, ``Remedy:``, ``Kept for diagnosis:``). The exit codes are D4's:
@@ -81,18 +83,23 @@ PR 2 adds four stages and two modes (``contracts/cli.md``; ``contracts/part-file
 ``layers`` (F-488; ``contracts/pr2-detection.md`` sections 2, 3 and 12) runs after Phase 1's two files and before any brief. It assigns each
 component of the inventory its MAESTRO layer and plans the ``AGP-`` findings from the inventory, the baseline ``threats.md`` and the two
 copies of the architecture file, through ``tachi_maestro_rules``, and writes ``phase1/layers.json`` and ``phase1/agp.json``. The ``threats-md``
-plan pins both and the inventory as inputs.
+plan pins both and the inventory as inputs, and on a run with a baseline ``reassess/plan.json`` and ``reassess/checked.json`` too.
 
 ``reassess-plan`` (pr2 sections 5 and 12) runs on a run with a baseline, once Phase 2's records are complete. It decides by code which carried
 findings the changes of the architecture file can affect, and writes ``reassess/plan.json`` (IDs, routes and line numbers) and then one input for
 each agent that re-assesses them, ``reassess/inputs/<route>.json``, with the carried text marked as data.
+
+``reassess-check`` (pr2 sections 5, 7a and 12) runs after the pass, and on a run with a baseline even when nothing was dispatched. It holds each
+agent's return, ``reassess/returns/<route>.json``, to the plan, one verdict at a time, and writes ``reassess/checked.json``: one outcome for every
+open baseline finding, which code decides. A return that can't be used leaves its findings unassessed and never fails the run.
 
 ``watch`` is Phase 2's bound (ADR-050 D6; ``contracts/threat-model-records.md``, "The watch"). The orchestrator starts one in the
 background with each wave of threat-agent dispatches, naming the wave's dispatch IDs. It looks every ``WATCH_POLL_SECONDS`` for each
 dispatch's record under ``--out``, and exits 0 once every one has it, or exits 3 when ``WATCH_SECONDS`` have passed on the monotonic clock,
 printing the IDs that have none, so a dispatch whose agent never returns can't hold the run for good. It writes nothing, not even a stage
 record: the orchestrator writes each timed-out dispatch's record from that exit. The deadline is a constant and not an adopter setting, and
-:func:`watch`'s ``seconds`` and ``poll`` arguments are the one way a test sets a smaller one.
+:func:`watch`'s ``seconds`` and ``poll`` arguments are the one way a test sets a smaller one. ``watch --pass reassess`` (pr2 section 5) waits the same way for
+the return file of each route it names, at ``WATCH_SECONDS_REASSESS``, and with ``--retry`` for each retry file.
 
 Everything the batch commands write sits under ``--out``, and every path under it is recomputed from ``--out``, the
 stage and allow-listed IDs by ``tachi_parts``' layout builders, never read from a file, except the plan's
@@ -118,7 +125,7 @@ import stat
 import time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 if __name__ == "__main__":  # pragma: no cover  (a process alone shows it: test_write_confinement.py)
     sys.dont_write_bytecode = True  # no bytecode cache for the local imports below (ADR-049 D8)
@@ -1271,29 +1278,34 @@ def _threats_md_baseline(stage: str, source: Optional[str]) -> tuple:
     return {"baseline_threats": _input_entry(stage, path, raw)}, {"baseline_dir": os.fspath(resolution.run_dir)}, False
 
 
-# The files that ``layers`` and the orchestrator leave under ``.tachi-build/phase1/`` for the joiner, by their name among the plan's inputs (pr2 §7a).
-_PHASE1_PINS = (("layers", "layers.json", tp.LAYERS_SCHEMA, "the layer assignments"),
-                ("inventory", "inventory.json", tp.INVENTORY_SCHEMA, "the Phase 1 inventory"),
-                ("agp_plan", "agp.json", tp.AGP_PLAN_SCHEMA, "the AGP- plan"))
+# The files that the run leaves under ``.tachi-build/`` for the joiner, by their name among the plan's inputs (pr2 §7a). Every run pins the three of
+# Phase 1; a run with a baseline pins the re-assessment pass's two beside them. Each entry: name, directory, file, schema, what it is, and how to remake it.
+_PHASE1_PINS = (("layers", "phase1", "layers.json", tp.LAYERS_SCHEMA, "the layer assignments", "layers"),
+                ("inventory", "phase1", "inventory.json", tp.INVENTORY_SCHEMA, "the Phase 1 inventory", "layers"),
+                ("agp_plan", "phase1", "agp.json", tp.AGP_PLAN_SCHEMA, "the AGP- plan", "layers"))
+_PASS_PINS = (("reassess_plan", "reassess", "plan.json", tp.REASSESS_PLAN_SCHEMA, "the re-assessment plan", "reassess-plan"),
+              ("reassess_checked", "reassess", "checked.json", tp.REASSESS_CHECKED_SCHEMA, "the checked outcomes", "reassess-check"))
 
 
-def _phase1_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """The three Phase 1 files as digest-checked inputs of a ``threats-md`` plan: exit 1 when one is missing, 2 when it fails its loader.
+def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """The run's files as digest-checked inputs of a ``threats-md`` plan: exit 1 when one is missing, 2 when it fails its loader.
 
-    ``agp.json`` must be planned over the baseline that ``baseline`` pins (``baseline_threats``), and over none when the manifest names no ``source``
-    (pr2 §7a). A baseline that isn't pinned, so that the plan takes the full form, is not compared.
+    A run has a baseline when the manifest names a ``source``, whether or not that file can be used. A file that holds a ``baseline_sha256`` must have
+    been made over the baseline that ``baseline`` pins (``baseline_threats``), and ``agp.json`` over none when there is no ``source`` (pr2 §7a). A
+    baseline that isn't pinned, so that the plan takes the full form, is not compared.
     """
     inputs: Dict[str, Dict[str, Any]] = {}
-    documents: Dict[str, Dict[str, Any]] = {}
-    for name, filename, schema, what in _PHASE1_PINS:
-        path = os.path.join(out, tp.BUILD_DIR, "phase1", filename)
-        documents[name] = _read_document(stage, path, out, schema, what)
-        inputs[name] = _input_entry(stage, path)
-    planned = documents["agp_plan"]["baseline_sha256"]
     pinned = baseline.get("baseline_threats")
-    if (pinned is not None and planned != pinned["sha256"]) or (source is None and planned is not None):
-        raise StageError(2, stage, "phase1/agp.json was not planned over this run's baseline",
-                         "run tachi-stage.py layers again with this run's baseline, then plan")
+    for name, directory, filename, schema, what, command in _PHASE1_PINS + (_PASS_PINS if source is not None else ()):
+        path = os.path.join(out, tp.BUILD_DIR, directory, filename)
+        document = _read_document(stage, path, out, schema, what)
+        inputs[name] = _input_entry(stage, path)
+        if "baseline_sha256" not in document:
+            continue
+        made_over = document["baseline_sha256"]
+        if (pinned is not None and made_over != pinned["sha256"]) or (source is None and made_over is not None):
+            raise StageError(2, stage, "%s/%s was not made over this run's baseline" % (directory, filename),
+                             "run tachi-stage.py %s again with this run's baseline, then plan" % command)
     return inputs
 
 
@@ -1312,7 +1324,8 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
     ``baseline_threats``, its directory is ``refs.baseline_dir``, and ``params.full_form`` says whether every carried row must be written in full (a baseline
     that can't be used). Every wave entry carries it.
 
-    ``phase1/layers.json``, ``phase1/inventory.json`` and ``phase1/agp.json`` are inputs too (``_phase1_pins``, pr2 §7a).
+    ``phase1/layers.json``, ``phase1/inventory.json`` and ``phase1/agp.json`` are inputs too, and with a baseline ``reassess/plan.json`` and
+    ``reassess/checked.json`` (``_run_pins``, pr2 §7a).
     """
     path = os.path.join(out, tp.BUILD_DIR, "sections.json")
     manifest = _read_document(stage, path, out, tp.SECTIONS_SCHEMA, "the section manifest")
@@ -1332,7 +1345,7 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
     sections = _input_entry(stage, path)
     source = manifest["frontmatter"]["baseline"]["source"]
     pinned, refs, full_form = _threats_md_baseline(stage, source)
-    inputs = dict(pinned, sections=sections, **_phase1_pins(stage, out, source, pinned))
+    inputs = dict(pinned, sections=sections, **_run_pins(stage, out, source, pinned))
     return _write_plan(stage, out, inputs, refs, None, dict(params, full_form=full_form), None, batches, snapshot=False)
 
 
@@ -1695,13 +1708,14 @@ def _tree_result(out: str, plan_id: str, entry: Dict[str, Any], batch_input: Dic
     return None if invalid is None else tp.PartResult("invalid", invalid)
 
 
-def _baseline_hold(result: tp.PartResult, batch_input: Dict[str, Any], rows: Dict[str, Dict[str, Dict[str, str]]]) -> tp.PartResult:
+def _baseline_hold(result: tp.PartResult, batch_input: Dict[str, Any], rows: Dict[str, Dict[str, Dict[str, str]]],
+                   outcomes: Optional[Dict[str, Dict[str, Any]]] = None) -> tp.PartResult:
     """A valid ``threats-md`` part held to the baseline that its plan pins (part-files.md, "Carried rows by reference"): ``invalid`` for the first item with
     no usable baseline row in the reference form, or in the full form with a copied cell that differs from a usable row's (``tachi_parts.baseline_problem``),
-    so the batch is retried with the same units, and the part as it was otherwise."""
+    so the batch is retried with the same units, and the part as it was otherwise. ``outcomes`` is the pinned ``checked.json``'s, whose cells are exempt."""
     table = batch_input["units"][0]["section"] if batch_input["units"] else None
     for item in result.part["items"] if table in tp.THREATS_MD_REFERENCE_KEYS else ():
-        problem = tp.baseline_problem(item, table, rows)
+        problem = tp.baseline_problem(item, table, rows, outcomes)
         if problem is not None:
             return tp.PartResult("invalid", problem)
     return result
@@ -1715,10 +1729,11 @@ def _reference_hold(stage: str, result: tp.PartResult, batch_input: Dict[str, An
     return tp.PartResult("invalid", "references does not give the check value of each reference file that the batch input names")
 
 
-def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], rows: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None) -> tp.PartResult:
+def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], rows: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None,
+                outcomes: Optional[Dict[str, Dict[str, Any]]] = None) -> tp.PartResult:
     """A batch's part for its current attempt, read as D3 reads it. A part of PR 2's three batch stages is valid only against its batch input's units, and every
     part is held to the reference files of its batch (``_reference_hold``), so the input is read too. A ``trees`` batch whose part is valid is held to its tree files (``_tree_result``), and a ``threats-md`` batch to the baseline's
-    rows (``_baseline_hold``, given ``rows``)."""
+    rows (``_baseline_hold``, given ``rows`` and ``outcomes``)."""
     batch_input = _batch_input(stage, out, plan["plan_id"], entry)
     result = tp.read_part(tp.part_path(out, stage, plan["plan_id"], entry["batch_id"], entry["attempt"]), out,
                           plan["plan_id"], entry["batch_id"], stage, plan["agent_type"], entry["finding_ids"], batch_input["units"])
@@ -1727,7 +1742,7 @@ def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any
     if stage == TREES and result.state == "done":
         return _tree_result(out, plan["plan_id"], entry, batch_input) or result
     if stage == THREATS_MD and result.state == "done" and rows is not None:
-        return _baseline_hold(result, batch_input, rows)
+        return _baseline_hold(result, batch_input, rows, outcomes)
     return result
 
 
@@ -1801,12 +1816,16 @@ def reconcile_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     exhausted = []
     rows = tp.baseline_rows(tpar, tp.plan_input_bytes(stage, plan["inputs"]["baseline_threats"], "baseline_threats", tp.plan_dir(out, stage, plan_id))
                             if "baseline_threats" in plan["inputs"] else None) if stage == THREATS_MD else None  # the pinned version, read once
+    outcomes = None
+    if stage == THREATS_MD and "reassess_checked" in plan["inputs"]:  # the pinned ``checked.json``, which the plan's loader has already accepted
+        raw = tp.plan_input_bytes(stage, plan["inputs"]["reassess_checked"], "reassess_checked", tp.plan_dir(out, stage, plan_id))
+        outcomes = tp.load_json_text(raw.decode("utf-8"))["outcomes"]
     problems: Dict[str, str] = {}  # what was wrong with the attempt just judged, by the ID of each batch that now waits for a retry
     for entry in list(plan["batches"]):  # a snapshot: children inserted below wait for the next reconcile
         if entry["state"] == "split":
             continue
         if entry["state"] != "failed":
-            result = _read_batch(stage, out, plan, entry, rows)
+            result = _read_batch(stage, out, plan, entry, rows, outcomes)
             if result.state == "done":
                 entry["state"] = "done"
                 continue
@@ -1986,7 +2005,10 @@ def close_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     Any warning or undeclared path makes the status ``success-with-warnings`` and the exit 5. Nothing is moved or restored, and nothing is written until
     every check has passed, so a ``close`` that exits 2 leaves no success record.
 
-    Prints ``{record, warnings, undeclared_paths}``: the record's path, and its own two lists, so the command prints them on exit 5 without reading it (S1P-A50).
+    The record also takes ``provenance.json``'s ``advisories`` when it has any, and no status counts them (Feature 488, pr2 section 8).
+
+    Prints ``{record, warnings, undeclared_paths}``: the record's path, and its own two lists, so the command prints them on exit 5 without reading it (S1P-A50),
+    and ``advisories`` when the record has them.
     """
     if stage != THREAT_MODEL:
         raise StageError(2, stage, "close takes the threat-model stage only", "pass --stage threat-model")
@@ -2020,9 +2042,12 @@ def close_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     record = tp.stage_record(stage, out, plan, tp.input_digest({"sources": sources, "params": plan["params"], "items": [], "fragments": []}),
                              dict(provenance["counts"]), outputs, _cap_warnings(warnings + undeclared_warnings), undeclared)
     record["batches"] = dict(provenance["batches"])  # Phase 2's six counts: the plan has no batch of its own
+    notes = {"advisories": provenance["advisories"]} if "advisories" in provenance else {}
+    record.update(notes)
     record_path = tp.stage_record_path(out, stage, plan_id)
     _write_document(stage, record_path, record, tp.STAGE_RECORD_SCHEMA, tp.validate_stage_record)
-    return (5 if record["status"] == "success-with-warnings" else 0), {"record": record_path, "warnings": record["warnings"], "undeclared_paths": record["undeclared_paths"]}
+    printed = dict({"record": record_path, "warnings": record["warnings"], "undeclared_paths": record["undeclared_paths"]}, **notes)
+    return (5 if record["status"] == "success-with-warnings" else 0), printed
 
 
 def _accepted_parts(stage: str, out: str, plan: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -2774,12 +2799,140 @@ def reassess_plan(out: Any, baseline: Any) -> Dict[str, Any]:
 
 
 # =============================================================================
+# reassess-check (F-488; contracts/pr2-detection.md sections 5, 7a and 12)
+# =============================================================================
+
+def _return_path(out: str, route: str, retry: bool = False) -> str:
+    return os.path.join(out, tp.BUILD_DIR, "reassess", "returns", route + (".retry" if retry else "") + ".json")
+
+
+def _route_return(out: str, route: str) -> tuple:
+    """A route's reply as ``(verdict entries, None)``, or ``(None, why not)``: ``failed``, ``timed_out`` or ``invalid`` (pr2 section 5).
+
+    The retry file is read in place of a first file that says ``failed`` or ``timed_out``, or isn't there, which counts as ``failed``. A file that
+    can't be loaded or names another route, and a reply with no end marker or whose text isn't a ``tachi.verdicts/1`` object, is ``invalid``.
+    """
+    reason = "failed"
+    for retry in (False, True):
+        try:
+            found = tp.read_document(_return_path(out, route, retry), out, tp.REASSESS_RETURN_SCHEMA)
+            if found["route"] != route:
+                return None, "invalid"
+            if found["outcome"] != "returned":
+                reason = found["outcome"]
+                continue
+            if not found["end_marker"]:
+                return None, "invalid"
+            return tp.validate_verdicts(tp.load_json_text(found["text"]))["verdicts"], None
+        except tp.PartError as exc:
+            if exc.kind != "missing":
+                return None, "invalid"
+    return None, reason
+
+
+def _checked_component(cell: str, here: Dict[str, str], to_now: Dict[str, str]) -> str:
+    """The ``component`` of an outcome (pr2 section 7a): this run's name for the baseline's cell, else the cell, and an em dash for a cell that is
+    blank or that ``closed_string`` refuses (ruling 30)."""
+    try:
+        usable = tp.closed_string(cell, "component").strip()
+    except tp.PartError:
+        usable = ""
+    if not usable:
+        return "\u2014"
+    name = to_now.get(rules.name_key(cell), cell)
+    return here.get(rules.name_key(name), name)
+
+
+def reassess_check(out: Any, baseline: Any) -> Dict[str, Any]:
+    """Write ``reassess/checked.json``, one outcome for every open baseline finding, and return what ``reassess-check`` prints (pr2 sections 5, 7a
+    and 12).
+
+    Code decides each outcome, in this order: the finding's component was removed, ``agp.json`` resolved it, its candidate has a valid verdict,
+    else it is unchanged. A candidate without one, and a finding that the plan left out, is also listed as unassessed, with why. A ``changed``
+    verdict whose fields all equal the baseline's is unchanged. ``reassess/plan.json`` and ``phase1/agp.json`` must have been made over this
+    same baseline. No return fails the run.
+    """
+    stage = THREAT_MODEL
+    out = _out_dir(stage, out)
+    build = os.path.join(out, tp.BUILD_DIR)
+    plan = _read_document(stage, os.path.join(build, "reassess", "plan.json"), out, tp.REASSESS_PLAN_SCHEMA, "the re-assessment plan")
+    agp = _read_document(stage, os.path.join(build, "phase1", "agp.json"), out, tp.AGP_PLAN_SCHEMA, "the AGP- plan")
+    inventory = _read_document(stage, os.path.join(build, "phase1", "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
+    path = _baseline_file(stage, baseline)
+    raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
+    digest = tp.sha256_hex(raw)
+    for name, document in (("phase1/agp.json", agp), ("reassess/plan.json", plan)):
+        if document["baseline_sha256"] != digest:
+            raise StageError(2, stage, "%s was not made over this baseline" % name, "name the baseline that layers and reassess-plan were given")
+
+    unassessed = {entry["finding_id"]: entry["reason"] for entry in plan["left_out"]}
+    verdicts: Dict[str, Dict[str, Any]] = {}
+    ignored = 0
+    for dispatch in plan["dispatches"]:
+        mine = [entry for entry in plan["candidates"] if entry["route"] == dispatch["route"]]
+        entries, reason = _route_return(out, dispatch["route"])
+        if entries is None:
+            unassessed.update({candidate["finding_id"]: reason for candidate in mine})
+            continue
+        given: Dict[str, list] = {candidate["finding_id"]: [] for candidate in mine}
+        for entry in entries:
+            finding = entry.get("finding_id") if isinstance(entry, dict) else None
+            finding = tp.canonical_finding_id(finding) if tp.id_matches("finding", finding) else None
+            if finding in given:
+                given[finding].append(entry)
+            else:
+                ignored += 1
+        for candidate in mine:
+            found = given[candidate["finding_id"]]
+            if len(found) == 1 and tp.verdict_problem(found[0], candidate) is None:
+                verdicts[candidate["finding_id"]] = found[0]
+            else:
+                unassessed[candidate["finding_id"]] = "invalid"
+
+    opened = _baseline_open(raw, text)
+    here = {rules.name_key(component["name"]): component["name"] for component in inventory["components"]}
+    to_now = {rules.name_key(entry["from"]): entry["to"] for entry in plan["renames"]}
+    removed = {rules.name_key(name) for name in plan["removed"]}
+    resolved_agp = {entry["id"]: entry for entry in agp["resolved"]}
+    outcomes: Dict[str, Dict[str, Any]] = {}
+    updated: List[Dict[str, str]] = []
+    for finding in sorted(opened, key=tp.finding_sort_key):
+        outcome = outcomes[finding] = {"outcome": "unchanged", "component": _checked_component(opened[finding]["component"], here, to_now)}
+        verdict = verdicts.get(finding)
+        if rules.name_key(opened[finding]["component"]) in removed:
+            outcome["outcome"] = "resolved:component-removed"
+        elif finding in resolved_agp:
+            entry = resolved_agp[finding]
+            outcome["outcome"] = "resolved:agp-conditions"
+            outcome["cause"] = {"kind": entry["cause"], "condition": entry["condition"], "state": agp["facts"]["state"],
+                                "lines": agp["facts"]["changed_lines"]}
+        elif verdict is not None and verdict["verdict"] == "no-longer-applies":
+            outcome.update(outcome="resolved:verdict", reason=verdict["reason"], cause=verdict["cause"])
+        elif verdict is not None and verdict["verdict"] == "changed":
+            row = opened[finding]["row"]
+            if any(row[key] != value for key, value in verdict["fields"].items()):
+                outcome.update(outcome="updated", fields=verdict["fields"], reason=verdict["reason"])
+                merged = dict(row, **verdict["fields"])
+                updated.append({"finding_id": finding, "risk_level": tp.risk_level(merged["likelihood"], merged["impact"])})
+
+    document = {"schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": digest, "ignored": ignored, "outcomes": outcomes,
+                "unassessed": [{"finding_id": finding, "reason": unassessed[finding]} for finding in sorted(unassessed, key=tp.finding_sort_key)]}
+    _write_document(stage, os.path.join(build, "reassess", "checked.json"), document, tp.REASSESS_CHECKED_SCHEMA, tp.validate_reassess_checked)
+    counts = collections.Counter(outcome["outcome"] for outcome in outcomes.values())
+    return {"counts": {name: counts[name] for name in tp.REASSESS_OUTCOMES}, "updated": updated,
+            "resolved": [finding for finding, outcome in outcomes.items() if outcome["outcome"].startswith("resolved:")],
+            "renames": plan["renames"], "unassessed": len(unassessed)}
+
+
+# =============================================================================
 # watch (Phase 2's bound; ADR-050 D6, S1P-PM9; contracts/threat-model-records.md, "The watch")
 # =============================================================================
 
 # The deadline is 90 minutes, about four times the longest working child that a live run measured (ADR-050 D6). It is a constant and not an adopter
 # setting: a test sets a smaller one only through ``watch``'s arguments, and the live demonstration (T160) changes this one line in an installed copy.
 WATCH_SECONDS = 5400
+# The re-assessment pass's deadline (pr2 section 5, P-7): provisional, until a live run's dispatch durations are in.
+WATCH_SECONDS_REASSESS = 1800
 WATCH_POLL_SECONDS = 5
 WATCH_STAGE = "threat-model"  # the banner of its refusals: Phase 2 belongs to the run-level stage
 
@@ -2824,16 +2977,37 @@ def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS, poll: flo
     ``watch`` has no exit 1.
     """
     out = _out_dir(WATCH_STAGE, out, missing_code=2)
-    ids = _watch_ids(dispatch_ids)
+    return _wait(_watch_ids(dispatch_ids), lambda dispatch_id: _recorded(out, dispatch_id), seconds, poll)
+
+
+def _wait(names: List[str], there: Callable[[str], bool], seconds: float, poll: float) -> tuple:
+    """Look for every one of ``names`` until ``there`` finds them all, or ``seconds`` have passed: ``watch``'s ``(code, printed)``."""
     deadline = time.monotonic() + seconds
     while True:
-        pending = [dispatch_id for dispatch_id in ids if not _recorded(out, dispatch_id)]
+        pending = [name for name in names if not there(name)]
         if not pending:
             return 0, {"status": "done", "pending": []}
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return 3, {"status": "timed-out", "pending": pending}
         time.sleep(min(poll, remaining))
+
+
+def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = WATCH_SECONDS_REASSESS, poll: float = WATCH_POLL_SECONDS) -> tuple:
+    """``watch`` for the re-assessment pass (pr2 section 5): wait for each route's return file, or with ``retry`` its retry file.
+
+    ``routes`` are names of ``tachi_maestro_rules.ROUTE_NAMES``, at least one and none twice, else exit 2. A file counts as a dispatch's record
+    does: a regular file with no link on the way down from ``out``. It is never opened, and nothing is written.
+    """
+    out = _out_dir(WATCH_STAGE, out, missing_code=2)
+    names = list(routes)
+    if not names:
+        raise StageError(2, WATCH_STAGE, "watch --pass reassess takes at least one route name", "name the routes of the pass's dispatches")
+    for position, value in enumerate(names):
+        if value not in maestro.ROUTE_NAMES or value in names[:position]:
+            raise StageError(2, WATCH_STAGE, "%s is not a route name, or is named twice" % repr(value)[:60],
+                             "name each route once, as reassess-plan printed it, such as spoofing")
+    return _wait(names, lambda route: tp.path_guard_problem(_return_path(out, route, retry), out) is None, seconds, poll)
 
 
 # =============================================================================
@@ -2901,6 +3075,11 @@ def _run_reassess_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_reassess_check(args: argparse.Namespace) -> int:
+    _emit(reassess_check(args.out, args.baseline))
+    return 0
+
+
 def _run_baseline_index(args: argparse.Namespace) -> int:
     for line in baseline_index(args.baseline):
         sys.stdout.write(json.dumps(line, separators=(",", ":")) + "\n")
@@ -2908,7 +3087,12 @@ def _run_baseline_index(args: argparse.Namespace) -> int:
 
 
 def _run_watch(args: argparse.Namespace) -> int:
-    code, printed = watch(args.out, args.dispatch_ids)
+    if args.pass_name is not None:
+        code, printed = watch_reassess(args.out, args.names, args.retry)
+    elif args.retry:
+        raise StageError(2, WATCH_STAGE, "--retry goes with --pass reassess alone", "drop --retry, or add --pass reassess")
+    else:
+        code, printed = watch(args.out, args.names)
     _emit(printed)
     return code
 
@@ -2980,13 +3164,20 @@ def _build_parser() -> argparse.ArgumentParser:
     again.add_argument("--baseline", required=True, help="the baseline run's threats.md, the one that layers was given")
     again.set_defaults(run=_run_reassess_plan)
 
+    decide = commands.add_parser("reassess-check", help="decide every carried finding's outcome from the plan and the agents' returns, after the pass")
+    decide.add_argument("--out", required=True, help="the run's output directory, which holds reassess-plan's plan and the returns")
+    decide.add_argument("--baseline", required=True, help="the baseline run's threats.md, the one that layers was given")
+    decide.set_defaults(run=_run_reassess_check)
+
     index = commands.add_parser("baseline-index", help="print one JSON line for each finding of a baseline threats.md, with no threat or mitigation text")
     index.add_argument("--baseline", required=True, help="the baseline run's threats.md, which is only read")
     index.set_defaults(run=_run_baseline_index)
 
-    waiting = commands.add_parser("watch", help="wait until every dispatch of a Phase 2 wave has its record, or the deadline passes")
-    waiting.add_argument("--out", required=True, help="the run's output directory; the records are looked for under it, and nothing is written")
-    waiting.add_argument("dispatch_ids", nargs="*", metavar="DSP", help="the wave's dispatch IDs, 1 to 16 of them, such as dsp-001")
+    waiting = commands.add_parser("watch", help="wait until every dispatch of a wave has its record or return, or the deadline passes")
+    waiting.add_argument("--out", required=True, help="the run's output directory; the files are looked for under it, and nothing is written")
+    waiting.add_argument("--pass", dest="pass_name", choices=("reassess",), help="wait for the re-assessment pass's returns, not Phase 2's records")
+    waiting.add_argument("--retry", action="store_true", help="with --pass: wait for the retry wave's return files")
+    waiting.add_argument("names", nargs="*", metavar="DSP_OR_ROUTE", help="the wave's dispatch IDs, 1 to 16 of them, such as dsp-001; with --pass, its route names")
     waiting.set_defaults(run=_run_watch)
     return parser
 

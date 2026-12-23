@@ -1,0 +1,47 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "architecture_warning": null,
+  "batch_size": null,
+  "batches": [],
+  "created_utc": "2026-11-23T09:45:00Z",
+  "inputs": {
+    "agp_plan": {
+      "bytes": 324,
+      "path": "/synthetic-case/run/.tachi-build/phase1/agp.json",
+      "sha256": "94eae6f26832a3bf50c348601a02dd2b95e7c02ce3e2a9dfc8a4370dd457c34b"
+    },
+    "baseline_threats": {
+      "bytes": 15058,
+      "path": "/synthetic-case/baseline/threats.md",
+      "sha256": "42237b303ca69bc7698558a4e30a974ae8a41fe59705a0fae62b47a489201986"
+    },
+    "reassess_checked": {
+      "bytes": 4189,
+      "path": "/synthetic-case/run/.tachi-build/reassess/checked.json",
+      "sha256": "687399f269f9e5fd82c091c91efa04735a9e011942d3ca40daf27c7c401f4edf"
+    },
+    "reassess_plan": {
+      "bytes": 4687,
+      "path": "/synthetic-case/run/.tachi-build/reassess/plan.json",
+      "sha256": "6171766d3af98305492d4b9c24bf4d7d0b7d0f1099edcf1cf7db1f6d9e12b391"
+    }
+  },
+  "out_snapshot": null,
+  "params": {
+    "full_form": false,
+    "scoring_date": "2026-11-23"
+  },
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "preimage": {},
+  "refs": {
+    "baseline_dir": "/synthetic-case/baseline"
+  },
+  "retry_budget": {
+    "limit": 0,
+    "used": 0
+  },
+  "schema": "tachi.plan/1",
+  "stage": "threats-md",
+  "tachi_version": "4.48.5",
+  "unit_count": 0
+}

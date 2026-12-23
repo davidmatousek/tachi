@@ -1,0 +1,33 @@
+{
+  "baseline_sha256": "4be3129f29c51db627c50a01a7ebad8b8a72ee219c609a89b6d64ecf3aea8873",
+  "cells": {
+    "AGP-1": {
+      "component": "worker-2",
+      "impact": "MEDIUM",
+      "likelihood": "MEDIUM",
+      "mitigation": "Monitor combined activity across agents, set aggregate budgets for groups of workers and separate the channels that agents can use to coordinate. Recommended controls: behavioural baselining of the collective agent system and alerts on coordinated bursts.",
+      "owasp_reference": "ASI-07",
+      "risk_level": "Medium",
+      "threat": "Worker agents coordinate through the shared message bus and memory so that each stays under its individual limits while together they exceed the authority intended for any one of them, and no single-agent control observes the combined behaviour. The weakness sits at layer Agent Framework of the stack, so every workflow that depends on work orders and route candidates inherits the exposure. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
+    }
+  },
+  "facts": {
+    "changed_lines": [
+      -40,
+      -41,
+      -42,
+      -43,
+      -44
+    ],
+    "state": "changed"
+  },
+  "kept": [],
+  "new": [
+    {
+      "id": "AGP-1",
+      "pattern": "agent_collusion"
+    }
+  ],
+  "resolved": [],
+  "schema": "tachi.agp-plan/1"
+}

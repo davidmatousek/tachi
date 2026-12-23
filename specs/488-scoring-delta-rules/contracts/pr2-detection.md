@@ -70,6 +70,19 @@ The build lanes raised these readings. Each is folded into the section it names.
 41. **A carried `AGP-` row's pattern when no baseline is pinned (§3, §4): an em dash, accepted. No new key.** A run gets that far with an unpinned baseline because its Section 7 isn't a table that reads. `layers` reads the pattern through the reader of ruling 42, which gives nothing for such a file, so a key in `agp.json` would hold `none`. The cost is one possible repeat: `layers` may plan a new `AGP-` finding for a pattern that the old row had. The new row holds its pattern, so later runs add no more.
 42. **A carried `AGP-` pattern when Section 7 has no Pattern column (§2, §3): from the baseline's Section 4b,** through one reader that `layers` and the joiner share. The duplicates were wrong by FR-20, and not rare: every shipped model that has an `AGP-` finding has a Section 7 without that column, and holds the pattern in Section 4b. It lands in W1′, because both callers are new in this wave. Measured with the rule below: `maestro-reference` as a baseline of a multi-agent architecture keeps AGP-1 to AGP-3 and plans none.
 
+## W2′ rulings (2026-12-23, Accepted by the architect)
+
+The build lanes raised these readings. Each is folded into the section it names.
+
+43. **A run with no `threats-md` plan is a provenance error (§9): accepted.** The joiner makes every `threats.md` that reaches the check, V3 included, so with no plan nothing proves an `AGP-` finding or a carried outcome. Every check scenario carries a plan. Measured: two F-374 drivers run the check on the unplanned `forms` scenario, and both now fail with this error: `test_runtime_floor_374.py`'s and `test_write_confinement.py`'s. They need the plan before W2′ integrates.
+44. **`reassess-check` reads `phase1/inventory.json` (§5): accepted.** §7a item 1's "this run's component name" needs it. It is pinned by the `threats-md` plan as well, so the joiner sees the same file.
+45. **A missing first return file counts as `failed`, so the retry file is read (§5): accepted.** A first file that is `invalid` is never replaced, because no retry follows it.
+46. **`close` prints `advisories` only when the record holds them (§8): accepted.** Its object is pinned by F-374 and is unchanged otherwise. The check's own stdout keeps the key always. `/tachi.threat-model` reads a missing key as no advisory.
+47. **A retry's Agent `description` is `<route> retry` (§5): accepted.** The first wave's is `<route>`, so a late notice of the first attempt can't pass for the retry.
+48. **A reference-form Section 4c item with no usable row is written again in full, and the joiner writes over its reason (§4, §7a): accepted, with one change.** A full-form Section 4c item is held to a usable baseline row, as a full-form UNCHANGED item is, in `component`, `threat` and `last_risk_level`, with no exemption, because Section 4c keeps the baseline's name. As built, `baseline_problem` accepts any full-form 4c item as written, so the orchestrator could re-word a resolved finding unseen. The change is in `tachi_parts.baseline_problem`.
+49. **No baseline means every status is NEW, and an UPDATED item's other cells are read back (§7a): accepted.** Both follow from §7a item 3: with no baseline, `outcomes` is empty, and the read-back exempts only what `checked.json` writes over.
+50. **`maestro_layer`'s text (§2): changed.** "Propagated passively through all downstream phases" is no longer true: the joiner writes the layer from `layers.json`, and readers take it from Section 1. `schemas/finding.yaml` and `finding-format-shared.md` say that code assigns it and that an agent doesn't set it. Text only: no enum changes, so no schema version bump.
+
 ## 1. `inventory.json`: `tachi.phase1-inventory/2` (P-5, FR-19)
 
 | Key | Change from `/1` |
@@ -115,6 +128,7 @@ A carried `AGP-` finding on a removed component (§5) isn't passed to `generate_
 - **`keyword`** is the list's keyword in lower case, without the `*` of a stem.
 - **The order** is the inventory's, with one entry for each component and none besides.
 - **The joiner** writes each `layer` into the components table and into every finding row on that component, carried rows included (OQ-5). The cell is `L3 — Agent Framework`: the ID, an em dash and the name in `tachi_parts.LAYER_NAMES` (§11), or `Unclassified`. A finding whose component isn't in the inventory gets `Unclassified`.
+- **The field's text** in `schemas/finding.yaml` and `finding-format-shared.md` says this: code assigns the layer in Phase 1, the joiner writes it, and an agent doesn't set it (ruling 50).
 
 ## 3. The rules module: `scripts/tachi_maestro_rules.py` (FR-17, FR-18, FR-20, P-6)
 
@@ -206,6 +220,8 @@ def route(finding_id: str, owasp_reference: str) -> str   # one agent name
 - An UPDATED item may also be in the reference form (the same keys). `_threats_md_item` accepts it, `baseline_item`/`baseline_problem` and the joiner's `_carry` fill it from the baseline row, and the joiner refuses (exit 2, §7a) a reference-form UPDATED item whose ID isn't `updated` in the pinned `checked.json`. A NEW finding is written in full. No UPDATED finding comes from Phase 2: only `checked.json` makes one (§7a).
 - **With `params.full_form`** (a baseline that the planner can't pin; ruling 18), every carried item is written in full, Section 4c's included. The joiner then takes the item's own cells where it would take the baseline row's (an item has no `pattern`; §3 says what a carried `AGP-` row gets), and every overlay, fixed text and check of §7a applies as it stands.
 - A Section 4c item may be in the reference form (`finding_id` only): `THREATS_MD_REFERENCE_KEYS` gains `resolved: ("finding_id",)`, and `_threats_md_item` accepts it without a `status` key (DX-1).
+  - One with no usable baseline row is refused by `reconcile` and written again in full, with `resolution_reason` `—`. The joiner writes over the reason of every 4c item whose outcome it holds (ruling 48).
+  - A full-form 4c item is held to a usable baseline row as a full-form UNCHANGED item is, in `component`, `threat` and `last_risk_level`, with no exemption. With no usable row, it is accepted as written.
 - **`sections.json`'s `rows`** loses `patterns`, `risk_by_layer` and `lifecycle`, so it has 11 keys.
 - **The joiner** fills the dropped cells and tables from `layers.json`, the rules module and the joined statuses.
 - **Generated `AGP-` rows** are written by the orchestrator from `phase1/agp.json` (§7a). The joiner checks them, and `open` is the manifest's alone.
@@ -313,11 +329,12 @@ On the watch's exit 3 it writes `outcome: "timed_out"` for each listed route sti
 **The deadline (P-7).**
 - `tachi-stage.py watch --pass reassess --out '<out>' <route> …` is a mode of D6's watch. It takes 1 to 14 route names from `tachi_maestro_rules.ROUTE_NAMES` (closed set; anything else exits 2). It polls `{out}/.tachi-build/reassess/returns/<route>.json` with the same path guard. It exits 0 when every route has its file, or 3 at `WATCH_SECONDS_REASSESS` (1800, on its own unannotated constant line). It writes nothing.
 - The orchestrator starts it in the background with the pass's single wave, exactly as Phase 2's watch is started.
-- The retry: one, for a `failed` or `timed_out` route, in a second wave with its own watch. The retry's return goes to `returns/<route>.retry.json`, so no file is rewritten; that wave's watch takes `--retry` and polls the `.retry.json` names. `reassess-check` reads a route's retry file in place of its first file when the first is `failed` or `timed_out`.
+- The retry: one, for a `failed` or `timed_out` route, in a second wave with its own watch. The retry's return goes to `returns/<route>.retry.json`, so no file is rewritten; that wave's watch takes `--retry` and polls the `.retry.json` names. `reassess-check` reads a route's retry file in place of its first file when the first is `failed` or `timed_out`, or missing, which counts as `failed` (ruling 45). A first file that is `invalid` is never replaced.
+- The first wave's Agent `description` is the route, and the retry's is `<route> retry`, so a late notice of the first attempt can't pass for the retry (ruling 47).
 - The pass's dispatches count toward D6's 16 in flight, including Phase 2 agents that timed out and may still be running.
 - `WATCH_SECONDS_REASSESS` is provisional. L6 logs each reassess dispatch's duration. A timeout, or a dispatch longer than half the deadline, re-amends it to at least twice the longest, rounded up to 15 minutes, before PR 2 merges (D6's rule, L-5).
 
-**`tachi-stage.py reassess-check <out>`** runs on every run with a baseline, also when there was no candidate. It reads `plan.json`, `phase1/agp.json`, the baseline `threats.md` (whose digest must be the plan's `baseline_sha256`) and the `returns/` files directly, and validates the returns against the plan:
+**`tachi-stage.py reassess-check <out>`** runs on every run with a baseline, also when there was no candidate. It reads `plan.json`, `phase1/agp.json`, `phase1/inventory.json` (for this run's component names, §7a item 1; ruling 44), the baseline `threats.md` (whose digest must be the plan's `baseline_sha256`) and the `returns/` files directly, and validates the returns against the plan:
 - Each verdict is validated on its own (M-7):
   - keys closed;
   - `finding_id` among the plan's candidates for that route;
@@ -446,7 +463,8 @@ Under the table, each only when it has an entry:
 
      In full: an ID with a `resolved:*` outcome is in `resolved`, and every other ID in `outcomes` is in `open`, with the status `UPDATED` for `updated` and `UNCHANGED` for `unchanged`. `resolved` holds no other ID. Every other open ID is `NEW`, and the `AGP-` ones among them are exactly `agp.new`'s. The message names the first IDs that disagree.
    - Only after that check does it append each `AGP-` finding's `Related:` line (§3).
-   - The exit-4 read-back exempts `component` for an ID whose `checked.json` `component` differs from the baseline's, and the overlaid fields for an `updated` ID.
+   - With no baseline, `outcomes` is empty, so every item's status must be `NEW` (exit 2 otherwise; ruling 49).
+   - The exit-4 read-back covers UNCHANGED and UPDATED items. It exempts `component` for an ID whose `checked.json` `component` differs from the baseline's, and the overlaid fields and `risk_level` for an `updated` ID. Every other carried cell equals the baseline's (ruling 49).
    - `reconcile`'s `baseline_problem` takes the same exemptions from the pinned `checked.json`.
    - Under V3 (no pass in PR 2) there is no `plan.json` or `checked.json`. The orchestrator writes `agp.json`'s `resolved` IDs in `resolved` and every other carried finding as `unchanged`. The joiner takes S-15's text from `agp.json`'s `cause`, `condition` and `facts`. The joiner pins `baseline_threats` and the three `phase1/` files, and checks the `AGP-` sets against `agp.json` alone.
 4. **The provenance check.** `check-threat-model.py` accepts an `AGP-` NEW finding as class `rule` only when its ID is in `agp.new`.
@@ -459,7 +477,7 @@ Under the table, each only when it has an entry:
 - **When it fires:** both groups hold at least 30 findings (`CALIBRATION_MIN_FINDINGS`), and |HIGH share difference| ≥ 15 points (`CALIBRATION_GAP_POINTS`). The comparison is in integers, `100 × |a × B − b × A| ≥ 15 × A × B` for a of A and b of B, so no rounding decides it.
 - **What it writes** (M-4):
   - `check-handoff` gains an optional key `advisories` (`KEY_SETS["check-handoff"]` second tuple): a list of up to 10 `{code, detail}` entries, with codes from the closed `ADVISORY_CODES = ("likelihood-calibration", "reassess:lowered", "reassess:resolved")`. A `detail` holds at most 2,000 characters; a longer list ends as §9 says, and the full list is in `threats.md`. The writer leaves the key out when there is no entry, only the `provenance` hand-off may hold it, and no code appears twice. `validate_check_handoff`'s status rule ignores the key, and a code outside `ADVISORY_CODES` fails the load. Advisory entries are validated by their own entry check (detail 0 to 2,000 characters), not `_warning_entry`.
-  - `stage-record` gains the same optional key. `close_stage` copies it from the hand-off, and the status rule ignores it. Only a `threat-model` record may hold it. `close` also prints it, as `advisories`, in its one object. `fail` doesn't copy it.
+  - `stage-record` gains the same optional key. `close_stage` copies it from the hand-off, and the status rule ignores it. Only a `threat-model` record may hold it. `close` also prints it, as `advisories`, in its one object, when the record holds it, so its object is unchanged otherwise. `/tachi.threat-model` reads a missing key as no advisory (ruling 46). `fail` doesn't copy it.
   - The `likelihood-calibration` entry's detail is the advisory's fixed text. Stdout stays one JSON object, which gains `advisories` (always, `[]` when there is none). Each entry also goes to stderr as `NOTE <code>: <detail>`, as a warning goes as `WARNING <code>: <detail>` (ruling 26).
   - **The fixed text:** `<a> of <A> new findings are rated HIGH for likelihood (<p>%), against <b> of <B> carried findings (<q>%). The difference may be legitimate: the new findings may be of a different kind. Older ratings may also predate the rubric in .claude/skills/tachi-shared/references/severity-bands-shared.md. No rating was changed. To check, compare a few HIGH and a few MEDIUM findings of each group with the rubric.` A percentage has one decimal, rounded half up.
 - **No effect on status:** `close_stage` doesn't count `advisories` toward its status or exit code.
@@ -489,7 +507,7 @@ Under the table, each only when it has an entry:
 
 ## 9. Warnings and notes (FR-13, FR-15)
 
-`check-threat-model.py` reads `reassess/plan.json`, `reassess/checked.json` and `phase1/agp.json` only at the digests the `threats-md` plan pinned (§7a). It finds that plan through `.tachi-build/threats-md/current.json`. A mismatch, or a pinned file that is missing or fails its loader, is a provenance `error`, not a warning. A run with no baseline has only `phase1/agp.json` to read.
+`check-threat-model.py` reads `reassess/plan.json`, `reassess/checked.json` and `phase1/agp.json` only at the digests the `threats-md` plan pinned (§7a). It finds that plan through `.tachi-build/threats-md/current.json`. A mismatch, or a pinned file that is missing or fails its loader, is a provenance `error`, not a warning. So is a run with no plan: a `current.json` or a plan that is missing or fails its loader (ruling 43). A run with no baseline has only `phase1/agp.json` to read.
 
 A code is the word before the parenthesis below. The count, the IDs and the reasons are in the entry's `detail` (ruling 25).
 

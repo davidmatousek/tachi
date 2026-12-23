@@ -3834,11 +3834,11 @@ def test_section_9_has_the_lifecycle_breakdown_the_progress_paragraph_and_the_ba
     assert (counts["NEW"], counts["UNCHANGED"], counts["UPDATED"], len(world.resolved)) == (4, 4, 1, 1)
     assert nonblank(subsection_lines(section, 3, "Finding Lifecycle Breakdown")) == [
         "| Status | Count | Description |", "|---|---|---|",
-        "| NEW | 4 | Findings discovered in this run with no baseline match |",
-        "| UNCHANGED | 4 | Findings identical to baseline (same component, threat, assessment) |",
-        "| UPDATED | 1 | Findings with changed context since baseline |",
-        "| RESOLVED | 1 | Baseline findings no longer applicable (from Section 4c) |",
-        "| **Total** | 10 | Sum of all findings (active + resolved) |"]
+        "| NEW | 4 | Findings discovered in this run that match no finding carried from the baseline |",
+        "| UNCHANGED | 4 | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |",
+        "| UPDATED | 1 | Findings whose threat, likelihood, impact or mitigation changed since the baseline |",
+        "| RESOLVED | 1 | Baseline findings that no longer apply (see Section 4c for details) |",
+        "| **Total** | 10 | Sum of all findings (active and resolved) |"]
     assert nonblank(subsection_lines(section, 3, "Remediation Progress")) == ["The run resolved R-9 on Legacy Cache, so 1 fewer."]
     reference = [line for line in nonblank(subsection_lines(section, 3, "Baseline Reference")) if not line.startswith("<!-- tachi-provenance")]   # the stamp ends the file
     assert reference == ["| Field | Value |", "|---|---|", "| Source | baseline/threats.md |", "| Date | %s |" % BASELINE_DATE, "| Baseline Findings | 10 |",

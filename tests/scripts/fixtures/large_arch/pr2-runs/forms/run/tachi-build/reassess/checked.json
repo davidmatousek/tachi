@@ -1,0 +1,167 @@
+{
+  "baseline_sha256": "4be3129f29c51db627c50a01a7ebad8b8a72ee219c609a89b6d64ecf3aea8873",
+  "ignored": 0,
+  "outcomes": {
+    "AG-1": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "AG-2": {
+      "component": "planner-agent",
+      "outcome": "unchanged"
+    },
+    "AG-3": {
+      "component": "tool-server-1",
+      "fields": {
+        "mitigation": "Apply the control at each new caller of the component."
+      },
+      "outcome": "updated",
+      "reason": "A new caller reaches the component without the recorded control."
+    },
+    "AG-4": {
+      "component": "tool-server-1",
+      "outcome": "unchanged"
+    },
+    "AG-5": {
+      "component": "tool-server-1",
+      "outcome": "unchanged"
+    },
+    "D-1": {
+      "component": "edge-gateway",
+      "outcome": "unchanged"
+    },
+    "D-2": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "D-3": {
+      "component": "vector-store-a",
+      "outcome": "unchanged"
+    },
+    "E-1": {
+      "component": "edge-gateway",
+      "outcome": "unchanged"
+    },
+    "E-2": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "E-3": {
+      "component": "planner-agent",
+      "outcome": "unchanged"
+    },
+    "I-1": {
+      "component": "edge-gateway",
+      "outcome": "unchanged"
+    },
+    "I-2": {
+      "component": "report-export-2",
+      "outcome": "resolved:component-removed"
+    },
+    "I-3": {
+      "component": "worker-2",
+      "outcome": "unchanged"
+    },
+    "I-4": {
+      "component": "model-gateway",
+      "outcome": "unchanged"
+    },
+    "LLM-1": {
+      "component": "edge-gateway",
+      "outcome": "unchanged"
+    },
+    "LLM-2": {
+      "component": "edge-gateway",
+      "outcome": "unchanged"
+    },
+    "LLM-3": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "LLM-4": {
+      "component": "tool-server-1",
+      "outcome": "unchanged"
+    },
+    "LLM-5": {
+      "component": "model-gateway",
+      "outcome": "unchanged"
+    },
+    "LLM-6": {
+      "component": "vector-store-a",
+      "fields": {
+        "mitigation": "Apply the control at each new caller of the component."
+      },
+      "outcome": "updated",
+      "reason": "A new caller reaches the component without the recorded control."
+    },
+    "MI-1": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "OI-1": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "OI-2": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "R-1": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    },
+    "R-2": {
+      "cause": {
+        "lines": [
+          -40
+        ],
+        "note": "The component's flows no longer include it."
+      },
+      "component": "edge-gateway",
+      "outcome": "resolved:verdict",
+      "reason": "The path that the threat used is gone."
+    },
+    "R-3": {
+      "component": "tool-server-1",
+      "outcome": "unchanged"
+    },
+    "R-4": {
+      "component": "tool-server-1",
+      "outcome": "unchanged"
+    },
+    "S-1": {
+      "component": "edge-gateway",
+      "outcome": "unchanged"
+    },
+    "S-2": {
+      "component": "legacy-batch-1",
+      "outcome": "resolved:component-removed"
+    },
+    "S-3": {
+      "component": "auth-broker",
+      "outcome": "unchanged"
+    },
+    "S-4": {
+      "component": "tool-server-1",
+      "outcome": "unchanged"
+    },
+    "T-1": {
+      "component": "auth-broker",
+      "outcome": "unchanged"
+    },
+    "T-2": {
+      "component": "vector-store-a",
+      "outcome": "unchanged"
+    },
+    "T-3": {
+      "component": "audit-ledger",
+      "outcome": "unchanged"
+    },
+    "TE-1": {
+      "component": "intake-agent",
+      "outcome": "unchanged"
+    }
+  },
+  "schema": "tachi.reassess-checked/1",
+  "unassessed": []
+}

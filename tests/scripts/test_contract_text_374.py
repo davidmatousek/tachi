@@ -1020,12 +1020,15 @@ def test_finding_format_carries_the_end_marker_in_the_words_of_adr_050():
     words = adr_marker_paragraphs()
     assert len(words) == 5, "the marker is two lead-ins, two marker lines and the sentence for a resumed agent: %s" % words
     assert finding_format_marker_paragraphs(text) == words, "the agents' text drifted from ADR-050 D6's words"
-    # One home: the two lines are in that subsection and nowhere else in the file, and it sits in the producers' part.
+    # One home: the two lines are in that subsection and nowhere else in the file, and it sits in the producers' part. Feature 488's
+    # "Re-assessment Reply" closes a verdict reply with the end marker too, so that section names ``TACHI-END``, and never the overflow line.
     section = section_text(text, "### Ending Your Report", FINDING_FORMAT, keep_fences=True)
-    assert text.count(section) == 1
-    outside = text.replace(section, "")
+    reply = section_text(text, "## Re-assessment Reply", FINDING_FORMAT, keep_fences=True)
+    assert text.count(section) == 1 and text.count(reply) == 1
+    assert "TACHI-END" in reply and "TACHI-OVERFLOW" not in reply
+    outside = text.replace(section, "").replace(reply, "")
     for token in sorted(end_marker_tokens()):
-        assert token not in outside, "finding-format-shared.md names %s outside its Ending Your Report section" % token
+        assert token not in outside, "finding-format-shared.md names %s outside its Ending Your Report and Re-assessment Reply sections" % token
     producers = section_text(text, "## For Threat Agents (Producers)", FINDING_FORMAT)
     headings = [line for line in producers.splitlines() if line.startswith("### ")]
     assert headings.index("### Ending Your Report") == headings.index("### Field Construction Guidance") + 1
@@ -1468,6 +1471,10 @@ def test_the_detector_reads_the_report_by_its_last_line_and_a_notification_only_
 # --- the orchestrator's watch and its completion rule's readings (T111; ADR-050 D6, S1P-A33 to S1P-A35, S1P-A38) ------------------
 
 WATCH_CALL = "python3 scripts/tachi-stage.py watch --out '{out}' <dispatch_ids>"
+# The re-assessment pass's two watches (pr2 section 5): the wave's, and its one retry's, which polls the ``.retry.json`` names.
+REASSESS_WATCH_CALL = "python3 scripts/tachi-stage.py watch --pass reassess --out '{out}' <routes>"
+REASSESS_RETRY_CALL = "python3 scripts/tachi-stage.py watch --pass reassess --retry --out '{out}' <routes>"
+REASSESS_SECTION = "### The Re-assessment Pass"
 HANDBACK_RULE = "Never call `SubagentHandback` while a dispatch is pending."
 AFTER_REPLY_RULE = "**After your reply,** make no tool call, even if a late message resumes you. End your turn."
 TIMED_OUT_CLAUSE = ("Once its wave's watch has timed a dispatch out, it counts as returned: it no longer holds its wave, the error path's "
@@ -1488,13 +1495,41 @@ def test_each_wave_starts_the_watch_with_one_literal_fence_and_names_its_dispatc
     shell = [fence.body.strip() for fence in fences(section) if fence.label.lower() in SHELL_LABELS]
     assert shell == [WATCH_CALL], "the Dispatch section's one shell fence is the watch"
     assert not command_problems(shell[0], shipped_scripts()), "H13: one python3 call of a shipped script, with literal arguments"
-    assert [fence.body.strip() for fence in fences(text) if "tachi-stage.py watch" in fence.body] == [WATCH_CALL], "no other fence runs the watch"
+    again = [fence.body.strip() for fence in fences(section_text(text, REASSESS_SECTION, ORCHESTRATOR_SPEC, keep_fences=True))
+             if "tachi-stage.py watch" in fence.body]
+    assert again == [REASSESS_WATCH_CALL, REASSESS_RETRY_CALL], "the pass's wave and its retry each have their watch"
+    assert not [p for call in again for p in command_problems(call, shipped_scripts())]
+    assert [fence.body.strip() for fence in fences(text) if "tachi-stage.py watch" in fence.body] == [WATCH_CALL] + again, "no other fence runs the watch"
     assert "Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID" in section
     assert "with its `run_in_background` option set" in section, "the watch runs in the background, which is what resumes the agent"
     assert "with each wave's Agent calls, or right after them and before you end your turn, start that wave's watch" in section
     assert "A planned wave, a re-dispatch wave and a coverage-gap wave each start one." in section
     rule_3 = re.search(r"^3\. \*\*Run shipped scripts only\.\*\*.*$", text, re.M)
     assert rule_3 and "`scripts/tachi-stage.py watch`" in rule_3.group(0), "typed dispatch rule 3 names the watch"
+    assert "`--pass reassess`" in rule_3.group(0) and "`layers`, `reassess-plan` and `reassess-check`" in rule_3.group(0)
+
+
+def test_the_re_assessment_pass_runs_on_every_baseline_run_writes_each_return_once_and_takes_its_outcomes_from_the_check():
+    # pr2 sections 5 and 7a: code picks and decides; the orchestrator dispatches the printed prompts and writes each return file once.
+    section = section_text(spec_text("orchestrator"), REASSESS_SECTION, ORCHESTRATOR_SPEC, keep_fences=True)
+    calls = [fence.body.strip() for fence in fences(section) if fence.label.lower() in SHELL_LABELS]
+    assert [call.split()[2] for call in calls] == ["reassess-plan", "watch", "watch", "reassess-check"]
+    assert all(call.endswith("--out '{out}' --baseline '{baseline_path}'") for call in (calls[0], calls[3])), "both read the baseline"
+    assert "Skip this when `baseline.present` is false." in section and "when no Phase 2 dispatch is pending, and before Phase 3" in section
+    assert "Read nothing under `{out}/.tachi-build/reassess/`" in section, "the carried text is for the agents and the scripts"
+    assert "the prompt is its `prompt`, word for word and nothing else" in section
+    assert "With no dispatch, start no watch" in section and "Run this on every baseline run, one with no dispatch included" in section
+    written = section.split("**Write each return once.**", 1)[1].split("**Retry once.**", 1)[0]
+    assert [line.split("`")[1] for line in written.splitlines() if line.startswith("- `")] == list(tachi_parts.KEY_SETS["reassess-return"][0])
+    assert "`{out}/.tachi-build/reassess/returns/<route>.json`, in one Write call" in written
+    assert all("`%s`" % value in written for value in (tachi_parts.REASSESS_RETURN_SCHEMA,) + tachi_parts.RETURN_OUTCOMES)
+    assert "`true` only when the reply's last line is the end marker" in written
+    retry = section.split("**Retry once.**", 1)[1].split("**Decide.**", 1)[0]
+    assert "once, each route whose `outcome` is `failed` or `timed_out`" in retry and "returns/<route>.retry.json`" in retry
+    decided = section.split("**Decide.**", 1)[1]
+    assert all("`%s`" % key in decided for key in ("counts", "updated", "resolved", "renames", "unassessed")), "the printed object's keys (pr2 section 12)"
+    assert "`reassess/checked.json`, which you don't open" in decided
+    assert "Every other carried finding is `UNCHANGED`." in decided
 
 
 def test_the_watchs_three_exits_are_routed():
@@ -3496,7 +3531,7 @@ CONTROLS_CALLS = [
 # The helpers that the two scripts import. Step 1's installed-files check names them, so that a missing helper is reported as
 # an installation error and never as a missing Python (the architect's P0-11: the presence check imports them at load).
 CONTROLS_HELPERS = ("scripts/tachi_parts.py", "scripts/tachi_scoring.py", "scripts/tachi_scoring_rules.py",
-                    "scripts/sarif_common.py", "scripts/tachi_parsers.py")
+                    "scripts/sarif_common.py", "scripts/tachi_parsers.py", "scripts/tachi_maestro_rules.py")
 # The names the agent's batch input holds under ``refs``. The command passes what the planner needs to fill them: the scored
 # input (--risk-scores), the target, the architecture candidate and the baseline, and the planner reaches the threat model
 # through the scored input's source_file.
@@ -3975,8 +4010,8 @@ def test_step_1_names_the_pr2_scripts_and_the_helpers_they_import_so_a_missing_o
     first = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 1:", THREAT_MODEL_COMMAND).split("2. **Check Python")[0]
     scripts = ("scripts/tachi-stage.py", "scripts/join-threats-md.py", "scripts/attack-chains.py", "scripts/check-threat-model.py",
                "scripts/assemble-report.py", "scripts/generate-threats-sarif.py")
-    helpers = ("scripts/tachi_parts.py", "scripts/tachi_scoring.py", "scripts/tachi_scoring_rules.py", "scripts/sarif_common.py",
-               "scripts/tachi_parsers.py")
+    helpers = ("scripts/tachi_parts.py", "scripts/tachi_scoring.py", "scripts/tachi_scoring_rules.py", "scripts/tachi_maestro_rules.py",
+               "scripts/sarif_common.py", "scripts/tachi_parsers.py")
     assert "`.claude/agents/tachi/orchestrator.md`" in first
     for name in scripts + helpers:
         assert "`%s`" % name in first, name
@@ -4314,7 +4349,7 @@ ORCHESTRATOR_BARE = frozenset({"{plan_id}", "{plan_digest}", "{date}", "{stage}"
 ORCHESTRATOR_RUNS = {
     ("tachi-stage.py", "watch"), ("tachi-stage.py", "plan"), ("tachi-stage.py", "reconcile"), ("tachi-stage.py", "fail"),
     ("tachi-stage.py", "layers"), ("attack-chains.py", "plan"), ("attack-chains.py", "render"), ("join-threats-md.py", None), ("assemble-report.py", "trees"),
-    ("populate-affected-assets.py", None), ("tachi-stage.py", "baseline-index"),
+    ("populate-affected-assets.py", None), ("tachi-stage.py", "baseline-index"), ("tachi-stage.py", "reassess-plan"), ("tachi-stage.py", "reassess-check"),
 }
 
 
@@ -4577,30 +4612,38 @@ def test_code_assigns_the_layers_before_any_brief_and_the_orchestrator_copies_th
         assert gone not in text, "the orchestrator still says %r, which code does now" % gone
 
 
-def test_phase_4_writes_unchanged_items_by_reference_and_never_reads_the_baseline_whole():
+def test_phase_4_writes_carried_items_by_reference_and_never_reads_the_baseline_whole():
     section = _orchestrator_phase("### Write the Parts")
-    bullet = next(line for line in section.splitlines() if line.startswith("- **An UNCHANGED finding is written by reference.**"))
-    assert "only `finding_id` and `status` (`UNCHANGED`), and in `agentic` and `llm` also `owasp_reference`" in bullet
+    bullet = next(line for line in section.splitlines() if line.startswith("- **An UNCHANGED or UPDATED finding is written by reference.**"))
+    assert tachi_parts.REFERENCE_STATUSES == ("UNCHANGED", "UPDATED")
+    assert "only `finding_id` and `status` (`UNCHANGED` or `UPDATED`), and in `agentic` and `llm` also `owasp_reference`" in bullet
     assert "In `actions`, its item holds only `finding_id` and `status`." in bullet, "Section 7's reference form"
     assert "copies `component`, `threat`, `likelihood`, `impact`, `risk_level` and `mitigation` from the baseline's row for the same ID in a category table" in bullet
     assert "and `component`, `threat`, `risk_level` and `mitigation` only in `actions`" in bullet, "ADR-050 rev. 4: Section 7 has no likelihood or impact"
     assert "you never Read the baseline whole" in bullet
-    assert "`NEW` and `UPDATED` items, and the row sections, are written in full" in bullet
+    assert "and then writes over them what `reassess-check` decided" in bullet, "pr2 section 7a: the overlay is the joiner's"
+    assert "`NEW` items, and the row sections, are written in full" in bullet
 
 
 def test_phase_4_writes_the_full_form_when_the_entry_says_so_and_handles_a_differing_row():
     section = _orchestrator_phase("### Write the Parts")
     bullet = next(line for line in section.splitlines() if line.startswith("- **When to write an item in full.**"))
+    assert "Write an `UNCHANGED`, `UPDATED` or RESOLVED finding's item in the full form" in bullet
     assert "when the entry's `full_form` is true, and when the entry's `problem` asks for it, because an ID has no baseline row" in bullet
     assert "Grep finds for its ID, in the baseline file only" in bullet
-    assert "When `problem` says `differs from the baseline row`, write that item again in the reference form, or mark the finding `UPDATED`" in bullet
+    assert "for an UPDATED finding too: the joiner writes the changes over it" in bullet
+    assert "A RESOLVED finding's `last_risk_level` is then the `risk_level` that the projection holds for its ID" in bullet
+    assert "its `resolution_reason` is `\u2014`, which the joiner writes over" in bullet, "pr2 section 7: the reason is code's"
+    assert "When `problem` says `differs from the baseline row`, write that item again in the reference form." in bullet
+    assert "mark the finding" not in bullet, "only reassess-check makes a finding UPDATED (pr2 section 4)"
 
 
-def test_a_resolved_finding_is_written_in_full_with_its_risk_from_the_projection_and_its_prose_from_grep():
+def test_a_resolved_finding_is_written_by_reference_and_the_joiner_fills_its_row_and_reason():
     section = _orchestrator_phase("### Write the Parts")
-    bullet = next(line for line in section.splitlines() if line.startswith("- **A RESOLVED finding is written in full.**"))
-    assert "`last_risk_level` is the `risk_level` that the projection holds for its ID" in bullet
-    assert "`component` and `threat` come from the baseline row that Grep finds for that ID, in the baseline file only" in bullet
+    bullet = next(line for line in section.splitlines() if line.startswith("- **A RESOLVED finding is written by reference.**"))
+    assert tachi_parts.THREATS_MD_REFERENCE_KEYS["resolved"] == ("finding_id",)
+    assert "Its item in `resolved` holds only `finding_id`." in bullet
+    assert "The joiner copies `component`, `threat` and `last_risk_level` from the baseline's row, and writes `resolution_reason`." in bullet
 
 
 def test_no_orchestrator_phase_takes_section_4a_groups_from_the_baseline():

@@ -6,7 +6,8 @@
 It runs in the main session, at Step 2.8, after ``attack-chains.py check`` and before report assembly. ``--run-dir`` is the run's output directory,
 ``--plan`` the run-level plan's ID (it names the hand-off file's place) and the baseline is the earlier run's ``threats.md``, or ``--no-baseline``
 for a stateless run. It reads, as untrusted inputs (NFR-10, through D3's strict loader and path guard): the run's ``threats.md``, the baseline, the
-dispatch records and briefs, the ID map and the two persisted Phase 1 tables. It writes only its hand-off file,
+dispatch records and briefs, the ID map and the two persisted Phase 1 tables; and, at the digests that the ``threats-md`` plan pinned,
+``phase1/agp.json`` and, on a run with a baseline, ``reassess/plan.json`` and ``reassess/checked.json`` (Feature 488; pr2 §9). It writes only its hand-off file,
 ``.tachi-build/threat-model/<plan_id>/checks/provenance.json`` (``tachi.check-handoff/1``), and prints one JSON object on stdout.
 
 **What it fails on (exit 4).** The first failed rule, in this order, is the error (``code``: ``no-records``, ``envelope``, ``lineage``,
@@ -25,17 +26,21 @@ dispatch records and briefs, the ID map and the two persisted Phase 1 tables. It
 6. ``provenance``, FR-N4.6: the ID map's keys aren't exactly the live records, an array isn't as long as its record's ``count``, a disposition's target is
    missing (a kept or merged one from the reference set, a matched one from the carried findings); then FR-N4.5: a finding without exactly one provenance
    entry (a dispatch record that keeps it, with status NEW and an allowed prefix; a baseline carry-forward, with status UNCHANGED or UPDATED, in the
-   baseline's open set and kept by no record; or Phase 3.6's ``AGP`` rule, NEW and claimed by no disposition).
+   baseline's open set and kept by no record; or Phase 3.6's ``AGP`` rule, NEW, claimed by no disposition and planned in ``agp.json``'s ``new``).
+   A pinned file that changed, is missing or fails its loader, and a ``threats-md`` plan that doesn't pin one, is a ``provenance`` error too.
 
 **What it warns about (exit 5).** ``section6:mismatch`` (one for each cell of Section 6 that the reference set disagrees with: the risk table and the
 layer table, deduplicated through Section 4a, with a zero-finding row's state read by ADR-047 D2's ``classify_maestro_coverage_state``);
 ``id:reissued`` (a NEW finding whose ID the baseline used, or that sits at or below the baseline's high-water mark: the mark's own line, or, for a baseline
 with none, the highest live or Section 4c ID); ``coverage-gap:unrecovered:<reason>``; and ``correlation-member-repeated`` (a finding that two or more of
-Section 4a's groups list). A warning never ends the run.
+Section 4a's groups list). A warning never ends the run. The re-assessment pass adds ``reassess:unassessed`` (the carried findings that weren't
+re-assessed, grouped by reason), ``arch-change:unnamed-lines``, ``arch-change:not-checked`` and, on every run, ``trust-label:differs`` (a Section 2
+Trust Level cell that isn't the inventory's label for the zone).
 
 **What it notes** (FR-11; pr2 §8). The counts hold the likelihoods of the NEW and the carried findings, ``AGP-`` left out. On a run with a baseline, two
 large groups whose HIGH shares are far apart give the ``likelihood-calibration`` advisory: a ``NOTE`` line, the hand-off's optional ``advisories`` and the
-printed object's. It changes no rating, status or exit code.
+printed object's. ``reassess:lowered`` and ``reassess:resolved`` say on the same channel what the pass decided. No note changes a rating, status or
+exit code.
 
 **Exit 2** is a usage or guard failure and writes nothing: a directory option that isn't one, a plan ID off the allow-list, a hand-off place that is missing
 or a link, a ``threats.md`` or baseline that can't be read or whose Section 7 the reference-set reader refuses, and a forbidden character in a value that
@@ -55,6 +60,7 @@ import argparse
 import os
 import re
 from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 sys.dont_write_bytecode = True  # no bytecode cache for the local imports below (ADR-049 D8)
@@ -64,6 +70,7 @@ sys.path.insert(0, SCRIPTS_DIR)
 
 import tachi_parsers  # noqa: E402
 import tachi_parts as tp  # noqa: E402
+import tachi_scoring_rules as rules  # noqa: E402
 
 STAGE = "threat-model provenance"   # the banner of D12's failure message
 RENDERER = "check-threat-model.py"  # the installed file name, as a literal (contracts/cli.md)
@@ -100,6 +107,12 @@ CARRIED_STATUSES = ("UNCHANGED", "UPDATED")
 LIKELIHOODS = ("HIGH", "MEDIUM", "LOW")
 CALIBRATION_MIN_FINDINGS = 30   # pr2 §8 (P-12): each group needs this many findings,
 CALIBRATION_GAP_POINTS = 15     # and their HIGH shares must be this many percentage points apart
+# The files that the ``threats-md`` plan pins and this check reads (pr2 §9): by their name among the plan's inputs, under ``.tachi-build/``.
+PINNED_FILES = {"agp_plan": ("phase1/agp.json", tp.AGP_PLAN_SCHEMA), "reassess_plan": ("reassess/plan.json", tp.REASSESS_PLAN_SCHEMA),
+                "reassess_checked": ("reassess/checked.json", tp.REASSESS_CHECKED_SCHEMA)}
+REASON_WORDS = {"cap": "over the limit of 200 findings a run or 40 an agent", "failed": "the agent failed", "timed_out": "the agent timed out",
+                "invalid": "no usable answer or baseline row"}
+UNUSABLE_COPIES = {"run": "this run's copy can't be read", "baseline": "the baseline's copy can't be read", "both": "neither copy can be read"}
 MARK_LABEL = "**ID high-water mark**: "
 _H2 = re.compile(r" {0,3}## ")
 _MARK_VALUE = re.compile(r"`([^`]*)`[ \t\r]*")
@@ -473,8 +486,9 @@ def _dispositions(records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any]) -> 
 class Provenance(object):
     """FR-N4.5 and FR-N4.6 over a run: the three classes' counts, renumbered and folded, and the first failure's IDs."""
 
-    def __init__(self, reference: Dict[str, Any], baseline: Optional[Baseline], records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any]) -> None:
-        self.reference, self.baseline, self.records, self.idmap = reference, baseline, records, idmap
+    def __init__(self, reference: Dict[str, Any], baseline: Optional[Baseline], records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any],
+                 planned_agp: Set[str]) -> None:
+        self.reference, self.baseline, self.records, self.idmap, self.planned_agp = reference, baseline, records, idmap, planned_agp
         self.counts = {"recorded": 0, "carried": 0, "rule": 0, "renumbered": 0, "folded": 0}
         self.statuses: Dict[str, str] = {}
         self.map_problems: List[str] = []       # dispatch IDs: the map's keys, or an array's length
@@ -514,7 +528,7 @@ class Provenance(object):
             entries = [("record", dsp) for dsp in kept]
             if status in CARRIED_STATUSES and canonical in carried and not kept:
                 entries.append(("baseline", ""))
-            if prefix == "AGP" and status == "NEW" and canonical not in claimed:
+            if prefix == "AGP" and status == "NEW" and canonical not in claimed and canonical in self.planned_agp:
                 entries.append(("rule", ""))
             valid = len(entries) == 1 and status in tp.DELTA_STATUSES and (
                 entries[0][0] != "record" or (status == "NEW" and prefix in ALLOWED_PREFIXES[self.records[entries[0][1]]["agent_type"]]))
@@ -580,6 +594,158 @@ def calibration_advisory(counts: Dict[str, int]) -> Optional[str]:
             "the new findings may be of a different kind. Older ratings may also predate the rubric in "
             ".claude/skills/tachi-shared/references/severity-bands-shared.md. No rating was changed. To check, compare a few HIGH and a few MEDIUM "
             "findings of each group with the rubric." % (high_new, new, share_new, high_carried, carried, share_carried))
+
+
+# =============================================================================
+# The re-assessment pass: the pinned files, the warnings and the notes (Feature 488; pr2 §7a, §9)
+# =============================================================================
+
+def pinned_documents(run_dir: str, names: Sequence[str]) -> Tuple[Dict[str, Dict[str, Any]], Optional[Tuple[str, str]]]:
+    """``({name: document}, None)`` for the ``PINNED_FILES`` that ``names`` lists, or ``({}, (file, what is wrong))``.
+
+    The plan is the one that ``.tachi-build/threats-md/current.json`` names. Each file is read at its own fixed place, never at a path the plan
+    gives, through its loader, and then held to the digest that the plan pinned.
+    """
+    build = os.path.join(run_dir, tp.BUILD_DIR)
+    documents: Dict[str, Dict[str, Any]] = {}
+    subject = "threats-md/current.json"
+    try:
+        pointer = tp.read_document(os.path.join(build, "threats-md", "current.json"), run_dir, tp.POINTER_SCHEMA)
+        subject = "threats-md/%s/plan.json" % pointer["plan_id"]
+        inputs = tp.read_document(os.path.join(tp.plan_dir(run_dir, "threats-md", pointer["plan_id"]), "plan.json"), run_dir, tp.PLAN_SCHEMA)["inputs"]
+        for name in names:
+            subject, schema = PINNED_FILES[name]
+            path = os.path.join(build, *subject.split("/"))
+            if name not in inputs:
+                return {}, (subject, "the threats-md plan does not pin it")
+            documents[name] = tp.read_document(path, run_dir, schema)
+            if tp.file_digest(path) != inputs[name]["sha256"]:
+                return {}, (subject, "it changed since the threats-md plan")
+    except tp.PartError as exc:
+        return {}, (subject, "it is missing" if exc.kind == "missing" else "it is not acceptable (%s)" % _safe(exc.detail, 120))
+    return documents, None
+
+
+def _count(number: int, noun: str) -> str:
+    return "%d %s%s" % (number, noun, "" if number == 1 else "s")
+
+
+def _cut_list(head: str, entries: Sequence[Tuple[str, str]], limit: int, where: str = "") -> str:
+    """``head``, then each entry behind its separator. Over ``limit``, whole entries are kept while they fit, and ``and <n> more`` (with ``where``)
+    counts the rest (pr2 §9)."""
+    full = head + "".join(separator + entry for separator, entry in entries)
+    if len(full) <= limit:
+        return full
+    text, kept = head, 0
+    for separator, entry in entries:
+        if len(text) + len(separator) + len(entry) + len(" and %d more%s" % (len(entries) - kept - 1, where)) > limit:
+            break
+        text, kept = text + separator + entry, kept + 1
+    more = " and %d more%s" % (len(entries) - kept, where)
+    return tp.shorten(text, limit - len(more)) + more
+
+
+def _unassessed_detail(plan: Dict[str, Any], unassessed: Sequence[Dict[str, str]]) -> str:
+    """``reassess:unassessed``'s detail: the count, each route with no usable verdict, and the IDs grouped by reason."""
+    reasons = {entry["finding_id"]: entry["reason"] for entry in unassessed}
+    head = "%s re-assessed and keep%s UNCHANGED. Section 8 lists every one. " % (
+        _count(len(reasons), "carried finding") + (" wasn't" if len(reasons) == 1 else " weren't"), "s" if len(reasons) == 1 else "")
+    for dispatch in plan["dispatches"]:
+        mine = [entry["finding_id"] for entry in plan["candidates"] if entry["route"] == dispatch["route"]]
+        if all(reasons.get(finding) in ("failed", "timed_out", "invalid") for finding in mine):
+            head += "The %s agent gave no usable verdict (%s, %s). " % (dispatch["route"], REASON_WORDS[reasons[mine[0]]], _count(len(mine), "finding"))
+    entries: List[Tuple[str, str]] = []
+    for reason in tp.UNASSESSED_REASONS:
+        ids = [finding for finding, why in reasons.items() if why == reason]   # ``checked.json`` lists them in finding-ID order
+        entries += [("; " if entries else "", "%s: %s" % (REASON_WORDS[reason], ids[0]))] if ids else []
+        entries += [(", ", finding) for finding in ids[1:]]
+    return _cut_list(head, entries, 500)
+
+
+def _unnamed_detail(lines: Sequence[int]) -> str:
+    """``arch-change:unnamed-lines``'s detail, its line numbers as ``tachi_parts.line_list`` prints them."""
+    entries: List[Tuple[str, str]] = []
+    for label, numbers in (("line", sorted(n for n in lines if n > 0)), ("baseline line", sorted(-n for n in lines if n < 0))):
+        if numbers:
+            entries.append(("; " if entries else "", "%s%s %d" % (label, "" if len(numbers) == 1 else "s", numbers[0])))
+            entries += [(", ", str(number)) for number in numbers[1:]]
+    head = "%s of the architecture file name%s no known component: " % (_count(len(lines), "changed line"), "s" if len(lines) == 1 else "")
+    return _cut_list(head, entries, 500)
+
+
+def _architecture_copy(directory: str) -> Optional[str]:
+    """The text of ``directory``'s ``architecture.md``, or ``None`` when it can't be read, by the rule that ``reassess-plan`` reads it by."""
+    checked = rules.check_run_file(os.path.join(directory, "architecture.md"), cwd=Path(os.getcwd()), expected_name="architecture.md")
+    raw = tp.read_capped(checked.path, rules.MAX_COMPARED_BYTES)[0] if checked.path is not None else None
+    try:
+        return None if raw is None else raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def pass_warnings(run_dir: str, baseline_dir: str, plan: Dict[str, Any], checked: Dict[str, Any]) -> List[Dict[str, str]]:
+    """The pass's three warnings, in pr2 §9's order: the work that tachi couldn't do."""
+    warnings = []
+    if checked["unassessed"]:
+        warnings.append(tp.record_warning("reassess:unassessed", _unassessed_detail(plan, checked["unassessed"])))
+    if plan["facts"]["unnamed_lines"]:
+        warnings.append(tp.record_warning("arch-change:unnamed-lines", _unnamed_detail(plan["facts"]["unnamed_lines"])))
+    if plan["facts"]["state"] == "unknown":
+        unusable = rules.architecture_change(_architecture_copy(run_dir), _architecture_copy(baseline_dir), []).unusable
+        warnings.append(tp.record_warning("arch-change:not-checked", "the architecture file couldn't be compared (%s), so text changes weren't checked"
+                                          % UNUSABLE_COPIES.get(unusable, UNUSABLE_COPIES["both"])))
+    return warnings
+
+
+def label_warnings(text: str, inventory: Dict[str, Any]) -> List[Dict[str, str]]:
+    """``trust-label:differs``, one for each zone that both Section 2 and the inventory hold and label differently, compared by ``name_key``."""
+    labels = {rules.name_key(zone["name"]): zone["trust_level"] for zone in inventory["trust_zones"]}
+    warnings = []
+    for row in tachi_parsers.parse_scope_data(text)["trust_boundaries"]:
+        label = labels.pop(rules.name_key(row["zone"]), None)   # a zone's first row
+        if label is not None and rules.name_key(row["trust-level"]) != rules.name_key(label):
+            warnings.append(tp.record_warning("trust-label:differs", "zone %s: Section 2 says '%s' and the inventory says '%s'"
+                                              % (_safe(row["zone"], 120), _safe(row["trust-level"], 140), _safe(label, 140))))
+    return warnings
+
+
+def _fell(old: Dict[str, str], fields: Dict[str, str]) -> List[str]:
+    """What an UPDATED finding's verdict lowered: each of likelihood, impact and the matrix's risk level that is below the baseline row's."""
+    fallen = [(name, old.get(name), fields.get(name, old.get(name))) for name in ("likelihood", "impact")]
+    levels = tp.THREATS_MD_LEVELS   # low to high
+    said = ["%s %s to %s" % (name, was, now) for name, was, now in fallen if was in levels and levels.index(now) < levels.index(was)]
+    if all(now in levels for _, _, now in fallen) and old.get("risk_level") in tp.RISK_LEVELS:
+        risk = tp.risk_level(fallen[0][2], fallen[1][2])
+        if tp.RISK_LEVELS.index(risk) > tp.RISK_LEVELS.index(old["risk_level"]):   # high to low
+            said.append("risk %s to %s" % (old["risk_level"], risk))
+    return said
+
+
+def pass_notes(text: str, baseline_text: str, checked: Dict[str, Any]) -> List[Dict[str, str]]:
+    """``reassess:lowered`` and ``reassess:resolved``: what the pass decided (pr2 §9). A resolved finding's component, old risk level and reason are
+    Section 4c's of this run."""
+    rows = {finding: row for table, found in tp.baseline_rows(tachi_parsers, baseline_text.encode("utf-8")).items() if table != "actions"
+            for finding, row in found.items()}
+    shown = {tp.canonical_finding_id(row["id"]): row for row in tachi_parsers.parse_resolved_findings(text) if tp.id_matches("finding", row["id"])}
+    lowered: List[str] = []
+    resolved: List[str] = []
+    for finding in sorted(checked["outcomes"], key=tp.finding_sort_key):
+        outcome = checked["outcomes"][finding]
+        if outcome["outcome"] == "updated":
+            fallen = _fell(rows.get(finding, {}), outcome["fields"])
+            lowered += ["%s %s" % (finding, ", ".join(fallen))] if fallen else []
+        elif outcome["outcome"].startswith("resolved:"):
+            row = shown.get(finding, {})
+            resolved.append("%s (%s, was %s): %s" % (finding, _safe(row.get("component") or outcome["component"], 200),
+                                                     _safe(row.get("risk_level") or rows.get(finding, {}).get("risk_level") or "unknown", 20),
+                                                     _safe(row.get("resolution_reason") or outcome.get("reason") or outcome["outcome"], 600)))
+    notes = []
+    for code, entries, what, where in (("reassess:lowered", lowered, "rated lower", ", listed in Section 8"),
+                                       ("reassess:resolved", resolved, "resolved", ", listed in Section 4c")):
+        if entries:
+            head = "%s %s %s: " % (_count(len(entries), "finding"), "was" if len(entries) == 1 else "were", what)
+            notes.append({"code": code, "detail": _cut_list(head, [("; " if number else "", entry) for number, entry in enumerate(entries)], 2000, where)})
+    return notes
 
 
 # =============================================================================
@@ -746,7 +912,8 @@ def _error(code: str, what: str, ids: Sequence[str], finding_ids: bool, remedy: 
     return {"code": code, "message": message, "finding_ids": ordered[:MAX_LISTED] if finding_ids else [], "remedy": remedy}
 
 
-def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[Provenance], planned: Optional[Dict[str, List[str]]]) -> Optional[Dict[str, Any]]:
+def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[Provenance], planned: Optional[Dict[str, List[str]]],
+                 unpinned: Optional[Tuple[str, str]]) -> Optional[Dict[str, Any]]:
     """The first failed rule, in D12's order, or ``None``."""
     if not data.record_stems and not data.listing_problems:
         return _error("no-records", "the run has no dispatch records", [], False, REINSTALL)
@@ -773,6 +940,8 @@ def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[
             ", and a lineage ended unrecovered" if unrecovered else ""), sorted(set(short) | set(unrecovered)), False)
     if not any(r["status"] == "complete" for r in records.values()):
         return _error("completeness", "the run has no live record", sorted(records), False)
+    if unpinned is not None:   # ahead of the findings' own rules, which read ``agp.json``
+        return _error("provenance", "a file that the threats-md plan pins can't be taken: %s" % unpinned[1], [unpinned[0]], False)
     if provenance.map_problems:
         return _error("provenance", "the ID map's keys are not exactly the live records, or an array is not as long as its record's count", provenance.map_problems, False)
     if provenance.target_problems:
@@ -788,12 +957,16 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
     text = _read_markdown(os.path.join(run_dir, THREATS), THREATS)
     reference = _reference(text, THREATS)
     _refuse_forbidden(reference)
-    baseline = Baseline(_read_markdown(baseline_path, "the baseline"), "the baseline") if baseline_path is not None else None
+    baseline_text = _read_markdown(baseline_path, "the baseline") if baseline_path is not None else None
+    baseline = Baseline(baseline_text, "the baseline") if baseline_text is not None else None
     data = Records(run_dir)
     data.load()
     data.envelope()
     planned = planned_set(data.table) if data.table is not None else None
-    provenance = Provenance(reference, baseline, data.records, data.idmap) if data.idmap is not None else None
+    names = ("agp_plan",) if baseline is None else tuple(PINNED_FILES)
+    pinned, unpinned = pinned_documents(run_dir, names)
+    planned_agp = {entry["id"] for entry in pinned["agp_plan"]["new"]} if "agp_plan" in pinned else set()
+    provenance = Provenance(reference, baseline, data.records, data.idmap, planned_agp) if data.idmap is not None else None
     counts = {name: 0 for name in tp.THREAT_MODEL_COUNTS}
     counts["open"], counts["resolved"] = len(reference["open"]), len(reference["resolved"])
     if provenance is not None:
@@ -820,7 +993,12 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
         repeated = [item["id"] for item in correlation["repeated"]]
         warnings.append(tp.record_warning("correlation-member-repeated", "%d finding%s listed by two or more correlation groups; %s" % (
             len(repeated), "" if len(repeated) == 1 else "s", ", ".join(repeated[:MAX_LISTED]) + ("" if len(repeated) <= MAX_LISTED else ", and %d more" % (len(repeated) - MAX_LISTED)))))
-    error = _first_error(data, reference, provenance, planned)
+    if "reassess_checked" in pinned:
+        warnings += pass_warnings(run_dir, os.path.dirname(baseline_path), pinned["reassess_plan"], pinned["reassess_checked"])
+        advisories += pass_notes(text, baseline_text, pinned["reassess_checked"])
+    if data.inventory is not None:
+        warnings += label_warnings(text, data.inventory)
+    error = _first_error(data, reference, provenance, planned, unpinned)
     document = {"schema": tp.HANDOFF_SCHEMA, "check": "provenance", "plan_id": plan_id,
                 "status": "fail" if error else ("warn" if warnings else "pass"), "counts": counts,
                 "batches": batch_counts(data.records), "warnings": warnings[:1000], "error": None}

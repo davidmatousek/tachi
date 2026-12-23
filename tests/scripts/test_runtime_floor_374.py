@@ -905,8 +905,9 @@ def _join_values(finding, baseline):
             "mitigation": "Mitigation for %s" % finding_id, "owasp_reference": owasp}
 
 
-def _join_phase1(out):
-    """Phase 1's inventory and the two files that ``layers`` writes, under ``phase1/``, as the plan's pinned inputs."""
+def _join_phase1(out, baseline):
+    """Phase 1's inventory and the two files that ``layers`` writes, under ``phase1/``, and in a baseline-aware run the pass's two files under
+    ``reassess/``, as the plan's pinned inputs."""
     tp = _shipped()[0]
     names = ("Gateway", "Planner Agent")
     documents = (
@@ -916,9 +917,22 @@ def _join_phase1(out):
             {"name": name, "layer": "L4", "keyword": "gateway", "rule": "name"} for name in names]}),
         ("agp_plan", "agp.json", {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": None, "facts": {"state": "none", "changed_lines": []},
                                   "new": [], "cells": {}, "kept": [], "resolved": []}))
+    documents = [(name, "phase1", filename, document) for name, filename, document in documents]
+    if baseline:
+        outcomes = {finding_id: dict({"outcome": "unchanged", "component": component}, **(
+            {"outcome": "updated", "fields": {"mitigation": "Mitigation for %s" % finding_id}, "reason": "A control moved."} if status == "UPDATED" else {}))
+            for finding_id, component, _risk, _owasp, status in _JOIN_FINDINGS if status != "NEW"}
+        outcomes[_JOIN_RESOLVED["finding_id"]] = {"outcome": "resolved:component-removed", "component": _JOIN_RESOLVED["component"]}
+        documents += [
+            ("reassess_plan", "reassess", "plan.json", {
+                "schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": "0" * 64, "facts": {"state": "unchanged", "changed_lines": [], "unnamed_lines": []},
+                "renames": [], "removed": [], "candidates": [], "left_out": [], "dispatches": []}),
+            ("reassess_checked", "reassess", "checked.json", {
+                "schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": "0" * 64, "ignored": 0, "outcomes": outcomes,
+                "unassessed": [{"finding_id": "AG-1", "reason": "cap"}]})]
     inputs = {}
-    for name, filename, document in documents:
-        path = out / tp.BUILD_DIR / "phase1" / filename
+    for name, directory, filename, document in documents:
+        path = out / tp.BUILD_DIR / directory / filename
         _put_json(path, document)
         inputs[name] = _plan_input(path)
     return inputs
@@ -954,7 +968,7 @@ def _join_world(out, baseline):
                         "baseline": front_baseline, "coverage_gate": {"status": "pass", "gaps": []}},
         "open": [f[0] for f in _JOIN_FINDINGS], "resolved": [_JOIN_RESOLVED["finding_id"]] if baseline else None, "rows": rows})
     return _batch_stage(out, "threats-md", "tachi-orchestrator", _JOIN_PLAN, batches, {"scoring_date": "2026-11-25"},
-                        dict(_join_phase1(out), sections=_plan_input(manifest)), None)
+                        dict(_join_phase1(out, baseline), sections=_plan_input(manifest)), None)
 
 
 def _drive_join_threats_md(interp, workdir):

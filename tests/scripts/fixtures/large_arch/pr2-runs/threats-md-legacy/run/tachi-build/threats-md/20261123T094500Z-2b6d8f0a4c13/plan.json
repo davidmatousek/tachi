@@ -207,6 +207,16 @@
       "path": "/synthetic-case/run/.tachi-build/phase1/layers.json",
       "sha256": "99b1f910002aab86cb326c3271891156c5c63c3f304a894a78ca3e9e0da9e243"
     },
+    "reassess_checked": {
+      "bytes": 4147,
+      "path": "/synthetic-case/run/.tachi-build/reassess/checked.json",
+      "sha256": "058c80a662df8692e6a125526fc19cec29bebac0975cf1c5cbe5fd83b7667b81"
+    },
+    "reassess_plan": {
+      "bytes": 1678,
+      "path": "/synthetic-case/run/.tachi-build/reassess/plan.json",
+      "sha256": "293512fe236c6cad3b50ad81f55e640530e7b7f64f2d8cae3be694eb70a28a51"
+    },
     "sections": {
       "bytes": 1254,
       "path": "/synthetic-case/run/.tachi-build/sections.json",

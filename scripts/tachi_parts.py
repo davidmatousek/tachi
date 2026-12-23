@@ -1921,9 +1921,9 @@ def _threats_md_item(item: Dict[str, Any], section: ThreatsMdSection, finding_id
 
 
 def carried_keys(table: str) -> List[str]:
-    """The cells of a category table or Section 7 that a reference-form item takes from the baseline: those that it doesn't hold and the joiner doesn't
-    fill."""
-    return [key for key in item_keys(THREATS_MD_BY_KEY[table]) if key not in THREATS_MD_REFERENCE_KEYS[table]]
+    """The cells of a category table, Section 7 or Section 4c that a reference-form item takes from the baseline: those that it doesn't hold and the joiner
+    doesn't fill. A Section 4c item's ``resolution_reason`` is never the baseline's: the joiner writes it from ``checked.json`` (pr2 §7a)."""
+    return [key for key in item_keys(THREATS_MD_BY_KEY[table]) if key not in THREATS_MD_REFERENCE_KEYS[table] and key != "resolution_reason"]
 
 
 def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dict[str, str]]]:
@@ -1934,6 +1934,9 @@ def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dic
     ``parse_markdown_table`` under its heading, and holds each key whose column the baseline's table has (``finding_id`` in the baseline's own spelling). Section 7 is read by ``parse_reference_set`` in its table
     form, and an ``actions`` row holds ``component``, ``threat``, ``risk_level``, ``mitigation`` and, when the reader gives one, ``pattern``. A baseline that
     can't be decoded or read, and a row that is too wide or that the reader found lacking, give no entry. The first row of an ID wins.
+
+    ``resolved`` holds what a Section 4c item takes (``component``, ``threat``, ``last_risk_level``) for an ID that no category table holds: from Section 7's
+    row where that has them, a Status column or not (pr2 §7a, ruling 33).
     """
     rows: Dict[str, Dict[str, Dict[str, str]]] = {key: {} for key in THREATS_MD_REFERENCE_KEYS}
     try:
@@ -1957,8 +1960,11 @@ def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dic
     except parsers.ReferenceSetError:
         return rows
     if reference["form"] == "table":
+        categories = {finding for section in THREATS_MD_SECTIONS if section.keyed == "prefixes" for finding in rows[section.key]}
         for found in reference["open"]:
             finding = canonical_finding_id(found["id"])
+            if finding not in categories and not {"component", "threat", "risk_level"} & set(reference["lacking"].get(finding, ())):
+                rows["resolved"].setdefault(finding, {"component": found["component"], "threat": found["threat"], "last_risk_level": found["risk_level"]})
             if finding not in reference["lacking"]:
                 row = {key: found[key] for key in carried_keys("actions")}
                 if found.get("agentic_pattern") is not None:
@@ -1976,34 +1982,66 @@ def carried_cells(table: str, row: Optional[Mapping[str, str]]) -> Optional[Dict
 def baseline_item(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """An item of ``table`` with its carried cells copied from the baseline's row of the same ID, as ``(the item, None)``, or ``(None, why)`` when the
     baseline has no usable row for it. The copy is validated as a full-form item is (closed values, characters, no empty cell). ``why`` holds the words
-    ``no baseline row``, and never a value."""
+    ``no baseline row``, and never a value. A Section 4c item gets a dash for its reason, which the joiner writes over."""
     section = THREATS_MD_BY_KEY[table]
-    cells = carried_cells(table, rows.get(table, {}).get(item["finding_id"]))
-    why = "has no baseline row in %s" % ("Section 7" if table == "actions" else "the %s table" % table)
+    row = rows.get(table, {}).get(item["finding_id"])
+    if table == "resolved":  # the category table's row first: ``rows["resolved"]`` is Section 7's, for an ID that no category table holds
+        held = next((rows[other.key][item["finding_id"]] for other in THREATS_MD_SECTIONS
+                     if other.keyed == "prefixes" and item["finding_id"] in rows.get(other.key, {})), None)
+        if held is not None:
+            row = dict(held, last_risk_level=held["risk_level"]) if "risk_level" in held else held
+    cells = carried_cells(table, row)
+    why = "has no baseline row in %s" % ("Section 7" if table == "actions" else "its category table or Section 7" if table == "resolved"
+                                         else "the %s table" % table)
     if cells is not None:
+        full = dict(item, **cells)
+        if table == "resolved":
+            full.setdefault("resolution_reason", "\u2014")
         try:
-            return _threats_md_item(dict(item, **cells), section, item["finding_id"]), None
+            return _threats_md_item(full, section, item["finding_id"]), None
         except PartError as exc:
             why = "has no baseline row that holds a usable value (%s)" % exc.detail
     return None, why
 
 
-def baseline_problem(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Optional[str]:
+def overlaid_keys(outcome: Optional[Mapping[str, Any]], row: Mapping[str, str]) -> Set[str]:
+    """The cells that ``checked.json``'s ``outcome`` writes over a carried finding's baseline ``row`` (pr2 §7a), which neither hold compares: the component
+    when it differs from the row's (never an em dash), and for an ``updated`` finding its changed fields and the recomputed risk level."""
+    if outcome is None:
+        return set()
+    keys = set(outcome.get("fields", ()))
+    if outcome["outcome"] == "updated":
+        keys.add("risk_level")
+    if outcome.get("component") not in (None, "\u2014", row.get("component")):
+        keys.add("component")
+    return keys
+
+
+def baseline_problem(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]],
+                     outcomes: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Optional[str]:
     """What is wrong with a validated carried item of ``table`` against the baseline, for ``reconcile``'s hold (part-files.md, "Carried rows by
-    reference"), or ``None``. A reference-form item, ``UNCHANGED`` or ``UPDATED``, with no usable baseline row is ``<ID> has no baseline row ...``, and a
-    full-form ``UNCHANGED`` item whose copied cell differs from a usable row's is ``<ID>'s <key> differs from the baseline row``. A full-form item with no
-    usable row is accepted as written."""
+    reference"), or ``None``. A reference-form item (``UNCHANGED``, ``UPDATED`` or Section 4c's) with no usable baseline row is ``<ID> has no baseline row
+    ...``, and a full-form ``UNCHANGED`` or Section 4c item whose copied cell differs from a usable row's is ``<ID>'s <key> differs from the baseline row``. A
+    full-form item with no usable row is accepted as written.
+
+    ``outcomes`` is the pinned ``checked.json``'s. With it, the cells that it writes over the row are exempt (``overlaid_keys``) and a full-form ``UPDATED``
+    item is held in every other; without it, a full-form ``UPDATED`` item's cells may differ. A Section 4c item has no exempt cell: it keeps the baseline's
+    name."""
     status = item.get("status")
-    if table not in THREATS_MD_REFERENCE_KEYS or status not in REFERENCE_STATUSES:
+    if table not in THREATS_MD_REFERENCE_KEYS or (table != "resolved" and status not in REFERENCE_STATUSES):
         return None
     carried = carried_keys(table)
     reference = any(key not in item for key in carried)
-    if status == "UPDATED" and not reference:  # a full-form UPDATED item's cells may differ
+    outcome = None if table == "resolved" else (outcomes or {}).get(item["finding_id"])
+    if not reference and status == "UPDATED" and outcome is None:
         return None
     copied, why = baseline_item(item, table, rows)
     if reference:
         return None if copied is not None else "%s %s" % (item["finding_id"], why)
-    wrong = next((key for key in carried if copied is not None and item[key] != copied[key]), None)
+    if copied is None:
+        return None
+    exempt = overlaid_keys(outcome, copied)
+    wrong = next((key for key in carried if key not in exempt and item[key] != copied[key]), None)
     return None if wrong is None else "%s's %s differs from the baseline row" % (item["finding_id"], wrong)
 
 

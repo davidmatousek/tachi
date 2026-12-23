@@ -1,0 +1,76 @@
+{
+  "baseline_sha256": "ed6529500a1be56a7451bf94b1a3c34ac6f902661b706ba136141d8df8f9f74c",
+  "candidates": [
+    {
+      "component": "legacy-batch-1",
+      "finding_id": "S-2",
+      "lines": [],
+      "route": "spoofing",
+      "why": "flow-neighbours"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "R-2",
+      "lines": [],
+      "route": "repudiation",
+      "why": "flow-neighbours"
+    },
+    {
+      "component": "report-export-2",
+      "finding_id": "I-2",
+      "lines": [],
+      "route": "info-disclosure",
+      "why": "flow-neighbours"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "AG-3",
+      "lines": [],
+      "route": "agent-autonomy",
+      "why": "flow-neighbours"
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "LLM-6",
+      "lines": [],
+      "route": "data-poisoning",
+      "why": "flow-neighbours"
+    }
+  ],
+  "dispatches": [
+    {
+      "count": 1,
+      "input": "reassess/inputs/spoofing.json",
+      "route": "spoofing"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/repudiation.json",
+      "route": "repudiation"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/info-disclosure.json",
+      "route": "info-disclosure"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/agent-autonomy.json",
+      "route": "agent-autonomy"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/data-poisoning.json",
+      "route": "data-poisoning"
+    }
+  ],
+  "facts": {
+    "changed_lines": [],
+    "state": "unknown",
+    "unnamed_lines": []
+  },
+  "left_out": [],
+  "removed": [],
+  "renames": [],
+  "schema": "tachi.reassess-plan/1"
+}

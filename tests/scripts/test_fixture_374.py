@@ -51,6 +51,11 @@ variants is run through one: T041 writes SC-4's goldens on them.
   tables lose their ``rows``), each part (no item holds ``maestro_layer``, or ``pattern`` in Section 7; the NEW AGP- finding's Section 7 item holds
   its table's threat and mitigation), ``plan.json`` (three new inputs) and ``expected-outcomes.json`` (the plan's digest, and a note). The new
   ``phase1/{inventory,layers,agp}.json`` are added.
+* The pass's pins (pr2 section 7a, T064): in the same two scenarios, ``reassess/{plan,checked}.json`` are added, and ``plan.json`` pins them as
+  ``reassess_plan`` and ``reassess_checked``, so ``expected-outcomes.json`` takes the plan's new digest and a note. No baseline or part byte moves.
+* The check's pins (pr2 section 9, T067): in the four provenance scenarios, ``phase1/agp.json`` and a cut-down ``threats-md`` plan with its pointer are
+  added; the three baseline ones also add ``reassess/{plan,checked}.json`` and ``baseline/architecture.md``. ``expected-outcomes.json`` takes a note.
+  No byte that was committed before moves.
 * The check's counts, filled (T053): the same four ``expected-outcomes.json``, the ``likelihood_*`` values alone.
 
 * ``arch-change`` (T061): new, so it moves nothing.
@@ -1712,11 +1717,12 @@ def test_pr2r_the_threats_md_plan_pins_the_manifest_and_the_baseline_pointer_wit
     baseline_bytes = committed[pr2r_path(name, "baseline/threats.md")]
     legacy = name == "threats-md-legacy"
     assert gen.PR2R_THREATS_MD_BASELINE_INPUT == "baseline_threats"
-    phase1 = {"layers": "layers.json", "inventory": "inventory.json", "agp_plan": "agp.json"}
-    assert set(plan["inputs"]) == {"sections", *phase1} | (set() if legacy else {"baseline_threats"}), "an unreadable baseline is not pinned"
-    for key, filename in phase1.items():
-        held = committed[pr2r_path(name, "run/tachi-build/phase1/" + filename)]
-        assert plan["inputs"][key] == {"path": out + "/.tachi-build/phase1/" + filename, "sha256": pr2r_sha(held), "bytes": len(held)}
+    pinned = {"layers": "phase1/layers.json", "inventory": "phase1/inventory.json", "agp_plan": "phase1/agp.json",
+              "reassess_plan": "reassess/plan.json", "reassess_checked": "reassess/checked.json"}
+    assert set(plan["inputs"]) == {"sections", *pinned} | (set() if legacy else {"baseline_threats"}), "an unreadable baseline is not pinned"
+    for key, filename in pinned.items():
+        held = committed[pr2r_path(name, "run/tachi-build/" + filename)]
+        assert plan["inputs"][key] == {"path": out + "/.tachi-build/" + filename, "sha256": pr2r_sha(held), "bytes": len(held)}
     assert plan["inputs"]["sections"] == {"path": out + "/.tachi-build/sections.json", "sha256": pr2r_sha(manifest_bytes), "bytes": len(manifest_bytes)}
     # S1P-A147: the plan's refs hold the pointer that baseline.source names, and the baseline file's digest is in inputs
     assert t.manifest["frontmatter"]["baseline"]["source"] == "baseline/threats.md"
@@ -1727,6 +1733,48 @@ def test_pr2r_the_threats_md_plan_pins_the_manifest_and_the_baseline_pointer_wit
     expected = pr2r_docs[name]["threats_md"]
     assert expected["plan_digest"] == pr2r_sha(t.stage.plan_bytes) and expected["legacy_baseline"] == (name == "threats-md-legacy")
     assert expected["baseline_pointer"] == gen.PR2R_THREATS_MD_POINTER and expected["baseline_input"] == gen.PR2R_THREATS_MD_BASELINE_INPUT
+
+
+@pytest.mark.parametrize("name", PR2R_PROVENANCE)
+def test_pr2r_the_check_gives_each_provenance_scenario_the_result_that_its_outcomes_file_states(tmp_path, monkeypatch, capsys, name):
+    dest = tmp_path / name
+    gen.materialize(name, str(dest))
+    wanted = json.loads((dest / "expected-outcomes.json").read_text(encoding="utf-8"))["provenance"]["check"]
+    stage = _load_hyphenated_script("tachi_stage_for_t087", "tachi-stage.py")
+    check = _load_hyphenated_script("check_threat_model_for_t087", "check-threat-model.py")
+    monkeypatch.chdir(dest)  # the baseline is held to the working directory
+    assert stage.main(["plan", "--stage", "threat-model", "--out", str(dest / "run"), "--date", "2026-11-23"]) == 0
+    plan_id = json.loads(capsys.readouterr().out)["plan_id"]
+    baseline = dest / "baseline" / "threats.md"
+    argv = ["--run-dir", str(dest / "run"), "--plan", plan_id] + (["--baseline", str(baseline)] if baseline.exists() else ["--no-baseline"])
+    assert check.main(argv) == wanted["exit_code"]
+    printed = json.loads(capsys.readouterr().out)
+    assert [warning["code"] for warning in printed["warnings"]] == wanted["warnings"] and printed["error"] is None
+    if baseline.exists():  # the pass's state and lines are the two architecture copies', and what it calls removed is what this run no longer holds
+        import tachi_scoring_rules
+        passed = json.loads((dest / "run" / ".tachi-build" / "reassess" / "plan.json").read_text(encoding="utf-8"))
+        tachi_parts.validate_reassess_plan(passed)
+        copies = [(folder / "architecture.md").read_text(encoding="utf-8") for folder in (dest / "run", dest / "baseline")]
+        change = tachi_scoring_rules.architecture_change(copies[0], copies[1], passed["removed"])
+        assert (passed["facts"]["state"], passed["facts"]["changed_lines"]) == (change.state, list(change.changed_lines))
+        assert all(component in copies[1] and component not in copies[0] for component in passed["removed"]), "pr2 section 5: removed"
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_the_pass_files_give_an_outcome_to_each_finding_that_the_baseline_held_and_agree_with_the_parts(committed, name):
+    canon = tachi_parts.canonical_finding_id
+    t = pr2r_tmd(committed, name)
+    plan = tachi_parts.validate_reassess_plan(pr2r_json(committed, name, "run/tachi-build/reassess/plan.json"))
+    checked = tachi_parts.validate_reassess_checked(pr2r_json(committed, name, "run/tachi-build/reassess/checked.json"))
+    assert plan["baseline_sha256"] == checked["baseline_sha256"] == pr2r_sha(committed[pr2r_path(name, "baseline/threats.md")])
+    status = {canon(item["finding_id"]): item["status"] for _, inp, part in t.batches if inp["units"][0]["section"] == "actions" for item in part["items"]}
+    outcomes = {finding_id: entry["outcome"] for finding_id, entry in checked["outcomes"].items()}
+    resolved = {finding_id for finding_id, outcome in outcomes.items() if outcome == "resolved:verdict"}
+    assert resolved == {canon(finding_id) for finding_id in t.manifest["resolved"]}
+    assert {finding_id: "UPDATED" if outcome == "updated" else "UNCHANGED" for finding_id, outcome in outcomes.items() if finding_id not in resolved} == {
+        finding_id: found for finding_id, found in status.items() if found != "NEW"}
+    assert {c["finding_id"] for c in plan["candidates"]} == resolved | {finding_id for finding_id, outcome in outcomes.items() if outcome == "updated"}
+    assert "UPDATED" in status.values(), "the scenario holds an updated finding"
 
 
 @pytest.mark.parametrize("name", PR2R_THREATS_MD)

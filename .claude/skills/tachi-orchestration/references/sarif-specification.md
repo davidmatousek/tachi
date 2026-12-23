@@ -282,8 +282,8 @@ Each result's `properties` carries a `baselineState`:
 | `baselineState` Value | Maps From | SARIF Convention | Description |
 |----------------------|-----------|------------------|-------------|
 | `new` | `delta_status: NEW` | New finding | Discovered this run, not present in baseline |
-| `unchanged` | `delta_status: UNCHANGED` | Unchanged | Identical to baseline — same component, threat, context |
-| `updated` | `delta_status: UPDATED` | Updated | Same finding but context changed (re-scored) |
+| `unchanged` | `delta_status: UNCHANGED` | Unchanged | Carried from the baseline, and not `UPDATED` by the delta rule (`baseline-correlation.md`) |
+| `updated` | `delta_status: UPDATED` | Updated | Carried from the baseline, and changed as the delta rule in `baseline-correlation.md` says (re-scored) |
 
 **RESOLVED findings are no result.** They appear in Section 4c of `threats.md` and in no SARIF file, so `absent` never occurs (ADR-050 D8; S1P-A28). When no baseline is present, `baselineState` is `"new"` for all findings, and so it is for a finding whose form gives no status.
 

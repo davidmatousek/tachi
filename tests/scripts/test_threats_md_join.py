@@ -169,9 +169,10 @@ OPEN_FINDINGS = [
 # Section 7's rows, as part-files.md orders them: by risk level, Critical first, then in the order the findings appear in Sections 3 and 4
 # (the eight tables in order, and S-2 order within each). Written out by hand, so the rule is checked against a result and not against itself.
 SECTION_7_ORDER = ["S-2", "R-1", "D-1", "AGP-01", "T-2", "AG-1", "MI-1", "S-1", "E-1", "OI-1", "T-9", "T-10", "I-1", "LLM-2", "TE-1", "LLM-1"]
+REMOVED = "Resolved because the component is no longer in the architecture."  # pr2 §7: the reason of a removed component's finding
 RESOLVED_FINDINGS = [
-    {"id": "I-7", "component": "Legacy Cache", "threat": "Stale entries leak data", "last_risk": "Medium", "reason": "Component removed from the architecture"},
-    {"id": "T-5", "component": "Legacy API", "threat": "SQL injection | in a retired endpoint", "last_risk": "High", "reason": "Component 'Legacy API' removed"},
+    {"id": "I-7", "component": "Legacy Cache", "threat": "Stale entries leak data", "last_risk": "Medium", "reason": REMOVED},
+    {"id": "T-5", "component": "Legacy API", "threat": "SQL injection | in a retired endpoint", "last_risk": "High", "reason": REMOVED},
 ]
 ROW_TABLES = [section.key for section in tp.THREATS_MD_SECTIONS if section.keyed == "row"]
 ROWS = {"components": 4, "data_flows": 3, "technologies": 2, "trust_zones": 2, "boundary_crossings": 1, "correlated": 1, "coverage": 4,
@@ -216,8 +217,8 @@ def base_world(**changes):
 
 
 def first_run_world(**changes):
-    """A run with no baseline: nothing resolved, and no Section 8."""
-    world = base_world(resolved=None, rows=dict(ROWS, baseline_reference=0))
+    """A run with no baseline: every finding NEW, nothing resolved, and no Section 8."""
+    world = base_world(resolved=None, rows=dict(ROWS, baseline_reference=0), findings=[dict(f, status="NEW") for f in copy.deepcopy(OPEN_FINDINGS)])
     world.update(changes)
     return world
 
@@ -278,8 +279,10 @@ def layers_of(world):
 def agp_of(world):
     """``layers``' AGP- plan for ``world``: a NEW ``AGP-`` finding with a generating pattern is planned, with the finding's own cells, and every other one
     is carried."""
-    plan = {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": None, "facts": {"state": "none", "changed_lines": []}, "new": [], "cells": {},
-            "kept": [], "resolved": []}
+    with_baseline = world["resolved"] is not None
+    plan = {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": world.get("baseline_sha256", "0" * 64) if with_baseline else None,
+            "facts": {"state": "unchanged" if with_baseline else "none", "changed_lines": []}, "new": [], "cells": {}, "kept": [],
+            "resolved": copy.deepcopy(world.get("agp_resolved", []))}
     for record in world["findings"]:
         finding_id = tp.canonical_finding_id(record["id"])
         if not finding_id.startswith("AGP-"):
@@ -292,6 +295,32 @@ def agp_of(world):
         else:
             plan["kept"].append(finding_id)
     return plan
+
+
+def checked_of(world):
+    """``reassess-check``'s ``checked.json`` for a run with a baseline: a carried finding is unchanged, or updated with its own mitigation as the changed
+    field, and a resolved one belongs to a removed component. ``world["checked"]`` overrides an outcome by canonical ID, and ``None`` drops it."""
+    outcomes = {}
+    for record in world["findings"]:
+        if record["status"] == "NEW":
+            continue
+        finding_id = tp.canonical_finding_id(record["id"])
+        entry = {"outcome": "unchanged", "component": bare(record["component"])}
+        if record["status"] == "UPDATED":
+            entry.update(outcome="updated", fields={"mitigation": record["mitigation"]}, reason="Reason for %s" % finding_id)
+        outcomes[finding_id] = entry
+    for record in world["resolved"]:
+        outcomes[tp.canonical_finding_id(record["id"])] = {"outcome": "resolved:component-removed", "component": record["component"]}
+    outcomes.update(copy.deepcopy(world.get("checked", {})))
+    return {"schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": world.get("baseline_sha256", "0" * 64), "ignored": 0,
+            "outcomes": {finding_id: entry for finding_id, entry in outcomes.items() if entry is not None},
+            "unassessed": [{"finding_id": finding_id, "reason": "cap"} for finding_id in world.get("unassessed", [])]}
+
+
+def reassess_plan_of(world):
+    """A ``plan.json`` with no candidate: the joiner reads nothing from it but that it loads."""
+    return {"schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": world.get("baseline_sha256", "0" * 64), "facts": {"state": "unchanged", "changed_lines": [], "unnamed_lines": []},
+            "renames": [], "removed": [], "candidates": [], "left_out": [], "dispatches": []}
 
 
 def balanced_runs(count, size):
@@ -371,10 +400,13 @@ class Run(object):
         path.write_bytes(data)
         self.doc["inputs"][name] = {"path": str(path), "sha256": tp.sha256_hex(data), "bytes": len(data)}
 
-    def pin_phase1(self):
-        for name, filename, build in (("inventory", "inventory.json", inventory_of), ("layers", "layers.json", layers_of),
-                                      ("agp_plan", "agp.json", agp_of)):
-            self.pin(name, self.build / "phase1" / filename, tp.dump_json(build(self.world)).encode("utf-8"))
+    def run_files(self):
+        """``(input name, path, bytes)`` of what the plan pins beside the manifest: Phase 1's three files, and with a baseline the pass's two."""
+        named = [("inventory", "phase1", "inventory.json", inventory_of), ("layers", "phase1", "layers.json", layers_of),
+                 ("agp_plan", "phase1", "agp.json", agp_of)]
+        if self.world["resolved"] is not None:
+            named += [("reassess_plan", "reassess", "plan.json", reassess_plan_of), ("reassess_checked", "reassess", "checked.json", checked_of)]
+        return [(name, self.build / directory / filename, tp.dump_json(build(self.world)).encode("utf-8")) for name, directory, filename, build in named]
 
     def pinned(self, name):
         return json.loads(Path(self.doc["inputs"][name]["path"]).read_text(encoding="utf-8"))
@@ -394,7 +426,8 @@ class Run(object):
                     "tachi_version": tp.VERSION, "inputs": {"sections": {"path": str(self.manifest_path), "sha256": tp.sha256_hex(raw), "bytes": len(raw)}},
                     "refs": {}, "architecture_warning": None, "params": {"scoring_date": DATE}, "batch_size": None, "unit_count": 0, "preimage": {},
                     "out_snapshot": None, "retry_budget": {"limit": 0, "used": 0}, "batches": []}
-        self.pin_phase1()
+        for name, path, data in self.run_files():
+            self.pin(name, path, data)
         for _key, units, size in sections:
             for start, stop in balanced_runs(len(units), size):
                 chunk = units[start:stop]
@@ -1131,7 +1164,8 @@ def test_layout_the_golden_the_whole_file_of_a_small_first_run(joiner, tmp_path)
 def test_layout_every_line_is_a_heading_a_row_frontmatter_a_fixed_label_or_a_note_and_nothing_is_prose(done):
     lines = done.text.split("\n")
     closing = lines.index("---", 1)
-    allowed = set(NOTES) | {PREFIX_LABEL, MATRIX_LABEL, "# Threat Model Report", ""}
+    updated = {"**Updated in this run**:", "- T-2: Reason for T-2", "- LLM-2: Reason for LLM-2"}  # code's lines under Section 8, not prose of the model's
+    allowed = set(NOTES) | updated | {PREFIX_LABEL, MATRIX_LABEL, "# Threat Model Report", ""}
     stray = [line for line in lines[closing + 1:-2] if not line.startswith(("|", "#")) and line not in allowed]
     assert stray == []
     assert lines[-1] == "" and lines[-2].startswith("<!-- tachi-provenance:") and lines[-3] == ""
@@ -1440,8 +1474,9 @@ def test_escape_values_that_the_reader_normalizes_are_no_false_alarm_for_the_fro
     by_id["T-2"].update(threat="&amp; &#124; &#35; &lt;b&gt; &#10; literal references", mitigation="**a\nb** and ** **")
     by_id["E-1"].update(threat="**", mitigation="***")
     resolved = copy.deepcopy(RESOLVED_FINDINGS)
-    resolved[0].update(threat="** edge bold", reason="**bold** reason **")
-    run = Run(tmp_path, base_world(findings=findings, resolved=resolved)).ready()
+    resolved[0].update(threat="** edge bold")
+    verdict_on_i7 = {"outcome": "resolved:verdict", "component": "Legacy Cache", "reason": "**bold** reason", "cause": {"lines": [], "note": "**"}}
+    run = Run(tmp_path, base_world(findings=findings, resolved=resolved, checked={"I-7": verdict_on_i7})).ready()
     res = run.join(joiner)
     assert res.code == 0, res.describe()
     reference = tachi_parsers.parse_reference_set(run.text)
@@ -1452,7 +1487,7 @@ def test_escape_values_that_the_reader_normalizes_are_no_false_alarm_for_the_fro
     assert read["T-2"]["threat"] == "&amp; &#124; &#35; &lt;b&gt; &#10; literal references", "text that looks like a reference is the text, once"
     assert read["E-1"]["threat"] == "" and read["E-1"]["mitigation"] == "*"
     read_resolved = {f["id"]: f for f in reference["resolved"]}
-    assert read_resolved["I-7"]["threat"] == "edge bold" and read_resolved["I-7"]["resolution_reason"] == "bold reason"
+    assert read_resolved["I-7"]["threat"] == "edge bold" and read_resolved["I-7"]["resolution_reason"] == "bold reason Cause:"
 
 
 # =============================================================================
@@ -1478,7 +1513,7 @@ def test_stamp_the_digest_covers_every_pinned_inputs_digest_the_parameters_and_t
                               done.batch_input(entry["batch_id"])["units"])
         assert result.state == "done"
         items += result.part["items"]
-    assert sorted(done.doc["inputs"]) == ["agp_plan", "inventory", "layers", "sections"]
+    assert sorted(done.doc["inputs"]) == ["agp_plan", "inventory", "layers", "reassess_checked", "reassess_plan", "sections"]
     expected = tp.input_digest({"sources": sources_of(done), "params": done.doc["params"], "items": items, "fragments": []})
     assert tp.read_stamp(done.text)["input_digest"] == expected == done.record()["input_digest"]
 
@@ -2091,8 +2126,9 @@ def scale_world(per_prefix=18):
         for number in range(per_prefix, 0, -1):  # in reverse, so the manifest is not in S-2 order
             count += 1
             fid = "%s-%02d" % (prefix, number) if prefix == "AGP" and number < 10 else "%s-%d" % (prefix, number)
-            findings.append(finding(fid, statuses[count % 3], "Component %d" % (count % 7), risks[count % 5]))
-    resolved = [{"id": "T-%d" % n, "component": "Old %d" % n, "threat": "Old threat %d" % n, "last_risk": risks[n % 5], "reason": "Removed"}
+            status = "UNCHANGED" if prefix == "AGP" else statuses[count % 3]  # every new AGP- finding is a planned one, and a run plans at most three
+            findings.append(finding(fid, status, "Component %d" % (count % 7), risks[count % 5]))
+    resolved = [{"id": "T-%d" % n, "component": "Old %d" % n, "threat": "Old threat %d" % n, "last_risk": risks[n % 5], "reason": REMOVED}
                 for n in range(100, 170)]
     rows = {name: 3 for name in ROW_TABLES}
     rows.update(components=70, data_flows=130, trust_zones=60, correlated=30, coverage=70, risk_levels=6)
@@ -2150,9 +2186,10 @@ def as_reference(ids=UNCHANGED_IDS):
     """A part's mutation: each UNCHANGED or UPDATED item of ``ids`` is written in the reference form, with only the keys that the orchestrator keeps."""
     def mutate(part):
         for item in part["items"]:
-            if "finding_id" in item and item.get("status") in ("UNCHANGED", "UPDATED") and tp.canonical_finding_id(item["finding_id"]) in ids:
+            if "finding_id" in item and ("last_risk_level" in item or item.get("status") in ("UNCHANGED", "UPDATED")) and tp.canonical_finding_id(item["finding_id"]) in ids:
                 prefix = item["finding_id"].partition("-")[0]
-                table = "actions" if "likelihood" not in item else next(section.key for section in FINDING_SECTIONS if prefix in section.prefixes)
+                table = ("resolved" if "last_risk_level" in item else "actions" if "likelihood" not in item
+                         else next(section.key for section in FINDING_SECTIONS if prefix in section.prefixes))
                 for key in [key for key in item if key not in tp.THREATS_MD_REFERENCE_KEYS[table]]:
                     del item[key]
     return mutate
@@ -2559,14 +2596,14 @@ def agp_threats(text):
 ], ids=["none", "one", "five", "seven"])
 def test_488_a_planned_agp_finding_names_the_other_open_findings_of_its_pattern(joiner, tmp_path, peers, line):
     findings = [planned_agp()] + [colluding(fid, "UPDATED" if fid.startswith("L") else "NEW") for fid in peers]
-    text = join_text(joiner, Run(tmp_path, two_agents(findings)).ready())
+    text = join_text(joiner, Run(tmp_path, two_agents(findings, resolved=[])).ready())
     assert agp_threats(text) == ("Planned collusion on Planner Agent" + line,) * 2
     assert text.count("Related:") == (2 if line else 0), "no other row gets the line"
 
 
 def test_488_a_carried_agp_finding_gets_no_related_line(joiner, tmp_path):
     carried = dict(planned_agp("Old text. Related: AG-9"), status="UNCHANGED", pattern=EM)
-    text = join_text(joiner, Run(tmp_path, two_agents([carried, colluding("AG-1")])).ready())
+    text = join_text(joiner, Run(tmp_path, two_agents([carried, colluding("AG-1")], resolved=[])).ready())
     assert agp_threats(text) == ("Old text. Related: AG-9",) * 2, "the baseline's text, an old line included"
 
 
@@ -2613,6 +2650,7 @@ def test_488_an_updated_item_in_the_reference_form_takes_the_baselines_cells(joi
     raw = baseline_bytes(joiner, tmp_path)
     world = base_world()
     next(f for f in world["findings"] if f["id"] == "T-2").update(mitigation="Never read: the item doesn't hold it")
+    world["checked"] = {"T-2": {"outcome": "updated", "component": "User Database", "fields": {"likelihood": "MEDIUM"}, "reason": "r"}}
     run = second_run(tmp_path, raw, world=world, mutate=as_reference(("T-2",)))
     text = join_text(joiner, run)
     before = raw.decode("utf-8")
@@ -2620,15 +2658,301 @@ def test_488_an_updated_item_in_the_reference_form_takes_the_baselines_cells(joi
     assert open_row(text, "T-2")["Status"] == "UPDATED" and open_row(text, "T-2")["Mitigation"] == "Mitigation for T-2"
 
 
-def test_488_a_section_4c_item_in_the_reference_form_is_exit_2(joiner, tmp_path):
-    raw = baseline_bytes(joiner, tmp_path)
+# ---- who decides a baseline finding's fate (pr2 §7a): the overlay, Section 4c, the refusals, the exemptions and Section 8's two lines
 
-    def bare_4c(part):
-        for item in part["items"]:
-            if "last_risk_level" in item:
-                for key in [key for key in item if key != "finding_id"]:
-                    del item[key]
+def earlier_world():
+    """The run before ``base_world``: its two resolved findings were still open."""
+    findings = [dict(f, status="NEW") for f in copy.deepcopy(OPEN_FINDINGS)]
+    findings += [finding(r["id"], "NEW", r["component"], r["last_risk"], threat=r["threat"]) for r in RESOLVED_FINDINGS]
+    return first_run_world(findings=findings)
 
-    run = second_run(tmp_path, raw, mutate=bare_4c).earlier()
-    assert_failure(run.join(joiner), 2, "T-5 is in the reference form, and Section 4c is written in full", "Batch B")
+
+def section_8_lines(text):
+    """The non-blank lines between Section 8's lifecycle table and its Baseline Reference."""
+    after = text.split("### Finding Lifecycle", 1)[1].split("### Baseline Reference", 1)[0]
+    return [line for line in after.split("\n") if line and not line.startswith("|")]
+
+
+@pytest.mark.parametrize("pin", [True, False], ids=["by-reference", "full-form"])
+def test_488_7a_an_updated_finding_takes_the_checked_fields_and_the_matrixs_risk(joiner, tmp_path, pin):
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    checked = {"T-2": {"outcome": "updated", "component": "User Database", "reason": "The control moved | ## 7. Recommended Actions",
+                       "fields": {"likelihood": "HIGH", "mitigation": " Pin the certificate "}}}
+    run = second_run(tmp_path, raw, world=base_world(checked=checked), mutate=as_reference(("T-2",)) if pin else None, pin=pin)
+    text = join_text(joiner, run)
+    before = finding_row(raw.decode("utf-8"), "tampering", "T-2")
+    assert finding_row(text, "tampering", "T-2") == dict(before, Status="UPDATED", Likelihood="HIGH", **{"Risk Level": "Critical", "Mitigation": "Pin the certificate"})
+    row = open_row(text, "T-2")
+    assert (row["Status"], row["Risk Level"], row["Mitigation"]) == ("UPDATED", "Critical", "Pin the certificate")
+    assert [r["Finding ID"] for r in table_rows(text, "## 7. Recommended Actions", escaped_pipes=True)][:5] == ["S-2", "T-2", "R-1", "D-1", "AGP-01"], \
+        "Section 7 is sorted by the new risk level"
+    assert section_8_lines(text) == [
+        "**Updated in this run**:",
+        "- T-2: likelihood MEDIUM to HIGH, risk High to Critical, mitigation changed. The control moved &#124; &#35;&#35; 7. Recommended Actions",
+        "- LLM-2: Reason for LLM-2"]
+
+
+def test_488_7a_every_change_of_an_updated_finding_is_listed_in_one_order(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    checked = {"T-2": {"outcome": "updated", "component": "User Database", "reason": "All of it",
+                       "fields": {"mitigation": "Another", "threat": "Another threat", "impact": "LOW", "likelihood": "LOW"}}}
+    text = join_text(joiner, second_run(tmp_path, raw, world=base_world(checked=checked), mutate=as_reference(("T-2",))))
+    assert "- T-2: likelihood MEDIUM to LOW, impact HIGH to LOW, risk High to Note, threat changed, mitigation changed. All of it" in section_8_lines(text)
+
+
+@pytest.mark.parametrize("name,shown", [("Edge Gateway", "Edge Gateway"), (EM, "API Gateway")], ids=["renamed", "unusable"])
+@pytest.mark.parametrize("by_reference", [True, False], ids=["by-reference", "full-form"])
+def test_488_7a_the_checked_component_replaces_the_baselines_and_an_em_dash_never_does(joiner, tmp_path, name, shown, by_reference):
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    world = base_world(checked={"S-1": {"outcome": "unchanged", "component": name}})
+    run = second_run(tmp_path, raw, world=world, mutate=as_reference(("S-1",)) if by_reference else None)
+    if not by_reference:  # the orchestrator copied the baseline's threat, whose bold markers the reader drops
+        run.world["findings"][7]["threat"] = finding_row(raw.decode("utf-8"), "spoofing", "S-1")["Threat"]
+        run.write_parts()
+    text = join_text(joiner, run)
+    assert finding_row(text, "spoofing", "S-1")["Component"] == shown and open_row(text, "S-1")["Component"] == shown
+
+
+def test_488_7a_a_section_4c_reference_item_takes_the_baselines_cells_and_the_codes_reason(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    text = join_text(joiner, second_run(tmp_path, raw, mutate=as_reference(("T-5", "I-7"))))
+    rows = {row["ID"]: row for row in table_rows(text, "## 4c. Resolved Findings")}
+    assert rows["T-5"] == {"ID": "T-5", "Component": "Legacy API", "Threat": "SQL injection | in a retired endpoint", "Last Risk Level": "High",
+                           "Resolution Reason": REMOVED}
+    assert rows["I-7"]["Threat"] == "Stale entries leak data" and rows["I-7"]["Last Risk Level"] == "Medium"
+
+
+def test_488_7a_a_full_form_section_4c_item_keeps_its_cells_and_takes_the_codes_reason(joiner, tmp_path):
+    world = base_world()
+    world["resolved"][0]["reason"] = "Written by the orchestrator"
+    text = join_text(joiner, Run(tmp_path, world).ready())
+    assert {row["Resolution Reason"] for row in table_rows(text, "## 4c. Resolved Findings")} == {REMOVED}
+
+
+def test_488_7a_a_section_4c_reference_item_with_no_baseline_row_is_exit_2(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path)  # a baseline in which T-5 was never open
+    run = second_run(tmp_path, raw, mutate=as_reference(("T-5",))).earlier()
+    assert_failure(run.join(joiner), 2, "T-5 has no baseline row in its category table or Section 7", "Batch B")
     assert (run.out / MD).read_bytes() == EARLIER
+
+
+def test_488_7a_a_section_4c_agp_row_that_no_category_table_holds_comes_from_section_7(joiner, tmp_path):
+    world = two_agents([colluding("AG-1")], resolved=[{"id": "AGP-1", "component": "x", "threat": "x", "last_risk": "Low", "reason": "x"}],
+                       checked={"AGP-1": {"outcome": "resolved:agp-conditions", "component": "Planner Agent",
+                                          "cause": {"kind": "rule-change", "condition": "multi-agent-test", "state": "unchanged", "lines": []}}})
+    text = join_text(joiner, second_run(tmp_path, NO_STATUS_BASELINE, world=world, mutate=as_reference(("AGP-1",))))
+    assert table_rows(text, "## 4c. Resolved Findings") == [
+        {"ID": "AGP-1", "Component": "Planner Agent", "Threat": "Carried text", "Last Risk Level": "Medium",
+         "Resolution Reason": "Resolved because the multi-agent test (at least two agents, a data flow between two agents, or a multi-agent keyword) no longer "
+                              "holds under tachi's current pattern rules. The architecture file is unchanged, so this isn't a change in the system: either "
+                              "tachi's rule changed (for example, tool and MCP servers no longer count as agents), or this run described the components "
+                              "differently."}]
+
+
+def verdict(lines, note=None):
+    cause = {"lines": lines} if note is None else {"lines": lines, "note": note}
+    return {"outcome": "resolved:verdict", "component": "C", "reason": "The queue is gone.", "cause": cause}
+
+
+def agp_entry(kind, condition, state="unchanged", lines=()):
+    return {"outcome": "resolved:agp-conditions", "component": "C", "cause": {"kind": kind, "condition": condition, "state": state, "lines": list(lines)}}
+
+
+_EXAMPLE = " (for example, tool and MCP servers no longer count as agents)"
+_EITHER = (" If that change doesn't explain it, the cause is tachi's current pattern rules" + _EXAMPLE
+           + ", or a different description of the components in this run.")
+_REASONS = {
+    "lines and a note": (verdict([40, 12], "The queue was removed"), "The queue is gone. Cause: lines 12, 40. The queue was removed"),
+    "lines alone": (verdict([12]), "The queue is gone. Cause: line 12."),
+    "baseline lines": (verdict([-31, -9, 12]), "The queue is gone. Cause: line 12; baseline lines 9, 31."),
+    "a note alone": (verdict([], "No line names it"), "The queue is gone. Cause: No line names it"),
+    "a removed component": ({"outcome": "resolved:component-removed", "component": "C"}, REMOVED),
+    "rule change, unknown": (agp_entry("rule-change", "inter-agent-flow", "unknown"),
+                             "Resolved because the pattern's condition (a data flow between two agents) no longer holds under tachi's current pattern rules"
+                             + _EXAMPLE + ". The architecture file couldn't be compared, so tachi can't tell whether the system changed too."),
+    "rule change, unchanged": (agp_entry("rule-change", "persistent-state"),
+                               "Resolved because the pattern's condition (a component that keeps state, such as agent memory or a learning loop) no longer "
+                               "holds under tachi's current pattern rules. The architecture file is unchanged, so this isn't a change in the system: either "
+                               "tachi's rule changed" + _EXAMPLE + ", or this run described the components differently."),
+    "architecture change": (agp_entry("architecture-change", "two-agents", "changed", [7, -3]),
+                            "Resolved because the pattern's condition (at least two agents) no longer holds. The architecture file has changed since the "
+                            "baseline, including line 7; baseline line 3." + _EITHER),
+    "architecture change, no lines": (agp_entry("architecture-change", "inter-agent-channel", "changed"),
+                                      "Resolved because the pattern's condition (a channel shared by at least two agents) no longer holds. The architecture "
+                                      "file has changed since the baseline." + _EITHER),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_REASONS))
+def test_488_7a_section_4cs_reason_is_the_contracts_word_for_word(joiner, name):
+    entry, wanted = _REASONS[name]
+    assert joiner._reason(entry) == wanted
+
+
+def test_488_7a_a_verdicts_reason_is_escaped_into_its_cell(joiner, tmp_path):
+    checked = {"T-5": dict(verdict([3], "See ## 7. Recommended Actions | {{x}}"), reason="Gone <b>.")}
+    text = join_text(joiner, Run(tmp_path, base_world(checked=checked)).ready())
+    line = next(line for line in text.split("\n") if line.startswith("| T-5 |"))
+    assert line.endswith("| Gone &lt;b&gt;. Cause: line 3. See &#35;&#35; 7. Recommended Actions &#124; &#123;&#123;x}} |")
+
+
+@pytest.mark.parametrize("pinned", ["reassess_plan", "reassess_checked"])
+def test_488_7a_one_pass_file_without_the_other_is_exit_2(joiner, run, pinned):
+    del run.doc["inputs"][pinned]
+    run.write_plan().earlier()
+    assert_failure(run.join(joiner), 2, "does not pin the run's %s" % pinned)
+
+
+def test_488_7a_with_no_pass_files_agp_json_alone_decides_the_agp_findings(joiner, tmp_path):
+    """V3 (pr2 §7a item 3): a baseline run whose plan pins no pass file takes an ``AGP-`` finding's Section 4c reason from ``agp.json``'s cause,
+    condition and facts, and holds no other finding to it."""
+    gone = {"id": "AGP-2", "component": "Planner Agent", "threat": "Old", "last_risk": "Medium", "reason": "Written by the orchestrator"}
+    other = {"id": "T-5", "component": "Legacy API", "threat": "Old", "last_risk": "High", "reason": "Written by the orchestrator"}
+    world = two_agents([colluding("AG-1"), dict(colluding("AG-2"), status="UNCHANGED")], resolved=[gone, other],
+                       agp_resolved=[{"id": "AGP-2", "cause": "rule-change", "condition": "two-agents"}])
+    run = Run(tmp_path, world).write_manifest().plan()
+    del run.doc["inputs"]["reassess_plan"], run.doc["inputs"]["reassess_checked"]
+    text = join_text(joiner, run.write_plan().write_parts())
+    assert {row["ID"]: row["Resolution Reason"] for row in table_rows(text, "## 4c. Resolved Findings")} == {
+        "AGP-2": joiner._reason(agp_entry("rule-change", "two-agents")), "T-5": "Written by the orchestrator"}
+    assert section_8_lines(text) == []
+
+
+def updated(fields=None):
+    return {"outcome": "updated", "component": "API Gateway", "fields": fields or {"mitigation": "x"}, "reason": "r"}
+
+
+def unchanged(component="API Gateway"):
+    return {"outcome": "unchanged", "component": component}
+
+
+DISAGREEMENTS = {
+    "an updated finding written UNCHANGED": ({"checked": {"S-1": updated()}}, "the status of S-1"),
+    "a carried finding written NEW": ({"checked": {"E-1": unchanged("Auth Service")}}, "the status of E-1"),
+    "a NEW finding written UNCHANGED": ({"checked": {"S-1": None}}, "the status of S-1"),
+    "a resolved ID that is carried": ({"checked": {"T-5": unchanged("Legacy API")}}, "the manifest's resolved set differs at T-5"),
+    "an open ID that is resolved": ({"checked": {"S-1": {"outcome": "resolved:component-removed", "component": "API Gateway"}}},
+                                    "the manifest's resolved set differs at S-1"),
+    "a carried ID that open lacks": ({"checked": {"S-7": unchanged()}}, "the manifest's open set lacks S-7"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(DISAGREEMENTS))
+def test_488_7a_parts_that_disagree_with_the_checked_outcomes_are_exit_2(joiner, tmp_path, name):
+    changes, words = DISAGREEMENTS[name]
+    run = Run(tmp_path, base_world(**changes)).ready().earlier()
+    assert_failure(run.join(joiner), 2, "the parts disagree with the checked outcomes", words)
+    assert (run.out / MD).read_bytes() == EARLIER
+
+
+def test_488_7a_with_no_pass_files_a_planned_agp_finding_that_open_lacks_is_still_exit_2(joiner, tmp_path):
+    run = Run(tmp_path, two_agents([colluding("AG-1")], resolved=[])).write_manifest().plan()
+    del run.doc["inputs"]["reassess_plan"], run.doc["inputs"]["reassess_checked"]
+    document = run.pinned("agp_plan")
+    document["new"] = [{"id": "AGP-5", "pattern": "agent_collusion"}]
+    document["cells"] = {"AGP-5": {"component": "Planner Agent", "threat": "t", "likelihood": "LOW", "impact": "LOW", "risk_level": "Note",
+                                   "mitigation": "m", "owasp_reference": "ASI-07"}}
+    run.repin("agp_plan", document).write_parts().earlier()
+    assert_failure(run.join(joiner), 2, "the new AGP- findings differ from agp.json's at AGP-5")
+
+
+def test_488_7a_a_reference_form_updated_item_that_is_not_updated_is_exit_2(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    run = second_run(tmp_path, raw, world=base_world(checked={"T-2": unchanged("User Database")}), mutate=as_reference(("T-2",))).earlier()
+    assert_failure(run.join(joiner), 2, "the parts disagree with the checked outcomes", "the status of T-2")
+
+
+def test_488_7a_a_first_run_holds_new_findings_alone(joiner, tmp_path):
+    findings = [finding("S-1", "UNCHANGED", "API Gateway", "Low")]
+    run = Run(tmp_path, small_world(findings)).ready()
+    assert_failure(run.join(joiner), 2, "the parts disagree with the checked outcomes", "the status of S-1")
+
+
+@pytest.mark.parametrize("planned", [("AGP-1", "AGP-5"), ()], ids=["a-planned-id-that-open-lacks", "a-new-id-that-nothing-planned"])
+def test_488_7a_the_new_agp_ids_are_exactly_the_planned_ones(joiner, tmp_path, planned):
+    run = Run(tmp_path, two_agents([planned_agp()])).ready()
+    document = run.pinned("agp_plan")
+    cells = document["cells"]["AGP-1"]
+    document["new"] = [{"id": finding_id, "pattern": pattern} for finding_id, pattern in zip(planned, ("agent_collusion", "temporal_attack"))]
+    document["cells"] = {finding_id: cells for finding_id in planned}
+    run.repin("agp_plan", document).earlier()
+    assert_failure(run.join(joiner), 2, "the parts disagree with the checked outcomes", "the new AGP- findings differ from agp.json's at %s"
+                   % ("AGP-5" if planned else "AGP-1"))
+
+
+def test_488_7a_an_updated_items_cell_that_checked_json_does_not_change_is_still_held_to_the_baseline(joiner, tmp_path):
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    world = base_world()
+    next(f for f in world["findings"] if f["id"] == "T-2").update(threat="Rewritten in full")
+    run = second_run(tmp_path, raw, world=world).earlier()
+    assert_failure(run.join(joiner), 4, CHECK_FAILED, "the tampering table's threat for T-2 differs from the baseline's")
+
+
+def test_488_7a_section_8_lists_every_finding_that_was_carried_and_not_re_assessed(joiner, tmp_path):
+    text = join_text(joiner, Run(tmp_path, base_world(findings=[f for f in copy.deepcopy(OPEN_FINDINGS) if f["status"] != "UPDATED"],
+                                                      unassessed=["S-1", "R-1", "AG-1"])).ready())
+    assert section_8_lines(text) == ["**Carried, not re-assessed**: 3 (S-1, R-1, AG-1)"]
+
+# ---- the pins end to end: the shipped plan --stage threats-md, reconcile and the joiner (pr2 §7a item 3)
+
+CARRIED_AND_RESOLVED = ("R-1", "S-1", "AG-1", "T-2", "LLM-2", "T-5", "I-7")
+
+
+def planned_by_the_planner(tmp_path, joiner, stage, **changes):
+    """A baseline run on disk as Phases 1 to 4 leave it, planned by ``tachi-stage.py``, with each carried and resolved item written by reference and the
+    parts reconciled. Returns ``(the Run, the plan command's result, the baseline's text)``."""
+    raw = baseline_bytes(joiner, tmp_path, earlier_world())
+    baseline = tmp_path / "baseline" / MD
+    baseline.parent.mkdir()
+    baseline.write_bytes(raw)
+    run = Run(tmp_path, base_world(baseline_sha256=tp.sha256_hex(raw), **changes))
+    manifest = manifest_of(run.world)
+    manifest["frontmatter"]["baseline"]["source"] = "baseline/threats.md"
+    run.write_manifest(manifest)
+    for _name, path, data in run.run_files():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    planned = invoke(stage, ["plan", "--stage", STAGE, "--out", run.out, "--date", DATE], tmp_path)
+    if planned.code != 0:
+        return run, planned, raw.decode("utf-8")
+    printed = json.loads(planned.out)
+    run.plan_id, run.plan_dir = printed["plan_id"], run.build / STAGE / printed["plan_id"]
+    run.doc = json.loads((run.plan_dir / "plan.json").read_text(encoding="utf-8"))
+    for entry in run.doc["batches"]:
+        run.write_part(entry["batch_id"], as_reference(CARRIED_AND_RESOLVED))
+    reconciled = invoke(stage, ["reconcile", "--stage", STAGE, "--out", run.out, "--plan", run.plan_id, "--plan-digest", printed["plan_digest"]], tmp_path)
+    assert reconciled.code == 0, reconciled.describe()
+    run.digest = json.loads(reconciled.out)["plan_digest"]
+    return run, planned, raw.decode("utf-8")
+
+
+@pytest.fixture(scope="module")
+def stage_script():
+    return _load_hyphenated_script("tachi_stage_for_join_tests", "tachi-stage.py")
+
+
+def test_488_7a_the_planners_pins_reach_the_joiner(joiner, stage_script, tmp_path):
+    checked = {"T-2": {"outcome": "updated", "component": "User Database", "reason": "The control moved", "fields": {"likelihood": "HIGH"}}}
+    run, planned, before = planned_by_the_planner(tmp_path, joiner, stage_script, checked=checked, unassessed=["R-1"])
+    assert planned.code == 0, planned.describe()
+    assert sorted(run.doc["inputs"]) == ["agp_plan", "baseline_threats", "inventory", "layers", "reassess_checked", "reassess_plan", "sections"]
+    text = join_text(joiner, run)
+    assert finding_row(text, "tampering", "T-2") == dict(finding_row(before, "tampering", "T-2"), Status="UPDATED", Likelihood="HIGH",
+                                                         **{"Risk Level": "Critical"})
+    assert {row["ID"]: (row["Component"], row["Resolution Reason"]) for row in table_rows(text, "## 4c. Resolved Findings")} == {
+        "T-5": ("Legacy API", REMOVED), "I-7": ("Legacy Cache", REMOVED)}
+    assert section_8_lines(text) == ["**Carried, not re-assessed**: 1 (R-1)", "**Updated in this run**:",
+                                     "- T-2: likelihood MEDIUM to HIGH, risk High to Critical. The control moved", "- LLM-2: Reason for LLM-2"]
+
+
+def test_488_7a_a_checked_json_that_changed_after_the_plan_is_exit_2(joiner, stage_script, tmp_path):
+    run, planned, _before = planned_by_the_planner(tmp_path, joiner, stage_script)
+    assert planned.code == 0, planned.describe()
+    path = Path(run.doc["inputs"]["reassess_checked"]["path"])
+    path.write_bytes(path.read_bytes().replace(b"Reason for T-2", b"Another reason"))
+    run.earlier()
+    assert_failure(run.join(joiner), 2, "changed")
+    assert (run.out / MD).read_bytes() == EARLIER
+
+
+

@@ -13,6 +13,10 @@ each world runs ``tachi-stage.py plan --stage threat-model`` in-process first (S
 plan's ``checks/``. The cases below edit one file of a world and name what the check must say. The oracles in the scenarios' ``expected-outcomes.json``
 pin the counts, the batches, the exit code and the warning codes of the four clean worlds.
 
+Feature 488 (``contracts/pr2-detection.md`` §7a item 4 and §9) has the check read ``phase1/agp.json``, ``reassess/plan.json`` and
+``reassess/checked.json`` at the digests that the ``threats-md`` plan pinned, and no scenario holds that plan either. So each world writes the three
+files, quiet ones unless a case gives others, and runs ``tachi-stage.py plan --stage threats-md`` over them (``World.pin``).
+
 Disagreements between the fixture and the contracts: none found. The oracle's ``findings`` (class, form) agree with D12's three classes; the Section 6 of
 the generator's ``threats.md`` is deduplicated, with each level's raw count in parentheses and percentages by largest remainder, which is how
 ``output-schemas.md`` and this check read it (a model that rounds each share on its own is accepted too: ``test_section6_*``).
@@ -81,6 +85,61 @@ class World(object):
         self.plan = json.loads(out)["plan_id"]
         recorded = self.expected["run"]["baseline"]
         self.baseline = None if recorded is None else self.root / recorded
+        self.stage = stage
+        self.pin()
+
+    def pin(self, new=None, candidates=(), unassessed=(), outcomes=None, facts=None):
+        """The files that the check reads at pinned digests, and the ``threats-md`` plan that pins them.
+
+        ``new`` is ``agp.json``'s new IDs (default: every ``AGP-`` finding that this run's Section 7 calls NEW). ``candidates`` are ``(ID, route)``,
+        ``unassessed`` ``(ID, reason)``, ``outcomes`` ``checked.json``'s and ``facts`` ``plan.json``'s.
+        """
+        if new is None:
+            text = (self.run / "threats.md").read_text(encoding="utf-8")
+            new = sorted({tp.canonical_finding_id(found) for found in re.findall(r"^\| (AGP-[0-9]+) \| NEW \|", text, re.MULTILINE)})
+        digest = None if self.baseline is None else tp.file_digest(self.baseline)
+        cells = {"component": "worker-2", "threat": "A threat.", "likelihood": "MEDIUM", "impact": "MEDIUM", "risk_level": "Medium",
+                 "mitigation": "A fix.", "owasp_reference": "ASI-07"}
+        patterns = ("agent_collusion", "temporal_attack", "emergent_behavior")
+        documents = {
+            "phase1/layers.json": {"schema": tp.LAYERS_SCHEMA, "components": [{"name": "worker-2", "layer": "Unclassified", "keyword": "", "rule": "none"}]},
+            "phase1/agp.json": {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": digest,
+                                "facts": {"state": "none" if digest is None else "unchanged", "changed_lines": []},
+                                "new": [{"id": found, "pattern": patterns[number]} for number, found in enumerate(new)],
+                                "cells": {found: cells for found in new}, "kept": [], "resolved": []}}
+        if digest is not None:
+            routed = [(route, sum(r == route for _, r in candidates)) for route in tp.REASSESS_ROUTES]
+            facts = facts or {"state": "changed" if candidates else "unchanged", "changed_lines": [], "unnamed_lines": []}
+            documents["reassess/plan.json"] = {
+                "schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": digest, "facts": facts, "renames": [], "removed": [],
+                "candidates": [{"finding_id": found, "component": "worker-2", "route": route, "why": "type", "lines": []} for found, route in candidates],
+                "left_out": [{"finding_id": found, "reason": reason} for found, reason in unassessed
+                             if reason in ("cap", "invalid") and found not in [c for c, _ in candidates]],
+                "dispatches": [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": count} for route, count in routed if count]}
+            held = dict({found: {"outcome": "unchanged", "component": "worker-2"} for found, _ in unassessed}, **(outcomes or {}))
+            documents["reassess/checked.json"] = {
+                "schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": digest, "ignored": 0, "outcomes": held,
+                "unassessed": [{"finding_id": found, "reason": reason} for found, reason in sorted(unassessed, key=lambda e: tp.finding_sort_key(e[0]))]}
+        source = None if self.baseline is None else self.expected["run"]["baseline"]
+        opened = ["S-1"]
+        documents["sections.json"] = {
+            "schema": tp.SECTIONS_SCHEMA,
+            "frontmatter": {"date": "2026-11-23", "input_format": "mermaid", "classification": "confidential", "run_id": "2026-11-23T10-00-00",
+                            "baseline": {"source": source, "date": None if source is None else "2026-11-01", "finding_count": None if source is None else 1,
+                                         "run_id": None if source is None else "2026-11-01T10-00-00"},
+                            "coverage_gate": {"status": "pass", "gaps": []}},
+            "open": opened, "resolved": None if source is None else [], "rows": {s.key: 0 for s in tp.THREATS_MD_SECTIONS if s.keyed == "row"}}
+        for relative, document in documents.items():
+            path = self.build / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(document), encoding="utf-8")
+        code, out, err = call(self.stage, ["plan", "--stage", "threats-md", "--out", self.run, "--date", "2026-11-23"])
+        assert code == 0, err
+
+    @property
+    def threats_md_plan(self):
+        pointer = json.loads((self.build / "threats-md" / "current.json").read_text(encoding="utf-8"))
+        return "threats-md/%s/plan.json" % pointer["plan_id"]
 
     @property
     def build(self):
@@ -1079,3 +1138,282 @@ def test_exit_codes_and_the_version_come_from_a_real_interpreter(world, tmp_path
     bad = subprocess.run([sys.executable, "-I", "-B", str(ENTRY), "--run-dir", str(tmp_path / "nope"), "--plan", w.plan, "--no-baseline"],
                          capture_output=True, encoding="utf-8", timeout=SUBPROCESS_TIMEOUT)
     assert bad.returncode == 2 and bad.stdout == ""
+
+
+# =============================================================================
+# 9. Feature 488: the AGP- rule and the files at their pinned digests (pr2 §7a item 4, §9)
+# =============================================================================
+
+def test_a_new_agp_finding_passes_only_when_agp_json_plans_its_id(world):
+    w = world("forms")
+    assert w.check().code == 0, "premise: AGP-01 is new, and agp.json plans it"
+    w.pin(new=[])
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance" and result.error["finding_ids"] == ["AGP-1"]
+    assert result.printed["counts"]["rule"] == 0
+    w.pin(new=["AGP-2"])
+    assert w.check().error["finding_ids"] == ["AGP-1"], "another planned ID is no cover"
+
+
+def test_a_carried_agp_finding_needs_no_planned_id(world):
+    w = world("reissue-mark")
+    w.pin(new=[])
+    assert w.check().error is None
+
+
+def _append(w, relative, text=" "):
+    path = w.build / relative
+    path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
+
+
+def _unpin(name):
+    return lambda w: w.edit(w.threats_md_plan, lambda d: d["inputs"].pop(name))
+
+
+def _repin(relative, content):
+    """The file holds ``content`` and the plan holds that file's digest, so only the loader refuses it."""
+    def apply(w):
+        path = w.build / relative
+        path.write_text(content, encoding="utf-8")
+        name = {"phase1/agp.json": "agp_plan", "reassess/checked.json": "reassess_checked"}[relative]
+        w.edit(w.threats_md_plan, lambda d: d["inputs"][name].update(sha256=tp.file_digest(path), bytes=path.stat().st_size))
+    return apply
+
+
+@pytest.mark.parametrize("fault,named,apply", [
+    ("no-pointer", "threats-md/current.json", lambda w: (w.build / "threats-md" / "current.json").unlink()),
+    ("no-plan", "plan.json", lambda w: (w.build / w.threats_md_plan).unlink()),
+    ("a-bad-pointer", "threats-md/current.json", lambda w: (w.build / "threats-md" / "current.json").write_text("{}", encoding="utf-8")),
+    ("agp-changed", "phase1/agp.json", lambda w: _append(w, "phase1/agp.json")),
+    ("plan-changed", "reassess/plan.json", lambda w: _append(w, "reassess/plan.json")),
+    ("checked-changed", "reassess/checked.json", lambda w: _append(w, "reassess/checked.json")),
+    ("checked-missing", "reassess/checked.json", lambda w: (w.build / "reassess" / "checked.json").unlink()),
+    ("agp-missing", "phase1/agp.json", lambda w: (w.build / "phase1" / "agp.json").unlink()),
+    ("agp-bad", "phase1/agp.json", _repin("phase1/agp.json", "{}")),
+    ("checked-bad", "reassess/checked.json", _repin("reassess/checked.json", "{}")),
+    ("checked-not-pinned", "reassess/checked.json", _unpin("reassess_checked")),
+    ("agp-not-pinned", "phase1/agp.json", _unpin("agp_plan")),
+])
+def test_a_pinned_file_that_differs_is_missing_or_does_not_load_is_a_provenance_error_and_no_warning(world, fault, named, apply):
+    w = world("forms")
+    w.pin(unassessed=[("AG-1", "cap")])
+    apply(w)
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance", "%s: %s" % (fault, result.err)
+    assert named in result.error["message"] and result.handoff["status"] == "fail"
+    assert not [code for code in result.codes if code.startswith(("reassess:", "arch-change:"))]
+
+
+def test_a_run_with_no_baseline_reads_agp_json_alone(world):
+    w = world("truncation")
+    assert not (w.build / "reassess").exists()
+    assert w.check().code == 0
+    _append(w, "phase1/agp.json")
+    assert "phase1/agp.json" in w.check().error["message"]
+
+
+# =============================================================================
+# 10. Feature 488: the pass's warnings and trust-label:differs (§9)
+# =============================================================================
+
+def warned(result, code):
+    return [warning["detail"] for warning in result.printed["warnings"] if warning["code"] == code]
+
+
+def test_the_unassessed_warning_groups_the_ids_by_reason_and_names_a_route_with_no_usable_verdict(world):
+    w = world("forms")
+    w.pin(candidates=[("S-1", "spoofing"), ("S-3", "spoofing"), ("T-1", "tampering"), ("T-2", "tampering"), ("AG-1", "agent-autonomy")],
+          unassessed=[("S-3", "timed_out"), ("S-1", "timed_out"), ("T-2", "invalid"), ("D-1", "cap"), ("AG-1", "failed"), ("S-4", "invalid")])
+    result = w.check()
+    assert result.code == 5 and result.printed["status"] == "warn", result.err
+    assert warned(result, "reassess:unassessed") == [
+        "6 carried findings weren't re-assessed and keep UNCHANGED. Section 8 lists every one. "
+        "The spoofing agent gave no usable verdict (the agent timed out, 2 findings). "
+        "The agent-autonomy agent gave no usable verdict (the agent failed, 1 finding). "
+        "over the limit of 200 findings a run or 40 an agent: D-1; the agent failed: AG-1; the agent timed out: S-1, S-3; "
+        "no usable answer or baseline row: S-4, T-2"]
+    assert "WARNING reassess:unassessed: 6 carried findings" in result.err
+
+
+def test_one_unassessed_finding_reads_in_the_singular(world):
+    w = world("forms")
+    w.pin(candidates=[("S-1", "spoofing"), ("S-3", "spoofing")], unassessed=[("S-3", "invalid")])
+    assert warned(w.check(), "reassess:unassessed") == [
+        "1 carried finding wasn't re-assessed and keeps UNCHANGED. Section 8 lists every one. no usable answer or baseline row: S-3"]
+
+
+def test_a_long_unassessed_list_is_cut_at_500_characters_and_counts_the_rest(world):
+    w = world("forms")
+    ids = ["S-%d" % number for number in range(100, 260)]
+    w.pin(unassessed=[(found, "cap") for found in ids])
+    detail = warned(w.check(), "reassess:unassessed")[0]
+    shown = re.findall(r"S-[0-9]+", detail)
+    assert len(detail) <= 500 and len(detail) > 470 and shown == ids[:len(shown)]
+    assert detail.endswith(" and %d more" % (160 - len(shown))) and detail.startswith("160 carried findings weren't")
+
+
+@pytest.mark.parametrize("lines,expected", [
+    ([12], "1 changed line of the architecture file names no known component: line 12"),
+    ([40, 12, -9], "3 changed lines of the architecture file name no known component: lines 12, 40; baseline line 9"),
+])
+def test_the_unnamed_lines_are_warned_once_in_the_reasons_form(world, lines, expected):
+    w = world("forms")
+    w.pin(facts={"state": "changed", "changed_lines": lines, "unnamed_lines": lines})
+    result = w.check()
+    assert result.code == 5 and warned(result, "arch-change:unnamed-lines") == [expected] and warned(result, "arch-change:not-checked") == []
+
+
+def test_a_long_list_of_unnamed_lines_is_cut_at_500_characters(world):
+    w = world("forms")
+    lines = list(range(1000, 1200)) + [-7]
+    w.pin(facts={"state": "changed", "changed_lines": lines, "unnamed_lines": lines})
+    detail = warned(w.check(), "arch-change:unnamed-lines")[0]
+    shown = re.findall(r"\b1[01][0-9][0-9]\b", detail)
+    assert len(detail) <= 500 and len(detail) > 480 and detail.endswith(" and %d more" % (201 - len(shown)))
+
+
+@pytest.mark.parametrize("gone,whose", [(("run",), "this run's copy can't be read"), (("baseline",), "the baseline's copy can't be read"),
+                                        (("run", "baseline"), "neither copy can be read")])
+def test_a_comparison_that_could_not_be_made_says_whose_copy_it_was(world, monkeypatch, gone, whose):
+    w = world("forms")
+    w.pin(facts={"state": "unknown", "changed_lines": [], "unnamed_lines": []})
+    for name, folder in (("run", w.run), ("baseline", w.baseline.parent)):
+        (folder / "architecture.md").write_bytes(b"\xff\xfe" if name in gone else b"# Architecture\n")   # not UTF-8: it can't be compared
+    monkeypatch.chdir(w.root)   # as the command runs: the copies are run files below the working directory
+    result = w.check()
+    assert warned(result, "arch-change:not-checked") == ["the architecture file couldn't be compared (%s), so text changes weren't checked" % whose]
+    assert result.code == 5
+
+
+def set_label(w, zone, label):
+    w.edit("phase1/inventory.json", lambda d: next(z for z in d["trust_zones"] if z["name"] == zone).update(trust_level=label))
+
+
+@pytest.mark.parametrize("scenario", ["forms", "truncation"])
+def test_a_trust_label_that_section_2_does_not_show_is_warned_once_for_each_zone(world, scenario):
+    w = world(scenario)
+    set_label(w, "Data Zone", "Semi-Trusted")
+    set_label(w, "Edge DMZ", "Internal, semi-trusted")
+    result = w.check()
+    assert result.code == 5, result.err
+    assert warned(result, "trust-label:differs") == ["zone Edge DMZ: Section 2 says 'Semi-trusted' and the inventory says 'Internal, semi-trusted'",
+                                                     "zone Data Zone: Section 2 says 'Trusted' and the inventory says 'Semi-Trusted'"]
+
+
+def test_a_trust_label_is_compared_by_name_key_and_a_zone_on_one_side_gives_no_warning(world):
+    w = world("forms")
+    set_label(w, "Data Zone", "  TRUSTED ")
+    w.edit("phase1/inventory.json", lambda d: d["trust_zones"].append({"name": "Vault", "trust_level": "Restricted", "components": []}))
+    w.replace("| Operations Zone | Trusted |", "| Back Office | Untrusted |")
+    result = w.check()
+    assert warned(result, "trust-label:differs") == [] and result.code == 0, result.err
+
+
+def test_the_pass_warnings_follow_the_tables_order(world, monkeypatch):
+    w = world("forms")
+    w.pin(candidates=[("S-1", "spoofing")], unassessed=[("S-1", "failed")], facts={"state": "changed", "changed_lines": [3], "unnamed_lines": [3]})
+    set_label(w, "Data Zone", "Semi-Trusted")
+    assert w.check().codes == ["reassess:unassessed", "arch-change:unnamed-lines", "trust-label:differs"]
+
+
+# =============================================================================
+# 11. Feature 488: the notes (§9) — on the advisories channel, with no effect on status or exit code
+# =============================================================================
+
+CARRIED_TABLES = """## 3. STRIDE Tables
+
+### 3.1 Spoofing (S)
+
+| ID | Status | Component | Threat | Likelihood | Impact | Risk Level | Mitigation |
+|----|--------|-----------|--------|------------|--------|------------|------------|
+| S-1 | NEW | edge-gateway | A threat. | LOW | MEDIUM | Low | A fix. |
+| S-3 | NEW | auth-broker | A threat. | MEDIUM | MEDIUM | Medium | A fix. |
+
+## 4. AI Threat Tables
+
+### 4.1 Agentic Threats (AG)
+
+| ID | Status | Component | Threat | OWASP Reference | Likelihood | Impact | Risk Level | Mitigation |
+|----|--------|-----------|--------|-----------------|------------|--------|------------|------------|
+| AG-1 | NEW | intake-agent | A threat. | ASI-01 | HIGH | HIGH | Critical | A fix. |
+| AG-2 | NEW | planner-agent | A threat. | ASI-02 | HIGH | HIGH | Critical | A fix. |
+
+"""
+
+
+def with_tables(w, tables=CARRIED_TABLES):
+    w.replace("## 4c. Resolved Findings", tables + "## 4c. Resolved Findings", path=w.baseline)
+
+
+def updated(component, **fields):
+    return {"outcome": "updated", "component": component, "fields": fields, "reason": "It changed."}
+
+
+def noted(result, code):
+    return [entry["detail"] for entry in result.printed["advisories"] if entry["code"] == code]
+
+
+def test_the_lowered_note_gives_each_value_that_fell_old_and_new_in_finding_id_order(world):
+    w = world("forms")
+    with_tables(w)
+    w.pin(outcomes={"AG-2": updated("planner-agent", impact="MEDIUM"), "AG-1": updated("intake-agent", likelihood="LOW", impact="MEDIUM"),
+                    "S-1": updated("edge-gateway", likelihood="HIGH"), "S-3": updated("auth-broker", threat="Said another way.")})
+    result = w.check()
+    assert result.code == 0 and result.printed["status"] == "pass" and result.printed["warnings"] == [], result.err
+    assert noted(result, "reassess:lowered") == [
+        "2 findings were rated lower: AG-1 likelihood HIGH to LOW, impact HIGH to MEDIUM, risk Critical to Low; "
+        "AG-2 impact HIGH to MEDIUM, risk Critical to High"]
+    assert "NOTE reassess:lowered: 2 findings were rated lower" in result.err
+    assert result.handoff["advisories"] == result.printed["advisories"]
+
+
+def test_one_lowered_finding_reads_in_the_singular_and_none_gives_no_note_and_no_key(world):
+    w = world("forms")
+    with_tables(w)
+    w.pin(outcomes={"AG-2": updated("planner-agent", likelihood="MEDIUM")})
+    assert noted(w.check(), "reassess:lowered") == ["1 finding was rated lower: AG-2 likelihood HIGH to MEDIUM, risk Critical to High"]
+    w.pin(outcomes={"S-1": updated("edge-gateway", likelihood="HIGH")})
+    result = w.check()
+    assert result.printed["advisories"] == [] and "advisories" not in result.handoff
+
+
+def test_the_resolved_note_gives_component_old_level_and_section_4cs_reason(world):
+    w = world("forms")
+    gone = {"outcome": "resolved:component-removed", "component": "legacy-batch-1"}
+    w.pin(outcomes={"I-2": {"outcome": "resolved:component-removed", "component": "report-export-2"}, "S-2": gone,
+                    "R-2": {"outcome": "resolved:verdict", "component": "edge-gateway", "reason": "Moved.", "cause": {"lines": [], "note": "moved"}}})
+    result = w.check()
+    assert result.code == 0 and result.printed["warnings"] == [], result.err
+    assert noted(result, "reassess:resolved") == [
+        "3 findings were resolved: S-2 (legacy-batch-1, was High): Component 'legacy-batch-1' removed from architecture; "
+        "R-2 (edge-gateway, was Low): Threat category no longer applicable to 'edge-gateway' (request logging moved to trace-collector); "
+        "I-2 (report-export-2, was Medium): Component 'report-export-2' removed from architecture"]
+    assert "NOTE reassess:resolved: 3 findings were resolved" in result.err
+
+
+def _rows_4c(w, ids, reason):
+    rows = "".join("| %s | edge-gateway | A threat. | Low | %s |\n" % (found, reason) for found in ids)
+    w.replace("| S-2 | legacy-batch-1 |", rows + "| S-2 | legacy-batch-1 |")
+
+
+@pytest.mark.parametrize("code,where", [("reassess:lowered", "Section 8"), ("reassess:resolved", "Section 4c")])
+def test_a_long_note_keeps_whole_entries_within_2000_characters_and_says_where_the_rest_are(world, code, where):
+    w = world("forms")
+    ids = ["S-%d" % number for number in range(100, 160)]
+    if code == "reassess:lowered":
+        table = "".join("| %s | NEW | edge-gateway | A threat. | HIGH | HIGH | Critical | A fix. |\n" % found for found in ids)
+        with_tables(w, CARRIED_TABLES.replace("| S-1 | NEW |", table + "| S-1 | NEW |"))
+        w.pin(outcomes={found: updated("edge-gateway", likelihood="LOW") for found in ids})
+    else:
+        _rows_4c(w, ids, "The route that this finding was about is gone from the file, so nothing is left to attack.")
+        w.pin(outcomes={found: {"outcome": "resolved:component-removed", "component": "edge-gateway"} for found in ids})
+    result = w.check()
+    detail = noted(result, code)[0]
+    shown = re.findall(r"S-[0-9]{3}", detail)
+    assert len(detail) <= 2000 and len(detail) > 1850 and shown == ids[:len(shown)] and result.code != 4
+    assert detail.endswith(" and %d more, listed in %s" % (60 - len(shown), where)) and detail.startswith("60 findings were ")
+
+
+def test_the_notes_follow_the_calibration_advisory_and_a_run_with_no_baseline_has_none(world):
+    w = world("truncation")
+    assert w.check().printed["advisories"] == []

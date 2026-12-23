@@ -8900,6 +8900,50 @@ def test_a_full_form_unchanged_item_must_equal_a_usable_baseline_row_and_may_sta
     assert _api("baseline_problem")({"component": "x"}, "components", rows) is None, "a table with no reference form is never held"
 
 
+def test_the_baseline_reader_gives_section_4cs_section_7_cells_for_an_id_that_no_category_table_holds():
+    assert baseline_rows_of()["resolved"] == {}, "T-1 has its category table's row"
+    seven = (b"## 7. Recommended Actions\n\n| Finding ID | Component | Threat | Risk Level | Mitigation |\n|---|---|---|---|---|\n"
+             b"| AGP-01 | Planner | Carried text | Medium | Sign it |\n")  # no Status column, and no category table (pr2 ruling 33)
+    assert baseline_rows_of(seven)["resolved"] == {"AGP-1": {"component": "Planner", "threat": "Carried text", "last_risk_level": "Medium"}}
+
+
+def test_a_reference_form_section_4c_item_is_copied_or_named():
+    rows = baseline_rows_of()
+    copied, why = _api("baseline_item")({"finding_id": "T-1"}, "resolved", rows)
+    assert why is None and (copied["component"], copied["threat"], copied["last_risk_level"]) == ("Gateway", "Bodies are altered", "Low")
+    assert _api("baseline_problem")({"finding_id": "T-1"}, "resolved", rows) is None
+    assert _api("baseline_problem")({"finding_id": "T-9"}, "resolved", rows) == "T-9 has no baseline row in its category table or Section 7"
+    full = {"finding_id": "T-9", "component": "c", "threat": "t", "last_risk_level": "Low", "resolution_reason": "r"}
+    assert _api("baseline_problem")(full, "resolved", rows) is None, "a full item is accepted as written"
+
+
+def test_a_full_form_section_4c_item_is_held_to_a_usable_baseline_row_and_may_stand_without_one():
+    rows = baseline_rows_of()
+    full = {"finding_id": "T-1", "component": "Gateway", "threat": "Bodies are altered", "last_risk_level": "Low", "resolution_reason": "r"}
+    problem = _api("baseline_problem")
+    assert problem(full, "resolved", rows) is None, "its reason is the joiner's, so it isn't compared"
+    assert problem(dict(full, threat="Re-worded"), "resolved", rows) == "T-1's threat differs from the baseline row"
+    renamed = {"T-1": {"outcome": "resolved:component-removed", "component": "Edge"}}  # Section 4c keeps the baseline's name: no exemption
+    assert problem(dict(full, component="Edge"), "resolved", rows, renamed) == "T-1's component differs from the baseline row"
+    assert problem(dict(full, finding_id="T-9", threat="Re-worded"), "resolved", rows) is None, "no usable row to compare with"
+
+
+def test_the_checked_outcomes_exempt_the_cells_that_the_joiner_writes_over_the_baselines():
+    rows = baseline_rows_of()
+    full = dict(reference_tampering(), component="Gateway", threat="Bodies are altered", likelihood="LOW", impact="HIGH", risk_level="Low",
+                mitigation="Pin the transport")
+    problem = _api("baseline_problem")
+    updated = {"T-1": {"outcome": "updated", "component": "Gateway", "fields": {"mitigation": "Pin it"}, "reason": "r"}}
+    assert problem(dict(full, status="UPDATED", mitigation="Pin it", risk_level="High"), "tampering", rows, updated) is None
+    assert problem(dict(full, status="UPDATED", threat="Another"), "tampering", rows, updated) == "T-1's threat differs from the baseline row"
+    renamed = {"T-1": {"outcome": "unchanged", "component": "Edge"}}
+    assert problem(dict(full, component="Edge"), "tampering", rows, renamed) is None
+    assert problem(dict(full, component="Edge"), "tampering", rows) == "T-1's component differs from the baseline row"
+    for kept in ("Gateway", _BASELINE_DASH):  # the same name, or one that is never written: the component stays held
+        entry = {"T-1": {"outcome": "unchanged", "component": kept}}
+        assert problem(dict(full, component="Edge"), "tampering", rows, entry) == "T-1's component differs from the baseline row"
+
+
 def test_a_report_tree_path_must_pass_the_path_guard_under_the_run_directory(tmp_path):
     out = tmp_path / "run"
     parts = out / ".tachi-build" / "report" / PLAN / "parts"

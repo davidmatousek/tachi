@@ -21,7 +21,11 @@ populator's block or the two body lines (FR-E.18's carrier and the ID mark): the
 risk level, Critical first, then in the order the findings appear in Sections 3 and 4, and its Category cell is a function of the ID. IDs are written
 as the manifest spells them and compared in canonical form.
 
-**What code decides here (Feature 488; pr2 §2, §3, §4, §7, §7a).** The plan pins ``phase1/layers.json``, ``phase1/inventory.json`` and
+**What code decides here (Feature 488; pr2 §2, §3, §4, §7, §7a).** A run with a baseline also pins the pass's ``reassess/plan.json`` and
+``reassess/checked.json`` (``reassess_plan``, ``reassess_checked``), and ``checked.json`` decides each carried finding's fate. Parts that disagree with it
+(an item's status, the manifest's open or resolved set, the new ``AGP-`` findings) are exit 2. Over the carried rows this script writes the updated fields,
+with the risk level from the matrix, and the component's name; in Section 4c it writes each reason; and in Section 8, the findings carried without being
+re-assessed and each updated one. With neither pass file pinned, ``agp.json`` alone decides the ``AGP-`` findings, and no other is checked. The plan pins ``phase1/layers.json``, ``phase1/inventory.json`` and
 ``phase1/agp.json`` (``layers``, ``inventory``, ``agp_plan``). From them this script writes each MAESTRO Layer cell, classifies every finding's agentic
 pattern over its joined text (an ``AGP-`` row's is the planned or the carried one), and writes Section 4b, Risk by MAESTRO Layer and Finding Lifecycle,
 which no part holds. A planned ``AGP-`` finding's cells are held to the plan's (exit 2), and only then is its ``Related:`` line appended.
@@ -43,13 +47,14 @@ failure (a digest or pointer mismatch, a batch that isn't done, a manifest or pa
 forbidden character in an input), 4 a check on the staged file failed or a file could not be written. A failure prints D4's four-line message on stderr.
 Stdout is one JSON object, ``{"record", "counts"}``.
 
-**Carried rows (C-1; ADR-050 rev. 4, S1P-A147, S1P-PM20).** An ``UNCHANGED`` or ``UPDATED`` item of a category table or Section 7 may be in the reference form
+**Carried rows (C-1; ADR-050 rev. 4, S1P-A147, S1P-PM20).** An ``UNCHANGED`` or ``UPDATED`` item of a category table or Section 7, and a Section 4c item, may be in the reference form
 (``tachi_parts.THREATS_MD_REFERENCE_KEYS``). Its other cells are copied here from the baseline ``threats.md`` that the plan pins (``BASELINE_INPUT``, a
 digest-checked input), from the row of the same ID in the same kind of table, read through ``parse_markdown_table`` and ``parse_reference_set`` and so
 under the reader's normalization and no other: no cell is re-scored, re-worded, trimmed or re-derived. The rows are read by ``tachi_parts.baseline_rows``,
 the one reader that ``reconcile`` and ``baseline-index`` use too. ``reconcile`` has already marked a part ``invalid`` for an item with no usable baseline row
 (and retried it in the full form), so an ID with no usable row here (or a plan with no baseline) is a backstop: exit 2, naming the item and "no baseline row".
-The exit-4 check adds a clause: every carried cell of an ``UNCHANGED`` item that has a baseline row, in either form, is read back from the staged file and equals the baseline's.
+The exit-4 check adds a clause: every carried cell of an ``UNCHANGED`` or ``UPDATED`` item that has a baseline row, in either form, is read back from the staged
+file and equals the baseline's, except the cells that ``checked.json`` writes over it (``tachi_parts.overlaid_keys``).
 
 Nothing here reads the clock except the stage record's ``finished_utc``. The input digest of the stamp covers the digest of every pinned input, by the
 plan's name for it, the plan's parameters and the accepted parts' items in plan order, and never the plan ID, so the file is byte-stable across plans
@@ -119,6 +124,21 @@ LIFECYCLE = (("NEW", "Findings discovered in this run that match no finding carr
              ("UPDATED", "Findings whose threat, likelihood, impact or mitigation changed since the baseline"),
              ("RESOLVED", "Baseline findings that no longer apply (see Section 4c for details)"))
 LIFECYCLE_TOTAL = "Sum of all findings (active and resolved)"
+# Section 4c's reasons that code writes (pr2 §7): a removed component's, then a carried AGP- finding's by its cause.
+REMOVED_REASON = "Resolved because the component is no longer in the architecture."
+TOOL_EXAMPLE = " (for example, tool and MCP servers no longer count as agents)"
+AGP_UNCHANGED = ("Resolved because %s no longer holds under tachi's current pattern rules. The architecture file is unchanged, so this isn't a change in the "
+                 "system: either tachi's rule changed" + TOOL_EXAMPLE + ", or this run described the components differently.")
+AGP_UNKNOWN = ("Resolved because %s no longer holds under tachi's current pattern rules" + TOOL_EXAMPLE + ". The architecture file couldn't be compared, so "
+               "tachi can't tell whether the system changed too.")
+AGP_CHANGED = ("Resolved because %s no longer holds. The architecture file has changed since the baseline%s. If that change doesn't explain it, the cause "
+               "is tachi's current pattern rules" + TOOL_EXAMPLE + ", or a different description of the components in this run.")
+AGP_CONDITION_WORDS = {
+    "multi-agent-test": "the multi-agent test (at least two agents, a data flow between two agents, or a multi-agent keyword)",
+    "inter-agent-flow": "the pattern's condition (a data flow between two agents)",
+    "persistent-state": "the pattern's condition (a component that keeps state, such as agent memory or a learning loop)",
+    "two-agents": "the pattern's condition (at least two agents)",
+    "inter-agent-channel": "the pattern's condition (a channel shared by at least two agents)"}
 
 RECORD_REMEDY = "re-run the plan step: the plan and the section manifest must agree"
 RUN_REMEDY = "re-run /tachi.threat-model: the parts and the run's Phase 1 files must agree"
@@ -167,16 +187,13 @@ def _baseline_of(held: Mapping[str, bytes]) -> Optional[bytes]:
 
 def _carry(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]], batch: str, label: str, kept: str) -> Dict[str, Any]:
     """An item in the reference form, with its carried cells copied from the baseline's row (``tachi_parts.baseline_item``). Any other item comes back as
-    it is. A Section 4c item has no source for its cells here, so it is written in full.
+    it is.
 
     ``reconcile`` has already held every part to the pinned baseline, so a reference-form item with no usable row can't reach here after a clean one: this is
     the backstop, exit 2 with the part's own wording, ``invalid``, naming the item and "no baseline row". The run is over by then, so its remedy says so.
     """
     if table not in tp.THREATS_MD_REFERENCE_KEYS or all(key in item for key in tp.item_keys(tp.THREATS_MD_BY_KEY[table])):
         return item
-    if table == "resolved":
-        raise tp.StageFailure(2, STAGE, "the part of batch %s is invalid (%s is in the reference form, and Section 4c is written in full)"
-                              % (batch, item["finding_id"]), "re-run /tachi.threat-model", batch=(batch, label), kept=kept)
     copied, why = tp.baseline_item(item, table, rows)
     if copied is None:
         raise tp.StageFailure(2, STAGE, "the part of batch %s is invalid (%s %s)" % (batch, item["finding_id"], why),
@@ -249,23 +266,145 @@ def _collect(out: str, plan: Mapping[str, Any], rows: Mapping[str, Mapping[str, 
 
 def _tables(expected: Mapping[str, List[Any]], found: Mapping[str, Mapping[Any, Dict[str, Any]]], kept: str) -> Dict[str, List[Dict[str, Any]]]:
     """Each table's items in the order the file shows them, once the plan is proven to cover exactly what the manifest names (exit 2 if it doesn't). The
-    items are copies, so that what is filled in afterwards stays out of the accepted items.
-
-    Section 7 is then sorted by risk level, Critical first, then in the order the findings appear in Sections 3 and 4: the eight tables in order, and
-    S-2 order within each.
+    items are copies, so that what is filled in afterwards stays out of the accepted items. Section 7's order is ``_fill``'s, once its risk levels are
+    final.
     """
     for key in list(expected) + [name for name in found if name not in expected]:
         if set(found.get(key, {})) != set(expected.get(key, [])):
             raise tp.StageFailure(2, STAGE, "the plan's batches do not cover the rows that the section manifest names for %s" % key, RECORD_REMEDY, kept=kept)
     tables = {key: [dict(found[key][unit]) for unit in units] for key, units in expected.items() if units}
-    tables = {section.key: tables.get(section.key, []) for section in tp.THREATS_MD_SECTIONS}
-    tables["actions"].sort(key=lambda item: (tp.RISK_LEVELS.index(item["risk_level"]), TABLE_OF_PREFIX[_prefix(item["finding_id"])][0],
-                                             tp.finding_sort_key(item["finding_id"])))
-    return tables
+    return {section.key: tables.get(section.key, []) for section in tp.THREATS_MD_SECTIONS}
 
 
 def _prefix(finding_id: str) -> str:
     return tp.canonical_finding_id(finding_id).partition("-")[0]
+
+
+# =============================================================================
+# Who decides a baseline finding's fate (pr2 §7a): checked.json's outcomes, the refusals and what is written over the carried rows
+# =============================================================================
+
+def _disagreement(what: str, kept: str) -> tp.StageFailure:
+    return tp.StageFailure(2, STAGE, "the parts disagree with the checked outcomes: %s" % what, RUN_REMEDY, kept=kept)
+
+
+def _outcomes(held: Mapping[str, bytes], manifest: Mapping[str, Any], agp: Mapping[str, Any],
+              kept: str) -> Tuple[Dict[str, Dict[str, Any]], List[str], bool]:
+    """``(each baseline finding's outcome by canonical ID, the unassessed IDs, whether the outcomes are complete)``.
+
+    With the pass's two files pinned they are ``checked.json``'s. A run with no baseline has none, so every finding is NEW. A run with a baseline and
+    neither file (no pass: pr2 §7a item 3) decides the ``AGP-`` findings alone, from ``agp.json``'s resolved and kept lists.
+    """
+    if "reassess_plan" in held or "reassess_checked" in held:
+        _pinned(held, "reassess_plan", tp.validate_reassess_plan, kept)
+        checked = _pinned(held, "reassess_checked", tp.validate_reassess_checked, kept)
+        return checked["outcomes"], [entry["finding_id"] for entry in checked["unassessed"]], True
+    if manifest["resolved"] is None:
+        return {}, [], True
+    facts = agp["facts"]
+    outcomes = {entry["id"]: {"outcome": "resolved:agp-conditions", "cause": {"kind": entry["cause"], "condition": entry["condition"],
+                                                                              "state": facts["state"], "lines": facts["changed_lines"]}}
+                for entry in agp["resolved"]}
+    outcomes.update((finding_id, {"outcome": "unchanged"}) for finding_id in agp["kept"])
+    return outcomes, [], False
+
+
+def _check_sets(manifest: Mapping[str, Any], agp: Mapping[str, Any], outcomes: Mapping[str, Mapping[str, Any]], complete: bool, kept: str) -> None:
+    """The manifest's sets against the outcomes (exit 2): ``resolved`` holds the resolved ones and no other, ``open`` every other one, and the open
+    ``AGP-`` IDs that have none are exactly ``agp.json``'s new ones. Where the outcomes aren't ``complete``, the ``AGP-`` IDs alone are held."""
+    opened, resolved = ({finding_id for finding_id in map(tp.canonical_finding_id, manifest[name] or ()) if complete or _prefix(finding_id) == "AGP"}
+                        for name in ("open", "resolved"))
+    gone = {finding_id for finding_id, entry in outcomes.items() if entry["outcome"].startswith("resolved:")}
+    carried = set(outcomes) - gone
+    new = {finding_id for finding_id in opened - carried if _prefix(finding_id) == "AGP"}
+    for what, wrong in (("the manifest's resolved set differs", resolved ^ gone), ("the manifest's open set lacks", carried - opened),
+                        ("the new AGP- findings differ from agp.json's", new ^ {entry["id"] for entry in agp["new"]})):
+        if wrong:
+            at = "" if what.endswith("lacks") else " at"
+            raise _disagreement("%s%s %s" % (what, at, _ids(sorted(wrong, key=tp.finding_sort_key))), kept)
+
+
+def _check_statuses(found: Mapping[str, Mapping[Any, Mapping[str, Any]]], outcomes: Mapping[str, Mapping[str, Any]], complete: bool,
+                    kept: str) -> None:
+    """Each open item's status against its outcome (exit 2): ``UPDATED`` for ``updated``, ``UNCHANGED`` for ``unchanged``, and ``NEW`` with none. Where
+    the outcomes aren't ``complete``, the ``AGP-`` items alone are held."""
+    wrong = set()
+    for key in CARRIED_TABLES:
+        for item in found.get(key, {}).values():
+            finding_id = item["finding_id"]
+            if not complete and _prefix(finding_id) != "AGP":
+                continue
+            entry = outcomes.get(finding_id)
+            if item["status"] != ("NEW" if entry is None else "UPDATED" if entry["outcome"] == "updated" else "UNCHANGED"):
+                wrong.add(finding_id)
+    if wrong:
+        raise _disagreement("the status of %s differs" % _ids(sorted(wrong, key=tp.finding_sort_key)), kept)
+
+
+def _plain(value: str) -> str:
+    return tachi_parsers.strip_bold(value).strip()
+
+
+def _overlay(tables: Mapping[str, Sequence[Dict[str, Any]]], outcomes: Mapping[str, Mapping[str, Any]],
+             rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Dict[str, str]:
+    """Write what ``checked.json`` decided over the carried items: the component's name, and for an updated finding its changed fields and the risk level
+    that the matrix gives. Returns, for each updated finding, what changed and why (Section 8's line).
+
+    What a finding was is its baseline row's, or with none (the full form) its item's own. An em dash from ``checked.json`` is never written.
+    """
+    updates: Dict[str, str] = {}
+    levels: Dict[str, str] = {}
+    for section in FINDING_TABLES + [tp.THREATS_MD_BY_KEY["actions"]]:  # Section 7 last: it takes the category tables' risk levels
+        for item in tables[section.key]:
+            finding_id = item["finding_id"]
+            entry = outcomes.get(finding_id)
+            if entry is None:
+                continue
+            component = entry.get("component", DASH).strip()
+            if component != DASH:
+                item["component"] = component
+            if entry["outcome"] != "updated":
+                continue
+            fields = entry["fields"]
+            before = dict(item, **rows[section.key].get(finding_id, {}))
+            item.update((key, value.strip()) for key, value in fields.items() if key in item)
+            if section.key == "actions":
+                item["risk_level"] = levels[finding_id]
+                continue
+            item["risk_level"] = levels[finding_id] = tp.risk_level(item["likelihood"], item["impact"])
+            changes = ["%s %s to %s" % (key, before[key], item[key]) for key in ("likelihood", "impact") if key in fields and before[key] != item[key]]
+            if before["risk_level"] != item["risk_level"]:
+                changes.append("risk %s to %s" % (before["risk_level"], item["risk_level"]))
+            changes += ["%s changed" % key for key in ("threat", "mitigation") if key in fields and _plain(before[key]) != _plain(item[key])]
+            updates[finding_id] = ". ".join(part for part in (", ".join(changes), entry["reason"].strip()) if part)
+    return updates
+
+
+def _reason(entry: Mapping[str, Any]) -> str:
+    """A resolved finding's Section 4c reason, from its outcome (pr2 §7)."""
+    if entry["outcome"] == "resolved:component-removed":
+        return REMOVED_REASON
+    cause = entry["cause"]
+    lines = tp.line_list(cause["lines"])
+    if entry["outcome"] == "resolved:verdict":
+        note = cause.get("note", "").strip()
+        return "%s Cause: %s" % (entry["reason"].strip(), "%s. %s" % (lines, note) if lines and note else note or lines + ".")
+    condition = AGP_CONDITION_WORDS[cause["condition"]]
+    if cause["kind"] == "architecture-change":
+        return AGP_CHANGED % (condition, ", including " + lines if lines else "")
+    return (AGP_UNCHANGED if cause["state"] == "unchanged" else AGP_UNKNOWN) % condition
+
+
+def _delta_notes(updates: Mapping[str, str], unassessed: Sequence[str], spelling: Mapping[str, str]) -> List[List[str]]:
+    """The blocks under Section 8's Finding Lifecycle table, each only when it has an entry (pr2 §7)."""
+    blocks: List[List[str]] = []
+    if unassessed:
+        ids = ", ".join(spelling[finding_id] for finding_id in sorted(unassessed, key=tp.finding_sort_key))
+        blocks.append(["**Carried, not re-assessed**: %d (%s)" % (len(unassessed), ids)])
+    if updates:
+        blocks.append(["**Updated in this run**:"])
+        blocks.append(["- %s: %s" % (spelling[finding_id], _cell(updates[finding_id])) for finding_id in sorted(updates, key=tp.finding_sort_key)])
+    return blocks
 
 
 # =============================================================================
@@ -418,8 +557,20 @@ def _lifecycle_rows(tables: Mapping[str, Sequence[Mapping[str, str]]], resolved:
 
 
 def _fill(tables: Dict[str, List[Dict[str, Any]]], manifest: Mapping[str, Any], inventory: Mapping[str, Any], layers: Mapping[str, Any],
-          agp: Mapping[str, Any], carried: Mapping[str, str], spelling: Mapping[str, str], kept: str) -> None:
-    """Write into ``tables`` everything that code decides and no part holds: the filled cells, the ``Related:`` lines and the three whole tables."""
+          agp: Mapping[str, Any], outcomes: Mapping[str, Mapping[str, Any]], rows: Mapping[str, Mapping[str, Mapping[str, str]]],
+          carried: Mapping[str, str], spelling: Mapping[str, str], kept: str) -> Dict[str, str]:
+    """Write into ``tables`` everything that code decides: what ``checked.json`` writes over the carried rows, Section 4c's reasons, the filled cells, the
+    ``Related:`` lines and the three whole tables. Returns Section 8's line for each updated finding.
+
+    Section 7 is sorted by risk level, Critical first, then in the order the findings appear in Sections 3 and 4: the eight tables in order, and S-2
+    order within each.
+    """
+    updates = _overlay(tables, outcomes, rows)
+    tables["actions"].sort(key=lambda item: (tp.RISK_LEVELS.index(item["risk_level"]), TABLE_OF_PREFIX[_prefix(item["finding_id"])][0],
+                                             tp.finding_sort_key(item["finding_id"])))
+    for item in tables["resolved"]:
+        if item["finding_id"] in outcomes:  # all of them, but for a run with no pass file, where agp.json's findings alone have a code reason
+            item["resolution_reason"] = _reason(outcomes[item["finding_id"]])
     layer_of = _layers_by_name(layers)
     for section in tp.THREATS_MD_SECTIONS:
         if "maestro_layer" in section.filled:
@@ -432,6 +583,7 @@ def _fill(tables: Dict[str, List[Dict[str, Any]]], manifest: Mapping[str, Any], 
     tables["patterns"] = _pattern_rows(patterns, spelling)
     tables["risk_by_layer"] = _layer_rows(tables, layers)
     tables["lifecycle"] = _lifecycle_rows(tables, len(manifest["resolved"] or ()))
+    return updates
 
 
 # =============================================================================
@@ -509,7 +661,8 @@ def _after_heading(heading: str, tables: Mapping[str, Sequence[Any]]) -> List[Li
     return []
 
 
-def _render(manifest: Mapping[str, Any], tables: Mapping[str, Sequence[Dict[str, Any]]], spelling: Mapping[str, str], digest: str) -> str:
+def _render(manifest: Mapping[str, Any], tables: Mapping[str, Sequence[Dict[str, Any]]], spelling: Mapping[str, str], digest: str,
+            notes: Sequence[List[str]]) -> str:
     """The whole file: blocks of lines with one blank line between them, ending in the provenance stamp."""
     blocks: List[List[str]] = [_frontmatter(manifest), [TITLE]]
     for section in tp.THREATS_MD_SECTIONS:
@@ -523,6 +676,8 @@ def _render(manifest: Mapping[str, Any], tables: Mapping[str, Sequence[Dict[str,
         blocks.append(_table(section, tables[section.key], spelling))
         if section.key == "coverage" and tables["correlated"]:
             blocks.append([NOTE_FOOTNOTE])
+        if section.key == "lifecycle":
+            blocks.extend(notes)
     return "\n\n".join("\n".join(block) for block in blocks) + "\n\n" + tp.stamp_comment(RENDERER, digest) + "\n"
 
 
@@ -556,13 +711,20 @@ def _expected_findings(tables: Mapping[str, Sequence[Mapping[str, Any]]], spelli
     return {"open": opened, "resolved": resolved}
 
 
-def _carried(tables: Mapping[str, Sequence[Mapping[str, Any]]], rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Dict[str, Dict[str, Dict[str, str]]]:
-    """What the baseline holds for each ``UNCHANGED`` item that it has a row for, whichever form the item came in: the sources of the carried-cell clause."""
+def _carried(tables: Mapping[str, Sequence[Mapping[str, Any]]], rows: Mapping[str, Mapping[str, Mapping[str, str]]],
+             outcomes: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, Dict[str, str]]]:
+    """What the baseline holds for each ``UNCHANGED`` or ``UPDATED`` item that it has a row for, whichever form the item came in, less the cells that
+    ``checked.json`` writes over it: the sources of the carried-cell clause."""
     wanted: Dict[str, Dict[str, Dict[str, str]]] = {}
     for key in CARRIED_TABLES:
-        found = {finding: tp.carried_cells(key, rows[key].get(finding))
-                 for finding in (tp.canonical_finding_id(item["finding_id"]) for item in tables[key] if item["status"] == "UNCHANGED")}
-        wanted[key] = {finding: cells for finding, cells in found.items() if cells is not None}
+        wanted[key] = {}
+        for item in tables[key]:
+            finding = tp.canonical_finding_id(item["finding_id"])
+            held = item["status"] == "UNCHANGED" or (item["status"] == "UPDATED" and finding in outcomes)  # without an outcome, no one can say what changed
+            cells = tp.carried_cells(key, rows[key].get(finding)) if held else None
+            if cells is not None:
+                exempt = tp.overlaid_keys(outcomes.get(finding), cells)
+                wanted[key][finding] = {name: value for name, value in cells.items() if name not in exempt}
     return wanted
 
 
@@ -663,19 +825,22 @@ def _run(args: argparse.Namespace) -> int:
     plan, held = tp.trusted_plan(STAGE, out, args.plan, args.plan_digest, complete=True, read_inputs=True, kept=True)
     manifest = _read_manifest(out, plan, kept)
     inventory, layers, agp = _phase1(held, kept)
+    outcomes, unassessed, complete = _outcomes(held, manifest, agp, kept)
+    _check_sets(manifest, agp, outcomes, complete, kept)
     expected = _expected_units(manifest)
     rows = tp.baseline_rows(tachi_parsers, _baseline_of(held))
     found, accepted = _collect(out, plan, rows, kept)
+    _check_statuses(found, outcomes, complete, kept)
     tables = _tables(expected, found, kept)
 
     spelling = {tp.canonical_finding_id(value): value for value in list(manifest["open"]) + list(manifest["resolved"] or ())}
     sources = {name: entry["sha256"] for name, entry in plan["inputs"].items()}
     digest = tp.input_digest({"sources": sources, "params": plan["params"], "items": accepted, "fragments": []})
     joined = sum(len(items) for items in tables.values())  # the rows of the parts, before this script writes its own tables
-    _fill(tables, manifest, inventory, layers, agp, _baseline_patterns(_baseline_of(held)), spelling, kept)
-    rendered = _render(manifest, tables, spelling, digest)
+    updates = _fill(tables, manifest, inventory, layers, agp, outcomes, rows, _baseline_patterns(_baseline_of(held)), spelling, kept)
+    rendered = _render(manifest, tables, spelling, digest, _delta_notes(updates, unassessed, spelling))
     wanted = _expected_findings(tables, spelling)
-    tp.stage_and_move(STAGE, out, args.plan, {MD: rendered}, lambda staged: _check_staged(staged, rendered, digest, wanted, _carried(tables, rows)), kept)
+    tp.stage_and_move(STAGE, out, args.plan, {MD: rendered}, lambda staged: _check_staged(staged, rendered, digest, wanted, _carried(tables, rows, outcomes)), kept)
 
     counts = {"units": plan["unit_count"], "open": len(manifest["open"]), "resolved": len(manifest["resolved"] or ()), "rendered": joined}
     record = tp.write_stage_record(STAGE, RENDERER, out, plan, digest, counts, tp.output_entries(out, [MD]), [], [], kept)

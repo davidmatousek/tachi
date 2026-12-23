@@ -1,17 +1,20 @@
-"""The re-assessment pass of Feature 488 (``contracts/pr2-detection.md`` §5, §10, §12): ``tachi-stage.py reassess-plan`` (T062, T063).
+"""The re-assessment pass of Feature 488 (``contracts/pr2-detection.md`` §5, §7a, §10, §12): ``tachi-stage.py reassess-plan`` (T062, T063), and
+``reassess-check`` and the pass's watch mode (T064).
 
 Each case drives ``main(argv)`` in-process over the ``arch-change`` fixture (``generate_large_arch_fixture.materialize``), after ``layers``, as a run
 does. The fixture's ``expected-outcomes.json`` holds the candidates, their ``why`` and ``lines``, the renames and the removed components. It has no
 cap case and no baseline-only component that the file still names, so those are built here, on the fixture's files.
 
-``reassess-check``, the watch mode and the joiner's overlay are W2′'s (T064, T065), and so are their §10 cases.
+The joiner's overlay is T065's, and so are its §10 cases.
 
 Standard library and pytest only, and Python 3.9 syntax.
 """
 
 from __future__ import annotations
 
+import inspect
 import json
+import types
 from pathlib import Path
 
 import pytest
@@ -73,6 +76,37 @@ class Case(object):
         change(document)
         path.write_text(json.dumps(document), encoding="utf-8")
 
+    def reply(self, route, verdicts=(), outcome="returned", end_marker=None, text=None, retry=False):
+        """A route's return file, as the orchestrator writes it: ``verdicts`` in a ``tachi.verdicts/1`` block, or ``text`` in the block's place."""
+        returned = outcome == "returned"
+        if text is None and returned:
+            text = json.dumps({"schema": "tachi.verdicts/1", "verdicts": list(verdicts)})
+        document = {"schema": "tachi.reassess-return/1", "route": route, "outcome": outcome,
+                    "end_marker": returned if end_marker is None else end_marker, "text": text if returned else None}
+        path = self.build / "reassess" / "returns" / (route + (".retry" if retry else "") + ".json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return path
+
+    def answer(self, plan, replaced=None, skip=()):
+        """A return for each dispatched route but ``skip``: ``unchanged`` for every candidate, or ``replaced``'s entries (a list) for its ID."""
+        for dispatch in plan["dispatches"]:
+            if dispatch["route"] in skip:
+                continue
+            entries = []
+            for candidate in plan["candidates"]:
+                if candidate["route"] == dispatch["route"]:
+                    entries += (replaced or {}).get(candidate["finding_id"], [verdict(candidate["finding_id"])])
+            self.reply(dispatch["route"], entries)
+
+    def check(self, baseline=None):
+        return self.call("reassess-check", "--out", self.out, "--baseline", baseline or self.baseline)
+
+    def checked(self):
+        """``reassess-check``, which succeeds: ``checked.json``."""
+        assert self.check() == 0, self.err
+        return self.read("reassess/checked.json")
+
     def inputs(self):
         """``{finding ID: its entry}`` over every input that was written."""
         folder = self.build / "reassess" / "inputs"
@@ -85,6 +119,10 @@ def case(stage, tmp_path, monkeypatch, capsys):
     gen.materialize("arch-change", str(root))
     monkeypatch.chdir(root)
     return Case(stage, root, capsys)
+
+
+def verdict(finding_id, kind="unchanged", reason="Nothing that changed affects it.", **extra):
+    return dict({"finding_id": finding_id, "verdict": kind, "reason": reason}, **extra)
 
 
 def _candidates(plan):
@@ -421,3 +459,310 @@ def test_reassess_plan_needs_both_of_its_flags(case, argv):
 def test_every_dispatch_key_is_the_checks_own(stage):
     check = _load_hyphenated_script("check_threat_model_for_the_reassessment_pass", "check-threat-model.py")
     assert dict(zip(stage.tp.ROSTER, stage.ROSTER_KEYS)) == check.DISPATCH_KEY and len(stage.ROSTER_KEYS) == len(stage.tp.ROSTER)
+
+
+# =============================================================================
+# reassess-check (§5, §7a): the returns, and one outcome for every open baseline finding
+# =============================================================================
+
+ROUTE_OF = {"S-2": "spoofing", "S-3": "spoofing", "T-1": "tampering", "T-2": "tampering", "E-1": "privilege-escalation", "AG-1": "agent-autonomy"}
+DASH = chr(0x2014)
+
+
+def _open_ids(case):
+    rows = case.stage.tp.baseline_rows(case.stage.tpar, case.baseline.read_bytes())
+    return {finding for table, found in rows.items() if table != "actions" for finding in found}
+
+
+def _unassessed(checked):
+    return {entry["finding_id"]: entry["reason"] for entry in checked["unassessed"]}
+
+
+def _of_route(plan, route):
+    return [entry["finding_id"] for entry in plan["candidates"] if entry["route"] == route]
+
+
+def test_every_open_baseline_finding_gets_one_outcome_and_code_decides_the_removed_and_agp_ones(case):
+    plan = case.run()
+    case.answer(plan)
+    checked = case.checked()
+    case.stage.tp.read_document(case.build / "reassess" / "checked.json", case.out, case.stage.tp.REASSESS_CHECKED_SCHEMA)
+    assert checked["baseline_sha256"] == plan["baseline_sha256"] and checked["ignored"] == 0 and checked["unassessed"] == []
+    assert set(checked["outcomes"]) == _open_ids(case)
+    removed = {finding for finding, entry in checked["outcomes"].items() if entry["outcome"] == "resolved:component-removed"}
+    assert removed == set(EXPECTED["component_removed"])
+    assert checked["outcomes"]["D-2"] == {"outcome": "resolved:component-removed", "component": "Legacy Exporter"}
+    gone = EXPECTED["agp"]["resolved"][0]
+    assert checked["outcomes"][gone["id"]] == {
+        "outcome": "resolved:agp-conditions", "component": "Planning Agent",
+        "cause": {"kind": gone["cause"], "condition": gone["condition"], "state": "changed", "lines": EXPECTED["run"]["changed_lines"][:20]}}
+    rest = set(checked["outcomes"]) - removed - {gone["id"]}
+    assert {checked["outcomes"][finding]["outcome"] for finding in rest} == {"unchanged"}
+    assert all(set(checked["outcomes"][finding]) == {"outcome", "component"} for finding in rest)
+    assert checked["outcomes"]["T-6"]["component"] == "Alert Dispatcher" and checked["outcomes"]["S-1"]["component"] == "Dispatch Clerk"
+
+
+def test_updated_resolved_and_equal_fields_are_told_apart_and_the_printed_object_holds_the_decisions(case):
+    plan = case.run()
+    gone = {"lines": [77], "note": "The gateway no longer exchanges updates."}
+    case.answer(plan, {
+        "S-2": [verdict("S-2", "changed", "Nothing moved.", fields={"likelihood": "HIGH", "impact": "HIGH"})],
+        "T-1": [verdict("T-1", "changed", "Uploads are now signed.", fields={"likelihood": "LOW"})],
+        "S-3": [verdict("S-3", "no-longer-applies", "The carrier link is gone.", cause=gone)],
+        "E-1": [verdict("E-1", "no-longer-applies", "No job runs as root.", cause={"lines": [], "note": "The queue is gone."})]})
+    checked = case.checked()
+    assert checked["outcomes"]["S-2"] == {"outcome": "unchanged", "component": "Intake API"}
+    assert checked["outcomes"]["T-1"] == {"outcome": "updated", "component": "Intake API", "fields": {"likelihood": "LOW"}, "reason": "Uploads are now signed."}
+    assert checked["outcomes"]["S-3"] == {"outcome": "resolved:verdict", "component": "Partner Gateway", "reason": "The carrier link is gone.", "cause": gone}
+    assert checked["unassessed"] == []
+    printed = case.printed
+    assert set(printed) == {"counts", "updated", "resolved", "renames", "unassessed"}
+    outcomes = [entry["outcome"] for entry in checked["outcomes"].values()]
+    assert printed["counts"] == {name: outcomes.count(name) for name in case.stage.tp.REASSESS_OUTCOMES}
+    assert printed["updated"] == [{"finding_id": "T-1", "risk_level": "Low"}]
+    resolved = [finding for finding, entry in checked["outcomes"].items() if entry["outcome"].startswith("resolved:")]
+    assert printed["resolved"] == sorted(resolved, key=case.stage.tp.finding_sort_key) and {"S-3", "E-1", "D-2", "AGP-2"} <= set(resolved)
+    assert printed["renames"] == EXPECTED["renames"] and printed["unassessed"] == 0
+
+
+@pytest.mark.parametrize("name,entry", [
+    ("a-level-in-another-case", verdict("T-2", "changed", fields={"likelihood": "High"})),
+    ("an-unknown-verdict", verdict("T-2", "resolved")),
+    ("a-blank-reason", verdict("T-2", reason="   ")),
+    ("a-reason-of-301-characters", verdict("T-2", reason="x" * 301)),
+    ("changed-with-no-fields", verdict("T-2", "changed")),
+    ("fields-on-unchanged", verdict("T-2", fields={"likelihood": "LOW"})),
+    ("an-unknown-field", verdict("T-2", "changed", fields={"component": "Other"})),
+    ("a-forbidden-character", verdict("T-2", "changed", fields={"mitigation": "Sign" + chr(0x202E) + " it."})),
+    ("a-mitigation-of-601-characters", verdict("T-2", "changed", fields={"mitigation": "x" * 601})),
+    ("a-cause-with-no-line-of-the-candidate", verdict("T-2", "no-longer-applies", cause={"lines": [77], "note": "n"})),
+    ("a-cause-with-no-line-at-all", verdict("T-2", "no-longer-applies", cause={"lines": [], "note": "n"})),
+    ("an-extra-key", dict(verdict("T-2"), severity="LOW")),
+])
+def test_one_invalid_verdict_among_valid_ones_leaves_only_its_own_finding_unassessed(case, name, entry):
+    plan = case.run()
+    assert "T-1" in _of_route(plan, "tampering"), "premise: the route has another candidate"
+    case.answer(plan, {"T-2": [entry], "T-1": [verdict("T-1", "changed", fields={"likelihood": "LOW"})]})
+    checked = case.checked()
+    assert _unassessed(checked) == {"T-2": "invalid"}, name
+    assert checked["outcomes"]["T-2"] == {"outcome": "unchanged", "component": "Rule Catalog"} and checked["outcomes"]["T-1"]["outcome"] == "updated"
+    assert case.printed["unassessed"] == 1
+
+
+def test_a_candidate_with_two_verdicts_or_none_is_invalid_and_another_id_is_ignored_and_counted(case):
+    plan = case.run()
+    case.answer(plan, {"T-2": [verdict("T-2"), verdict("T-02", "changed", fields={"likelihood": "LOW"})], "T-1": [],
+                       "S-2": [verdict("S-02"), verdict("T-5"), verdict("S-99"), "not an object", {"verdict": "unchanged"}]})
+    checked = case.checked()
+    assert _unassessed(checked) == {"T-1": "invalid", "T-2": "invalid"}
+    assert checked["ignored"] == 4 and checked["outcomes"]["S-2"]["outcome"] == "unchanged"
+
+
+@pytest.mark.parametrize("fault", ["not-json", "no-block", "another-schema", "a-repeated-member", "201-verdicts", "no-end-marker", "a-bad-file",
+                                   "another-routes-file", "over-256-kib", "a-linked-file"])
+def test_a_return_that_cannot_be_used_leaves_its_route_unassessed_as_invalid_and_fails_nothing(case, fault):
+    plan = case.run()
+    case.answer(plan)
+    mine = [verdict(finding, "changed", fields={"likelihood": "LOW"}) for finding in _of_route(plan, "tampering")]
+    good = json.dumps({"schema": "tachi.verdicts/1", "verdicts": mine})
+    text = {"not-json": "{not json", "no-block": "", "another-schema": good.replace("verdicts/1", "verdicts/2"),
+            "a-repeated-member": '{"schema": "tachi.verdicts/1", "verdicts": [], "verdicts": []}',
+            "201-verdicts": json.dumps({"schema": "tachi.verdicts/1", "verdicts": [{}] * 201})}.get(fault, good)
+    path = case.reply("tampering", text=text, end_marker=fault != "no-end-marker")
+    if fault == "a-bad-file":
+        path.write_text("{}", encoding="utf-8")
+    elif fault == "another-routes-file":
+        path.write_bytes(case.reply("tool-abuse", text=good).read_bytes())
+        case.reply("tool-abuse", [verdict(finding) for finding in _of_route(plan, "tool-abuse")])
+    elif fault == "over-256-kib":
+        path.write_text(path.read_text(encoding="utf-8") + " " * (256 * 1024), encoding="utf-8")
+    elif fault == "a-linked-file":
+        real = path.with_name("real.txt")
+        path.rename(real)
+        path.symlink_to(real)
+    checked = case.checked()
+    assert _unassessed(checked) == {finding: "invalid" for finding in _of_route(plan, "tampering")}, fault
+    assert checked["outcomes"]["T-1"]["outcome"] == "unchanged"
+
+
+@pytest.mark.parametrize("outcome,reason", [("failed", "failed"), ("timed_out", "timed_out"), (None, "failed")])
+def test_a_route_that_failed_timed_out_or_has_no_file_is_unassessed_for_that_reason(case, outcome, reason):
+    plan = case.run()
+    case.answer(plan, skip=("spoofing",))
+    if outcome is not None:
+        case.reply("spoofing", outcome=outcome)
+    checked = case.checked()
+    assert _unassessed(checked) == {finding: reason for finding in _of_route(plan, "spoofing")}
+
+
+@pytest.mark.parametrize("first,retry,expected", [
+    ("failed", "returned", None), ("timed_out", "returned", None), ("missing", "returned", None),
+    ("failed", None, "failed"), ("timed_out", "failed", "failed"), ("failed", "timed_out", "timed_out"), ("timed_out", "a-bad-file", "invalid"),
+    ("invalid", "returned", "invalid")])
+def test_the_retry_file_is_read_in_place_of_a_first_file_that_failed_or_timed_out(case, first, retry, expected):
+    plan = case.run()
+    case.answer(plan, skip=("spoofing",))
+    answers = [verdict(finding, "changed", fields={"likelihood": "LOW"}) for finding in _of_route(plan, "spoofing")]
+    if first == "invalid":
+        case.reply("spoofing", text="{not json")
+    elif first != "missing":
+        case.reply("spoofing", outcome=first)
+    if retry == "returned":
+        case.reply("spoofing", answers, retry=True)
+    elif retry == "a-bad-file":
+        case.reply("spoofing", retry=True).write_text("{}", encoding="utf-8")
+    elif retry is not None:
+        case.reply("spoofing", outcome=retry, retry=True)
+    checked = case.checked()
+    assert _unassessed(checked) == ({} if expected is None else {finding: expected for finding in _of_route(plan, "spoofing")})
+    assert {checked["outcomes"][finding]["outcome"] for finding in _of_route(plan, "spoofing")} == {"updated" if expected is None else "unchanged"}
+
+
+def test_the_findings_that_the_plan_left_out_are_unassessed_with_their_reason(case):
+    case.edit("baseline/threats.md", "recorded as S-2. | HIGH | HIGH | Critical |", "recorded as S-2. | High | HIGH | Critical |")
+    _crowd(case, [("S-%d" % number, "LOW", "LOW", "Note") for number in range(100, 141)])
+    plan = case.run()
+    case.answer(plan)
+    checked = case.checked()
+    left = {entry["finding_id"]: entry["reason"] for entry in plan["left_out"]}
+    assert set(left.values()) == {"cap", "invalid"} and left["S-2"] == "invalid" and _unassessed(checked) == left
+    assert [entry["finding_id"] for entry in checked["unassessed"]] == sorted(left, key=case.stage.tp.finding_sort_key)
+    assert all(checked["outcomes"][finding]["outcome"] == "unchanged" for finding in left)
+
+
+def test_a_component_cell_that_cannot_be_used_is_written_as_an_em_dash(case):
+    """Ruling 30: ``checked.json`` names every open finding, so the blank cell of R-1's two rows can't stay blank there."""
+    case.edit("baseline/threats.md", "| R-1 | NEW | Dispatch Clerk |", "| R-1 | NEW |  |")
+    case.edit("baseline/threats.md", "| Dispatch Clerk | L7 " + DASH + " Agent Ecosystem | Repudiation threat", "|  | L7 " + DASH + " Agent Ecosystem | Repudiation threat")
+    plan = case.run()
+    case.answer(plan)
+    assert case.checked()["outcomes"]["R-1"] == {"outcome": "unchanged", "component": DASH}
+
+
+def test_with_no_candidate_reassess_check_still_decides_every_finding_from_no_return(case):
+    (case.out / "architecture.md").write_bytes((case.baseline.parent / "architecture.md").read_bytes())
+    assert case.run()["dispatches"] == []
+    checked = case.checked()
+    assert set(checked["outcomes"]) == _open_ids(case) and checked["unassessed"] == []
+    assert case.printed["updated"] == [] and case.printed["unassessed"] == 0
+
+
+def test_reassess_check_writes_the_same_bytes_twice(case):
+    plan = case.run()
+    case.answer(plan)
+    path = case.build / "reassess" / "checked.json"
+    case.checked()
+    first = path.read_bytes()
+    case.checked()
+    assert path.read_bytes() == first
+
+
+@pytest.mark.parametrize("fault,code,apply", [
+    ("no-plan", 1, _gone(BUILD + "reassess/plan.json")),
+    ("a-bad-plan", 2, _text(BUILD + "reassess/plan.json", "{}")),
+    ("no-agp-plan", 1, _gone(BUILD + "phase1/agp.json")),
+    ("a-bad-agp-plan", 2, _text(BUILD + "phase1/agp.json", "{}")),
+    ("no-baseline", 1, _gone("baseline/threats.md")),
+    ("a-linked-baseline", 2, _a_link("baseline/threats.md")),
+    ("another-baseline", 2, lambda case: case.edit("baseline/threats.md", "# Threat Model Report", "# Threat Model Report, edited")),
+    ("a-plan-of-another-baseline", 2, lambda case: case.edit_json("reassess/plan.json", lambda d: d.update(baseline_sha256="0" * 64))),
+])
+def test_reassess_check_refuses_and_writes_no_outcomes(case, fault, code, apply):
+    case.answer(case.run())
+    apply(case)
+    assert case.check() == code, "%s: %s" % (fault, case.err)
+    assert "TACHI THREAT-MODEL FAILED:" in case.err and "Remedy: " in case.err and case.printed is None
+    assert not (case.build / "reassess" / "checked.json").exists()
+
+
+@pytest.mark.parametrize("argv", [["--out", "run"], ["--baseline", "baseline/threats.md"]])
+def test_reassess_check_needs_both_of_its_flags(case, argv):
+    with pytest.raises(SystemExit) as stopped:
+        case.call("reassess-check", *argv)
+    assert stopped.value.code == 2
+
+
+# =============================================================================
+# The watch mode (§5, "The deadline"; §12)
+# =============================================================================
+
+@pytest.fixture
+def clock(stage, monkeypatch):
+    """Time that passes only when the watch sleeps."""
+    state = types.SimpleNamespace(now=1000.0, sleeps=[])
+
+    def sleep(seconds):
+        state.sleeps.append(seconds)
+        state.now += seconds
+
+    monkeypatch.setattr(stage, "time", types.SimpleNamespace(monotonic=lambda: state.now, sleep=sleep))
+    return state
+
+
+def _tree(root):
+    return {str(path.relative_to(root)): path.read_bytes() for path in sorted(Path(root).rglob("*")) if path.is_file()}
+
+
+def _watch(case, *argv):
+    return case.call("watch", "--pass", "reassess", "--out", case.out, *argv)
+
+
+def test_the_pass_watch_exits_0_once_every_named_route_has_its_file_and_writes_nothing(case, clock):
+    case.reply("spoofing")
+    case.reply("tool-abuse", outcome="failed")
+    before = _tree(case.build)
+    assert _watch(case, "spoofing", "tool-abuse") == 0, case.err
+    assert case.printed == {"status": "done", "pending": []} and clock.sleeps == [] and _tree(case.build) == before
+
+
+def test_the_pass_watch_exits_3_at_1800_seconds_and_names_the_routes_with_no_file_in_argument_order(case, clock):
+    case.reply("spoofing")
+    assert _watch(case, "tool-abuse", "spoofing", "tampering") == 3, case.err
+    assert case.printed == {"status": "timed-out", "pending": ["tool-abuse", "tampering"]} and sum(clock.sleeps) == 1800
+    assert not (case.build / "reassess" / "returns" / "tool-abuse.json").exists()
+
+
+def test_the_retry_watch_polls_the_retry_files_alone(case, clock):
+    case.reply("spoofing", outcome="failed")
+    assert _watch(case, "--retry", "spoofing") == 3 and case.printed["pending"] == ["spoofing"]
+    case.reply("spoofing", retry=True)
+    assert _watch(case, "--retry", "spoofing") == 0, case.err
+
+
+def test_the_pass_watchs_function_takes_the_deadline_and_the_poll(stage, case, clock):
+    names = list(inspect.signature(stage.watch_reassess).parameters.values())
+    assert [(entry.name, entry.default) for entry in names] == [("out", inspect.Parameter.empty), ("routes", inspect.Parameter.empty), ("retry", False),
+                                                                ("seconds", stage.WATCH_SECONDS_REASSESS), ("poll", stage.WATCH_POLL_SECONDS)]
+    assert stage.watch_reassess(str(case.out), ["spoofing"], seconds=12, poll=5) == (3, {"status": "timed-out", "pending": ["spoofing"]})
+    assert clock.sleeps == [5, 5, 2]
+
+
+def test_the_passs_deadline_is_1800_on_its_own_line(stage):
+    assert stage.WATCH_SECONDS_REASSESS == 1800 and stage.WATCH_SECONDS == 5400
+    source = (PROJECT_ROOT / "scripts" / "tachi-stage.py").read_text(encoding="utf-8")
+    assert source.split("\n").count("WATCH_SECONDS_REASSESS = 1800") == 1
+
+
+def test_a_link_in_a_returns_place_counts_for_nothing(case, clock):
+    path = case.reply("spoofing")
+    real = path.with_name("real.txt")
+    path.rename(real)
+    path.symlink_to(real)
+    assert _watch(case, "spoofing") == 3 and case.printed["pending"] == ["spoofing"]
+
+
+@pytest.mark.parametrize("fault,argv", [
+    ("an-unknown-route", ["spoofing", "info"]), ("no-route", []), ("a-route-twice", ["spoofing", "spoofing"]), ("a-dispatch-id", ["dsp-001"]),
+    ("a-path", ["../spoofing"]), ("the-agents-name", ["tachi-spoofing"]),
+])
+def test_the_pass_watch_takes_only_route_names_none_twice(case, clock, fault, argv):
+    assert _watch(case, *argv) == 2, fault
+    assert "TACHI THREAT-MODEL FAILED:" in case.err and "Remedy: " in case.err and case.printed is None and clock.sleeps == []
+
+
+def test_the_watch_refuses_retry_without_a_pass_another_pass_and_a_missing_out(case, clock, capsys):
+    assert case.call("watch", "--retry", "--out", case.out, "dsp-001") == 2 and "--retry" in case.err
+    with pytest.raises(SystemExit) as stopped:
+        case.call("watch", "--pass", "phase2", "--out", case.out, "spoofing")
+    assert stopped.value.code == 2
+    assert case.call("watch", "--pass", "reassess", "--out", case.root / "nothing", "spoofing") == 2

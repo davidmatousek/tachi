@@ -138,10 +138,11 @@ EFFORT_TABLE = ["**Effort scale:**", "", "| Effort | Description |", "|--------|
                 "| Low | Single-component change, well-understood fix, minimal testing |",
                 "| Medium | Multi-component coordination, moderate complexity, standard testing |",
                 "| High | Architectural change, cross-system impact, extensive testing required |"]
-LIFECYCLE = (("NEW", "Findings discovered in this run with no baseline match"),
-             ("UNCHANGED", "Findings identical to baseline (same component, threat, assessment)"),
-             ("UPDATED", "Findings with changed context since baseline"),
-             ("RESOLVED", "Baseline findings no longer applicable (from Section 4c)"))
+LIFECYCLE = (("NEW", "Findings discovered in this run that match no finding carried from the baseline"),
+             ("UNCHANGED", "Findings carried from the baseline with the same threat, likelihood, impact and mitigation"),
+             ("UPDATED", "Findings whose threat, likelihood, impact or mitigation changed since the baseline"),
+             ("RESOLVED", "Baseline findings that no longer apply (see Section 4c for details)"))
+LIFECYCLE_TOTAL = "Sum of all findings (active and resolved)"
 
 
 # =============================================================================
@@ -1050,7 +1051,7 @@ def _section_delta(doc: Doc) -> List[str]:
               "RESOLVED": len(ref.resolved)}
     lines = _heading(doc.number["delta"], TITLES[9]) + ["### Finding Lifecycle Breakdown", "", "| Status | Count | Description |", "|---|---|---|"]
     lines += ["| %s | %d | %s |" % (status, counts[status], description) for status, description in LIFECYCLE]
-    lines += ["| **Total** | %d | Sum of all findings (active + resolved) |" % sum(counts.values()), "",
+    lines += ["| **Total** | %d | %s |" % (sum(counts.values()), LIFECYCLE_TOTAL), "",
               "### Remediation Progress", "", doc.fragment("delta_summary", "progress") or "", "", "### Baseline Reference", "",
               "| Field | Value |", "|---|---|"]
     for field, key in (("Source", "source"), ("Date", "date"), ("Baseline Findings", "finding_count"), ("Run ID", "run_id")):

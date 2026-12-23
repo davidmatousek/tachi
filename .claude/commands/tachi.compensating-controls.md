@@ -56,7 +56,7 @@ Single-command entry point for tachi compensating controls analysis — the thir
 ## Step 1: Validate Prerequisites
 
 1. **Check tachi agents and scripts are installed**:
-   - Verify `.claude/agents/tachi/control-analyzer.md`, `scripts/tachi-stage.py` and `scripts/render-compensating-controls.py` exist, and so do the helpers that the scripts import: `scripts/tachi_parts.py`, `scripts/tachi_scoring.py`, `scripts/tachi_scoring_rules.py`, `scripts/sarif_common.py` and `scripts/tachi_parsers.py`
+   - Verify `.claude/agents/tachi/control-analyzer.md`, `scripts/tachi-stage.py` and `scripts/render-compensating-controls.py` exist, and so do the helpers that the scripts import: `scripts/tachi_parts.py`, `scripts/tachi_scoring.py`, `scripts/tachi_scoring_rules.py`, `scripts/sarif_common.py`, `scripts/tachi_parsers.py` and `scripts/tachi_maestro_rules.py`
    - If any is missing, display:
      ```
      TACHI CONTROL ANALYZER NOT INSTALLED

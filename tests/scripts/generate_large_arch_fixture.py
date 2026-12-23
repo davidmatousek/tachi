@@ -5800,6 +5800,33 @@ def pr2r_reissued(case: dict) -> list:
             if f["status"] == STATUS_NEW and (f["id"] in used or (mark is not None and f["num"] <= mark[f["prefix"]]))]
 
 
+def pr2r_provenance_pins(case: dict, root: str) -> dict:
+    """What check-threat-model.py reads at the digests that the threats-md plan pinned (pr2 section 9), as {path under the scenario's directory: text}:
+    the AGP- plan, on a run with a baseline the pass's two files and the baseline's architecture copy, and that plan with its pointer. The plan is cut
+    down to the inputs that the check and a coherent baseline need: it holds no batch, and pins no manifest."""
+    world, baseline, out = case["world"], case["baseline"], root + "/run"
+    files, inputs, passed, facts = {}, {}, {}, None
+    if baseline is not None:
+        copy = pr2r_baseline_architecture(world)
+        passed = pr2r_pass_files(world, baseline, (architecture_text(world), copy))
+        found = tachi_scoring_rules.architecture_change(architecture_text(world), copy, [])
+        facts = {"state": found.state, "changed_lines": list(found.changed_lines[:20])}
+        files["baseline/architecture.md"] = copy
+        inputs[PR2R_THREATS_MD_BASELINE_INPUT] = pr2r_plan_input(root + "/baseline/threats.md", baseline)
+    agp = pr2r_threats_md_phase1(world, baseline, facts)["agp.json"]
+    files["run/tachi-build/phase1/agp.json"] = agp
+    inputs["agp_plan"] = pr2r_plan_input(out + "/.tachi-build/phase1/agp.json", agp)
+    for name, filename in (("reassess_plan", "plan.json"), ("reassess_checked", "checked.json")):
+        if passed:
+            files["run/tachi-build/reassess/" + filename] = passed[filename]
+            inputs[name] = pr2r_plan_input(out + "/.tachi-build/reassess/" + filename, passed[filename])
+    refs = {} if baseline is None else {PR2R_THREATS_MD_POINTER: root + "/baseline"}
+    params = {"scoring_date": PR2_RUN_DATE, "full_form": False}
+    files["run/tachi-build/threats-md/%s/plan.json" % PR2R_IDS["threats-md"]] = pr2r_plan_text("threats-md", inputs, refs, params, None, 0, [])
+    files["run/tachi-build/threats-md/current.json"] = dumps({"schema": "tachi.plan-pointer/1", "plan_id": PR2R_IDS["threats-md"]})
+    return files
+
+
 def pr2r_provenance_files(name: str, root: str) -> dict:
     """The files of one provenance scenario for a root, relative to its directory: run/ (threats.md, the architecture snapshot, tachi-build/ with the
     Phase 1 tables, one brief and one record for each dispatch, and the ID map) and baseline/, where the run has one."""
@@ -5841,6 +5868,7 @@ def pr2r_provenance_files(name: str, root: str) -> dict:
         if live:
             idmap[d["id"]] = [pr2r_disposition(item) for item in items]
     files["run/tachi-build/idmap.json"] = dumps({"schema": "tachi.idmap/1", "records": idmap})
+    files.update(pr2r_provenance_pins(case, root))
     files["expected-outcomes.json"] = pr2r_provenance_expected(case)
     return files
 
@@ -5944,6 +5972,9 @@ def pr2r_provenance_expected(case: dict) -> str:
         "run/ holds no run-level plan, no hand-off and no sections.json: tachi-stage.py plan --stage threat-model writes the plan, the check writes its "
         "hand-off under that plan's checks/ directory, and a test that needs the manifest or the threats-md parts builds them itself. Section 6 and the "
         "other tables of threats.md are the generator's (render_threats_md), as in every other scenario.",
+        "The check reads phase1/agp.json and, on a run with a baseline, reassess/plan.json and reassess/checked.json at the digests that the threats-md "
+        "plan pinned (pr2 section 9). tachi-build/threats-md/ holds that plan, cut down to those pins, and its pointer. A baseline run's two "
+        "architecture copies differ in lines that only the baseline has, so the pass's state is changed and the check warns of nothing for them.",
     ]
     notes += pr2r_case_notes(case)
     doc = {
@@ -6431,20 +6462,75 @@ def pr2r_threats_md_item(section: str, finding: dict, legacy: bool) -> dict:
     return {key: full[key] for key in tachi_parts.item_keys(tachi_parts.THREATS_MD_BY_KEY[section])}
 
 
-def pr2r_threats_md_phase1(world: dict, baseline: str) -> dict:
-    """What Phase 1 leaves for the joiner (pr2 sections 1 to 3), by file name: the forms run's inventory, each component's layer, and the AGP- plan.
-    The plan is the run's own AGP- findings, over this baseline: NEW ones with their items' cells, carried ones kept. There is no architecture.md
-    beside the baseline, so the comparison's state is unknown."""
+def pr2r_threats_md_phase1(world: dict, baseline: Optional[str], facts: Optional[dict] = None) -> dict:
+    """What Phase 1 leaves for the joiner (pr2 sections 1 to 3), by file name: the run's inventory, each component's layer, and the AGP- plan.
+    The plan is the run's own AGP- findings, over this baseline: NEW ones with their items' cells, carried ones kept. ``facts`` is the comparison of the
+    two architecture copies; without it there is no architecture.md beside the baseline, so the state is unknown. With no baseline it is none."""
     layers = [dict(tachi_maestro_rules.assign_layer(c["name"], c["dfd"], c["desc"])._asdict(), name=c["name"]) for c in world["components"]]
     agp = [(tachi_parts.canonical_finding_id(f["id"]), f) for f in world["findings"] if f["prefix"] == "AGP"]
     new = [(finding_id, f) for finding_id, f in agp if f["status"] == STATUS_NEW]
     cells = {finding_id: {key: pr2r_threats_md_item("agentic", f, True)[key] for key in tachi_parts.KEY_SETS["agp-cells"][0]} for finding_id, f in new}
     return {"inventory.json": pr2r_inventory_text(world),
             "layers.json": dumps({"schema": tachi_parts.LAYERS_SCHEMA, "components": layers}),
-            "agp.json": dumps({"schema": tachi_parts.AGP_PLAN_SCHEMA, "baseline_sha256": pr2r_sha(baseline),
-                               "facts": {"state": "unknown", "changed_lines": []},
+            "agp.json": dumps({"schema": tachi_parts.AGP_PLAN_SCHEMA, "baseline_sha256": None if baseline is None else pr2r_sha(baseline),
+                               "facts": facts or {"state": "none" if baseline is None else "unknown", "changed_lines": []},
                                "new": [{"id": finding_id, "pattern": f["pattern"]} for finding_id, f in new], "cells": cells,
                                "kept": [finding_id for finding_id, f in agp if f["status"] != STATUS_NEW], "resolved": []})}
+
+
+def pr2r_baseline_architecture(world: dict) -> str:
+    """The baseline run's copy of the architecture file: this run's, and one line that only it has for each component whose findings the run updated or
+    resolved, so that the two copies differ where the run's outcomes do."""
+    touched = {f["comp"] for f in world["findings"] if f["status"] == STATUS_UPDATED} | {r["comp"] for r in world["resolved"]}
+    return architecture_text(world).rstrip("\n") + "\n\n" + "".join("Before this run, %s logged each request itself.\n" % name for name in sorted(touched))
+
+
+def pr2r_pass_files(world: dict, baseline: str, copies: Optional[tuple] = None) -> dict:
+    """What the re-assessment pass leaves for the joiner and the check (pr2 sections 5, 7a and 11), by file name: its plan and the outcome of every
+    finding the baseline held. The outcomes are the run's own: each UPDATED finding takes a verdict's new mitigation, each RESOLVED one its reason, and
+    every other carried finding is unchanged.
+
+    ``copies`` is (this run's architecture file, the baseline's). With them the state and the lines are ``architecture_change``'s, every carried finding
+    on a component that a changed line names is a candidate, and a RESOLVED finding whose component is gone is removed rather than judged. Without them
+    the state is unknown, so no line is cited, no component counts as removed, and the candidates are the findings that a verdict moved."""
+    carried = [f for f in world["findings"] if f["status"] != STATUS_NEW]
+    updated = [f for f in carried if f["status"] == STATUS_UPDATED]
+    held = {c["name"] for c in world["components"]}
+    state, changed, named, removed = "unknown", [], {}, []
+    if copies:
+        gone = {r["comp"] for r in world["resolved"]}
+        change = tachi_scoring_rules.architecture_change(copies[0], copies[1], sorted(held | gone))
+        state, changed, named, removed = change.state, list(change.changed_lines), change.named, sorted(gone - held)
+
+    def lines_of(component: str) -> list:
+        return [number for number in changed if component in named.get(number, ())][:20]
+
+    judged = sorted([(tachi_parts.canonical_finding_id(f["id"]), f["comp"], f.get("ref", "")) for f in (carried if copies else updated)
+                     if not copies or lines_of(f["comp"])]
+                    + [(tachi_parts.canonical_finding_id(r["id"]), r["comp"], "") for r in world["resolved"] if r["comp"] not in removed],
+                    key=lambda row: tachi_parts.finding_sort_key(row[0]))
+    candidates = [{"finding_id": finding_id, "component": component, "route": tachi_maestro_rules.route(finding_id, reference),
+                   "why": "name-in-changed-line" if copies else "flow-neighbours", "lines": lines_of(component)}
+                  for finding_id, component, reference in judged]
+    routes = [c["route"] for c in candidates]
+    plan = {"schema": tachi_parts.REASSESS_PLAN_SCHEMA, "baseline_sha256": pr2r_sha(baseline),
+            "facts": {"state": state, "changed_lines": changed, "unnamed_lines": [n for n in changed if n not in named]}, "renames": [],
+            "removed": removed, "candidates": candidates, "left_out": [],
+            "dispatches": [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": routes.count(route)}
+                           for route in tachi_parts.REASSESS_ROUTES if route in routes]}
+    outcomes = {tachi_parts.canonical_finding_id(f["id"]): {"outcome": "unchanged", "component": f["comp"]} for f in carried}
+    for finding in updated:
+        outcomes[tachi_parts.canonical_finding_id(finding["id"])] = {
+            "outcome": "updated", "component": finding["comp"], "fields": {"mitigation": "Apply the control at each new caller of the component."},
+            "reason": "A new caller reaches the component without the recorded control."}
+    for resolved in world["resolved"]:
+        outcomes[tachi_parts.canonical_finding_id(resolved["id"])] = (
+            {"outcome": "resolved:component-removed", "component": resolved["comp"]} if resolved["comp"] in removed else
+            {"outcome": "resolved:verdict", "component": resolved["comp"], "reason": "The path that the threat used is gone.",
+             "cause": {"lines": lines_of(resolved["comp"]), "note": "The component's flows no longer include it."}})
+    return {"plan.json": dumps(plan),
+            "checked.json": dumps({"schema": tachi_parts.REASSESS_CHECKED_SCHEMA, "baseline_sha256": pr2r_sha(baseline), "ignored": 0,
+                                   "outcomes": outcomes, "unassessed": []})}
 
 
 def pr2r_threats_md_specs(world: dict, legacy: bool) -> list:
@@ -6498,12 +6584,16 @@ def pr2r_threats_md_stage(name: str, root: str) -> dict:
     phase1 = pr2r_threats_md_phase1(world, baseline)
     for name_, filename in (("layers", "layers.json"), ("inventory", "inventory.json"), ("agp_plan", "agp.json")):
         inputs[name_] = pr2r_plan_input(out + "/.tachi-build/phase1/" + filename, phase1[filename])
+    passed = pr2r_pass_files(world, baseline)
+    for name_, filename in (("reassess_plan", "plan.json"), ("reassess_checked", "checked.json")):
+        inputs[name_] = pr2r_plan_input(out + "/.tachi-build/reassess/" + filename, passed[filename])
     plan = pr2r_plan_text("threats-md", inputs, refs, params, None, sum(len(spec["units"]) for spec in specs), entries)
     files = {rel + path: text for path, text in stage_files.items()}
     files[rel + "plan.json"] = plan
     files["run/tachi-build/threats-md/current.json"] = dumps({"schema": "tachi.plan-pointer/1", "plan_id": plan_id})
     files["run/tachi-build/sections.json"] = manifest
     files.update({"run/tachi-build/phase1/" + filename: text for filename, text in phase1.items()})
+    files.update({"run/tachi-build/reassess/" + filename: text for filename, text in passed.items()})
     files["baseline/threats.md"] = baseline
     return {"files": files, "plan": plan, "plan_digest": pr2r_sha(plan), "specs": specs, "world": world, "baseline": baseline, "legacy": legacy}
 
@@ -6519,6 +6609,8 @@ def pr2r_threats_md_expected(name: str, root: str) -> str:
         "holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
         "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the "
         "sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
+        "run/tachi-build/reassess/ holds the re-assessment pass's plan and checked outcomes, which the plan pins as reassess_plan and reassess_checked. "
+        "The joiner writes the UPDATED findings' new mitigation and each Section 4c reason from them.",
     ]
     if legacy:
         notes.append("The baseline is a legacy one: its Section 7 is a numbered list, the reader's list form, so the planner finds no row to copy from, pins no baseline input and sets "
