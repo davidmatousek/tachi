@@ -318,3 +318,53 @@ Memory peaked at 2.3 GB. The one thing not covered is a real x86_64 kernel and r
 - **The debugger ran in W3′,** after the third cancellation, in its own worktree. Its fix (`d1ff46fa`) is outside L-10's files, under step 0's rule that a hang is fixed before T072's results count. T072's suites ran at `37fa103d`, and the gate repeated them at `d1ff46fa`.
 - **The four reviews ran beside one another** in worktrees of `37fa103d`, and each wrote only its record. Each tree was clean but for its record when it returned.
 - **`derive-mods.py`** (in the run directory) missed the 3.9 job after `a54e731a` wrote `python3 -u -m pytest`. Its pattern now allows `-u`.
+
+# W4′ (PR 2, 2026-12-23)
+
+| Gate | Task | Outcome | Evidence |
+|---|---|---|---|
+| TW-CI, step 0 | T071 | **Closed.** `1a6092ff` (SX-1's fix, TW-CI's fix and W3′'s records) was pushed before L5 and L6 started (L-10). `f374-py39-floor` passed in 3 min 42 s, so W3′'s cause holds. The other workflows on that push passed | CI job 159063762082 |
+| G-4, live L5 | T076 | **Recorded, 2 of 2 runs on the first attempt**, at medium effort throughout. The layers of the four components whose name decides them are identical. SC-5's published variance: **0** components whose layer differs among those decided by type or description (none was decided that way), and **0** findings whose pattern differs (this input has one agent, so no pattern applies). The HIGH likelihood share went from 15 to 17% (L0) to 47 to 55% (descriptive only, RK-8) | `live-L5.md` |
+| G-4, live L6 | T077 | **The pass worked end to end on the first attempt.** TW-CTX **not fired**: orchestrator peak 367,847 of 800,000 tokens, no compaction, V3 unused. 18 candidates (the expected set), 8 dispatches, the longest 25.5 s against 1,800, so D6's re-amend rule doesn't fire. The calibration note didn't fire (the carried group holds 24, under 30). The risk-score half read the run with no error. 0 HIGH, 4 MEDIUM, 1 LOW | `live-L6.md` |
+| Rulings | T078 | **APPROVED_WITH_CONCERNS.** TW-CTX and TW-L not fired; the voided-attempt rule set; SC-4(b) **a known limit, not claimed**; `WATCH_SECONDS_REASSESS` stays 1800; rulings 51, 52, 56 and 58 confirmed; CK-4's text worded; L6-1 and L5-1 fixed in T079; L6-2, L6-3, L6-4 and the likelihood shift go to follow-ups F-A to F-D; T080 not run. Three points escalated to the maintainer | `rulings-pr2.md` |
+| Contract | T079a | **Rulings 51 to 63 and CK-4 folded.** Ruling 63 (a marker followed only by a closing fence counts, for the pass only) adopted by the architect. No ADR changes | `contracts/pr2-detection.md`, `bcf92458` |
+| Fix wave | T079 | **Every W3′ item fixed, except the three that go to follow-ups** (EE-1 with CK-6, and RV-4 into #492). L6-1 and L5-1 are also fixed. Test-first throughout. In two lanes and a follow-on, integrated at `30dc8b06` | Commits below |
+| Contingent L6 | T080 | **Not run.** T078 ruled its condition unmet (ruling 9c) | `rulings-pr2.md` |
+
+## The fix wave's commits (on `1a6092ff`)
+
+| Commit | What |
+|---|---|
+| `9157fb71` | Lane B: Section 9's fence reader in linear time (the old pattern is the test's oracle), CK-1 (ruling 55), EE-2, EE-3, CK-5, CK-7 (ruling 62), SX-3 and SX-6 loader halves (rulings 59, 61), SX-5, RV-5, RV-8 |
+| `2837a7c7` | Lane A: RV-1, RV-2 (ruling 57), SX-2 with RV-3 (ruling 58), SX-3 and SX-6 writer halves, SX-4 (ruling 60: the `threats-md` plan derives the four code-written files again and refuses an edited one), RV-6's shared reader, CK-3 (ruling 56) |
+| `989c6a2b` | T079a: the contract fold |
+| `a70d8768` | Three test modules that hand-write code-decided files stub the new derivation check in their own loaded copy of the stage script. The end-to-end pass test (EE-3) and the derivation tests keep it |
+| `30dc8b06` | Lane B's follow-on: CK-4, ruling 54 (the joiner's V3 branch removed; a baseline run that doesn't pin both pass files is refused), L6-1's text and ruling 63's two lines, L5-1, RV-6's tail, pins for the new fixed texts |
+
+## Totals at `30dc8b06`
+
+| Suite | Local scratch worktrees (macOS) |
+|---|---|
+| F-374 list, 3.11 | 12,975 passed, 0 failed, 1 skipped; coverage 98.37% |
+| F-374 list, 3.9 | 12,945 passed, 0 failed, 1 skipped |
+| `tachi-pytest.yml` gated list | 878 passed, 0 failed, 1 skipped |
+| The other CI jobs' modules | 476 passed, 0 failed, 2 skipped |
+
+- The module lists were derived again from the workflows, and are unchanged. Each run's count equalled pytest's collected count. The four ran at once with `GATE_SLOTS=6`, in about 14 minutes.
+- Against W3′: 70 more tests in each F-374 list; the gated and other lists are unchanged.
+
+## What W4′ found, for W5′
+
+- **Escalated by the PM to the maintainer** (`rulings-pr2.md`): L6-4 (Phase 3a's ID map can fold a NEW finding into a carried one, so a new threat goes unreported; on `main` before PR 2; F-C first), L6-2 (no wave watch ran in L6, so no deadline was armed; F-A), and the likelihood shift (shown in T081, not reopened; F-D).
+- **Follow-ups for T084** (public titles in `rulings-pr2.md` and the triage): F-A to F-D; EE-1 with CK-6 (a damaged baseline row's level); RV-4 folded into #492; and the run files' caps sized for JSON's ASCII escapes.
+- **For T081:** SC-5's variance is 0 and 0 on L5's input, with the limit that it has one agent; SC-4(b) is a known limit; the pass's cost from L6 (18 candidates, 8 dispatches, the longest 25.5 s, about 25,000 tokens of orchestrator context); the likelihood shift, said plainly; rulings 51, 52 and 56 in the PM's words.
+- **Ruling 63's live check** goes to F-A's live run. Offline, the reply section and the two `end_marker` lines are pinned.
+
+## Deviations in W4′
+
+- **The architect triaged W3′'s 24 items first** (not a task in `tasks.md`), so that the fix lanes had disjoint file sets and each item a disposition. It proposed rulings 57 to 62, which T079a folded.
+- **The fix lanes started beside T078**, on the items that waited for neither the PM nor L6. Ruling 58 was built before the PM confirmed it; the PM confirmed it unchanged. CK-3, CK-4, ruling 54 and the L5 and L6 fixes waited for T078.
+- **The main session launched the live sessions** (`claude -p`, as in L0 to L4), and the two tester sessions wrote the records from their outputs and transcripts.
+- **L5's main session ran on a different model from L0's.** The orchestrator and the threat agents, which write the ratings, ran on the same model as L0's. The PM ruled L5 valid.
+- **Integration was a fast-forward.** The lanes were stacked in one lane worktree on `1a6092ff` by cherry-pick, so the feature branch took the same five commits.
+- **The adapter copy** of `tachi.threat-model.md` under `adapters/claude-code/` has not followed the command since the `tachi.*` rename (it lacks the baseline steps). This wave didn't touch it.
