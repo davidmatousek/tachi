@@ -1875,6 +1875,8 @@ def test_pr2r_the_shipped_planner_writes_the_committed_threats_md_plan_for_a_mat
     run = dest / "run"
     shutil.rmtree(run / ".tachi-build" / "threats-md")  # the planner writes its own plan, batch inputs and pointer
     stage = _load_hyphenated_script("tachi_stage_for_t169", "tachi-stage.py")
+    # The fixture's AGP- plan is the run's own AGP- rows, not the rules' templates, so the plan can't make it again (pr2 §7a, ruling 60).
+    monkeypatch.setattr(stage, "_hold_to_derivation", lambda *_args: None)
     monkeypatch.chdir(dest)
     assert stage.main(["plan", "--stage", "threats-md", "--out", str(run), "--date", "2026-11-23"]) == 0
     planned_dir = next(path for path in (run / ".tachi-build" / "threats-md").iterdir() if path.is_dir())

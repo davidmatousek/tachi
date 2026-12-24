@@ -60,7 +60,10 @@ def chk():
 
 @pytest.fixture(scope="module")
 def stage():
-    return _load_hyphenated_script("tachi_stage_for_threat_model_checks", "tachi-stage.py")
+    module = _load_hyphenated_script("tachi_stage_for_threat_model_checks", "tachi-stage.py")
+    # This module's worlds hand-write the files that code decides, so the plan can't make them again (pr2 §7a, ruling 60).
+    module._hold_to_derivation = lambda *_args: None
+    return module
 
 
 def call(module, argv):

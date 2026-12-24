@@ -2929,7 +2929,10 @@ def planned_by_the_planner(tmp_path, joiner, stage, **changes):
 
 @pytest.fixture(scope="module")
 def stage_script():
-    return _load_hyphenated_script("tachi_stage_for_join_tests", "tachi-stage.py")
+    module = _load_hyphenated_script("tachi_stage_for_join_tests", "tachi-stage.py")
+    # This module's worlds hand-write the files that code decides, so the plan can't make them again (pr2 §7a, ruling 60).
+    module._hold_to_derivation = lambda *_args: None
+    return module
 
 
 def test_488_7a_the_planners_pins_reach_the_joiner(joiner, stage_script, tmp_path):
