@@ -4,6 +4,8 @@ The item forms, the layer source, the verdict and return files, who decides and 
 
 **Amended 2026-12-23 (T046). Accepted.** The architect ruled on the open readings before W0′, and swept this file for gaps. The PM confirmed the rulings, with wording, on the same day. The rulings are listed first, and each is folded into the section it names. Where `plan.md`, `tasks.md` or `data-model.md` words an interface differently, this file governs.
 
+**Amended again 2026-12-23 (T079a). Accepted.** W4′'s rulings, 51 to 63 and CK-4's fixed text, follow the W2′ rulings and are folded into their sections, after L5, L6 and the PM's rulings (T078).
+
 - `<out>` in a command stands for `--out DIR`. §12 holds each command's exact arguments, exit codes and printed object.
 - §11 holds every key set, type and limit. Where an example and §11 differ, §11 governs.
 - Component and zone names are compared as `tachi_scoring_rules.name_key` compares them: casefolded, with whitespace collapsed. Finding IDs in every file under `.tachi-build/` that code writes are canonical, and IDs are compared in canonical form. `sections.json` keeps the baseline's spelling.
@@ -83,6 +85,26 @@ The build lanes raised these readings. Each is folded into the section it names.
 49. **No baseline means every status is NEW, and an UPDATED item's other cells are read back (§7a): accepted.** Both follow from §7a item 3: with no baseline, `outcomes` is empty, and the read-back exempts only what `checked.json` writes over.
 50. **`maestro_layer`'s text (§2): changed.** "Propagated passively through all downstream phases" is no longer true: the joiner writes the layer from `layers.json`, and readers take it from Section 1. `schemas/finding.yaml` and `finding-format-shared.md` say that code assigns it and that an agent doesn't set it. Text only: no enum changes, so no schema version bump.
 
+## W4′ rulings (2026-12-23, Accepted by the architect)
+
+W3′'s checkpoint proposed 51 to 56, the architect's W4′ triage of W3′'s findings 57 to 62, and L6 (T077) raised 63. The PM confirmed 51, 52, 56 and 58, and worded their release-note lines and CK-4's sentence (T078). Each is folded into the section it names.
+
+51. **`checked.json`'s `component` is this run's spelling whenever this run's inventory holds the name by `name_key` (§7a item 1): accepted as built.** Not only after a rename: `_checked_component` maps the cell through `renames`, then to the inventory's spelling, so the row, Section 1 and the layer lookup agree. The PM's words: "A carried finding's Component cell now spells the component's name as this run's Section 1 does, with the same capitals and spacing."
+52. **No `AGP-` finding is a candidate, carried ones included (§5): accepted.** S-13 and FR-13.1 already say so ("every carried, non-`AGP-` finding"). `agp.json` alone decides a carried `AGP-` finding. The PM's words: "A carried `AGP-` finding is never re-assessed by an agent, and is never UPDATED. It stays UNCHANGED while its pattern's conditions hold, and becomes RESOLVED when they don't."
+53. **`ignored` also counts an entry that names no candidate (§5): accepted as built.** An entry of `verdicts` that isn't an object, or that has no allow-listed `finding_id`, is an ID outside the route's candidates.
+54. **The joiner's V3 branch is deleted (§7a item 3).** TW-CTX didn't fire (the orchestrator's peak was 367,847 of 800,000 tokens, with no compaction), so V3 isn't used. A run whose manifest names a baseline must pin both pass files, and the joiner refuses one that doesn't (exit 2). `plan` already pins them, so the refusal guards the joiner's own reading.
+55. **The check holds its baseline to the pass's (§9): accepted.** With `--baseline`, the file's SHA-256 must equal `checked.json`'s `baseline_sha256`, and with `--no-baseline`, `agp.json`'s must be null. A mismatch is a provenance `error` (CK-1). Only a wrong call reaches it.
+56. **A `changed` verdict's field equals the baseline's when the two are equal once their edge whitespace is stripped (§5): accepted,** as the joiner already compares them (CK-3). The PM's words: "A finding is UPDATED only when its text visibly changes. A re-assessed field that differs from the baseline only in leading or trailing spaces counts as unchanged."
+57. **A zone's members and a component in two zones (§5, test 3): changed** (RV-1, RV-2). The baseline's Components cell is read by matching Section 1's names in it before splitting at commas, so a name that holds a comma is one member. A component that this run still lists in a zone of the baseline's level hasn't changed level. The guard is by level, not by zone name, because ruling 12 needs a zone whose own label moved to count as a change.
+58. **A bound on the names compared (§2, §5, §12): added, and confirmed by the PM** (SX-2, RV-3). Over 2,000 distinct names, `layers` and `reassess-plan` exit 2 before any comparison. A baseline that tachi wrote names at most 500, so only a baseline that tachi didn't write reaches it, and the refusal ends the run before any agent is dispatched. Dropping names in its place would silently change which findings are re-assessed.
+59. **A type change's `from` is a closed value, and a candidate's `component` and `changes` are data (§5, §11): changed** (SX-3). The comparison still reads the cell, so no candidate's `why` moves.
+60. **The `threats-md` plan makes each file that code decided again, and refuses one that differs (§7a item 3, §9): added** (SX-4). This closes the gap in "code decides, the joiner proves it" in one place, an edited `agp.json` included, with no joiner change. What it doesn't cover, a writer that replaces the plan and its digests after the join, is a known limit in §9.
+61. **The input's neighbour lists and component are bounded, and its cap is 32 MiB (§5, §11): changed** (SX-6). Each neighbour list holds at most 20 names, and a component at most 200 characters. The pass's caps allow 12 bytes for each character, the most that the writer's ASCII escapes take, so the writer's own refusal can't end a run within the limits.
+62. **The return file's cap is 2 MiB (§5, §11): changed** (CK-7). A real reply of about 76,000 characters in a non-Latin script, which the orchestrator writes as `\u` escapes, already passes 256 KiB. 2 MiB holds `text`'s 131,072 characters at 12 bytes each, with the keys.
+63. **An end marker followed only by a closing fence counts as the end marker, in the pass alone (§5): adopted** (L6-1). In L6, one agent of 8 copied the fence that the Re-assessment Reply section put around `TACHI-END`, and its valid verdict was thrown away. An `invalid` return is never retried, so a route of 40 findings would lose all 40, and the warning would say the agent gave no usable verdict. The tolerance doesn't weaken L-7: the marker must still come after the block, and a cut reply ends before its marker. A verdict block that holds the marker inside its own fence still fails to parse. The text fix that the PM requires, `TACHI-END` shown outside any fence with the sentence below, ships beside it. Phase 2's predicate (the End Marker section, F-374) doesn't change: a fenced marker there costs a retry, not the findings.
+
+**CK-4's fixed text (§9), worded by the PM (T078 ruling 7).** With three or more routes that gave no usable verdict, one sentence takes the place of each route's sentence. Each route's reason still shows in the ID groups after it, and every route's name fits within the detail's 500 characters.
+
 ## 1. `inventory.json`: `tachi.phase1-inventory/2` (P-5, FR-19)
 
 | Key | Change from `/1` |
@@ -107,6 +129,8 @@ Written by `tachi-stage.py layers <out>` after Phase 1's two files and before an
   - the open `AGP-` findings, as §5 defines the baseline's open findings. Their IDs come from `parse_reference_set`, which also reads a Section 7 with no Status column. Their patterns come from `carried_agp_patterns` (below). Their component is the category table's cell, through `tachi_parts.baseline_rows`, else Section 7's (ruling 33);
   - the highest `AGP-` number: the ID mark's when the mark line reads (`id-mark`'s reader), else the highest open or resolved `AGP-` ID. When the mark is below an open `AGP-` ID, one on a removed component included, that ID's number is used (ruling 34);
 - `{out}/architecture.md` and the baseline run's `architecture.md`, for `architecture_change`'s state (PR 1 contract §5). Each is read with `check_run_file` and `read_capped`, at `MAX_COMPARED_BYTES`. A copy that can't be read gives `unknown`.
+
+With a baseline, `layers` counts the names that the comparison would look for after it reads the baseline's open findings and before the rename match, and exits 2 over 2,000, as §5 states (ruling 58).
 
 **The pattern of a carried `AGP-` finding** (ruling 42) has one reader, `tachi_parsers.carried_agp_patterns(threats_md: str) -> Dict[str, str]`. `layers` and the joiner both call it, and neither reads such a pattern in another way. Its keys are the canonical IDs of the open `AGP-` findings.
 1. It gives an empty result when `parse_reference_set` refuses the file, or reads Section 7 as a list. This is the case in which the planner pins no baseline.
@@ -255,14 +279,15 @@ It writes `reassess/plan.json`:
 - **`renames`** (P-10). A rename is matched when a baseline component is absent from this run, exactly one new component has its type and the same non-empty set of flow neighbours (itself excluded), and that new component matches no other absent one. Two components with no flows never match. Names are compared by `name_key`. The rename match and `removed` are one function in `tachi-stage.py`, which `layers` uses too (§2).
 - **`removed`** lists baseline components absent from this run and not matched as a rename (P-10). A component is removed only when the state is `changed`, a line of the baseline's copy holds the name as a whole word, and no line of this run's copy does (ruling 14). With `unknown`, nothing is removed. The word test is `architecture_change`'s own: `architecture_change(copy, "", names).named` holds every name that a copy contains. A baseline whose Section 1 table can't be read removes nothing. Their findings are never candidates and are never dispatched; they are `resolved:component-removed` (§7a).
 - **Changed lines** are PR 1's `architecture_change` facts, called with this run's component names, the baseline's, and the carried findings' component cells. A positive number is a line of this run's copy. A negative number is a line that only the baseline's copy has, by its number there (ruling 19). `facts.unnamed_lines` holds the changed lines that `named` has no key for.
+- **The names compared** (ruling 58). Before any comparison, `layers` and `reassess-plan` count the distinct names, by `name_key`, that the comparison would look for: this run's components, the baseline's Section 1 components and the open findings' component cells. Over 2,000 (`MAX_COMPARED_NAMES`), the command exits 2 and compares nothing, with the message `the baseline names <n> components, more than the 2000 that tachi compares` and the remedy `name a baseline threats.md that tachi wrote, or run without a baseline`. A run within §11's limits holds at most 500 components, so only a baseline that tachi didn't write reaches the bound, and it keeps the comparison's cost within the shell's time: the matcher looks for each name in each changed line.
 - **A candidate's `lines`** are the changed lines that name its component (under either name of a rename) or a flow neighbour of either run (ruling 29): the first 20, its own lines before its neighbours', each group in `facts.changed_lines`' order. The list can be empty for a candidate chosen by type, level or neighbours alone.
   - The neighbours are the union of `flow_neighbours` in this run and in the baseline, after the baseline's names are mapped through `renames`. A renamed neighbour counts under both its names.
 - **A component has changed** (FR-13) when its type, its resolved trust level, or its flow-neighbour set differs from the baseline's, or when its name is in a changed line.
 
 **What has changed, exactly.** For a component that both runs hold (a rename counts as one component), code compares:
 1. **Name:** any changed line that holds this run's name or the baseline's. `why` is `name-in-changed-line`.
-2. **Type:** the inventory's `dfd_type` with the baseline's Section 1 `Type` cell, through `name_key`. `why` is `type`.
-3. **Trust level:** `resolve_trust_label(label).level` of the component's zone on each side: the inventory's `trust_level`, and the baseline's Section 2 Trust Level cell. A component in no zone has the level `null`, which differs from every level. The entry-point raise isn't applied. `why` is `trust-level`.
+2. **Type:** the inventory's `dfd_type` with the baseline's Section 1 `Type` cell, through `name_key`. `why` is `type`. In the input, `changes.type.from` is the `DFD_TYPES` entry that the baseline's Type cell equals by `name_key`, else `other`. The comparison still reads the cell (ruling 59).
+3. **Trust level:** `resolve_trust_label(label).level` of the component's zone on each side: the inventory's `trust_level`, and the baseline's Section 2 Trust Level cell. A component in no zone has the level `null`, which differs from every level. The entry-point raise isn't applied. `why` is `trust-level`. The baseline's members of a zone are read from Section 2's Components cell by matching the baseline's Section 1 names in it, as whole comma-delimited runs, before what is left is split at commas. When the two levels differ, the level hasn't changed if this run lists the component in any zone whose resolved level is the baseline's: a component in two zones whose rows only changed order hasn't moved (ruling 57).
 4. **Neighbours:** `flow_neighbours` of both runs, after the baseline's names are mapped through `renames`, so a renamed neighbour isn't a change. `why` is `flow-neighbours`.
 
 `why` holds the first that applies, in this order. The input lists all of them (`changes`).
@@ -281,7 +306,7 @@ It writes `reassess/plan.json`:
   These are the conditions that `tachi_parts.baseline_item` puts on the same cells, so the pass never sends a finding whose row the joiner couldn't carry. No value is repaired, and the risk level isn't compared with the matrix. An OWASP or layer cell that is missing doesn't matter here.
 - **`facts.state == "unchanged"`** gives no candidates.
 - **`unknown`** uses only the type, level and neighbours, plus the warning.
-- **Generated `AGP-` findings** are never candidates.
+- **`AGP-` findings**, generated or carried, are never candidates (ruling 52). A carried one is never re-assessed by an agent and is never UPDATED: `agp.json` alone decides it, UNCHANGED while its pattern's conditions hold and RESOLVED when they don't.
 - **The cap (P-7):** at most 200 candidates, highest risk first, and at most 40 per dispatch, with one dispatch per route. Code walks the candidates once, by the baseline's risk level (Critical to Note) and then finding-ID order. It takes a candidate when fewer than 200 are taken and its route has fewer than 40. Every other one goes to `left_out` with the reason `cap`.
 - **`dispatches`** follow `ROUTE_NAMES`' order. `input` is relative to `.tachi-build/`.
 
@@ -299,9 +324,10 @@ It writes `reassess/plan.json`:
 - `changed_lines` holds each line that a candidate of this route names, once, in `facts.changed_lines`' order. The text comes from the copy that the number belongs to.
 - `threat` and `mitigation` are cut at 2,000 characters, and a line at 2,000, with `tachi_parts.shorten`. In every text value, a character that `forbidden_character` refuses, a tab or a newline becomes a space.
 - `inventory` is `null` when this run has no such component. Its `zone` and `trust_level` are `null` for a component in no zone.
-- The changed lines and the inventory's text are data too, and the Re-assessment Reply section says so.
+- `changes.neighbours_added` and `changes.neighbours_removed` hold at most 20 names each, the first 20 in `name_key` order. A candidate's `component`, in `plan.json` and in its input, and `carried_data.component` are cut at 200 characters with `tachi_parts.shorten` (ruling 61).
+- The changed lines, the inventory's text, and each candidate's `component` and `changes` are data too, and the Re-assessment Reply section says so (ruling 59).
 
-**The Agent prompt** is a fixed line that names the input path, as Phase 2's is. `REASSESS_FIXED_PROMPT` is `Read and follow the re-assessment input at %s. Before you reply, read the section Re-assessment Reply in .claude/skills/tachi-shared/references/finding-format-shared.md and reply only as it says.` The section's path is made absolute as `fixed_prompt` does it, by `reassess_prompt(input_path, project_root)`. `reassess-plan` prints the finished prompt for each dispatch, and the orchestrator copies it. The agent is `tachi-<route>`. **The agent's reply** ends with one fenced JSON block and then the end marker `TACHI-END`, so a cut return reads as `invalid`, not as a short list (L-7). The block's schema is `tachi.verdicts/1`, and it holds `verdicts` only:
+**The Agent prompt** is a fixed line that names the input path, as Phase 2's is. `REASSESS_FIXED_PROMPT` is `Read and follow the re-assessment input at %s. Before you reply, read the section Re-assessment Reply in .claude/skills/tachi-shared/references/finding-format-shared.md and reply only as it says.` The section's path is made absolute as `fixed_prompt` does it, by `reassess_prompt(input_path, project_root)`. `reassess-plan` prints the finished prompt for each dispatch, and the orchestrator copies it. The agent is `tachi-<route>`. **The agent's reply** ends with one fenced JSON block and then the end marker `TACHI-END`, so a cut return reads as `invalid`, not as a short list (L-7). The Re-assessment Reply section shows `TACHI-END` outside any fence, and says: "`TACHI-END` is the last line of your reply, on a line of its own, and is not inside a fence." (L6-1). The block's schema is `tachi.verdicts/1`, and it holds `verdicts` only:
 
 ```json
 {"schema": "tachi.verdicts/1",
@@ -318,11 +344,11 @@ It writes `reassess/plan.json`:
 
 **The return files** (H-2). As each agent returns, the orchestrator writes that route's `reassess/returns/<route>.json` once, as `{"schema": "tachi.reassess-return/1", "route", "outcome", "end_marker", "text"}`:
 - `outcome` is `returned`, `failed` or `timed_out`;
-- `end_marker` is `true` only when the reply's last line was `TACHI-END`;
-- `text` is a string, the raw text between the block's fences, at most 131,072 characters, or `null` when `outcome` isn't `returned`. A reply with no fenced block gives `""`. With several blocks, the last one counts. This string isn't held to `closed_string`'s 16,384 characters.
+- `end_marker` is `true` only when the reply's last line was `TACHI-END`, or when its last line is a closing fence and the line before that is `TACHI-END` (ruling 63). Lines are read as the End Marker section of `dispatch-record-brief-shared.md` reads a report's last line: a blank line is skipped, and each line is taken with its leading and trailing whitespace removed. A closing fence is a line of three or more backticks and nothing else. This tolerance is the pass's alone: Phase 2's predicate doesn't change;
+- `text` is a string, the raw text between the block's fences, at most 131,072 characters, or `null` when `outcome` isn't `returned`. A reply with no fenced block gives `""`. With several blocks, the last one counts. A fence that holds only `TACHI-END` is no verdict block, so it never counts as the last one (ruling 63). This string isn't held to `closed_string`'s 16,384 characters.
 - `end_marker` is `false` when `outcome` isn't `returned`.
 
-`reassess-check` parses `text` itself, with `tachi_parts.load_json_text` (§11), the strict loader's own rules. A `returned` file with `end_marker: false`, or with `text` that doesn't parse, makes the route's candidates `invalid`. A file over 256 KiB, or one that fails the strict loader, or whose `route` isn't its name's, is treated as `invalid` for that route, never as a run failure. A planned route with no return file at all counts as `failed`.
+`reassess-check` parses `text` itself, with `tachi_parts.load_json_text` (§11), the strict loader's own rules. A `returned` file with `end_marker: false`, or with `text` that doesn't parse, makes the route's candidates `invalid`. A file over 2 MiB (ruling 62), or one that fails the strict loader, or whose `route` isn't its name's, is treated as `invalid` for that route, never as a run failure. A planned route with no return file at all counts as `failed`.
 
 On the watch's exit 3 it writes `outcome: "timed_out"` for each listed route still missing, and `outcome: "failed"` for a dispatch that errored. A file is never rewritten, and a late return changes nothing (D6's "a late result stays out"). The orchestrator writes no `verdicts.json`, so it never writes a second copy of every verdict.
 
@@ -341,8 +367,8 @@ On the watch's exit 3 it writes `outcome: "timed_out"` for each listed route sti
   - text through `tachi_parts.closed_string` and `forbidden_character`, as a `threats-md` item's cells are;
   - `cause` as above.
 - A verdict that fails is `invalid` and its candidate is unassessed. A return whose JSON can't be parsed, or that lacks the end marker, makes that route's candidates unassessed (`invalid`). Neither fails the run.
-- A candidate with more than one verdict is `invalid`, and so is one with no verdict in a return that parses. An ID outside the route's candidates is ignored and counted in `ignored`.
-- A `changed` verdict whose fields equal the baseline's is recorded as `unchanged`.
+- A candidate with more than one verdict is `invalid`, and so is one with no verdict in a return that parses. An ID outside the route's candidates is ignored and counted in `ignored`. An entry of `verdicts` that isn't an object, or that has no allow-listed `finding_id`, names no candidate, so it is ignored and counted in `ignored` (ruling 53).
+- A `changed` verdict whose fields equal the baseline's is recorded as `unchanged`. A field equals the baseline's when the two are equal once their edge whitespace is stripped, as the joiner compares them (ruling 56).
 - It writes `reassess/checked.json` (`tachi.reassess-checked/1`, §11), with one `outcome` for every baseline open finding (§7a) and the unassessed IDs with reasons (`cap`, `failed`, `timed_out`, `invalid`). `check-threat-model.py` works out the lowered ratings and the resolutions from it and the baseline (§9).
 
 ```json
@@ -436,7 +462,7 @@ Under the table, each only when it has an entry:
    - `resolved:component-removed`: the component is in `plan.json`'s `removed` (§5). This is never a candidate and is never dispatched;
    - `resolved:agp-conditions`, with cause `rule-change` or `architecture-change`.
 
-   Each entry also holds `component`: this run's component name, or the baseline's where this run has no such component. It differs from the baseline's when P-10 matched a rename, and it applies with every outcome except `resolved:*`, whose Section 4c row keeps the baseline's name. A component cell of the baseline that is blank, or that `closed_string` refuses, is written as an em dash. The joiner never puts that em dash in a row (ruling 30).
+   Each entry also holds `component`: this run's component name, or the baseline's where this run has no such component. It differs from the baseline's when P-10 matched a rename, or when this run spells the same name differently: whenever this run's inventory holds the name by `name_key`, `component` is the inventory's spelling (ruling 51). It applies with every outcome except `resolved:*`, whose Section 4c row keeps the baseline's name. A component cell of the baseline that is blank, or that `closed_string` refuses, is written as an em dash. The joiner never puts that em dash in a row (ruling 30).
 2. **The orchestrator writes by reference.**
    - Before Phase 3 it takes the outcomes from the object that `reassess-check` prints, which holds what `checked.json` decided: `updated` (each ID with its new risk level), `resolved`, `renames` and the counts. Every other carried finding is `unchanged`. It need not open `checked.json` (ruling 22). It reads `phase1/agp.json` (§3).
    - In Phase 3 it matches Phase 2's findings against the carried findings that stay open. A finding that matches only a `resolved:*` one is NEW, with an ID above the high-water mark (ruling 15). So no `=`, `~` or `>` disposition names a resolved ID.
@@ -452,6 +478,8 @@ Under the table, each only when it has an entry:
      - A run has a baseline when the manifest's `baseline.source` isn't null. `plan --stage threats-md` exits 1 when a file it must pin is missing, and 2 when one fails its loader.
      - When `baseline_threats` is pinned, its digest must equal the `baseline_sha256` of `agp.json`, `plan.json` and `checked.json`. With no baseline, `agp.json`'s must be null. Otherwise `plan` exits 2.
      - The joiner's stamp covers the digest of every pinned input, by name.
+     - A run whose manifest names a baseline must pin both pass files; the joiner refuses one that doesn't (exit 2; ruling 54). `plan` already pins them, so the refusal guards the joiner's own reading.
+     - `plan --stage threats-md` makes each file that code decided again, in memory, from the files its command read, and exits 2 when the file on disk differs: `phase1/layers.json` and `phase1/agp.json` on every run, and on a run whose baseline is pinned `reassess/plan.json` and `reassess/checked.json`, from the inventory, the baseline, the two architecture copies and the return files. So no file that code decides can be edited between its command and the join. With a baseline that isn't pinned (the full form), the two pass files aren't made again (ruling 60). The refusal's message is `<dir>/<file> is not what tachi-stage.py <command> makes from this run's files`, and its remedy `start a new run; nothing may edit a file that a tachi-stage.py command wrote`.
    - It fills each reference-form item from the baseline row, then applies `checked.json`:
      - `updated` overlays the fields and recomputes `risk_level` from the matrix;
      - `component` from `checked.json` replaces the baseline's when they differ.
@@ -466,7 +494,6 @@ Under the table, each only when it has an entry:
    - With no baseline, `outcomes` is empty, so every item's status must be `NEW` (exit 2 otherwise; ruling 49).
    - The exit-4 read-back covers UNCHANGED and UPDATED items. It exempts `component` for an ID whose `checked.json` `component` differs from the baseline's, and the overlaid fields and `risk_level` for an `updated` ID. Every other carried cell equals the baseline's (ruling 49).
    - `reconcile`'s `baseline_problem` takes the same exemptions from the pinned `checked.json`.
-   - Under V3 (no pass in PR 2) there is no `plan.json` or `checked.json`. The orchestrator writes `agp.json`'s `resolved` IDs in `resolved` and every other carried finding as `unchanged`. The joiner takes S-15's text from `agp.json`'s `cause`, `condition` and `facts`. The joiner pins `baseline_threats` and the three `phase1/` files, and checks the `AGP-` sets against `agp.json` alone.
 4. **The provenance check.** `check-threat-model.py` accepts an `AGP-` NEW finding as class `rule` only when its ID is in `agp.new`.
 5. **When a command fails.** `layers`, `reassess-plan` and `reassess-check` exit 1 or 2 only on a missing or refused input or a defect, never on a verdict. The orchestrator then stops with the printed error, and the command runs `fail` (ADR-050 D4).
 
@@ -509,6 +536,10 @@ Under the table, each only when it has an entry:
 
 `check-threat-model.py` reads `reassess/plan.json`, `reassess/checked.json` and `phase1/agp.json` only at the digests the `threats-md` plan pinned (§7a). It finds that plan through `.tachi-build/threats-md/current.json`. A mismatch, or a pinned file that is missing or fails its loader, is a provenance `error`, not a warning. So is a run with no plan: a `current.json` or a plan that is missing or fails its loader (ruling 43). A run with no baseline has only `phase1/agp.json` to read.
 
+The check holds the baseline that it is given to the pass's (ruling 55). With `--baseline`, the SHA-256 of that file's bytes must equal `checked.json`'s `baseline_sha256`. With `--no-baseline`, `agp.json`'s `baseline_sha256` must be null. A mismatch is a provenance `error`, 'the baseline is not the one that the re-assessment pass was made over', and the check then writes no warning or note of the pass.
+
+**A known limit** (ruling 60). The check trusts the `threats-md` plan that `current.json` names, and that plan's digests. A writer that replaces both after the join changes what the check reports: no file of a run is signed.
+
 A code is the word before the parenthesis below. The count, the IDs and the reasons are in the entry's `detail` (ruling 25).
 
 **Warnings** (`check-threat-model.py`; they give `success-with-warnings`) are kept for work tachi couldn't do, or a disagreement it found. Each code joins `HANDOFF_WARNING_CODES_BY_CHECK["provenance"]` in the same commit, so the hand-off loads (M-4):
@@ -521,7 +552,7 @@ Each warning's detail is at most 500 characters and ends `and <n> more` when cut
 
 | Code | Detail | How many |
 |---|---|---|
-| `reassess:unassessed` | `<n> carried findings weren't re-assessed and keep UNCHANGED. Section 8 lists every one. <reason words>: <ID>, <ID>; <reason words>: <ID>, …`. Before the first reason, for each route with no usable verdict: `The <route> agent gave no usable verdict (<reason words>, <n> findings). ` The IDs are grouped by reason, in the order of the reason words below | one |
+| `reassess:unassessed` | `<n> carried findings weren't re-assessed and keep UNCHANGED. Section 8 lists every one. <reason words>: <ID>, <ID>; <reason words>: <ID>, …`. Before the first reason, for each route with no usable verdict: `The <route> agent gave no usable verdict (<reason words>, <n> findings). ` With three or more such routes, one sentence takes their place, the routes in `dispatches`' order: `<k> agents gave no usable verdict: the <route>, <route> and <route> agents. ` (PM, T078 ruling 7). The IDs are grouped by reason, in the order of the reason words below | one |
 | `arch-change:unnamed-lines` | `<n> changed lines of the architecture file name no known component: <line_list>` | one |
 | `arch-change:not-checked` | `the architecture file couldn't be compared (<whose> copy can't be read), so text changes weren't checked`, with `this run's`, `the baseline's` or `neither` in `<whose>`'s place (`neither copy can be read`) | one |
 | `trust-label:differs` | `zone <zone>: Section 2 says '<cell>' and the inventory says '<label>'` | one for each zone |
@@ -568,12 +599,14 @@ All are in `scripts/tachi_parts.py`. Key sets are closed: a missing or an extra 
 | `LAYERS_SCHEMA` | `tachi.layers/1` | 2 MiB | `validate_layers` | T049 |
 | `AGP_PLAN_SCHEMA` | `tachi.agp-plan/1` | 256 KiB | `validate_agp_plan` | T049 |
 | `REASSESS_PLAN_SCHEMA` | `tachi.reassess-plan/1` | 4 MiB | `validate_reassess_plan` | T049b |
-| `REASSESS_INPUT_SCHEMA` | `tachi.reassess-input/1` | 8 MiB | `validate_reassess_input` | T049b |
-| `REASSESS_RETURN_SCHEMA` | `tachi.reassess-return/1` | 256 KiB | `validate_reassess_return` | T049b |
+| `REASSESS_INPUT_SCHEMA` | `tachi.reassess-input/1` | 32 MiB | `validate_reassess_input` | T049b |
+| `REASSESS_RETURN_SCHEMA` | `tachi.reassess-return/1` | 2 MiB | `validate_reassess_return` | T049b |
 | `VERDICTS_SCHEMA` | `tachi.verdicts/1` | `text`'s 131,072 characters | `validate_verdicts` | T049b |
 | `REASSESS_CHECKED_SCHEMA` | `tachi.reassess-checked/1` | 4 MiB | `validate_reassess_checked` | T049b |
 
 The caps are sized above the largest file that a run within the limits below writes, so a writer's own refusal shouldn't end a run.
+
+The pass's caps allow 12 bytes for each character, the most that the writer's ASCII escapes take (a character outside the BMP is two `\u` escapes). An input at its limits, 800 changed lines of 2,000 characters and 40 candidates, is about 26 MB (ruling 61). A return file holds `text`'s 131,072 characters at 12 bytes each, with the keys, within 2 MiB (ruling 62).
 
 **Key sets** (`KEY_SETS` names; every key is required unless it is marked optional). The contract tests read this table. The names from `layers` down are Feature 488's own, nested ones included, and none of them is in F-374's contracts.
 
@@ -631,11 +664,11 @@ The caps are sized above the largest file that a run within the limits below wri
 
 **Types and rules**, beside the ones that §2 to §9 state:
 - **Text.** A name is a `NAME` (1 to 200 characters, no tab or newline). Every other text goes through `closed_string`, a return's `text` excepted. The `component` of `agp-cells`, `reassess-candidate`, `reassess-input-candidate`, `reassess-outcome` and `reassess-carried` is such a text, because a baseline's cell can be longer than a `NAME`. `baseline_sha256` is 64 hex digits, or null in `agp-plan` alone, where it is null exactly when `facts.state` is `none`.
-- **Lines** are integers other than 0, from -20,000 to 20,000, with none twice in a list. `reassess-facts`' two lists hold at most 40,000 each, and every other list of line numbers at most 20. `unnamed_lines` is a subset of `changed_lines`. Both are empty unless the state is `changed`.
+- **Lines** are integers other than 0, from -20,000 to 20,000, with none twice in a list. `reassess-facts`' two lists hold at most 40,000 each, and every other list of line numbers at most 20. `unnamed_lines` is a subset of `changed_lines`. Both are empty unless the state is `changed`. Each neighbour list of `reassess-changes` holds at most 20 names (ruling 61).
 - **`layers`:** 1 to 500 components. `layer` is `Unclassified` and `keyword` is `""` exactly when `rule` is `none`. Otherwise `keyword` has 1 to 40 characters.
 - **`agp-plan`:** `new` holds at most 3 entries, with patterns from `AGP_PATTERNS` and none twice. `cells` has exactly `new`'s IDs as keys. `kept`, `resolved` and `new` share no ID, and every ID is a canonical `AGP-` ID. `risk_level` is what `risk_level(likelihood, impact)` gives.
 - **`reassess-plan`:** at most 200 candidates, at most 40 for each route, with no ID both in `candidates` and in `left_out`. `dispatches` has one entry for each route that has a candidate, `count` is its number of candidates, and `input` is `reassess/inputs/<route>.json`. `candidates` and `dispatches` are empty when the state is `unchanged`.
-- **`reassess-input`:** 1 to 40 candidates, and at most 800 `changed_lines` entries. Every line that a candidate names is in `changed_lines`. In `reassess-change`, a `from` or `to` is text, or null for a trust level that has none. Every value of `reassess-carried` is text on one line, not empty. The loader doesn't check its levels against their closed sets, because the writer takes only a usable row (§5).
+- **`reassess-input`:** 1 to 40 candidates, and at most 800 `changed_lines` entries. Every line that a candidate names is in `changed_lines`. In `changes.type`, `from` is one of `DFD_TYPES` or `other`, and `to` one of `DFD_TYPES`. In `changes.trust_level`, `from` and `to` are each one of `TRUST_LEVELS`, or null for a component in no zone (ruling 59). Every value of `reassess-carried` is text on one line, not empty. The loader doesn't check its levels against their closed sets, because the writer takes only a usable row (§5).
 - **`verdicts`:** at most 200 entries. A bad top level makes the route `invalid`. An entry is checked by `verdict_problem(entry, candidate) -> Optional[str]`, which returns the reason and never raises, so one bad entry costs only its own candidate. A `cause` with an empty `lines` needs a `note`.
 - **`reassess-checked`:** `outcomes` has one key for each open baseline finding, canonical. `fields` and `reason` go with `updated`. `reason` and a `verdict-cause` go with `resolved:verdict`. An `agp-cause` goes with `resolved:agp-conditions`. The other two outcomes hold only `outcome` and `component`. An entry of `unassessed` has the key set `reassess-left-out`, with a `reason` from all of `UNASSESSED_REASONS` (ruling 32). Every ID in `unassessed` has the outcome `unchanged`, and appears once, in finding-ID order.
 
@@ -657,8 +690,8 @@ def reassess_prompt(input_path: str, project_root: str) -> str: ...
 
 | Command | Exits | Prints |
 |---|---|---|
-| `layers --out DIR (--baseline FILE \| --no-baseline)` | 0; 1 the inventory or the baseline is missing; 2 one is refused | `{"components": <n>, "agp": {"new": [IDs], "kept": [IDs], "resolved": [IDs]}}` |
-| `reassess-plan --out DIR --baseline FILE` | 0; 1 a file is missing; 2 a file is refused, a record is missing, or a return exists | `{"state", "candidates": <n>, "left_out": <n>, "dispatches": [{"route", "agent_type", "prompt", "count"}]}` |
+| `layers --out DIR (--baseline FILE \| --no-baseline)` | 0; 1 the inventory or the baseline is missing; 2 one is refused, or the baseline names too many components (§5, ruling 58) | `{"components": <n>, "agp": {"new": [IDs], "kept": [IDs], "resolved": [IDs]}}` |
+| `reassess-plan --out DIR --baseline FILE` | 0; 1 a file is missing; 2 a file is refused, a record is missing, a return exists, or the baseline names too many components (§5, ruling 58) | `{"state", "candidates": <n>, "left_out": <n>, "dispatches": [{"route", "agent_type", "prompt", "count"}]}` |
 | `reassess-check --out DIR --baseline FILE` | 0; 1 a file is missing; 2 a file is refused | `{"counts": {<outcome>: <n>}, "updated": [{"finding_id", "risk_level"}], "resolved": [IDs], "renames": [{"from", "to"}], "unassessed": <n>}` |
 | `watch --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]` | 0; 2 a usage or guard error; 3 the deadline passed | as Phase 2's watch, with routes in `pending` |
 
