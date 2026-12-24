@@ -308,7 +308,7 @@ You write only the return files. Never write, edit or rewrite any other file her
    | `schema` | `"tachi.reassess-return/1"` |
    | `route` | The route, equal to the file's name without `.json` or `.retry.json` |
    | `outcome` | `"returned"` when a report came, `"failed"` when the dispatch errored or ended with no report, or `"timed_out"` when the watch exited 3 before a report came |
-   | `end_marker` | `true` only when `outcome` is `"returned"` and the report's last line was `TACHI-END`, otherwise `false` |
+   | `end_marker` | `true` only when `outcome` is `"returned"` and the report's last line was `TACHI-END`, or was a closing fence (three or more backticks and nothing else) with `TACHI-END` as the line before it. Otherwise `false` |
    | `text` | When `outcome` is `"returned"`, the text between the fences of the report's last fenced JSON block, unchanged, at most 131,072 characters, or `""` when the report holds no fenced block. Otherwise `null` |
 
    The report and its last line are read as the End Marker section reads them. Don't judge or repair a verdict: `reassess-check` validates each one.

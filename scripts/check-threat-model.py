@@ -61,7 +61,6 @@ import argparse
 import os
 import re
 from decimal import Decimal, ROUND_HALF_UP
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 sys.dont_write_bytecode = True  # no bytecode cache for the local imports below (ADR-049 D8)
@@ -663,14 +662,22 @@ def _cut_list(head: str, entries: Sequence[Tuple[str, str]], limit: int, where: 
 
 
 def _unassessed_detail(plan: Dict[str, Any], unassessed: Sequence[Dict[str, str]]) -> str:
-    """``reassess:unassessed``'s detail: the count, each route with no usable verdict, and the IDs grouped by reason."""
+    """``reassess:unassessed``'s detail: the count, the routes with no usable verdict, and the IDs grouped by reason. One or two such routes take a
+    sentence each. Three or more share one, so that every name fits in the detail (pr2 §9)."""
     reasons = {entry["finding_id"]: entry["reason"] for entry in unassessed}
     head = "%s re-assessed and keep%s UNCHANGED. Section 8 lists every one. " % (
         _count(len(reasons), "carried finding") + (" wasn't" if len(reasons) == 1 else " weren't"), "s" if len(reasons) == 1 else "")
+    silent: List[Tuple[str, List[str]]] = []
     for dispatch in plan["dispatches"]:
         mine = [entry["finding_id"] for entry in plan["candidates"] if entry["route"] == dispatch["route"]]
         if all(reasons.get(finding) in ("failed", "timed_out", "invalid") for finding in mine):
-            head += "The %s agent gave no usable verdict (%s, %s). " % (dispatch["route"], REASON_WORDS[reasons[mine[0]]], _count(len(mine), "finding"))
+            silent.append((dispatch["route"], mine))
+    if len(silent) >= 3:
+        names = [route for route, _ in silent]
+        head += "%d agents gave no usable verdict: the %s and %s agents. " % (len(names), ", ".join(names[:-1]), names[-1])
+    else:
+        for route, mine in silent:
+            head += "The %s agent gave no usable verdict (%s, %s). " % (route, REASON_WORDS[reasons[mine[0]]], _count(len(mine), "finding"))
     entries: List[Tuple[str, str]] = []
     for reason in tp.UNASSESSED_REASONS:
         ids = [finding for finding, why in reasons.items() if why == reason]   # ``checked.json`` lists them in finding-ID order
@@ -690,16 +697,6 @@ def _unnamed_detail(lines: Sequence[int]) -> str:
     return _cut_list(head, entries, 500)
 
 
-def _architecture_copy(directory: str) -> Optional[str]:
-    """The text of ``directory``'s ``architecture.md``, or ``None`` when it can't be read, by the rule that ``reassess-plan`` reads it by."""
-    checked = rules.check_run_file(os.path.join(directory, "architecture.md"), cwd=Path(os.getcwd()), expected_name="architecture.md")
-    raw = tp.read_capped(checked.path, rules.MAX_COMPARED_BYTES)[0] if checked.path is not None else None
-    try:
-        return None if raw is None else raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-
-
 def pass_warnings(run_dir: str, baseline_dir: str, plan: Dict[str, Any], checked: Dict[str, Any]) -> List[Dict[str, str]]:
     """The pass's three warnings, in pr2 §9's order: the work that tachi couldn't do."""
     warnings = []
@@ -708,7 +705,7 @@ def pass_warnings(run_dir: str, baseline_dir: str, plan: Dict[str, Any], checked
     if plan["facts"]["unnamed_lines"]:
         warnings.append(tp.record_warning("arch-change:unnamed-lines", _unnamed_detail(plan["facts"]["unnamed_lines"])))
     if plan["facts"]["state"] == "unknown":
-        unusable = rules.architecture_change(_architecture_copy(run_dir), _architecture_copy(baseline_dir), []).unusable
+        unusable = rules.architecture_change(rules.architecture_copy(run_dir), rules.architecture_copy(baseline_dir), []).unusable
         warnings.append(tp.record_warning("arch-change:not-checked", "the architecture file couldn't be compared (%s), so text changes weren't checked"
                                           % UNUSABLE_COPIES.get(unusable, UNUSABLE_COPIES["both"])))
     return warnings

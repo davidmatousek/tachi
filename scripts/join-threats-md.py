@@ -25,8 +25,8 @@ as the manifest spells them and compared in canonical form.
 ``reassess/checked.json`` (``reassess_plan``, ``reassess_checked``), and ``checked.json`` decides each carried finding's fate. Parts that disagree with it
 (an item's status, the manifest's open or resolved set, the new ``AGP-`` findings) are exit 2. Over the carried rows this script writes the updated fields,
 with the risk level from the matrix, and the component's name; in Section 4c it writes each reason; and in Section 8, the findings carried without being
-re-assessed and each updated one. With neither pass file pinned, ``agp.json`` alone decides the ``AGP-`` findings, and no other is checked. The plan pins ``phase1/layers.json``, ``phase1/inventory.json`` and
-``phase1/agp.json`` (``layers``, ``inventory``, ``agp_plan``). From them this script writes each MAESTRO Layer cell, classifies every finding's agentic
+re-assessed and each updated one. A run with a baseline that doesn't pin both pass files is exit 2. The plan pins ``phase1/layers.json``,
+``phase1/inventory.json`` and ``phase1/agp.json`` (``layers``, ``inventory``, ``agp_plan``). From them this script writes each MAESTRO Layer cell, classifies every finding's agentic
 pattern over its joined text (an ``AGP-`` row's is the planned or the carried one), and writes Section 4b, Risk by MAESTRO Layer and Finding Lifecycle,
 which no part holds. A planned ``AGP-`` finding's cells are held to the plan's (exit 2), and only then is its ``Related:`` line appended.
 
@@ -288,32 +288,23 @@ def _disagreement(what: str, kept: str) -> tp.StageFailure:
     return tp.StageFailure(2, STAGE, "the parts disagree with the checked outcomes: %s" % what, RUN_REMEDY, kept=kept)
 
 
-def _outcomes(held: Mapping[str, bytes], manifest: Mapping[str, Any], agp: Mapping[str, Any],
-              kept: str) -> Tuple[Dict[str, Dict[str, Any]], List[str], bool]:
-    """``(each baseline finding's outcome by canonical ID, the unassessed IDs, whether the outcomes are complete)``.
+def _outcomes(held: Mapping[str, bytes], manifest: Mapping[str, Any], kept: str) -> Tuple[Dict[str, Dict[str, Any]], List[str]]:
+    """``(each baseline finding's outcome by canonical ID, the unassessed IDs)``, both ``checked.json``'s.
 
-    With the pass's two files pinned they are ``checked.json``'s. A run with no baseline has none, so every finding is NEW. A run with a baseline and
-    neither file (no pass: pr2 §7a item 3) decides the ``AGP-`` findings alone, from ``agp.json``'s resolved and kept lists.
+    A run whose manifest names a baseline must pin both of the pass's files, so one that pins neither is exit 2, as is one that pins only one (pr2 §7a
+    item 3). A run with no baseline has no outcome, so every finding is NEW.
     """
-    if "reassess_plan" in held or "reassess_checked" in held:
-        _pinned(held, "reassess_plan", tp.validate_reassess_plan, kept)
-        checked = _pinned(held, "reassess_checked", tp.validate_reassess_checked, kept)
-        return checked["outcomes"], [entry["finding_id"] for entry in checked["unassessed"]], True
-    if manifest["resolved"] is None:
-        return {}, [], True
-    facts = agp["facts"]
-    outcomes = {entry["id"]: {"outcome": "resolved:agp-conditions", "cause": {"kind": entry["cause"], "condition": entry["condition"],
-                                                                              "state": facts["state"], "lines": facts["changed_lines"]}}
-                for entry in agp["resolved"]}
-    outcomes.update((finding_id, {"outcome": "unchanged"}) for finding_id in agp["kept"])
-    return outcomes, [], False
+    if manifest["resolved"] is None and "reassess_plan" not in held and "reassess_checked" not in held:
+        return {}, []
+    _pinned(held, "reassess_plan", tp.validate_reassess_plan, kept)
+    checked = _pinned(held, "reassess_checked", tp.validate_reassess_checked, kept)
+    return checked["outcomes"], [entry["finding_id"] for entry in checked["unassessed"]]
 
 
-def _check_sets(manifest: Mapping[str, Any], agp: Mapping[str, Any], outcomes: Mapping[str, Mapping[str, Any]], complete: bool, kept: str) -> None:
+def _check_sets(manifest: Mapping[str, Any], agp: Mapping[str, Any], outcomes: Mapping[str, Mapping[str, Any]], kept: str) -> None:
     """The manifest's sets against the outcomes (exit 2): ``resolved`` holds the resolved ones and no other, ``open`` every other one, and the open
-    ``AGP-`` IDs that have none are exactly ``agp.json``'s new ones. Where the outcomes aren't ``complete``, the ``AGP-`` IDs alone are held."""
-    opened, resolved = ({finding_id for finding_id in map(tp.canonical_finding_id, manifest[name] or ()) if complete or _prefix(finding_id) == "AGP"}
-                        for name in ("open", "resolved"))
+    ``AGP-`` IDs that have none are exactly ``agp.json``'s new ones."""
+    opened, resolved = (set(map(tp.canonical_finding_id, manifest[name] or ())) for name in ("open", "resolved"))
     gone = {finding_id for finding_id, entry in outcomes.items() if entry["outcome"].startswith("resolved:")}
     carried = set(outcomes) - gone
     new = {finding_id for finding_id in opened - carried if _prefix(finding_id) == "AGP"}
@@ -324,16 +315,12 @@ def _check_sets(manifest: Mapping[str, Any], agp: Mapping[str, Any], outcomes: M
             raise _disagreement("%s%s %s" % (what, at, _ids(sorted(wrong, key=tp.finding_sort_key))), kept)
 
 
-def _check_statuses(found: Mapping[str, Mapping[Any, Mapping[str, Any]]], outcomes: Mapping[str, Mapping[str, Any]], complete: bool,
-                    kept: str) -> None:
-    """Each open item's status against its outcome (exit 2): ``UPDATED`` for ``updated``, ``UNCHANGED`` for ``unchanged``, and ``NEW`` with none. Where
-    the outcomes aren't ``complete``, the ``AGP-`` items alone are held."""
+def _check_statuses(found: Mapping[str, Mapping[Any, Mapping[str, Any]]], outcomes: Mapping[str, Mapping[str, Any]], kept: str) -> None:
+    """Each open item's status against its outcome (exit 2): ``UPDATED`` for ``updated``, ``UNCHANGED`` for ``unchanged``, and ``NEW`` with none."""
     wrong = set()
     for key in CARRIED_TABLES:
         for item in found.get(key, {}).values():
             finding_id = item["finding_id"]
-            if not complete and _prefix(finding_id) != "AGP":
-                continue
             entry = outcomes.get(finding_id)
             if item["status"] != ("NEW" if entry is None else "UPDATED" if entry["outcome"] == "updated" else "UNCHANGED"):
                 wrong.add(finding_id)
@@ -569,8 +556,7 @@ def _fill(tables: Dict[str, List[Dict[str, Any]]], manifest: Mapping[str, Any], 
     tables["actions"].sort(key=lambda item: (tp.RISK_LEVELS.index(item["risk_level"]), TABLE_OF_PREFIX[_prefix(item["finding_id"])][0],
                                              tp.finding_sort_key(item["finding_id"])))
     for item in tables["resolved"]:
-        if item["finding_id"] in outcomes:  # all of them, but for a run with no pass file, where agp.json's findings alone have a code reason
-            item["resolution_reason"] = _reason(outcomes[item["finding_id"]])
+        item["resolution_reason"] = _reason(outcomes[item["finding_id"]])
     layer_of = _layers_by_name(layers)
     for section in tp.THREATS_MD_SECTIONS:
         if "maestro_layer" in section.filled:
@@ -825,12 +811,12 @@ def _run(args: argparse.Namespace) -> int:
     plan, held = tp.trusted_plan(STAGE, out, args.plan, args.plan_digest, complete=True, read_inputs=True, kept=True)
     manifest = _read_manifest(out, plan, kept)
     inventory, layers, agp = _phase1(held, kept)
-    outcomes, unassessed, complete = _outcomes(held, manifest, agp, kept)
-    _check_sets(manifest, agp, outcomes, complete, kept)
+    outcomes, unassessed = _outcomes(held, manifest, kept)
+    _check_sets(manifest, agp, outcomes, kept)
     expected = _expected_units(manifest)
     rows = tp.baseline_rows(tachi_parsers, _baseline_of(held))
     found, accepted = _collect(out, plan, rows, kept)
-    _check_statuses(found, outcomes, complete, kept)
+    _check_statuses(found, outcomes, kept)
     tables = _tables(expected, found, kept)
 
     spelling = {tp.canonical_finding_id(value): value for value in list(manifest["open"]) + list(manifest["resolved"] or ())}

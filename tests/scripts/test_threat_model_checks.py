@@ -1261,6 +1261,30 @@ def test_the_unassessed_warning_groups_the_ids_by_reason_and_names_a_route_with_
     assert "WARNING reassess:unassessed: 6 carried findings" in result.err
 
 
+def _failed_routes(world, routes, each):
+    """The warning's detail when each of the first ``routes`` routes has ``each`` candidates and gives no usable verdict, and the route names."""
+    w = world("forms")
+    names = list(tp.REASSESS_ROUTES[:routes])
+    candidates = [("S-%d" % (100 + number), route) for number, route in enumerate(route for route in names for _ in range(each))]
+    w.pin(candidates=candidates, unassessed=[(found, "failed") for found, _ in candidates])
+    return warned(w.check(), "reassess:unassessed")[0], names
+
+
+def test_three_routes_with_no_usable_verdict_share_one_sentence(world):
+    detail, names = _failed_routes(world, 3, 1)
+    assert detail == ("3 carried findings weren't re-assessed and keep UNCHANGED. Section 8 lists every one. "
+                      "3 agents gave no usable verdict: the %s, %s and %s agents. the agent failed: S-100, S-101, S-102" % tuple(names))
+
+
+@pytest.mark.parametrize("routes,each", [(5, 40), (14, 14)], ids=["five-routes-of-40", "all-14-routes"])
+def test_the_unassessed_warning_names_every_failed_route_within_500_characters(world, routes, each):
+    detail, names = _failed_routes(world, routes, each)
+    sentence = "%d agents gave no usable verdict: the %s and %s agents. " % (routes, ", ".join(names[:-1]), names[-1])
+    assert len(detail) <= 500
+    assert detail.startswith("%d carried findings weren't re-assessed and keep UNCHANGED. Section 8 lists every one. %s" % (routes * each, sentence))
+    assert detail.endswith(" and %d more" % (routes * each - len(re.findall(r"S-[0-9]+", detail))))
+
+
 def test_one_unassessed_finding_reads_in_the_singular(world):
     w = world("forms")
     w.pin(candidates=[("S-1", "spoofing"), ("S-3", "spoofing")], unassessed=[("S-3", "invalid")])

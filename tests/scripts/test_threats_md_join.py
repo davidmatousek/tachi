@@ -282,8 +282,7 @@ def agp_of(world):
     is carried."""
     with_baseline = world["resolved"] is not None
     plan = {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": world.get("baseline_sha256", "0" * 64) if with_baseline else None,
-            "facts": {"state": "unchanged" if with_baseline else "none", "changed_lines": []}, "new": [], "cells": {}, "kept": [],
-            "resolved": copy.deepcopy(world.get("agp_resolved", []))}
+            "facts": {"state": "unchanged" if with_baseline else "none", "changed_lines": []}, "new": [], "cells": {}, "kept": [], "resolved": []}
     for record in world["findings"]:
         finding_id = tp.canonical_finding_id(record["id"])
         if not finding_id.startswith("AGP-"):
@@ -2804,19 +2803,13 @@ def test_488_7a_one_pass_file_without_the_other_is_exit_2(joiner, run, pinned):
     assert_failure(run.join(joiner), 2, "does not pin the run's %s" % pinned)
 
 
-def test_488_7a_with_no_pass_files_agp_json_alone_decides_the_agp_findings(joiner, tmp_path):
-    """V3 (pr2 §7a item 3): a baseline run whose plan pins no pass file takes an ``AGP-`` finding's Section 4c reason from ``agp.json``'s cause,
-    condition and facts, and holds no other finding to it."""
-    gone = {"id": "AGP-2", "component": "Planner Agent", "threat": "Old", "last_risk": "Medium", "reason": "Written by the orchestrator"}
-    other = {"id": "T-5", "component": "Legacy API", "threat": "Old", "last_risk": "High", "reason": "Written by the orchestrator"}
-    world = two_agents([colluding("AG-1"), dict(colluding("AG-2"), status="UNCHANGED")], resolved=[gone, other],
-                       agp_resolved=[{"id": "AGP-2", "cause": "rule-change", "condition": "two-agents"}])
-    run = Run(tmp_path, world).write_manifest().plan()
+def test_a_baseline_run_without_the_pass_files_is_refused(joiner, tmp_path):
+    """pr2 section 7a item 3 (ruling 54): a run whose manifest names a baseline must pin both of the pass's files."""
+    run = Run(tmp_path, base_world()).write_manifest().plan()
     del run.doc["inputs"]["reassess_plan"], run.doc["inputs"]["reassess_checked"]
-    text = join_text(joiner, run.write_plan().write_parts())
-    assert {row["ID"]: row["Resolution Reason"] for row in table_rows(text, "## 4c. Resolved Findings")} == {
-        "AGP-2": joiner._reason(agp_entry("rule-change", "two-agents")), "T-5": "Written by the orchestrator"}
-    assert section_8_lines(text) == []
+    run.write_plan().write_parts().earlier()
+    assert_failure(run.join(joiner), 2, "does not pin the run's reassess_plan")
+    assert (run.out / MD).read_bytes() == EARLIER
 
 
 def updated(fields=None):
@@ -2844,17 +2837,6 @@ def test_488_7a_parts_that_disagree_with_the_checked_outcomes_are_exit_2(joiner,
     run = Run(tmp_path, base_world(**changes)).ready().earlier()
     assert_failure(run.join(joiner), 2, "the parts disagree with the checked outcomes", words)
     assert (run.out / MD).read_bytes() == EARLIER
-
-
-def test_488_7a_with_no_pass_files_a_planned_agp_finding_that_open_lacks_is_still_exit_2(joiner, tmp_path):
-    run = Run(tmp_path, two_agents([colluding("AG-1")], resolved=[])).write_manifest().plan()
-    del run.doc["inputs"]["reassess_plan"], run.doc["inputs"]["reassess_checked"]
-    document = run.pinned("agp_plan")
-    document["new"] = [{"id": "AGP-5", "pattern": "agent_collusion"}]
-    document["cells"] = {"AGP-5": {"component": "Planner Agent", "threat": "t", "likelihood": "LOW", "impact": "LOW", "risk_level": "Note",
-                                   "mitigation": "m", "owasp_reference": "ASI-07"}}
-    run.repin("agp_plan", document).write_parts().earlier()
-    assert_failure(run.join(joiner), 2, "the new AGP- findings differ from agp.json's at AGP-5")
 
 
 def test_488_7a_a_reference_form_updated_item_that_is_not_updated_is_exit_2(joiner, tmp_path):

@@ -281,7 +281,7 @@ Every verdict has `finding_id`, `verdict` and `reason` (1 to 300 characters, say
 
 Rate a new `likelihood` by the rubric in `severity-bands-shared.md`, as for a new finding. What is at stake sets `impact` alone. When no dimension of the rubric separates two levels, the likelihood is `MEDIUM`, and `reason` names both levels that you weighed.
 
-**Your reply** is the message you hand back, not text written before it. End it with one fenced JSON block, and then the end marker alone on the last line. Write nothing after it:
+**Your reply** is the message you hand back, not text written before it. End it with one fenced JSON block, and then the end marker alone on the last line. `TACHI-END` is the last line of your reply, on a line of its own, and is not inside a fence. Write nothing after it:
 
 ```json
 {"schema": "tachi.verdicts/1",
@@ -290,10 +290,7 @@ Rate a new `likelihood` by the rubric in `severity-bands-shared.md`, as for a ne
    {"finding_id": "T-7", "verdict": "changed", "fields": {"likelihood": "LOW", "mitigation": "..."}, "reason": "..."},
    {"finding_id": "T-9", "verdict": "no-longer-applies", "reason": "...", "cause": {"lines": [40], "note": "..."}}]}
 ```
-
-```
 TACHI-END
-```
 
 ---
 
