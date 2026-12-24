@@ -83,7 +83,8 @@ PR 2 adds four stages and two modes (``contracts/cli.md``; ``contracts/part-file
 ``layers`` (F-488; ``contracts/pr2-detection.md`` sections 2, 3 and 12) runs after Phase 1's two files and before any brief. It assigns each
 component of the inventory its MAESTRO layer and plans the ``AGP-`` findings from the inventory, the baseline ``threats.md`` and the two
 copies of the architecture file, through ``tachi_maestro_rules``, and writes ``phase1/layers.json`` and ``phase1/agp.json``. The ``threats-md``
-plan pins both and the inventory as inputs, and on a run with a baseline ``reassess/plan.json`` and ``reassess/checked.json`` too.
+plan pins both and the inventory as inputs, and on a run with a baseline ``reassess/plan.json`` and ``reassess/checked.json`` too. It makes the files
+that code decided again from what their commands read, and refuses one that differs.
 
 ``reassess-plan`` (pr2 sections 5 and 12) runs on a run with a baseline, once Phase 2's records are complete. It decides by code which carried
 findings the changes of the architecture file can affect, and writes ``reassess/plan.json`` (IDs, routes and line numbers) and then one input for
@@ -173,6 +174,9 @@ MAX_BATCHES = 999       # the batch ID is B followed by three digits
 MAX_RESCORE_CHARS = 4096  # pr1 §10: --rescore's list, which holds at most tp.MAX_IDS IDs
 MAX_CANDIDATES = 200         # pr2 §5 (P-7): the re-assessment pass's candidates in one run
 MAX_ROUTE_CANDIDATES = 40    # and in one agent's dispatch
+MAX_COMPARED_NAMES = 2000    # pr2 §5, ruling 58: the names that the pass looks for in the changed lines; a run's inventory holds at most 500
+MAX_LISTED_NEIGHBOURS = 20   # pr2 §5, ruling 61: the names in each neighbour list of a re-assessment input
+MAX_CANDIDATE_COMPONENT = 200  # ruling 61: a candidate's ``component``, and its carried one
 # Each agent's dispatch key, in ``tp.ROSTER``'s order: what a dispatch table plans. ``check-threat-model.py``'s roster says the same, and a test compares them.
 ROSTER_KEYS = tp.STRIDE_LETTERS + ("AG",) * 3 + ("LLM",) * 5
 
@@ -1287,18 +1291,54 @@ _PASS_PINS = (("reassess_plan", "reassess", "plan.json", tp.REASSESS_PLAN_SCHEMA
               ("reassess_checked", "reassess", "checked.json", tp.REASSESS_CHECKED_SCHEMA, "the checked outcomes", "reassess-check"))
 
 
+def _hold_to_derivation(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]], documents: Dict[str, Dict[str, Any]]) -> None:
+    """Make each file that code decided again, in memory, from the files that its command read, and exit 2 on the first that differs (pr2 §7a,
+    ruling 60). ``documents`` holds the run's files by their input name, loaded and held to their baseline's digest.
+
+    ``layers.json`` and ``agp.json`` are made on every run, over the baseline that ``agp.json`` says it was made over: the pinned one, or in the full
+    form, where none is pinned, the one that ``source`` names. The re-assessment pass's two files are made only over a pinned baseline.
+    """
+    inventory = documents["inventory"]
+    pinned = baseline.get("baseline_threats")
+    path = None if pinned is None else pinned["path"]
+    if documents["agp_plan"]["baseline_sha256"] is None:
+        path = None
+    elif path is None and source is not None:
+        found = rules.resolve_baseline(flag=None, baseline_source=source, cwd=Path(os.getcwd())).files.get("threats.md")
+        path = None if found is None else os.fspath(found)
+    made: Dict[str, Dict[str, Any]] = {}
+
+    def hold(name: str, document: Dict[str, Any]) -> None:
+        made[name] = document
+        if _dump(document) != _dump(documents[name]):
+            directory, filename, command = next((pin[1], pin[2], pin[5]) for pin in _PHASE1_PINS + _PASS_PINS if pin[0] == name)
+            raise StageError(2, stage, "%s/%s is not what tachi-stage.py %s makes from this run's files" % (directory, filename, command),
+                             "start a new run; nothing may edit a file that a tachi-stage.py command wrote")
+
+    assigned, agp = _derive_layers(stage, out, inventory, path)
+    hold("layers", assigned)
+    hold("agp_plan", agp)
+    if pinned is None or "reassess_plan" not in documents:
+        return
+    raw, text = _read_threats(stage, pinned["path"], "name the baseline run's threats.md", regular=True)
+    hold("reassess_plan", _derive_plan(stage, out, inventory, pinned["path"], raw, text)[0])
+    hold("reassess_checked", _derive_checked(stage, out, made["reassess_plan"], made["agp_plan"], inventory, raw, text)[0])
+
+
 def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """The run's files as digest-checked inputs of a ``threats-md`` plan: exit 1 when one is missing, 2 when it fails its loader.
+    """The run's files as digest-checked inputs of a ``threats-md`` plan: exit 1 when one is missing, 2 when it fails its loader, or when one that code
+    decided isn't what its command makes from this run's files (``_hold_to_derivation``).
 
     A run has a baseline when the manifest names a ``source``, whether or not that file can be used. A file that holds a ``baseline_sha256`` must have
     been made over the baseline that ``baseline`` pins (``baseline_threats``), and ``agp.json`` over none when there is no ``source`` (pr2 §7a). A
     baseline that isn't pinned, so that the plan takes the full form, is not compared.
     """
     inputs: Dict[str, Dict[str, Any]] = {}
+    documents: Dict[str, Dict[str, Any]] = {}
     pinned = baseline.get("baseline_threats")
     for name, directory, filename, schema, what, command in _PHASE1_PINS + (_PASS_PINS if source is not None else ()):
         path = os.path.join(out, tp.BUILD_DIR, directory, filename)
-        document = _read_document(stage, path, out, schema, what)
+        document = documents[name] = _read_document(stage, path, out, schema, what)
         inputs[name] = _input_entry(stage, path)
         if "baseline_sha256" not in document:
             continue
@@ -1306,6 +1346,7 @@ def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, D
         if (pinned is not None and made_over != pinned["sha256"]) or (source is None and made_over is not None):
             raise StageError(2, stage, "%s/%s was not made over this run's baseline" % (directory, filename),
                              "run tachi-stage.py %s again with this run's baseline, then plan" % command)
+    _hold_to_derivation(stage, out, source, baseline, documents)
     return inputs
 
 
@@ -2459,23 +2500,13 @@ def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
 # layers (F-488; contracts/pr2-detection.md sections 2, 3, 5 and 12)
 # =============================================================================
 
-def _architecture_copy(directory: str) -> Optional[str]:
-    """The text of ``directory``'s ``architecture.md`` for ``architecture_change``, or ``None`` when it can't be read (PR 1 contract section 5)."""
-    checked = rules.check_run_file(os.path.join(directory, "architecture.md"), cwd=Path(os.getcwd()), expected_name="architecture.md")
-    raw = tp.read_capped(checked.path, rules.MAX_COMPARED_BYTES)[0] if checked.path is not None else None
-    try:
-        return None if raw is None else raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-
-
 def _is_name(value: str) -> bool:
-    """Whether ``value`` is a ``NAME`` (pr2 section 11)."""
+    """Whether ``value`` is a ``NAME`` (pr2 section 11), by the loaders' own rule."""
     try:
-        tp.closed_string(value, "name", 1, 200)
+        tp._name(value, "name")
     except tp.PartError:
         return False
-    return "\t" not in value and "\n" not in value
+    return True
 
 
 def _listed_components(scope: Dict[str, Any]) -> Dict[str, tuple]:
@@ -2539,6 +2570,54 @@ def _baseline_open(raw: bytes, text: str) -> Dict[str, Dict[str, Any]]:
     return opened
 
 
+def _compared_names(stage: str, inventory: Dict[str, Any], scope: Dict[str, Any], opened: Dict[str, Dict[str, Any]]) -> List[str]:
+    """The names that the comparison of the two architecture copies looks for, one for each ``name_key``: this run's components, the baseline's Section 1
+    and the open findings' component cells, in that order (pr2 section 5, ruling 58).
+
+    Over ``MAX_COMPARED_NAMES`` is exit 2: each name is looked for in each changed line, and only a baseline that tachi didn't write names that many.
+    """
+    names = ([component["name"] for component in inventory["components"]] + [name for name, _ in _listed_components(scope).values()]
+             + [found["component"] for found in opened.values()])
+    distinct: Dict[str, str] = {}
+    for name in names:
+        distinct.setdefault(rules.name_key(name), name)
+    if len(distinct) > MAX_COMPARED_NAMES:
+        raise StageError(2, stage, "the baseline names %d components, more than the %d that tachi compares" % (len(distinct), MAX_COMPARED_NAMES),
+                         "name a baseline threats.md that tachi wrote, or run without a baseline")
+    return list(distinct.values())
+
+
+def _derive_layers(stage: str, out: str, inventory: Dict[str, Any], baseline_path: Optional[str]) -> tuple:
+    """``(layers.json, agp.json)`` as documents, from the inventory, the baseline ``threats.md`` at ``baseline_path`` (``None`` for a run with none) and the
+    two architecture copies. It writes nothing: ``layers`` writes them, and the ``threats-md`` plan makes them again (``_hold_to_derivation``).
+    """
+    components = [maestro.Component(entry["name"], entry["dfd_type"], entry["description"]) for entry in inventory["components"]]
+    flows = [maestro.Flow(**flow) for flow in inventory["data_flows"]]
+    digest, state, changed, carried, highest = None, "none", [], [], 0
+    if baseline_path is not None:
+        raw, text = _read_threats(stage, baseline_path, "name the baseline run's threats.md", regular=True)
+        current, before = rules.architecture_copy(out), rules.architecture_copy(os.path.dirname(baseline_path))
+        change = rules.architecture_change(current, before, [])
+        digest, state, changed = tp.sha256_hex(raw), change.state, list(change.changed_lines[:20])
+        scope = tpar.parse_scope_data(text)
+        opened = _baseline_open(raw, text)
+        _compared_names(stage, inventory, scope, opened)  # its bound holds the rename match's and ``removed``'s cost too
+        _, removed = _renames_and_removed(scope, inventory, state, before, current)
+        gone = {rules.name_key(name) for name in removed}
+        agp = sorted((finding for finding in opened if finding.startswith("AGP-")), key=tp.finding_sort_key)
+        carried = [(finding, opened[finding]["pattern"]) for finding in agp if rules.name_key(opened[finding]["component"]) not in gone]
+        mark = _mark_of(text)
+        if mark is None:
+            mark = _highest([found["id"] for found in tpar.parse_resolved_findings(text) if tp.id_matches("finding", found["id"])])
+        highest = max([mark.get("AGP", 0)] + [int(finding[len("AGP-"):]) for finding in agp])
+    plan = maestro.generate_agp(maestro.multi_agent(components, flows), maestro.Architecture(components, flows),
+                                maestro.BaselineAgp(carried, highest, "unknown" if state == "none" else state))
+    assigned = [dict(maestro.assign_layer(*component)._asdict(), name=component.name) for component in components]
+    return ({"schema": tp.LAYERS_SCHEMA, "components": assigned},
+            {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": digest, "facts": {"state": state, "changed_lines": changed},
+             "new": plan.new, "cells": plan.cells, "kept": plan.kept, "resolved": plan.resolved})
+
+
 def layers(out: Any, baseline: Any = None) -> Dict[str, Any]:
     """Write ``phase1/layers.json`` and ``phase1/agp.json``, and return what ``layers`` prints (pr2 sections 2, 3 and 12).
 
@@ -2551,34 +2630,11 @@ def layers(out: Any, baseline: Any = None) -> Dict[str, Any]:
     out = _out_dir(stage, out)
     phase1 = os.path.join(out, tp.BUILD_DIR, "phase1")
     inventory = _read_document(stage, os.path.join(phase1, "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
-    components = [maestro.Component(entry["name"], entry["dfd_type"], entry["description"]) for entry in inventory["components"]]
-    flows = [maestro.Flow(**flow) for flow in inventory["data_flows"]]
-    digest, state, changed, carried, highest = None, "none", [], [], 0
-    if baseline is not None:
-        path = _baseline_file(stage, baseline)
-        raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
-        current, before = _architecture_copy(out), _architecture_copy(os.path.dirname(path))
-        change = rules.architecture_change(current, before, [])
-        digest, state, changed = tp.sha256_hex(raw), change.state, list(change.changed_lines[:20])
-        _, removed = _renames_and_removed(tpar.parse_scope_data(text), inventory, state, before, current)
-        gone = {rules.name_key(name) for name in removed}
-        opened = _baseline_open(raw, text)
-        agp = sorted((finding for finding in opened if finding.startswith("AGP-")), key=tp.finding_sort_key)
-        carried = [(finding, opened[finding]["pattern"]) for finding in agp if rules.name_key(opened[finding]["component"]) not in gone]
-        mark = _mark_of(text)
-        if mark is None:
-            mark = _highest([found["id"] for found in tpar.parse_resolved_findings(text) if tp.id_matches("finding", found["id"])])
-        highest = max([mark.get("AGP", 0)] + [int(finding[len("AGP-"):]) for finding in agp])
-    plan = maestro.generate_agp(maestro.multi_agent(components, flows), maestro.Architecture(components, flows),
-                                maestro.BaselineAgp(carried, highest, "unknown" if state == "none" else state))
-    assigned = [dict(maestro.assign_layer(*component)._asdict(), name=component.name) for component in components]
-    _write_document(stage, os.path.join(phase1, "layers.json"), {"schema": tp.LAYERS_SCHEMA, "components": assigned}, tp.LAYERS_SCHEMA,
-                    tp.validate_layers)
-    document = {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": digest, "facts": {"state": state, "changed_lines": changed},
-                "new": plan.new, "cells": plan.cells, "kept": plan.kept, "resolved": plan.resolved}
-    _write_document(stage, os.path.join(phase1, "agp.json"), document, tp.AGP_PLAN_SCHEMA, tp.validate_agp_plan)
-    return {"components": len(components), "agp": {"new": [entry["id"] for entry in plan.new], "kept": plan.kept,
-                                                   "resolved": [entry["id"] for entry in plan.resolved]}}
+    assigned, agp = _derive_layers(stage, out, inventory, None if baseline is None else _baseline_file(stage, baseline))
+    _write_document(stage, os.path.join(phase1, "layers.json"), assigned, tp.LAYERS_SCHEMA, tp.validate_layers)
+    _write_document(stage, os.path.join(phase1, "agp.json"), agp, tp.AGP_PLAN_SCHEMA, tp.validate_agp_plan)
+    return {"components": len(inventory["components"]), "agp": {"new": [entry["id"] for entry in agp["new"]], "kept": agp["kept"],
+                                                                "resolved": [entry["id"] for entry in agp["resolved"]]}}
 
 
 # =============================================================================
@@ -2647,6 +2703,10 @@ def _reassessment(scope: Dict[str, Any], inventory: Dict[str, Any], opened: Dict
     A candidate is a carried finding, never an ``AGP-`` one and never one of a removed component, whose component has changed. Each holds
     ``finding_id``, ``component`` (this run's name, else the baseline's), ``route``, ``why``, ``lines``, ``changes``, ``inventory`` and
     ``carried_data``, as the plan and the inputs do. A candidate with no usable row is one of the invalid IDs instead.
+
+    A component's zone is the first that lists it, in table order, and its level hasn't moved when this run still lists it in any zone of the
+    baseline's level (ruling 57). A type outside ``DFD_TYPES`` is given as ``other`` (ruling 59), and each neighbour list holds its first
+    ``MAX_LISTED_NEIGHBOURS`` names (ruling 61).
     """
     listed = _listed_components(scope)
     here = {rules.name_key(component["name"]): component for component in inventory["components"]}
@@ -2661,15 +2721,16 @@ def _reassessment(scope: Dict[str, Any], inventory: Dict[str, Any], opened: Dict
             spelled.setdefault(rules.name_key(end), end)
     spelled.update({key: component["name"] for key, component in here.items()})
 
+    names_was = [name for name, _ in listed.values()]
     zones_was: Dict[str, tuple] = {}  # a component in two zones belongs to the first, in table order
     for zone in scope["trust_boundaries"]:
-        for member in zone["components"].split(","):
-            if zone["zone"] and member.strip():
+        for member in rules.zone_members(zone["components"], names_was):
+            if zone["zone"]:
                 zones_was.setdefault(rules.name_key(member), (zone["zone"], zone["trust-level"]))
-    zones_now: Dict[str, tuple] = {}
+    zones_now: Dict[str, List[tuple]] = {}  # every zone of a component, the first one first
     for zone in inventory["trust_zones"]:
         for member in zone["components"]:
-            zones_now.setdefault(rules.name_key(member), (zone["name"], zone["trust_level"]))
+            zones_now.setdefault(rules.name_key(member), []).append((zone["name"], zone["trust_level"]))
 
     changed = change.changed_lines
     naming: Dict[str, set] = {}  # each name's changed lines, as indexes into ``changed``
@@ -2680,6 +2741,19 @@ def _reassessment(scope: Dict[str, Any], inventory: Dict[str, Any], opened: Dict
     def level(zone: Optional[tuple]) -> Optional[str]:
         return None if zone is None else rules.resolve_trust_label(zone[1]).level
 
+    around: Dict[str, tuple] = {}  # a component's flow changes and the changed lines of its neighbours, made once for all of its findings
+
+    def neighbourhood(new: str) -> tuple:
+        """``(moved, added names, removed names, the changed lines that name a neighbour)`` for the component with the key ``new``."""
+        if new not in around:
+            current, before = set(now.get(new, ())), set(was.get(new, ()))
+            lists = [[spelled[key] for key in sorted(found) if _is_name(spelled[key])][:MAX_LISTED_NEIGHBOURS]
+                     for found in (current - before, before - current)]
+            near = current | before  # of either run, so that a lost neighbour's deleted lines are named (ruling 29)
+            near.update([key for key, name in to_now.items() if rules.name_key(name) in near])  # a renamed neighbour's lines, under either name
+            around[new] = (current != before, lists[0], lists[1], set().union(*(naming.get(key, ()) for key in near)))
+        return around[new]
+
     candidates: List[Dict[str, Any]] = []
     invalid: List[str] = []
     for finding in sorted(opened, key=tp.finding_sort_key):
@@ -2689,20 +2763,20 @@ def _reassessment(scope: Dict[str, Any], inventory: Dict[str, Any], opened: Dict
         new = rules.name_key(to_now[old]) if old in to_now else old
         component = here.get(new)
         changes: Dict[str, Any] = {"type": None, "trust_level": None, "neighbours_added": [], "neighbours_removed": []}
-        added: set = set()
-        dropped: set = set()
+        zones = zones_now.get(new, [])
+        moved = False
         if component is not None and old in listed:
-            if rules.name_key(component["dfd_type"]) != rules.name_key(listed[old][1]):
-                changes["type"] = {"from": _one_line(listed[old][1]), "to": component["dfd_type"]}
-            levels = level(zones_was.get(old)), level(zones_now.get(new))
-            if levels[0] != levels[1]:
+            cell = rules.name_key(listed[old][1])
+            if rules.name_key(component["dfd_type"]) != cell:  # the cell is the baseline's text, so the input gets only a type that tachi knows
+                changes["type"] = {"from": next((kind for kind in tp.DFD_TYPES if rules.name_key(kind) == cell), "other"),
+                                   "to": component["dfd_type"]}
+            levels = level(zones_was.get(old)), level(zones[0] if zones else None)
+            if levels[0] != levels[1] and levels[0] not in [level(zone) for zone in zones]:
                 changes["trust_level"] = {"from": levels[0], "to": levels[1]}
-            added, dropped = set(now.get(new, ())) - set(was.get(new, ())), set(was.get(new, ())) - set(now.get(new, ()))
-            changes["neighbours_added"] = [spelled[key] for key in sorted(added) if _is_name(spelled[key])]
-            changes["neighbours_removed"] = [spelled[key] for key in sorted(dropped) if _is_name(spelled[key])]
+            moved, changes["neighbours_added"], changes["neighbours_removed"], _ = neighbourhood(new)
         own = set(naming.get(old, ())) | set(naming.get(new, ()))
         why = ("name-in-changed-line" if own else "type" if changes["type"] else "trust-level" if changes["trust_level"]
-               else "flow-neighbours" if added or dropped else None)
+               else "flow-neighbours" if moved else None)
         if why is None:
             continue
         row = opened[finding]["row"]
@@ -2710,18 +2784,50 @@ def _reassessment(scope: Dict[str, Any], inventory: Dict[str, Any], opened: Dict
         if carried is None:
             invalid.append(finding)
             continue
-        near = set(was.get(new, ())) | set(now.get(new, ()))  # of either run, so that a lost neighbour's deleted lines are named (ruling 29)
-        near.update([key for key, name in to_now.items() if rules.name_key(name) in near])  # a renamed neighbour's lines, under either name
-        theirs = set().union(*(naming.get(key, ()) for key in near)) - own
-        zone = zones_now.get(new, (None, None))
+        theirs = neighbourhood(new)[3] - own
+        zone = zones[0] if zones else (None, None)
         candidates.append({
-            "finding_id": finding, "component": _one_line(component["name"] if component is not None else opened[finding]["component"]),
+            "finding_id": finding,
+            "component": _one_line(component["name"] if component is not None else opened[finding]["component"], MAX_CANDIDATE_COMPONENT),
             "route": maestro.route(finding, row.get("owasp_reference") or ""), "why": why,
             "lines": [changed[index] for index in (sorted(own) + sorted(theirs))[:20]], "changes": changes,
             "inventory": None if component is None else {"dfd_type": component["dfd_type"], "description": _one_line(component["description"]),
                                                          "zone": zone[0], "trust_level": zone[1]},
-            "carried_data": {key: _one_line(value, 2000 if key in ("threat", "mitigation") else tp.MAX_STRING_CHARS) for key, value in carried.items()}})
+            "carried_data": {key: _one_line(value, {"component": MAX_CANDIDATE_COMPONENT, "threat": 2000, "mitigation": 2000}.get(key, tp.MAX_STRING_CHARS))
+                             for key, value in carried.items()}})
     return candidates, invalid
+
+
+def _derive_plan(stage: str, out: str, inventory: Dict[str, Any], path: str, raw: bytes, text: str) -> tuple:
+    """``(plan.json as a document, the candidates taken, (this run's architecture copy, the baseline's))``, from the inventory, the baseline
+    ``threats.md`` (at ``path``, whose bytes are ``raw`` and text ``text``) and the two copies. It writes nothing.
+    """
+    current, before = rules.architecture_copy(out), rules.architecture_copy(os.path.dirname(path))
+    scope = tpar.parse_scope_data(text)
+    opened = _baseline_open(raw, text)
+    change = rules.architecture_change(current, before, _compared_names(stage, inventory, scope, opened))
+    renames, removed = _renames_and_removed(scope, inventory, change.state, before, current)
+    candidates, invalid = _reassessment(scope, inventory, opened, change, renames, removed)
+
+    candidates.sort(key=lambda entry: (tp.RISK_LEVELS.index(entry["carried_data"]["risk_level"]), tp.finding_sort_key(entry["finding_id"])))
+    taken: List[Dict[str, Any]] = []
+    routed: Dict[str, int] = collections.Counter()
+    left = [(finding, "invalid") for finding in invalid]
+    for entry in candidates:
+        if len(taken) < MAX_CANDIDATES and routed[entry["route"]] < MAX_ROUTE_CANDIDATES:
+            taken.append(entry)
+            routed[entry["route"]] += 1
+        else:
+            left.append((entry["finding_id"], "cap"))
+    plan = {"schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": tp.sha256_hex(raw),
+            "facts": {"state": change.state, "changed_lines": list(change.changed_lines),
+                      "unnamed_lines": [line for line in change.changed_lines if line not in change.named]},
+            "renames": renames, "removed": removed,
+            "candidates": [{key: entry[key] for key in tp.KEY_SETS["reassess-candidate"][0]} for entry in taken],
+            "left_out": [{"finding_id": finding, "reason": reason} for finding, reason in sorted(left, key=lambda item: tp.finding_sort_key(item[0]))],
+            "dispatches": [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": routed[route]}
+                           for route in tp.REASSESS_ROUTES if routed[route]]}
+    return plan, taken, (current, before)
 
 
 def reassess_plan(out: Any, baseline: Any) -> Dict[str, Any]:
@@ -2744,37 +2850,9 @@ def reassess_plan(out: Any, baseline: Any) -> Dict[str, Any]:
     agp = _read_document(stage, os.path.join(build, "phase1", "agp.json"), out, tp.AGP_PLAN_SCHEMA, "the AGP- plan")
     path = _baseline_file(stage, baseline)
     raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
-    digest = tp.sha256_hex(raw)
-    if agp["baseline_sha256"] != digest:
+    if agp["baseline_sha256"] != tp.sha256_hex(raw):
         raise StageError(2, stage, "phase1/agp.json was not planned over this baseline", "name the baseline that tachi-stage.py layers was given")
-
-    current, before = _architecture_copy(out), _architecture_copy(os.path.dirname(path))
-    scope = tpar.parse_scope_data(text)
-    opened = _baseline_open(raw, text)
-    names = ([component["name"] for component in inventory["components"]] + [name for name, _ in _listed_components(scope).values()]
-             + [found["component"] for found in opened.values()])
-    change = rules.architecture_change(current, before, list(dict.fromkeys(names)))
-    renames, removed = _renames_and_removed(scope, inventory, change.state, before, current)
-    candidates, invalid = _reassessment(scope, inventory, opened, change, renames, removed)
-
-    candidates.sort(key=lambda entry: (tp.RISK_LEVELS.index(entry["carried_data"]["risk_level"]), tp.finding_sort_key(entry["finding_id"])))
-    taken: List[Dict[str, Any]] = []
-    routed: Dict[str, int] = collections.Counter()
-    left = [(finding, "invalid") for finding in invalid]
-    for entry in candidates:
-        if len(taken) < MAX_CANDIDATES and routed[entry["route"]] < MAX_ROUTE_CANDIDATES:
-            taken.append(entry)
-            routed[entry["route"]] += 1
-        else:
-            left.append((entry["finding_id"], "cap"))
-    plan = {"schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": digest,
-            "facts": {"state": change.state, "changed_lines": list(change.changed_lines),
-                      "unnamed_lines": [line for line in change.changed_lines if line not in change.named]},
-            "renames": renames, "removed": removed,
-            "candidates": [{key: entry[key] for key in tp.KEY_SETS["reassess-candidate"][0]} for entry in taken],
-            "left_out": [{"finding_id": finding, "reason": reason} for finding, reason in sorted(left, key=lambda item: tp.finding_sort_key(item[0]))],
-            "dispatches": [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": routed[route]}
-                           for route in tp.REASSESS_ROUTES if routed[route]]}
+    plan, taken, (current, before) = _derive_plan(stage, out, inventory, path, raw, text)
 
     for directory in (reassess, os.path.join(reassess, "inputs")):
         if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
@@ -2783,19 +2861,20 @@ def reassess_plan(out: Any, baseline: Any) -> Dict[str, Any]:
     _write_document(stage, os.path.join(reassess, "plan.json"), plan, tp.REASSESS_PLAN_SCHEMA, tp.validate_reassess_plan)
     copies = {True: (current or "").split("\n"), False: (before or "").split("\n")}  # by the sign of a changed line's number
     dispatches = []
+    changed = plan["facts"]["changed_lines"]
     for dispatch in plan["dispatches"]:
         mine = [entry for entry in taken if entry["route"] == dispatch["route"]]
         held = {line for entry in mine for line in entry["lines"]}
         document = {
             "schema": tp.REASSESS_INPUT_SCHEMA, "route": dispatch["route"], "architecture": os.path.join(out, "architecture.md"),
             "changed_lines": [{"line": line, "text": _one_line(copies[line > 0][abs(line) - 1].replace("\r", "").rstrip(), 2000)}
-                              for line in change.changed_lines if line in held],
+                              for line in changed if line in held],
             "candidates": [{key: entry[key] for key in tp.KEY_SETS["reassess-input-candidate"][0]} for entry in mine]}
         target = os.path.join(build, *dispatch["input"].split("/"))
         _write_document(stage, target, document, tp.REASSESS_INPUT_SCHEMA, tp.validate_reassess_input)
         dispatches.append({"route": dispatch["route"], "agent_type": "tachi-" + dispatch["route"], "prompt": tp.reassess_prompt(target, PROJECT_ROOT),
                            "count": dispatch["count"]})
-    return {"state": change.state, "candidates": len(taken), "left_out": len(left), "dispatches": dispatches}
+    return {"state": plan["facts"]["state"], "candidates": len(taken), "left_out": len(plan["left_out"]), "dispatches": dispatches}
 
 
 # =============================================================================
@@ -2843,28 +2922,10 @@ def _checked_component(cell: str, here: Dict[str, str], to_now: Dict[str, str]) 
     return here.get(rules.name_key(name), name)
 
 
-def reassess_check(out: Any, baseline: Any) -> Dict[str, Any]:
-    """Write ``reassess/checked.json``, one outcome for every open baseline finding, and return what ``reassess-check`` prints (pr2 sections 5, 7a
-    and 12).
-
-    Code decides each outcome, in this order: the finding's component was removed, ``agp.json`` resolved it, its candidate has a valid verdict,
-    else it is unchanged. A candidate without one, and a finding that the plan left out, is also listed as unassessed, with why. A ``changed``
-    verdict whose fields all equal the baseline's is unchanged. ``reassess/plan.json`` and ``phase1/agp.json`` must have been made over this
-    same baseline. No return fails the run.
+def _derive_checked(stage: str, out: str, plan: Dict[str, Any], agp: Dict[str, Any], inventory: Dict[str, Any], raw: bytes, text: str) -> tuple:
+    """``(checked.json as a document, what reassess-check prints)``, from the plan, ``agp.json``, the inventory, the baseline ``threats.md`` (its bytes
+    and text) and the return files under ``out``. It writes nothing.
     """
-    stage = THREAT_MODEL
-    out = _out_dir(stage, out)
-    build = os.path.join(out, tp.BUILD_DIR)
-    plan = _read_document(stage, os.path.join(build, "reassess", "plan.json"), out, tp.REASSESS_PLAN_SCHEMA, "the re-assessment plan")
-    agp = _read_document(stage, os.path.join(build, "phase1", "agp.json"), out, tp.AGP_PLAN_SCHEMA, "the AGP- plan")
-    inventory = _read_document(stage, os.path.join(build, "phase1", "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
-    path = _baseline_file(stage, baseline)
-    raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
-    digest = tp.sha256_hex(raw)
-    for name, document in (("phase1/agp.json", agp), ("reassess/plan.json", plan)):
-        if document["baseline_sha256"] != digest:
-            raise StageError(2, stage, "%s was not made over this baseline" % name, "name the baseline that layers and reassess-plan were given")
-
     unassessed = {entry["finding_id"]: entry["reason"] for entry in plan["left_out"]}
     verdicts: Dict[str, Dict[str, Any]] = {}
     ignored = 0
@@ -2910,18 +2971,45 @@ def reassess_check(out: Any, baseline: Any) -> Dict[str, Any]:
             outcome.update(outcome="resolved:verdict", reason=verdict["reason"], cause=verdict["cause"])
         elif verdict is not None and verdict["verdict"] == "changed":
             row = opened[finding]["row"]
-            if any(row[key] != value for key, value in verdict["fields"].items()):
+            if any(row[key].strip() != value.strip() for key, value in verdict["fields"].items()):  # ruling 56: edge whitespace is no change
                 outcome.update(outcome="updated", fields=verdict["fields"], reason=verdict["reason"])
                 merged = dict(row, **verdict["fields"])
                 updated.append({"finding_id": finding, "risk_level": tp.risk_level(merged["likelihood"], merged["impact"])})
 
-    document = {"schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": digest, "ignored": ignored, "outcomes": outcomes,
+    document = {"schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": tp.sha256_hex(raw), "ignored": ignored, "outcomes": outcomes,
                 "unassessed": [{"finding_id": finding, "reason": unassessed[finding]} for finding in sorted(unassessed, key=tp.finding_sort_key)]}
-    _write_document(stage, os.path.join(build, "reassess", "checked.json"), document, tp.REASSESS_CHECKED_SCHEMA, tp.validate_reassess_checked)
     counts = collections.Counter(outcome["outcome"] for outcome in outcomes.values())
-    return {"counts": {name: counts[name] for name in tp.REASSESS_OUTCOMES}, "updated": updated,
-            "resolved": [finding for finding, outcome in outcomes.items() if outcome["outcome"].startswith("resolved:")],
-            "renames": plan["renames"], "unassessed": len(unassessed)}
+    printed = {"counts": {name: counts[name] for name in tp.REASSESS_OUTCOMES}, "updated": updated,
+               "resolved": [finding for finding, outcome in outcomes.items() if outcome["outcome"].startswith("resolved:")],
+               "renames": plan["renames"], "unassessed": len(unassessed)}
+    return document, printed
+
+
+def reassess_check(out: Any, baseline: Any) -> Dict[str, Any]:
+    """Write ``reassess/checked.json``, one outcome for every open baseline finding, and return what ``reassess-check`` prints (pr2 sections 5, 7a
+    and 12).
+
+    Code decides each outcome, in this order: the finding's component was removed, ``agp.json`` resolved it, its candidate has a valid verdict,
+    else it is unchanged. A candidate without one, and a finding that the plan left out, is also listed as unassessed, with why. A ``changed``
+    verdict whose fields all equal the baseline's, once their edge whitespace is stripped, is unchanged. ``reassess/plan.json`` and ``phase1/agp.json`` must have been made over this
+    same baseline. No return fails the run.
+    """
+    stage = THREAT_MODEL
+    out = _out_dir(stage, out)
+    build = os.path.join(out, tp.BUILD_DIR)
+    plan = _read_document(stage, os.path.join(build, "reassess", "plan.json"), out, tp.REASSESS_PLAN_SCHEMA, "the re-assessment plan")
+    agp = _read_document(stage, os.path.join(build, "phase1", "agp.json"), out, tp.AGP_PLAN_SCHEMA, "the AGP- plan")
+    inventory = _read_document(stage, os.path.join(build, "phase1", "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
+    path = _baseline_file(stage, baseline)
+    raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
+    digest = tp.sha256_hex(raw)
+    for name, document in (("phase1/agp.json", agp), ("reassess/plan.json", plan)):
+        if document["baseline_sha256"] != digest:
+            raise StageError(2, stage, "%s was not made over this baseline" % name, "name the baseline that layers and reassess-plan were given")
+
+    document, printed = _derive_checked(stage, out, plan, agp, inventory, raw, text)
+    _write_document(stage, os.path.join(build, "reassess", "checked.json"), document, tp.REASSESS_CHECKED_SCHEMA, tp.validate_reassess_checked)
+    return printed
 
 
 # =============================================================================

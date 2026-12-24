@@ -5943,8 +5943,19 @@ def inventory_doc(components=("Gateway",), flows=()):
             "trust_zones": []}
 
 
+@pytest.fixture(autouse=True)
+def _derivation_restored(stage, monkeypatch):
+    """``write_phase1`` stands in for the plan's comparison of the code-decided files; this puts it back after each test."""
+    monkeypatch.setattr(stage, "_hold_to_derivation", stage._hold_to_derivation)
+
+
 def write_phase1(h, digest=None):
-    """The three Phase 1 files that a ``threats-md`` plan pins, as hand-written documents whose ``agp.json`` was planned over ``digest``."""
+    """The three Phase 1 files that a ``threats-md`` plan pins, as hand-written documents whose ``agp.json`` was planned over ``digest``.
+
+    No command made them, so the plan can't make them again (pr2 §7a, ruling 60): that comparison is switched off for the test. ``layers``' own output is
+    held to it by the pin test above and, with the pass's two files, by ``test_reassessment_pass.py``.
+    """
+    h.stage._hold_to_derivation = lambda *_args: None
     phase1 = h.out / ".tachi-build" / "phase1"
     phase1.mkdir(parents=True, exist_ok=True)
     documents = {"inventory": inventory_doc(),
