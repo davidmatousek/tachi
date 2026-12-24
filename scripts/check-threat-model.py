@@ -27,7 +27,8 @@ dispatch records and briefs, the ID map and the two persisted Phase 1 tables; an
    missing (a kept or merged one from the reference set, a matched one from the carried findings); then FR-N4.5: a finding without exactly one provenance
    entry (a dispatch record that keeps it, with status NEW and an allowed prefix; a baseline carry-forward, with status UNCHANGED or UPDATED, in the
    baseline's open set and kept by no record; or Phase 3.6's ``AGP`` rule, NEW, claimed by no disposition and planned in ``agp.json``'s ``new``).
-   A pinned file that changed, is missing or fails its loader, and a ``threats-md`` plan that doesn't pin one, is a ``provenance`` error too.
+   A pinned file that changed, is missing or fails its loader, and a ``threats-md`` plan that doesn't pin one, is a ``provenance`` error too. So is a
+   ``--baseline`` other than the one that ``checked.json`` was made over, or ``--no-baseline`` after a run that had one (ruling 55).
 
 **What it warns about (exit 5).** ``section6:mismatch`` (one for each cell of Section 6 that the reference set disagrees with: the risk table and the
 layer table, deduplicated through Section 4a, with a zero-finding row's state read by ADR-047 D2's ``classify_maestro_coverage_state``);
@@ -626,6 +627,22 @@ def pinned_documents(run_dir: str, names: Sequence[str]) -> Tuple[Dict[str, Dict
     return documents, None
 
 
+def _on_the_passes_baseline(documents: Dict[str, Dict[str, Any]],
+                            baseline_path: Optional[str]) -> Tuple[Dict[str, Dict[str, Any]], Optional[Tuple[str, str]]]:
+    """``pinned_documents``' result, held to the baseline that the check was given (pr2 §9, ruling 55).
+
+    A baseline's bytes must be the ones whose digest ``checked.json`` holds, and a check with none must follow a run whose ``agp.json`` was made over
+    none. Otherwise the pass's warnings and notes would be written over another file.
+    """
+    if baseline_path is None:
+        same = documents["agp_plan"]["baseline_sha256"] is None
+    else:
+        same = tp.file_digest(baseline_path) == documents["reassess_checked"]["baseline_sha256"]
+    if same:
+        return documents, None
+    return {}, ("the baseline threats.md", "the baseline is not the one that the re-assessment pass was made over")
+
+
 def _count(number: int, noun: str) -> str:
     return "%d %s%s" % (number, noun, "" if number == 1 else "s")
 
@@ -736,9 +753,11 @@ def pass_notes(text: str, baseline_text: str, checked: Dict[str, Any]) -> List[D
             lowered += ["%s %s" % (finding, ", ".join(fallen))] if fallen else []
         elif outcome["outcome"].startswith("resolved:"):
             row = shown.get(finding, {})
+            reason = str(row.get("resolution_reason") or outcome.get("reason") or outcome["outcome"]).strip()
+            reason = reason[:-1] if reason.endswith(".") else reason   # no full stop before the "; " that joins the entries (§9's form)
             resolved.append("%s (%s, was %s): %s" % (finding, _safe(row.get("component") or outcome["component"], 200),
                                                      _safe(row.get("risk_level") or rows.get(finding, {}).get("risk_level") or "unknown", 20),
-                                                     _safe(row.get("resolution_reason") or outcome.get("reason") or outcome["outcome"], 600)))
+                                                     _safe(reason, 600)))
     notes = []
     for code, entries, what, where in (("reassess:lowered", lowered, "rated lower", ", listed in Section 8"),
                                        ("reassess:resolved", resolved, "resolved", ", listed in Section 4c")):
@@ -965,6 +984,8 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
     planned = planned_set(data.table) if data.table is not None else None
     names = ("agp_plan",) if baseline is None else tuple(PINNED_FILES)
     pinned, unpinned = pinned_documents(run_dir, names)
+    if unpinned is None:
+        pinned, unpinned = _on_the_passes_baseline(pinned, baseline_path)
     planned_agp = {entry["id"] for entry in pinned["agp_plan"]["new"]} if "agp_plan" in pinned else set()
     provenance = Provenance(reference, baseline, data.records, data.idmap, planned_agp) if data.idmap is not None else None
     counts = {name: 0 for name in tp.THREAT_MODEL_COUNTS}

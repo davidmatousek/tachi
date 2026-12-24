@@ -51,6 +51,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import sarif_common  # noqa: E402  -- correlation_assignments re-applies D8's rules, and one test runs both
+import tachi_parsers  # noqa: E402  -- for the private fence scan (T079)
 import tachi_parts  # noqa: E402  -- the escapers whose references the decoder reverses
 
 from tachi_parsers import (  # noqa: E402  -- import after sys.path mutation
@@ -5480,3 +5481,46 @@ def test_parse_attack_chains_reads_wide_ids_in_file_order_and_ends_each_section_
     chains = parse_attack_chains(text)
     assert [(chain["chain_id"], chain["layers"], chain["surfaced"]) for chain in chains] == [("CHAIN-999", ["L2", "L3"], True),
                                                                                            ("CHAIN-1000", ["L1", "L4"], False)]
+
+
+# =============================================================================
+# Feature 488 (T079): Section 9's fence is found in linear time, with the old pattern's result
+# =============================================================================
+
+# The pattern that the reader used until T079. It backtracks over a run of blank lines that no closing fence follows, so it is kept here
+# as the oracle only.
+OLD_SECTION_9_FENCE = re.compile(r"```yaml\s*\n(.*?)\n```", re.DOTALL)
+FENCE_PIECES = ("```yaml", "```", "\n", " ", "\t", "\x0b", "x", "A-1: []")
+
+
+def _old_fence(text):
+    found = OLD_SECTION_9_FENCE.search(text)
+    return None if found is None else found.group(1)
+
+
+def test_section_9_reader_matches_the_old_pattern():
+    draw = random.Random(488)
+    weights = (6, 4, 8, 3, 1, 1, 2, 2)
+    found = 0
+    for _ in range(20000):
+        text = "".join(draw.choices(FENCE_PIECES, weights, k=draw.randint(0, 14)))
+        expected = _old_fence(text)
+        found += expected is not None
+        assert tachi_parsers._first_yaml_fence(text) == expected, repr(text)
+    assert 2000 < found < 18000, "premise: the draw gives texts with a block and texts without one"
+
+
+@pytest.mark.parametrize("text", ["```yaml\n\n```", "```yaml \n```", "```yaml\n \n\t\n```", "```yaml\nA-1: []\n\n```", "```yaml\r\n\r\n```",
+                                  "```yaml\u2028\n\u00a0\n```", "```yaml```yaml\n\n```", "```yaml x\n```yaml\nb\n```", "```yaml\n```", "```yaml"],
+                         ids=lambda text: "len-%d" % len(text))
+def test_section_9_reader_matches_the_old_pattern_where_the_blank_run_reaches_the_closing_fence(text):
+    assert tachi_parsers._first_yaml_fence(text) == _old_fence(text), repr(text)
+
+
+def test_section_9_reader_is_linear_on_an_unclosed_fence():
+    content = "## 9. Source Attribution\n\n```yaml" + "\n" * 200000
+    started = time.perf_counter()
+    block = tachi_parsers._extract_source_attribution_block(content)
+    elapsed = time.perf_counter() - started
+    assert block == {}
+    assert elapsed < 1.0, "%.1f s" % elapsed

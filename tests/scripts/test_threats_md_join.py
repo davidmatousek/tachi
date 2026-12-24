@@ -70,6 +70,7 @@ from pathlib import Path
 import pytest
 
 from ..conftest import _load_hyphenated_script
+from . import generate_large_arch_fixture as gen
 from .test_render_compensating_controls import failing_replace, tampering_with_staged
 from .test_render_risk_scores import invoke, sha256_of, tree_state
 
@@ -2956,3 +2957,102 @@ def test_488_7a_a_checked_json_that_changed_after_the_plan_is_exit_2(joiner, sta
 
 
 
+
+
+# =============================================================================
+# Feature 488 (T079): the re-assessment pass, end to end on the arch-change fixture: layers, the pass, the join and the check
+# =============================================================================
+
+def _ran(module, root, argv, expected=0):
+    """``module.main(argv)`` in ``root``: its printed object, after the exit code."""
+    result = invoke(module, argv, root)
+    assert result.code == expected, result.err
+    return json.loads(result.out)
+
+
+def _read_json(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _write_json(path, document):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def _made_up_replies(build, plan):
+    """A return for each dispatch: S-2 rated lower, T-1 no longer applicable, and every other candidate unchanged."""
+    for dispatch in plan["dispatches"]:
+        verdicts = []
+        for candidate in (c for c in plan["candidates"] if c["route"] == dispatch["route"]):
+            verdict = {"finding_id": candidate["finding_id"], "verdict": "unchanged", "reason": "Nothing that changed affects it."}
+            if candidate["finding_id"] == "S-2":
+                verdict.update(verdict="changed", reason="Uploads are now rate limited.", fields={"likelihood": "LOW"})
+            elif candidate["finding_id"] == "T-1":
+                verdict.update(verdict="no-longer-applies", reason="The signature check is gone.",
+                               cause={"lines": candidate["lines"][:1], "note": "The control was removed."})
+            verdicts.append(verdict)
+        _write_json(build / "reassess" / "returns" / (dispatch["route"] + ".json"),
+                    {"schema": "tachi.reassess-return/1", "route": dispatch["route"], "outcome": "returned", "end_marker": True,
+                     "text": json.dumps({"schema": "tachi.verdicts/1", "verdicts": verdicts})})
+
+
+def test_the_arch_change_pass_joins_and_checks(joiner, tmp_path):
+    root = tmp_path.resolve()
+    gen.materialize("arch-change", str(root))
+    out, build, baseline = root / "run", root / "run" / ".tachi-build", "baseline/threats.md"
+    stage = _load_hyphenated_script("tachi_stage_for_the_joined_pass", "tachi-stage.py")
+    check = _load_hyphenated_script("check_threat_model_for_the_joined_pass", "check-threat-model.py")
+
+    run_plan = _ran(stage, root, ["plan", "--stage", "threat-model", "--out", out, "--date", DATE])["plan_id"]
+    _ran(stage, root, ["layers", "--out", out, "--baseline", baseline])
+    _ran(stage, root, ["reassess-plan", "--out", out, "--baseline", baseline])
+    _made_up_replies(build, _read_json(build / "reassess" / "plan.json"))
+    _ran(stage, root, ["reassess-check", "--out", out, "--baseline", baseline])
+
+    checked, agp = _read_json(build / "reassess" / "checked.json"), _read_json(build / "phase1" / "agp.json")
+    outcomes = {finding: entry["outcome"] for finding, entry in checked["outcomes"].items()}
+    resolved = sorted((f for f, o in outcomes.items() if o.startswith("resolved:")), key=tp.finding_sort_key)
+    carried = [f for f in outcomes if f not in resolved]
+    assert outcomes["S-2"] == "updated" and outcomes["T-1"] == "resolved:verdict" and agp["new"] == [] and checked["unassessed"] == []
+    rows = tp.baseline_rows(tachi_parsers, (root / baseline).read_bytes())
+    owasp = {finding: row.get("owasp_reference") for table, found in rows.items() if table != "actions" for finding, row in found.items()}
+    manifest = {"schema": tp.SECTIONS_SCHEMA,
+                "frontmatter": {"date": DATE, "input_format": "mermaid", "classification": "confidential", "run_id": RUN_ID,
+                                "baseline": {"source": baseline, "date": "2026-12-01", "finding_count": len(outcomes), "run_id": "2026-12-01T09-00-00"},
+                                "coverage_gate": {"status": "pass", "gaps": []}},
+                "open": sorted(carried, key=tp.finding_sort_key), "resolved": resolved,
+                "rows": {section.key: 0 for section in tp.THREATS_MD_SECTIONS if section.keyed == "row"}}
+    _write_json(build / "sections.json", manifest)
+
+    def item(unit):
+        """A carried or resolved row in the reference form, as the orchestrator writes it."""
+        section = tp.THREATS_MD_BY_KEY[unit["section"]]
+        finding_id = unit["finding_id"]
+        values = {"finding_id": finding_id, "status": "UPDATED" if outcomes[finding_id] == "updated" else "UNCHANGED",
+                  "owasp_reference": owasp.get(finding_id)}
+        return {key: values[key] for key in tp.THREATS_MD_REFERENCE_KEYS[section.key]}
+
+    planned = _ran(stage, root, ["plan", "--stage", "threats-md", "--out", out, "--date", DATE])
+    plan_id = planned["plan_id"]
+    for entry in _read_json(build / "threats-md" / plan_id / "plan.json")["batches"]:
+        batch = _read_json(tp.input_path(str(out), "threats-md", plan_id, entry["batch_id"]))
+        _write_json(Path(batch["part_path"]), {"schema": tp.PART_SCHEMA, "plan_id": plan_id, "batch_id": entry["batch_id"], "stage": "threats-md",
+                                              "agent_type": AGENT, "finding_ids": batch["finding_ids"],
+                                              "items": [item(unit) for unit in batch["units"]], "fragments": []})
+    reconciled = _ran(stage, root, ["reconcile", "--stage", "threats-md", "--out", out, "--plan", plan_id, "--plan-digest", planned["plan_digest"]])
+    _ran(joiner, root, ["--out", out, "--plan", plan_id, "--plan-digest", reconciled["plan_digest"]])
+
+    records = {path.stem: [] for path in sorted((build / "records").glob("*.json"))}
+    _write_json(build / "idmap.json", {"schema": tp.IDMAP_SCHEMA, "records": records})
+    printed = _ran(check, root, ["--run-dir", out, "--plan", run_plan, "--baseline", baseline], expected=5)
+
+    assert printed["error"] is None
+    assert "arch-change:unnamed-lines" in [warning["code"] for warning in printed["warnings"]]
+    text = (out / MD).read_text(encoding="utf-8")
+    assert [tp.canonical_finding_id(row["id"]) for row in tachi_parsers.parse_resolved_findings(text)] == resolved
+    cells = [[cell.strip(" *") for cell in line.split("|")[1:3]] for line in raw_table(text, "### Finding Lifecycle")[2]]
+    lifecycle = {name: int(count) for name, count in cells}
+    assert lifecycle == {"NEW": 0, "UNCHANGED": sum(o == "unchanged" for o in outcomes.values()),
+                         "UPDATED": sum(o == "updated" for o in outcomes.values()), "RESOLVED": len(resolved), "Total": len(outcomes)}
+    notes = {advisory["code"]: advisory["detail"] for advisory in printed["advisories"]}
+    assert "S-2 likelihood HIGH to LOW" in notes["reassess:lowered"] and "T-1 (" in notes["reassess:resolved"]

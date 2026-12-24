@@ -766,8 +766,10 @@ MAX_DOCUMENT_BYTES: Dict[str, int] = {
     LAYERS_SCHEMA: 2 * 1024 * 1024,
     AGP_PLAN_SCHEMA: 256 * 1024,
     REASSESS_PLAN_SCHEMA: 4 * 1024 * 1024,
-    REASSESS_INPUT_SCHEMA: 8 * 1024 * 1024,
-    REASSESS_RETURN_SCHEMA: 256 * 1024,
+    # The pass's two files that hold free text allow 12 bytes a character, the most that the writer's ASCII escapes take (rulings 61 and 62): an input
+    # at its limits is about 26 MB, and a return's ``text`` at its limit, with the keys, is under 2 MiB.
+    REASSESS_INPUT_SCHEMA: 32 * 1024 * 1024,
+    REASSESS_RETURN_SCHEMA: 2 * 1024 * 1024,
     REASSESS_CHECKED_SCHEMA: 4 * 1024 * 1024,
 }
 MAX_NESTING = 8
@@ -3250,7 +3252,8 @@ def validate_reassess_plan(obj: Any) -> Dict[str, Any]:
 
 def validate_reassess_input(obj: Any) -> Dict[str, Any]:
     """``tachi.reassess-input/1``: what one re-assessment agent reads (pr2 §5). The baseline's cells are under ``carried_data``, which is data, never
-    instructions, and every text is on one line: the writer turns a tab, a newline or a forbidden character into a space."""
+    instructions, and every text is on one line: the writer turns a tab, a newline or a forbidden character into a space. A type or trust level in
+    ``changes`` is of a closed set (ruling 59), and each neighbour list holds at most 20 names (ruling 61)."""
     _check_keys(obj, "reassess-input")
     _schema(obj, REASSESS_INPUT_SCHEMA)
     _enum(obj["route"], REASSESS_ROUTES, "route")
@@ -3269,15 +3272,15 @@ def validate_reassess_input(obj: Any) -> Dict[str, Any]:
             _fail("a candidate names a line that changed_lines doesn't hold")
         changes = candidate["changes"]
         _check_keys(changes, "reassess-changes")
-        for key in ("type", "trust_level"):
+        for key, froms, tos in (("type", DFD_TYPES + ("other",), DFD_TYPES), ("trust_level", TRUST_LEVELS, TRUST_LEVELS)):
             change = changes[key]
             if change is not None:
                 _check_keys(change, "reassess-change")
-                for side in ("from", "to"):
+                for side, allowed in (("from", froms), ("to", tos)):
                     if change[side] is not None or key == "type":  # only a trust level has none
-                        _flat(change[side], "changes.%s.%s" % (key, side), 0)
+                        _enum(change[side], allowed, "changes.%s.%s" % (key, side))
         for key in ("neighbours_added", "neighbours_removed"):
-            for name in _list(changes[key], "changes." + key):
+            for name in _list(changes[key], "changes." + key, 0, 20):
                 _name(name, "changes." + key)
         inventory = candidate["inventory"]
         if inventory is None:

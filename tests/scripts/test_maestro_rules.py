@@ -6,6 +6,7 @@ output, nor from the shipped examples' committed layer and pattern cells, which 
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -165,6 +166,22 @@ def test_no_keyword_matches_inside_a_word(name):
 ])
 def test_tie_break_and_word_forms(name, layer):
     assert rules.assign_layer(name, "Process", "").layer == layer
+
+
+def _keyword_ties(table):
+    """The pairs of keywords of two layers that can end at one word with the same number of words, so that only the layer's order tells them apart."""
+    entries = [(layer, keyword, keyword.endswith("*"), rules._words(keyword)) for layer, keywords in table for keyword in keywords]
+    return [(first, second)
+            for (layer, first, stem, words), (other, second, other_stem, others) in itertools.combinations(entries, 2)
+            if layer != other and len(words) == len(others) and words[:-1] == others[:-1]
+            and (words[-1] == others[-1] or (stem and others[-1].startswith(words[-1])) or (other_stem and words[-1].startswith(others[-1])))]
+
+
+def test_no_two_layers_keywords_can_tie_at_the_same_end():
+    for planted in ((("L4", ("queue*",)), ("L5", ("queues",))), (("L1", ("model log",)), ("L5", ("model log*",)))):
+        assert _keyword_ties(planted), "premise: the search finds a tie that is there"
+    assert not _keyword_ties(rules.LAYER_KEYWORDS), (
+        'a pair that ties makes "then the lower layer" live, so add a test of it: %s' % _keyword_ties(rules.LAYER_KEYWORDS))
 
 
 def test_the_name_beats_the_description_and_the_description_is_the_fallback():

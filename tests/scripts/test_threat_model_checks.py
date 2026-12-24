@@ -1162,7 +1162,7 @@ def test_a_carried_agp_finding_needs_no_planned_id(world):
 
 
 def _append(w, relative, text=" "):
-    path = w.build / relative
+    path = w.build / relative   # an absolute ``relative`` (the baseline) stands as it is
     path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
 
 
@@ -1211,6 +1211,29 @@ def test_a_run_with_no_baseline_reads_agp_json_alone(world):
     _append(w, "phase1/agp.json")
     assert "phase1/agp.json" in w.check().error["message"]
 
+
+GONE = {"S-2": {"outcome": "resolved:component-removed", "component": "legacy-batch-1"}}
+OTHER_BASELINE = "the baseline is not the one that the re-assessment pass was made over"
+
+
+def _refused_baseline(result):
+    assert result.code == 4 and result.error["code"] == "provenance", result.err
+    assert OTHER_BASELINE in result.error["message"] and "the baseline threats.md" in result.error["message"]
+    assert result.printed["advisories"] == [] and not [code for code in result.codes if code.startswith(("reassess:", "arch-change:"))]
+
+
+def test_the_check_refuses_a_baseline_other_than_the_one_the_pass_used(world):
+    w = world("forms")
+    w.pin(outcomes=GONE, unassessed=[("AG-1", "cap")])
+    assert w.check().printed["advisories"], "premise: the pass's own baseline gives the resolved note"
+    _append(w, w.baseline, "\n")
+    _refused_baseline(w.check())
+
+
+def test_the_check_refuses_no_baseline_on_a_baseline_run(world):
+    w = world("forms")
+    w.pin(outcomes=GONE, unassessed=[("AG-1", "cap")])
+    _refused_baseline(w.check(baseline=False))
 
 # =============================================================================
 # 10. Feature 488: the pass's warnings and trust-label:differs (§9)
@@ -1390,6 +1413,13 @@ def test_the_resolved_note_gives_component_old_level_and_section_4cs_reason(worl
         "I-2 (report-export-2, was Medium): Component 'report-export-2' removed from architecture"]
     assert "NOTE reassess:resolved: 3 findings were resolved" in result.err
 
+
+def test_the_resolved_note_has_no_stop_before_its_separator(world):
+    w = world("forms")
+    moved = {"outcome": "resolved:verdict", "component": "edge-gateway", "cause": {"lines": [], "note": "moved"}}
+    w.pin(outcomes={"S-9": dict(moved, reason="The route is gone."), "I-6": dict(moved, reason="The store moved. ")})
+    assert noted(w.check(), "reassess:resolved") == [
+        "2 findings were resolved: S-9 (edge-gateway, was unknown): The route is gone; I-6 (edge-gateway, was unknown): The store moved"]
 
 def _rows_4c(w, ids, reason):
     rows = "".join("| %s | edge-gateway | A threat. | Low | %s |\n" % (found, reason) for found in ids)

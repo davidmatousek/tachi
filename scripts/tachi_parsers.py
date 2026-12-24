@@ -1284,6 +1284,31 @@ def _parse_source_attribution_flow_dict(body: str) -> dict:
     return out
 
 
+def _first_yaml_fence(text: str) -> Optional[str]:
+    """What the pattern ```` ```yaml\\s*\\n(.*?)\\n``` ```` (DOTALL) captures first in ``text``, or ``None``, found in linear time.
+
+    The pattern itself backtracks over every newline of a long blank run that no closing fence follows. A block opens at the last newline of the
+    whitespace after ```` ```yaml ```` and closes at the first newline that three backticks follow.
+    """
+    opening = text.find("```yaml")
+    while opening != -1:
+        end = opening + len("```yaml")
+        while end < len(text) and text[end].isspace():   # ``\s`` in a text pattern
+            end += 1
+        last = text.rfind("\n", opening, end)
+        if last != -1:
+            close = text.find("\n```", last + 1)
+            if close != -1:
+                return text[last + 1:close]
+            # The one other match: the run's last newline is the closing one, and the block opens at the newline before it.
+            previous = text.rfind("\n", opening, last)
+            if previous != -1 and text.startswith("\n```", last):
+                return text[previous + 1:last]
+            return None   # no newline that three backticks follow is left for any later opening
+        opening = text.find("```yaml", opening + 1)
+    return None
+
+
 def _extract_source_attribution_block(content: str):
     """Extract the ``## 9. Source Attribution`` YAML block as a dict.
 
@@ -1297,10 +1322,9 @@ def _extract_source_attribution_block(content: str):
     if not header:
         return None
     rest = content[header.end():]
-    fence = re.search(r"```yaml\s*\n(.*?)\n```", rest, re.DOTALL)
-    if not fence:
+    text = _first_yaml_fence(rest)
+    if text is None:
         return {}
-    text = fence.group(1)
 
     result: dict = {}
     current_id = None

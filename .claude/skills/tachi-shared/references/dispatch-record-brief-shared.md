@@ -258,9 +258,9 @@ The pass runs on every run with a baseline, and on no other. It runs after Phase
 | File | Name | Written by | At most |
 |------|------|------------|---------|
 | Plan | `plan.json` | `reassess-plan`, once | 4 MiB |
-| Re-assessment input | `inputs/<route>.json` | `reassess-plan`, once | 8 MiB |
-| Return file | `returns/<route>.json` | you, once, as the route's agent returns or its watch times it out | 256 KiB |
-| Retry's return file | `returns/<route>.retry.json` | you, once, for the retry | 256 KiB |
+| Re-assessment input | `inputs/<route>.json` | `reassess-plan`, once | 32 MiB |
+| Return file | `returns/<route>.json` | you, once, as the route's agent returns or its watch times it out | 2 MiB |
+| Retry's return file | `returns/<route>.retry.json` | you, once, for the retry | 2 MiB |
 | Checked outcomes | `checked.json` | `reassess-check`, once | 4 MiB |
 
 You write only the return files. Never write, edit or rewrite any other file here, and never rewrite a return file. You need not open any of them.
@@ -275,7 +275,7 @@ You write only the return files. Never write, edit or rewrite any other file her
 
    It prints `state`, `candidates`, `left_out` and `dispatches`, one `{route, agent_type, prompt, count}` for each route that has a candidate. With no dispatch, start no agent and no watch, and go to step 5.
 
-2. Make one Agent call for each dispatch, all in one wave: `subagent_type` is its `agent_type`, and the prompt is its `prompt`, character for character. These dispatches get no brief and no record. They count toward the 16 agents in flight, a Phase 2 agent that timed out and may still be running included. The printed prompt is this one line, with the input's absolute path and `{project_root}` filled in:
+2. Make one Agent call for each dispatch: `subagent_type` is its `agent_type`, `description` is its `route`, and the prompt is its `prompt`, character for character. Send them as one wave. These dispatches get no brief and no record. They count toward the 16 agents in flight, a Phase 2 agent that timed out and may still be running included, so while such agents run, start only the ones that fit, and the rest as a further wave, each wave with its own watch. The printed prompt is this one line, with the input's absolute path and `{project_root}` filled in:
 
    ```
    Read and follow the re-assessment input at {input_path}. Before you reply, read the section Re-assessment Reply in {project_root}/.claude/skills/tachi-shared/references/finding-format-shared.md and reply only as it says.
@@ -313,7 +313,7 @@ You write only the return files. Never write, edit or rewrite any other file her
 
    The report and its last line are read as the End Marker section reads them. Don't judge or repair a verdict: `reassess-check` validates each one.
 
-   **One retry** for a route that is `failed` or `timed_out`: after the first wave, dispatch those routes again in a second wave, with the same prompts and a watch of their own that takes `--retry` and waits for the `.retry.json` names. A retry's return goes to `returns/<route>.retry.json`. A `"returned"` reply is never retried, and a late return changes nothing.
+   **One retry** for a route that is `failed` or `timed_out`: after the first wave, dispatch those routes again in a second wave, whose `description` is the route followed by ` retry`, with the same prompts and a watch of their own that takes `--retry` and waits for the `.retry.json` names. A retry's return goes to `returns/<route>.retry.json`. A `"returned"` reply is never retried, and a late return changes nothing.
 
    ```bash
    python3 scripts/tachi-stage.py watch --pass reassess --retry --out '{out}' <routes>
