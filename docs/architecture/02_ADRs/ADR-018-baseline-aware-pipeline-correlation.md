@@ -14,14 +14,14 @@
 >   - UPDATED: still re-scored fresh, keeping its owner and any override.
 >   - RESOLVED: the last-known values move verbatim to a new `## 2a. Resolved Findings` table, flagged `resolved` and never recomputed, and no SARIF file carries them.
 
-> **Note (2026-12-22, Feature 488, PR 1). Accepted.** The ±1.0 bound on a NEW finding's CVSS score becomes a flag. The four phases and the correlation stand.
+> **Note (2026-12-22, Feature 488, PR 1). Accepted; merged as `dd9b0df4` (#489).** The ±1.0 bound on a NEW finding's CVSS score becomes a flag. The four phases and the correlation stand.
 >
 > - **NEW:** the finding is scored fresh, and its CVSS score is its vector's, never clamped. When the CVSS base score, before the asset modifier, is more than 1.0 from the default of the finding's category, the finding is flagged `divergent:cvss_base:category-default`. The flag means "look at this". It isn't an error, and it doesn't change the run's status. UPDATED findings, also scored fresh, get the same flag.
 > - **UNCHANGED:** a score that an earlier release clamped is corrected once to its vector's score, flagged `corrected:cvss_base:bound-removed`, and the finding stays UNCHANGED. A carried finding never gets the category-default flag.
 > - **Why:** the clamp hid the vector's own score, so a reader couldn't tell a bounded score from an assessed one.
 > - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D2, D9 and D10, and [`pr1-scoring.md`](../../../specs/488-scoring-delta-rules/contracts/pr1-scoring.md) §1.
 
-> **Note (2026-12-23, Feature 488, PR 2). Accepted.** One rule now says when a carried finding is UPDATED, and code applies it. The four phases stand, and a separate re-assessment pass runs between Phase 2 and Phase 3.
+> **Note (2026-12-23, Feature 488, PR 2). Accepted; merged as `b9769ec5` (#500).** One rule now says when a carried finding is UPDATED, and code applies it. The four phases stand, and a separate re-assessment pass runs between Phase 2 and Phase 3.
 >
 > - **The rule** is stated once, in `baseline-correlation.md` ("The delta rule"). This ADR and `orchestrator.md` point to it and keep no second statement. The words "changed description or context" no longer decide a status.
 > - **Who decides.** The model no longer judges in Phase 1 whether a carried finding still applies. Shipped code compares the two runs and picks the findings whose component changed. A typed threat agent re-assesses each one, and `tachi-stage.py reassess-check` records one outcome for every open baseline finding. When the architecture file is unchanged, no finding is re-assessed.

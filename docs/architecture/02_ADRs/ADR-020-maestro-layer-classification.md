@@ -12,7 +12,7 @@
 > - **The total order.** "No tie possible" becomes S-3(e)'s ranking, whose last key compares the chains' ordered finding IDs in spec S-2's total order. Identical sets are deduplicated, so the order is total.
 > - **The placement.** Phase 3.5 runs on the joined `threats.md`, after its bounded parts are written and joined, no longer between Phase 3 and Phase 4.
 
-> **Note (2026-12-23, Feature 488, PR 2). Accepted.** A component's **name** decides its layer, and shipped code assigns it. The taxonomy, the `maestro_layer` field and its values stand.
+> **Note (2026-12-23, Feature 488, PR 2). Accepted; merged as `b9769ec5` (#500).** A component's **name** decides its layer, and shipped code assigns it. The taxonomy, the `maestro_layer` field and its values stand.
 >
 > - **The rule.** Keywords are whole words, phrases of whole words, or listed stems, never raw substrings. The name is matched first. When it matches several keywords, the one nearest the end of the name wins, then the longer, then the lower layer. So "LLM Agent Orchestrator" is L3, not L1. The type and description are used only when the name matches nothing, and there the first layer from L1 wins.
 > - **Why.** A substring matched inside unrelated words ("Catalog" held "log"), and L1-first order hid what a component is behind what it uses. A model also rewrites descriptions on every run, so a label that rests on the name is stable.
@@ -150,7 +150,7 @@ The implementation adds:
 
 **2026-04-16 (Feature 142)**: Phase 3 — Agentic Pattern Expansion. Adds the `agentic_pattern` enum field to the finding IR, surfacing the six canonical CSA MAESTRO agentic patterns (Agent Collusion, Emergent Behavior, Temporal Attacks, Trust Exploitation, Communication Vulnerabilities, Resource Competition). Pattern classification mechanism documented in [ADR-026: Agentic Pattern Classification Mechanism](ADR-026-pattern-classification-mechanism.md) — Hybrid Post-Hoc Synthesis (Option C), implemented as Phase 3.6 in the orchestrator pipeline between Feature 141's Phase 3.5 cross-layer correlation and Phase 4 assessment. Schema version bumped 1.3 → 1.4 (additive `agentic_pattern` enum field with default `none` per FR-017 backward compatibility; `id.pattern` regex extended to accept `AGP-\d+` prefix for net-new pattern findings emitted by the Phase 3.6 synthesis engine). New shared reference: `.claude/skills/tachi-shared/references/maestro-agentic-patterns-shared.md` (pattern definitions, coverage mapping table, classification rule table R-01 through R-06, multi-agent gate predicate). Zero-edit invariant preserved on the 11 detection agents (per ADR-026 Decision 1). MAESTRO compliance umbrella (Issue #136) is now structurally complete: Phase 1 (Features 084 / 136), Phase 2 (Feature 141), Phase 3 (this feature), Phase 4 (Feature 143 — AIVSS posture ADR-024), Phase 5 (Feature 144 — NIST AI RMF posture ADR-025).
 
-**2026-12-23 (Feature 488, PR 2). Accepted**: Layers by name, assigned by shipped code, with one stored source. See the note of that date above. `schemas/finding.yaml` doesn't change.
+**2026-12-23 (Feature 488, PR 2). Accepted; merged as `b9769ec5` (#500)**: Layers by name, assigned by shipped code, with one stored source. See the note of that date above. `schemas/finding.yaml` doesn't change.
 
 ---
 

@@ -672,7 +672,7 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
 
 ## Phase 2.7: PR 2 close-out (W5′)
 
-- [ ] T081 (W5′ · PM · product-manager) Drafted during W4′, and finished with T076's and T077's numbers. PR 2's binding release notes: the spec's per-PR table (FR-25 items 1 to 11), plus G-5's PR 2 additions:
+- [X] T081 (W5′ · PM · product-manager) Drafted during W4′, and finished with T076's and T077's numbers. PR 2's binding release notes: the spec's per-PR table (FR-25 items 1 to 11), plus G-5's PR 2 additions:
   - the §9 warning codes and notes, and which of them change the run's status;
   - the 30-finding condition;
   - the `AGP-` `Related:` line;
@@ -688,9 +688,9 @@ Both were built on 2026-12-22, off-branch: commit `bacb1970`, pinned as `refs/48
   - in item 8: the pass's cost from T077 (the candidate count, peak context, and dispatch durations).
 
   Show the maintainer, beside M-4, S-15's three RESOLVED texts, the description limit on `AGP-` findings, the RESOLVED and NEW pair, and ruling 36 (a high-stakes finding can now rate lower). Public text only (H8). Copy them into the PR body (PM W-2) (0.25 d) — specs/488-scoring-delta-rules/release-notes-pr2.md
-- [ ] T082 (W5′ · ADR · architect) After T083: set the PR 2 amendments' status with PR 2's merge SHA, and PR 1's with T042's. This lands on `main`, in the deliver-stage docs commit. The script re-amend lives in T079 and T079a (architect M-11) (0.05 d) — docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md, docs/architecture/02_ADRs/ADR-020-maestro-layer-classification.md, docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md, docs/architecture/02_ADRs/ADR-031-misinformation-agent.md, docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md
-- [ ] T083 (W5′ · X · devops) Merge PR 2: check H10; check its title starts `fix(488):`; squash-merge; confirm the release-please PR opens, with a marker commit if not (0.15 d) — (GitHub)
-- [ ] T084 (W5′ · X · devops) Follow-ups (H11):
+- [X] T082 (W5′ · ADR · architect) After T083: set the PR 2 amendments' status with PR 2's merge SHA, and PR 1's with T042's. This lands on `main`, in the deliver-stage docs commit. The script re-amend lives in T079 and T079a (architect M-11) (0.05 d) — docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md, docs/architecture/02_ADRs/ADR-020-maestro-layer-classification.md, docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md, docs/architecture/02_ADRs/ADR-031-misinformation-agent.md, docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md
+- [X] T083 (W5′ · X · devops) Merge PR 2: check H10; check its title starts `fix(488):`; squash-merge; confirm the release-please PR opens, with a marker commit if not (0.15 d) — (GitHub)
+- [X] T084 (W5′ · X · devops) Follow-ups (H11):
   - tick N9, N10 and N11 on #397 (reopen it if it closed);
   - comment on #364 (the affected examples and their expected changes, FR-24), #424 (what remains) and #477 (FR-19's decision);
   - file the zone-keyword substring follow-up (PM I-3) and one for the severity floor of model-theft's Pattern Category 11, which ruling 36 left to ADR-034 (0.15 d) — (GitHub: #397, #364, #424, #477, new issue)
