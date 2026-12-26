@@ -12,6 +12,15 @@
 > - **The total order.** "No tie possible" becomes S-3(e)'s ranking, whose last key compares the chains' ordered finding IDs in spec S-2's total order. Identical sets are deduplicated, so the order is total.
 > - **The placement.** Phase 3.5 runs on the joined `threats.md`, after its bounded parts are written and joined, no longer between Phase 3 and Phase 4.
 
+> **Note (2026-12-23, Feature 488, PR 2). Accepted.** A component's **name** decides its layer, and shipped code assigns it. The taxonomy, the `maestro_layer` field and its values stand.
+>
+> - **The rule.** Keywords are whole words, phrases of whole words, or listed stems, never raw substrings. The name is matched first. When it matches several keywords, the one nearest the end of the name wins, then the longer, then the lower layer. So "LLM Agent Orchestrator" is L3, not L1. The type and description are used only when the name matches nothing, and there the first layer from L1 wins.
+> - **Why.** A substring matched inside unrelated words ("Catalog" held "log"), and L1-first order hid what a component is behind what it uses. A model also rewrites descriptions on every run, so a label that rests on the name is stable.
+> - **Who assigns it.** `scripts/tachi_maestro_rules.py`, called by `tachi-stage.py layers` after Phase 1, which writes `phase1/layers.json`. The orchestrator authors no layer. The joiner writes the layer into Section 1's components table and into every finding row, and it writes the Risk by MAESTRO Layer table.
+> - **One stored source.** After the run, every reader takes a finding's layer from its component's row in Section 1. A `threats.md` whose Section 1 has no layer column keeps the finding-level reading of [ADR-050](ADR-050-large-architecture-output-authority.md) D2.
+> - **What this replaces.** In the Decision: "keyword-based substring matching" with "ordered evaluation (L1 through L7, first match wins)", item 3 and item 4. In the 2026-11-22 note: "Phase 1's layer tagging ... unchanged". In Consequences: the warning that the evaluation order is load-bearing now holds only for the type and description.
+> - **The word lists** are the module's, and `maestro-layers-shared.md` states them word for word. The rules are in [`pr2-detection.md`](../../../specs/488-scoring-delta-rules/contracts/pr2-detection.md) §2, §3 and §6.
+
 ---
 
 ## Context
@@ -32,13 +41,13 @@ tachi's threat model pipeline classifies components by DFD element type (Externa
 
 ## Decision
 
-We will adopt the **CSA MAESTRO seven-layer taxonomy** as the architectural layer classification framework, implemented via **keyword-based substring matching** during Phase 1 with ordered evaluation (L1 through L7, first match wins).
+We will adopt the **CSA MAESTRO seven-layer taxonomy** as the architectural layer classification framework, implemented via **keyword-based substring matching** during Phase 1 with ordered evaluation (L1 through L7, first match wins). (Amended 2026-12-23, Feature 488: whole-word matching, name first; see the note above.)
 
 The implementation adds:
 1. A shared reference file (`maestro-layers-shared.md`) with the canonical keyword-to-layer mapping table.
 2. An optional `maestro_layer` field on the finding IR schema (`schemas/finding.yaml`, schema_version 1.1 to 1.2).
-3. Phase 1 classification: after DFD type assignment, each component is classified by matching its name, description, and DFD type against layer keywords.
-4. Phase 3 inheritance: each finding inherits `maestro_layer` from its target component.
+3. Phase 1 classification: after DFD type assignment, each component is classified by matching its name, description, and DFD type against layer keywords. (Amended 2026-12-23, Feature 488: by its name, and by the other two only when the name matches nothing. Code does it.)
+4. Phase 3 inheritance: each finding inherits `maestro_layer` from its target component. (Since 2026-12-23, Feature 488, the joiner writes it.)
 5. Passive propagation through downstream agents (risk-scorer, control-analyzer, threat-report).
 
 ---
@@ -140,6 +149,8 @@ The implementation adds:
 **2026-04-12 (Feature 141)**: Phase 2 — Cross-Layer Attack Chain Analysis. Transitions MAESTRO from passive taxonomy overlay to active cross-layer correlation analysis. See "Phase 2: Cross-Layer Correlation" section below. Decision section updated to reflect both passive layer tagging (Phase 1) and active cross-layer correlation (Phase 3.5). New schema: `schemas/attack-chain.yaml` v1.0.
 
 **2026-04-16 (Feature 142)**: Phase 3 — Agentic Pattern Expansion. Adds the `agentic_pattern` enum field to the finding IR, surfacing the six canonical CSA MAESTRO agentic patterns (Agent Collusion, Emergent Behavior, Temporal Attacks, Trust Exploitation, Communication Vulnerabilities, Resource Competition). Pattern classification mechanism documented in [ADR-026: Agentic Pattern Classification Mechanism](ADR-026-pattern-classification-mechanism.md) — Hybrid Post-Hoc Synthesis (Option C), implemented as Phase 3.6 in the orchestrator pipeline between Feature 141's Phase 3.5 cross-layer correlation and Phase 4 assessment. Schema version bumped 1.3 → 1.4 (additive `agentic_pattern` enum field with default `none` per FR-017 backward compatibility; `id.pattern` regex extended to accept `AGP-\d+` prefix for net-new pattern findings emitted by the Phase 3.6 synthesis engine). New shared reference: `.claude/skills/tachi-shared/references/maestro-agentic-patterns-shared.md` (pattern definitions, coverage mapping table, classification rule table R-01 through R-06, multi-agent gate predicate). Zero-edit invariant preserved on the 11 detection agents (per ADR-026 Decision 1). MAESTRO compliance umbrella (Issue #136) is now structurally complete: Phase 1 (Features 084 / 136), Phase 2 (Feature 141), Phase 3 (this feature), Phase 4 (Feature 143 — AIVSS posture ADR-024), Phase 5 (Feature 144 — NIST AI RMF posture ADR-025).
+
+**2026-12-23 (Feature 488, PR 2). Accepted**: Layers by name, assigned by shipped code, with one stored source. See the note of that date above. `schemas/finding.yaml` doesn't change.
 
 ---
 

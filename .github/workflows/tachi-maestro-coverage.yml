@@ -50,6 +50,7 @@ on:
       - examples/**/threats.md
       - scripts/tachi_parsers.py                       # MAESTRO_LAYERS + classify_maestro_coverage_state
       - scripts/populate-maestro-coverage.py           # the tool that rewrites example tables
+      - scripts/join-threats-md.py                     # writes the Section 6 clean/n-a token (F-488)
       - scripts/extract-report-data.py                 # PDF coverage_state IR (re-extracted by the consistency test)
       - scripts/extract-infographic-data.py            # infographic coverage_state IR (re-extracted by the consistency test)
       - templates/tachi/security-report/maestro-findings.typ      # PDF clean/n-a render branch

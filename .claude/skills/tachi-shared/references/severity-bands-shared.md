@@ -69,6 +69,28 @@ The `risk_disposition` field uses one of four values. The scorer assigns only `M
 
 ---
 
+## Likelihood Rubric
+
+How a threat agent rates a finding's `likelihood`. The levels and their definitions are tachi's. The three dimensions draw on the likelihood factors of the OWASP Risk Rating Methodology, which has its own numeric scale and doesn't define these levels.
+
+Judge the attack on the system as the architecture describes it. Likelihood is how readily the attack can be carried out. What it would cost (how sensitive the data is, how many people it reaches, how high the stakes are) is `impact`, not likelihood.
+
+| Level | Attacker access | Preconditions | Known techniques |
+|-------|-----------------|---------------|------------------|
+| HIGH | Public reach is enough: no credentials, a self-registered account, or content that anyone can publish where the system reads it | None beyond that access | Published and repeatable, with tools or steps that need little adaptation |
+| MEDIUM | A position that has to be granted: an account in a closed system, a partner or integration, or write access to a source that the system reads | One more condition must hold, such as a victim's action or a particular configuration, state or timing | A known class of attack that has to be adapted to this system |
+| LOW | Privileged, internal or physical access, or a foothold that another attack must provide first | Several independent conditions must hold, or a control that the architecture states must be defeated | Theoretical, or shown only under research conditions |
+
+| Dimension | OWASP Risk Rating factors |
+|-----------|---------------------------|
+| Attacker access | Opportunity, size |
+| Preconditions | Skill level, motive, intrusion detection |
+| Known techniques | Ease of discovery, ease of exploit, awareness |
+
+**Tie-break.** When a threat's evidence fits two levels, the dimensions decide in this order: attacker access, then preconditions, then known techniques. The first dimension that separates the two levels wins. When none separates them, rate it MEDIUM, and name both levels that you weighed in the finding's `threat` text.
+
+---
+
 ## OWASP 3×3 Risk Matrix
 
 The qualitative risk matrix used during threat model generation (`threats.md`) to derive the initial `risk_level` from likelihood and impact. This matrix is the input signal that the quantitative scorer refines.

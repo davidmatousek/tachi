@@ -1,0 +1,30 @@
+{
+  "agent_type": "tachi-orchestrator",
+  "architecture_warning": null,
+  "batch_size": null,
+  "batches": [],
+  "created_utc": "2026-11-23T09:45:00Z",
+  "inputs": {
+    "agp_plan": {
+      "bytes": 1341,
+      "path": "/synthetic-case/run/.tachi-build/phase1/agp.json",
+      "sha256": "0a63a7e86891d4a058cf305431d6c5786ec07c78d34434d9581b69e21eacecca"
+    }
+  },
+  "out_snapshot": null,
+  "params": {
+    "full_form": false,
+    "scoring_date": "2026-11-23"
+  },
+  "plan_id": "20261123T094500Z-2b6d8f0a4c13",
+  "preimage": {},
+  "refs": {},
+  "retry_budget": {
+    "limit": 0,
+    "used": 0
+  },
+  "schema": "tachi.plan/1",
+  "stage": "threats-md",
+  "tachi_version": "4.48.5",
+  "unit_count": 0
+}

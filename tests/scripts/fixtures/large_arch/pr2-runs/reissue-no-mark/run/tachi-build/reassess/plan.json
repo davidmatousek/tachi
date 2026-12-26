@@ -1,0 +1,228 @@
+{
+  "baseline_sha256": "42237b303ca69bc7698558a4e30a974ae8a41fe59705a0fae62b47a489201986",
+  "candidates": [
+    {
+      "component": "edge-gateway",
+      "finding_id": "S-1",
+      "lines": [
+        -40
+      ],
+      "route": "spoofing",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "S-4",
+      "lines": [
+        -43
+      ],
+      "route": "spoofing",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "T-2",
+      "lines": [
+        -44
+      ],
+      "route": "tampering",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "R-2",
+      "lines": [
+        -40
+      ],
+      "route": "repudiation",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "R-3",
+      "lines": [
+        -43
+      ],
+      "route": "repudiation",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "R-4",
+      "lines": [
+        -43
+      ],
+      "route": "repudiation",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "I-1",
+      "lines": [
+        -40
+      ],
+      "route": "info-disclosure",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "D-1",
+      "lines": [
+        -40
+      ],
+      "route": "denial-of-service",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "D-3",
+      "lines": [
+        -44
+      ],
+      "route": "denial-of-service",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "E-1",
+      "lines": [
+        -40
+      ],
+      "route": "privilege-escalation",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "AG-3",
+      "lines": [
+        -43
+      ],
+      "route": "agent-autonomy",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "AG-4",
+      "lines": [
+        -43
+      ],
+      "route": "agent-autonomy",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "AG-5",
+      "lines": [
+        -43
+      ],
+      "route": "tool-abuse",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "LLM-1",
+      "lines": [
+        -40
+      ],
+      "route": "prompt-injection",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "edge-gateway",
+      "finding_id": "LLM-2",
+      "lines": [
+        -40
+      ],
+      "route": "prompt-injection",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "tool-server-1",
+      "finding_id": "LLM-4",
+      "lines": [
+        -43
+      ],
+      "route": "prompt-injection",
+      "why": "name-in-changed-line"
+    },
+    {
+      "component": "vector-store-a",
+      "finding_id": "LLM-6",
+      "lines": [
+        -44
+      ],
+      "route": "data-poisoning",
+      "why": "name-in-changed-line"
+    }
+  ],
+  "dispatches": [
+    {
+      "count": 2,
+      "input": "reassess/inputs/spoofing.json",
+      "route": "spoofing"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/tampering.json",
+      "route": "tampering"
+    },
+    {
+      "count": 3,
+      "input": "reassess/inputs/repudiation.json",
+      "route": "repudiation"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/info-disclosure.json",
+      "route": "info-disclosure"
+    },
+    {
+      "count": 2,
+      "input": "reassess/inputs/denial-of-service.json",
+      "route": "denial-of-service"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/privilege-escalation.json",
+      "route": "privilege-escalation"
+    },
+    {
+      "count": 2,
+      "input": "reassess/inputs/agent-autonomy.json",
+      "route": "agent-autonomy"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/tool-abuse.json",
+      "route": "tool-abuse"
+    },
+    {
+      "count": 3,
+      "input": "reassess/inputs/prompt-injection.json",
+      "route": "prompt-injection"
+    },
+    {
+      "count": 1,
+      "input": "reassess/inputs/data-poisoning.json",
+      "route": "data-poisoning"
+    }
+  ],
+  "facts": {
+    "changed_lines": [
+      -40,
+      -41,
+      -42,
+      -43,
+      -44
+    ],
+    "state": "changed",
+    "unnamed_lines": []
+  },
+  "left_out": [],
+  "removed": [
+    "legacy-batch-1",
+    "report-export-2"
+  ],
+  "renames": [],
+  "schema": "tachi.reassess-plan/1"
+}

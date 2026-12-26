@@ -38,9 +38,27 @@ Not here: chain formation on the fixture's chain material, which T115 and T116 t
 assemblers do with the PR 2 scenarios, which T095, T096, T108 and T109 test. No renderer exists yet, so none of the
 variants is run through one: T041 writes SC-4's goldens on them.
 
-**FR-24 ledger** (Feature 488: each moved pinned byte group, and the decision that moved it). Every ``baseline/``, ``run/``
-and ``architecture/`` byte, and the base set's digest, is unchanged: only ``expected-outcomes.json`` files moved, and
-``rules-upgrade/`` is new.
+**FR-24 ledger** (Feature 488: each moved pinned byte group, and the decision that moved it). PR 1 moved only
+``expected-outcomes.json`` files and added ``rules-upgrade/``. PR 2 moves the files named under inventory /2 below. Every
+``baseline/`` and ``architecture/`` byte, and the base set's digest, is unchanged.
+
+* Inventory /2 (pr2 section 1, FR-19): the ``inventory.json`` of ``chain-cap/main`` and of ``pr2-runs/{forms,truncation,
+  reissue-mark,reissue-no-mark}``: the schema string moves to /2, each component loses ``maestro_layer`` and each zone gains
+  ``trust_level``. ``PR2R_T148`` covers ``chain-cap/``, so it moves with it.
+* The check's counts (pr2 section 11): ``expected-outcomes.json`` of the four ``pr2-runs/`` provenance scenarios gains the six
+  ``likelihood_*`` keys, all zero until T053 counts them.
+* The threats-md forms (pr2 sections 4 and 7a, T088b): in ``pr2-runs/{threats-md,threats-md-legacy}``, ``sections.json`` (/2; the three code
+  tables lose their ``rows``), each part (no item holds ``maestro_layer``, or ``pattern`` in Section 7; the NEW AGP- finding's Section 7 item holds
+  its table's threat and mitigation), ``plan.json`` (three new inputs) and ``expected-outcomes.json`` (the plan's digest, and a note). The new
+  ``phase1/{inventory,layers,agp}.json`` are added.
+* The pass's pins (pr2 section 7a, T064): in the same two scenarios, ``reassess/{plan,checked}.json`` are added, and ``plan.json`` pins them as
+  ``reassess_plan`` and ``reassess_checked``, so ``expected-outcomes.json`` takes the plan's new digest and a note. No baseline or part byte moves.
+* The check's pins (pr2 section 9, T067): in the four provenance scenarios, ``phase1/agp.json`` and a cut-down ``threats-md`` plan with its pointer are
+  added; the three baseline ones also add ``reassess/{plan,checked}.json`` and ``baseline/architecture.md``. ``expected-outcomes.json`` takes a note.
+  No byte that was committed before moves.
+* The check's counts, filled (T053): the same four ``expected-outcomes.json``, the ``likelihood_*`` values alone.
+
+* ``arch-change`` (T061): new, so it moves nothing.
 
 * Every file with ``flag_reading``: the causes ``bound-removed``, ``trust-rule`` and ``rule-change`` are read out (S-3).
 * ``seeded-error``, ``legacy-format``, ``tagged/legacy-form``, ``tagged/s13-*``, ``ties/scorer``: every carried legacy row
@@ -65,6 +83,7 @@ and pytest only, and Python 3.9 syntax.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import math
 import re
@@ -589,10 +608,9 @@ def pr2_breaking(ids: list, risks: list) -> str:
 def pr2_derive_chains(threats: str, inventory: dict) -> dict:
     """S-3 and ADR-050 D13 over the committed files: finding set, links, assembly, deduplication, filter, folding, rank, surfacing."""
     table = pr2_transitions()
-    layer_of = {pr2_norm(c["name"]): c["maestro_layer"] for c in inventory["components"]}
     nodes = []
     for row in table_after(threats, "## 7. Recommended Actions"):
-        layer = re.match(r"L([1-7])\b", row["MAESTRO Layer"]) or re.fullmatch(r"L([1-7])", layer_of.get(pr2_norm(row["Component"]), ""))
+        layer = re.match(r"L([1-7])\b", row["MAESTRO Layer"])
         if prefix_of(row["Finding ID"]) in STRIDE and layer:  # STRIDE prefixes only, and a layer from L1 to L7
             nodes.append({"id": row["Finding ID"], "prefix": prefix_of(row["Finding ID"]), "layer": int(layer.group(1)),
                           "comp": pr2_norm(row["Component"]), "risk": row["Risk Level"]})
@@ -698,31 +716,34 @@ def test_pr2_the_chain_material_is_read_by_the_shipped_reference_set_reader(pr2_
 
 
 def test_pr2_the_inventory_follows_the_phase1_contract(committed, pr2_chain_cap):
-    """contracts/threat-model-records.md, 'Persisted Phase 1 tables': keys, sizes, enums, and every name a component."""
+    """contracts/pr2-detection.md section 1 (inventory /2): keys, sizes, enums, and every name a component."""
     inventory = pr2_chain_cap.inventory
-    assert set(inventory) == {"schema", "components", "data_flows", "trust_zones"} and inventory["schema"] == "tachi.phase1-inventory/1"
+    assert set(inventory) == {"schema", "components", "data_flows", "trust_zones"} and inventory["schema"] == "tachi.phase1-inventory/2"
     assert len(committed["chain-cap/main/run/tachi-build/phase1/inventory.json"]) <= 512 * 1024
     components = inventory["components"]
     assert 1 <= len(components) <= 500 and len(inventory["data_flows"]) <= 5000 and len(inventory["trust_zones"]) <= 200
     names = [pr2_norm(c["name"]) for c in components]
     assert len(set(names)) == len(names), "names are unique after casefolding and collapsing whitespace"
     for component in components:
-        assert set(component) == {"name", "dfd_type", "maestro_layer", "description"}
+        assert set(component) == {"name", "dfd_type", "description"}
         assert component["dfd_type"] in {"External Entity", "Process", "Data Store", "Data Flow"}
-        assert re.fullmatch(r"L[1-7]|Unclassified", component["maestro_layer"]) and len(component["description"]) <= 500
+        assert len(component["description"]) <= 500
         assert 1 <= len(component["name"]) <= 200 and not re.search(r"[\x00-\x1f]", component["name"])
     for flow in inventory["data_flows"]:
         assert set(flow) == {"source", "destination", "data", "protocol"} and len(flow["data"]) <= 200 and len(flow["protocol"]) <= 100
         assert pr2_norm(flow["source"]) in names and pr2_norm(flow["destination"]) in names
     listed = [name for zone in inventory["trust_zones"] for name in zone["components"]]
     assert sorted(listed) == sorted(c["name"] for c in components), "every component sits in one zone"
+    for zone in inventory["trust_zones"]:
+        assert set(zone) == {"name", "components", "trust_level"} and zone["trust_level"] == gen.ZONE_LEVEL[zone["name"]]
 
 
 def test_pr2_every_finding_names_a_component_of_the_inventory_and_its_layer(pr2_chain_cap):
-    layer_of = {pr2_norm(c["name"]): c["maestro_layer"] for c in pr2_chain_cap.inventory["components"]}
+    known = {pr2_norm(c["name"]) for c in pr2_chain_cap.inventory["components"]}
+    layer_of: dict = {}
     for row in pr2_chain_cap.rows:
-        layer = layer_of[pr2_norm(row["Component"])]
-        assert row["MAESTRO Layer"].startswith(layer) if layer != "Unclassified" else row["MAESTRO Layer"] == "Unclassified", row["Finding ID"]
+        name = pr2_norm(row["Component"])
+        assert name in known and layer_of.setdefault(name, row["MAESTRO Layer"]) == row["MAESTRO Layer"], row["Finding ID"]
     assert {r["Status"] for r in pr2_chain_cap.rows} == {"NEW"}
 
 
@@ -927,7 +948,7 @@ PR2R_NAMES = ("forms", "truncation", "reissue-mark", "reissue-no-mark", "trees",
 PR2R_THREATS_MD = PR2R_NAMES[6:]
 PR2R_PROVENANCE = PR2R_NAMES[:4]
 PR2R_ROSTER_FILE = HERE.parents[1] / ".claude" / "skills" / "tachi-shared" / "references" / "agent-roster-shared.md"
-PR2R_T148 = ("5e57b76ca860f7d43f3121ac", 14, 471020)  # the digest, file count and size of chain-cap/ and id-reuse/; see the FR-24 ledger
+PR2R_T148 = ("5bffbc9f83498740eab8e4a1", 14, 463448)  # the digest, file count and size of chain-cap/ and id-reuse/; see the FR-24 ledger
 PR2R_BUILD = "run/tachi-build/"
 PR2R_KEY_OF_PREFIX = {"S": "S", "T": "T", "R": "R", "I": "I", "D": "D", "E": "E", "AG": "AG", "AGP": "AG", "TE": "AG", "LLM": "LLM", "OI": "LLM", "MI": "LLM"}
 PR2R_KEY_ORDER = ("S", "T", "R", "I", "D", "E", "AG", "LLM")
@@ -1179,15 +1200,15 @@ def test_pr2r_every_record_brief_and_table_passes_its_validator_and_agrees_with_
 
 @pytest.mark.parametrize("name", PR2R_PROVENANCE)
 def test_pr2r_the_phase_1_inventory_agrees_with_the_threat_model(pr2r_runs, committed, name):
-    """Section 1's components, with their layers, are the inventory's: the dispatch table and the chain script read the one, the check the other."""
+    """Section 1's components and Section 2's zones, with their trust labels, are the inventory's. The layers are Section 1's alone."""
     ns = pr2r_runs[name]
     rows = {row["Component"]: row for row in table_after(ns.threats, "### Components")}
     assert set(rows) == {c["name"] for c in ns.inventory["components"]}
     for component in ns.inventory["components"]:
         row = rows[component["name"]]
-        assert row["Type"] == component["dfd_type"] and row["MAESTRO Layer"].startswith(component["maestro_layer"] + " ")
-    zones = {row["Zone"]: [c.strip() for c in row["Components"].split(",")] for row in table_after(ns.threats, "### Trust Zones")}
-    assert zones == {zone["name"]: zone["components"] for zone in ns.inventory["trust_zones"]}
+        assert row["Type"] == component["dfd_type"] and "maestro_layer" not in component and re.match(r"L[1-7] ", row["MAESTRO Layer"])
+    zones = {row["Zone"]: (row["Trust Level"], [c.strip() for c in row["Components"].split(",")]) for row in table_after(ns.threats, "### Trust Zones")}
+    assert zones == {zone["name"]: (zone["trust_level"], zone["components"]) for zone in ns.inventory["trust_zones"]}
 
 
 # --------------------------------------------------------------------------- provenance (FR-N4.5, FR-N4.6, P-11)
@@ -1214,7 +1235,7 @@ def test_pr2r_the_planned_set_and_the_lineages_follow_the_rules_of_item_o_alpha(
 
 
 @pytest.mark.parametrize("name", PR2R_PROVENANCE)
-def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_disposition_has_a_target(pr2r_runs, pr2r_docs, name):
+def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_disposition_has_a_target(committed, pr2_parsers, pr2r_runs, pr2r_docs, name):
     ns, expected = pr2r_runs[name], pr2r_docs[name]["provenance"]
     roster = pr2r_roster()
     verdict = pr2r_classify(ns, roster)
@@ -1242,7 +1263,13 @@ def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_dispositi
                 counts["folded"] += 1
             elif local != finding_id:
                 counts["renumbered"] += 1
-    assert counts == {k: v for k, v in expected["counts"].items() if k != "reused-id"}
+    likelihood = {k: v for k, v in expected["counts"].items() if k.startswith("likelihood_")}
+    text = pr2r_text(committed, name, "run/threats.md")
+    rated = [("new" if row["Status"] == "NEW" else "carried", row["Likelihood"].lower())  # the eight category tables, AGP- left out (pr2 section 8)
+             for key, heading in PR2R_TABLE_OF.items() if key != "actions" for row in pr2_parsers.parse_markdown_table(text, heading)
+             if not row["ID"].startswith("AGP-")]
+    assert likelihood == {"likelihood_%s_%s" % (o, x): rated.count((o, x)) for o in ("new", "carried") for x in ("high", "medium", "low")}
+    assert counts == {k: v for k, v in expected["counts"].items() if k != "reused-id" and k not in likelihood}
 
 
 # --------------------------------------------------------------------------- the scenarios' own content
@@ -1690,7 +1717,12 @@ def test_pr2r_the_threats_md_plan_pins_the_manifest_and_the_baseline_pointer_wit
     baseline_bytes = committed[pr2r_path(name, "baseline/threats.md")]
     legacy = name == "threats-md-legacy"
     assert gen.PR2R_THREATS_MD_BASELINE_INPUT == "baseline_threats"
-    assert set(plan["inputs"]) == ({"sections"} if legacy else {"sections", "baseline_threats"}), "an unreadable baseline is not pinned"
+    pinned = {"layers": "phase1/layers.json", "inventory": "phase1/inventory.json", "agp_plan": "phase1/agp.json",
+              "reassess_plan": "reassess/plan.json", "reassess_checked": "reassess/checked.json"}
+    assert set(plan["inputs"]) == {"sections", *pinned} | (set() if legacy else {"baseline_threats"}), "an unreadable baseline is not pinned"
+    for key, filename in pinned.items():
+        held = committed[pr2r_path(name, "run/tachi-build/" + filename)]
+        assert plan["inputs"][key] == {"path": out + "/.tachi-build/" + filename, "sha256": pr2r_sha(held), "bytes": len(held)}
     assert plan["inputs"]["sections"] == {"path": out + "/.tachi-build/sections.json", "sha256": pr2r_sha(manifest_bytes), "bytes": len(manifest_bytes)}
     # S1P-A147: the plan's refs hold the pointer that baseline.source names, and the baseline file's digest is in inputs
     assert t.manifest["frontmatter"]["baseline"]["source"] == "baseline/threats.md"
@@ -1701,6 +1733,48 @@ def test_pr2r_the_threats_md_plan_pins_the_manifest_and_the_baseline_pointer_wit
     expected = pr2r_docs[name]["threats_md"]
     assert expected["plan_digest"] == pr2r_sha(t.stage.plan_bytes) and expected["legacy_baseline"] == (name == "threats-md-legacy")
     assert expected["baseline_pointer"] == gen.PR2R_THREATS_MD_POINTER and expected["baseline_input"] == gen.PR2R_THREATS_MD_BASELINE_INPUT
+
+
+@pytest.mark.parametrize("name", PR2R_PROVENANCE)
+def test_pr2r_the_check_gives_each_provenance_scenario_the_result_that_its_outcomes_file_states(tmp_path, monkeypatch, capsys, name):
+    dest = tmp_path / name
+    gen.materialize(name, str(dest))
+    wanted = json.loads((dest / "expected-outcomes.json").read_text(encoding="utf-8"))["provenance"]["check"]
+    stage = _load_hyphenated_script("tachi_stage_for_t087", "tachi-stage.py")
+    check = _load_hyphenated_script("check_threat_model_for_t087", "check-threat-model.py")
+    monkeypatch.chdir(dest)  # the baseline is held to the working directory
+    assert stage.main(["plan", "--stage", "threat-model", "--out", str(dest / "run"), "--date", "2026-11-23"]) == 0
+    plan_id = json.loads(capsys.readouterr().out)["plan_id"]
+    baseline = dest / "baseline" / "threats.md"
+    argv = ["--run-dir", str(dest / "run"), "--plan", plan_id] + (["--baseline", str(baseline)] if baseline.exists() else ["--no-baseline"])
+    assert check.main(argv) == wanted["exit_code"]
+    printed = json.loads(capsys.readouterr().out)
+    assert [warning["code"] for warning in printed["warnings"]] == wanted["warnings"] and printed["error"] is None
+    if baseline.exists():  # the pass's state and lines are the two architecture copies', and what it calls removed is what this run no longer holds
+        import tachi_scoring_rules
+        passed = json.loads((dest / "run" / ".tachi-build" / "reassess" / "plan.json").read_text(encoding="utf-8"))
+        tachi_parts.validate_reassess_plan(passed)
+        copies = [(folder / "architecture.md").read_text(encoding="utf-8") for folder in (dest / "run", dest / "baseline")]
+        change = tachi_scoring_rules.architecture_change(copies[0], copies[1], passed["removed"])
+        assert (passed["facts"]["state"], passed["facts"]["changed_lines"]) == (change.state, list(change.changed_lines))
+        assert all(component in copies[1] and component not in copies[0] for component in passed["removed"]), "pr2 section 5: removed"
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_the_pass_files_give_an_outcome_to_each_finding_that_the_baseline_held_and_agree_with_the_parts(committed, name):
+    canon = tachi_parts.canonical_finding_id
+    t = pr2r_tmd(committed, name)
+    plan = tachi_parts.validate_reassess_plan(pr2r_json(committed, name, "run/tachi-build/reassess/plan.json"))
+    checked = tachi_parts.validate_reassess_checked(pr2r_json(committed, name, "run/tachi-build/reassess/checked.json"))
+    assert plan["baseline_sha256"] == checked["baseline_sha256"] == pr2r_sha(committed[pr2r_path(name, "baseline/threats.md")])
+    status = {canon(item["finding_id"]): item["status"] for _, inp, part in t.batches if inp["units"][0]["section"] == "actions" for item in part["items"]}
+    outcomes = {finding_id: entry["outcome"] for finding_id, entry in checked["outcomes"].items()}
+    resolved = {finding_id for finding_id, outcome in outcomes.items() if outcome == "resolved:verdict"}
+    assert resolved == {canon(finding_id) for finding_id in t.manifest["resolved"]}
+    assert {finding_id: "UPDATED" if outcome == "updated" else "UNCHANGED" for finding_id, outcome in outcomes.items() if finding_id not in resolved} == {
+        finding_id: found for finding_id, found in status.items() if found != "NEW"}
+    assert {c["finding_id"] for c in plan["candidates"]} == resolved | {finding_id for finding_id, outcome in outcomes.items() if outcome == "updated"}
+    assert "UPDATED" in status.values(), "the scenario holds an updated finding"
 
 
 @pytest.mark.parametrize("name", PR2R_THREATS_MD)
@@ -1739,10 +1813,10 @@ def test_pr2r_an_unchanged_item_is_the_reference_form_against_a_readable_baselin
         for item in part["items"]:
             finding_id = item["finding_id"]
             if section == "resolved":
-                assert set(item) == set(tachi_parts.THREATS_MD_BY_KEY[section].keys)
+                assert set(item) == set(tachi_parts.item_keys(tachi_parts.THREATS_MD_BY_KEY[section]))
                 continue
             assert item["status"] == status[finding_id]
-            keys = set(tachi_parts.THREATS_MD_BY_KEY[section].keys)
+            keys = set(tachi_parts.item_keys(tachi_parts.THREATS_MD_BY_KEY[section]))
             if item["status"] != "UNCHANGED":  # NEW and UPDATED are full
                 assert set(item) == keys
             elif legacy:  # a baseline the planner can't read from: the full form from the start
@@ -1801,6 +1875,8 @@ def test_pr2r_the_shipped_planner_writes_the_committed_threats_md_plan_for_a_mat
     run = dest / "run"
     shutil.rmtree(run / ".tachi-build" / "threats-md")  # the planner writes its own plan, batch inputs and pointer
     stage = _load_hyphenated_script("tachi_stage_for_t169", "tachi-stage.py")
+    # The fixture's AGP- plan is the run's own AGP- rows, not the rules' templates, so the plan can't make it again (pr2 §7a, ruling 60).
+    monkeypatch.setattr(stage, "_hold_to_derivation", lambda *_args: None)
     monkeypatch.chdir(dest)
     assert stage.main(["plan", "--stage", "threats-md", "--out", str(run), "--date", "2026-11-23"]) == 0
     planned_dir = next(path for path in (run / ".tachi-build" / "threats-md").iterdir() if path.is_dir())
@@ -1811,6 +1887,36 @@ def test_pr2r_the_shipped_planner_writes_the_committed_threats_md_plan_for_a_mat
         assert shape(plan[key]) == ours.plan[key], key  # the inputs' digests and sizes hold too: the manifest and the baseline name no root
     assert [(b["finding_ids"], b["parent"], b["attempt"]) for b in plan["batches"]] == [(b["finding_ids"], b["parent"], b["attempt"]) for b in ours.plan["batches"]]
     assert plan["retry_budget"] == ours.plan["retry_budget"]
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_the_threats_md_phase1_files_match_what_the_layers_command_writes(tmp_path, monkeypatch, name):
+    """layers.json is what `tachi-stage.py layers` writes over the inventory and the baseline. The AGP- plan is the run's own AGP- rows, not the
+    rules' templates, so only its baseline digest, state and the validator hold it to the command."""
+    dest = tmp_path / name
+    gen.materialize(name, str(dest))
+    phase1 = dest / "run" / ".tachi-build" / "phase1"
+    ours = {f: json.loads((phase1 / f).read_text(encoding="utf-8")) for f in ("layers.json", "agp.json")}
+    stage = _load_hyphenated_script("tachi_stage_for_t088b", "tachi-stage.py")
+    monkeypatch.chdir(dest)  # the baseline is held to the working directory
+    assert stage.main(["layers", "--out", str(dest / "run"), "--baseline", str(dest / "baseline" / "threats.md")]) == 0
+    written = {f: json.loads((phase1 / f).read_text(encoding="utf-8")) for f in ours}
+    assert ours["layers.json"] == written["layers.json"]
+    assert tachi_parts.validate_agp_plan(ours["agp.json"])
+    assert {k: ours["agp.json"][k] for k in ("baseline_sha256", "facts", "kept", "resolved")} == {
+        k: written["agp.json"][k] for k in ("baseline_sha256", "facts", "kept", "resolved")}
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_the_joiner_takes_the_threats_md_scenario(tmp_path, monkeypatch, name):
+    dest = tmp_path / name
+    gen.materialize(name, str(dest))
+    info = json.loads((dest / "expected-outcomes.json").read_text(encoding="utf-8"))["threats_md"]
+    plan = dest / "run" / ".tachi-build" / "threats-md" / info["plan_id"] / "plan.json"
+    joiner = _load_hyphenated_script("join_threats_md_for_t088b", "join-threats-md.py")
+    monkeypatch.chdir(dest)
+    assert joiner.main(["--out", str(dest / "run"), "--plan", info["plan_id"], "--plan-digest", pr2r_sha(plan.read_bytes())]) == 0
+    assert "## 4b. Findings by Agentic Pattern" in (dest / "run" / "threats.md").read_text(encoding="utf-8")
 
 
 def test_pr2r_the_report_fixtures_tree_paths_name_a_committed_tree_for_each_critical_and_high_unit(committed):
@@ -2832,3 +2938,125 @@ def test_the_base_set_is_byte_for_byte_what_t021_and_the_gated_subset_were_taken
         outer.update(path.encode("utf-8") + b"\0" + hashlib.sha256(committed[path]).digest())
         total += len(committed[path])
     assert (outer.hexdigest()[:24], len(entries), total) == (BASE_SET_DIGEST, 212, 5387654)
+
+
+# =========================================================================== arch-change (Feature 488, T061; pr2 section 5)
+# The re-assessment case. expected-outcomes.json is declared by the generator from the contract; these tests work the same facts out from the
+# committed files, so a seeded change that doesn't do what it says fails here and not in T062's tests.
+AC = "arch-change"
+AC_SCORES_SHA256 = "0f113082fff2b0994eb315157f930f40a6c24852fcac981ef5e5b6b32c2206e1"  # the capture from v4.48.8; it moves only when the baseline is scored again
+
+
+def ac_text(committed: dict, rel: str) -> str:
+    return committed["%s/%s" % (AC, rel)].decode("utf-8")
+
+
+@pytest.fixture(scope="module")
+def ac(committed) -> types.SimpleNamespace:
+    import tachi_parsers  # noqa: E402  -- the shipped readers
+    import tachi_parts  # noqa: E402
+    import tachi_scoring_rules as rules  # noqa: E402
+
+    threats = ac_text(committed, "baseline/threats.md")
+    inventory = json.loads(ac_text(committed, "run/tachi-build/phase1/inventory.json"))
+    before = {row["Component"]: row for row in tachi_parsers.parse_markdown_table(threats, section_header="### Components")}
+    rows = tachi_parts.baseline_rows(tachi_parsers, threats.encode("utf-8"))["actions"]
+    doc = json.loads(ac_text(committed, "expected-outcomes.json"))
+    names = [c["name"] for c in inventory["components"]] + list(before)
+    change = rules.architecture_change(ac_text(committed, "run/architecture.md"), ac_text(committed, "baseline/architecture.md"), names)
+    return types.SimpleNamespace(threats=threats, inventory=inventory, before=before, rows=rows, doc=doc, change=change, rules=rules,
+                                 parsers=tachi_parsers, parts=tachi_parts)
+
+
+def test_ac_the_baseline_is_readable_and_v4_48_8_scored_it(committed, ac, tmp_path):
+    reference = ac.parsers.parse_reference_set(ac.threats)
+    assert reference["form"] == "table" and not reference["lacking"] and len(ac.rows) == len(reference["open"]) == 30
+    captured = committed[AC + "/baseline/risk-scores.md"]
+    assert hashlib.sha256(captured).hexdigest() == AC_SCORES_SHA256
+    stamp = ac.parts.read_stamp(captured.decode("utf-8"))
+    assert stamp["version"] == "4.48.8" and stamp["renderer"] == "render-risk-scores.py"
+    path = tmp_path / "risk-scores.md"
+    path.write_bytes(captured)
+    scores = ac.rules.read_baseline_scores(path)
+    assert set(scores.rows) == set(ac.rows) and not scores.issues
+
+
+def test_ac_the_changed_lines_are_the_seeded_ones(ac):
+    run = ac.doc["run"]
+    assert ac.change.state == run["state"] and list(ac.change.changed_lines) == run["changed_lines"]
+    assert [n for n in ac.change.changed_lines if n not in ac.change.named] == run["unnamed_lines"]
+    seeded = [n for change in ac.doc["changes"] for n in change["lines"]]
+    assert len(seeded) == len(set(seeded)) and set(seeded) == set(run["changed_lines"]), "every changed line belongs to one seeded change"
+
+
+def test_ac_each_outcome_follows_from_the_files(ac):
+    renamed = {row["from"]: row["to"] for row in ac.doc["renames"]}
+    now = {c["name"]: c for c in ac.inventory["components"]}
+    level = ac.rules.resolve_trust_label
+    zone_now = {name: level(z["trust_level"]).level for z in ac.inventory["trust_zones"] for name in z["components"]}
+    scope = ac.parsers.parse_scope_data(ac.threats)
+    zone_before = {name.strip(): level(row["trust-level"]).level for row in scope["trust_boundaries"] for name in row["components"].split(",")}
+    moved = [{"source": renamed.get(f["source"], f["source"]), "destination": renamed.get(f["destination"], f["destination"])}
+             for f in scope["data_flows"]]
+    near_before, near_now = ac.rules.flow_neighbours(moved), ac.rules.flow_neighbours(ac.inventory["data_flows"])
+    named = {ac.rules.name_key(name) for found in ac.change.named.values() for name in found}
+
+    why = {}
+    for name, row in ac.before.items():
+        new = renamed.get(name, name)
+        if new not in now:
+            continue
+        key = ac.rules.name_key(new)
+        tests = (("name-in-changed-line", bool(named & {key, ac.rules.name_key(name)})),
+                 ("type", ac.rules.name_key(row["Type"]) != ac.rules.name_key(now[new]["dfd_type"])),
+                 ("trust-level", zone_before.get(name) != zone_now.get(new)),
+                 ("flow-neighbours", near_before.get(key) != near_now.get(key)))
+        why[name] = next((label for label, holds in tests if holds), None)
+    candidates, gone = ac.doc["candidates"], set(ac.doc["component_removed"])
+    for finding_id, row in ac.rows.items():
+        name = row["component"]
+        if finding_id.startswith("AGP-"):
+            assert finding_id not in candidates
+        elif name in ac.doc["removed"]:
+            assert finding_id in gone and finding_id not in candidates
+        else:
+            assert why[name] == (candidates[finding_id]["why"] if finding_id in candidates else None), finding_id
+            assert (finding_id in candidates) != (finding_id in ac.doc["not_candidates"]), finding_id
+            if finding_id in candidates:
+                assert candidates[finding_id]["component"] == renamed.get(name, name)
+                assert set(candidates[finding_id]["lines"]) <= set(ac.change.changed_lines)
+    # ruling 14: removed means the baseline's copy names it and this run's doesn't
+    copies = [ac.rules.architecture_change((FIXTURE / AC / side / "architecture.md").read_text(encoding="utf-8"), "", list(ac.before)).named
+              for side in ("baseline", "run")]
+    held_before, held_now = ({name for found in copy.values() for name in found} for copy in copies)
+    assert ac.doc["removed"] == sorted(name for name in ac.before if name not in now and name not in renamed)
+    assert set(ac.doc["removed"]) <= held_before - held_now
+
+
+def test_ac_the_agp_outcomes_are_the_modules(ac):
+    import tachi_maestro_rules as maestro  # noqa: E402
+
+    components = [maestro.Component(c["name"], c["dfd_type"], c["description"]) for c in ac.inventory["components"]]
+    flows = [maestro.Flow(**flow) for flow in ac.inventory["data_flows"]]
+    carried = [(finding_id, row["pattern"]) for finding_id, row in ac.rows.items() if finding_id.startswith("AGP-")]
+    plan = maestro.generate_agp(maestro.multi_agent(components, flows), maestro.Architecture(components, flows),
+                                maestro.BaselineAgp(carried, 3, ac.doc["run"]["state"]))
+    assert {"new": [n["id"] for n in plan.new], "kept": plan.kept, "resolved": plan.resolved} == ac.doc["agp"]
+
+
+def test_ac_phase_2_is_complete_in_a_materialized_copy(tmp_path):
+    import tachi_parts  # noqa: E402
+
+    dest = tmp_path / "arch"
+    written = gen.materialize(AC, str(dest))
+    out, build = str(dest / "run"), "run/.tachi-build"
+    tachi_parts.read_document(str(dest / build / "phase1" / "inventory.json"), out, tachi_parts.INVENTORY_SCHEMA)
+    table = tachi_parts.read_document(str(dest / build / "phase1" / "dispatch.json"), out, tachi_parts.DISPATCH_TABLE_SCHEMA)
+    briefs = sorted(rel.rsplit("/", 1)[1] for rel in written if rel.startswith(build + "/briefs/"))
+    assert briefs == sorted(rel.rsplit("/", 1)[1] for rel in written if rel.startswith(build + "/records/")) and briefs
+    records = [tachi_parts.read_document(str(dest / build / "records" / name), out, tachi_parts.DISPATCH_RECORD_SCHEMA) for name in briefs]
+    for name in briefs:
+        tachi_parts.read_document(str(dest / build / "briefs" / name), out, tachi_parts.BRIEF_SCHEMA)
+    assert {r["agent_type"] for r in records} >= {"tachi-spoofing", "tachi-tampering", "tachi-agent-autonomy", "tachi-prompt-injection"}
+    assert {row["component"] for row in table["rows"]} == {name for r in records for name in r["scope"]["components"]}
+    assert not (dest / build / "reassess").exists()

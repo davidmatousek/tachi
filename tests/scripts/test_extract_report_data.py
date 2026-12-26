@@ -1611,3 +1611,26 @@ def test_render_mermaid_to_png_completes_with_crafted_entry_in_list(tmp_path):
     assert written == [], (
         f"Expected no files written to attack-trees/ for a rejected id, got {written!r}"
     )
+
+
+# ---- F-488 (T056): a finding's layer is its component's (FR-19, pr2 §6) -------------------------------------------
+
+_STALE_ROW = "\n".join([
+    "## 1. System Overview", "", "### Components", "",
+    "%s", "%s", "%s", "",
+    "## 4. AI Threat Tables", "", "### 4.1 Agentic Threats (AG)", "",
+    "| ID | Component | MAESTRO Layer | Threat | Risk Level |", "|---|---|---|---|---|",
+    "| AGP-01 | Gateway | L1 \u2014 Foundation Model | A threat. | High |", ""])
+
+
+def _stale_row_model(with_column):
+    """A finding whose row says L1 and whose component Section 1 puts on L4, or says nothing about when ``with_column`` is false."""
+    if with_column:
+        return _STALE_ROW % ("| Component | Type | MAESTRO Layer |", "|---|---|---|", "| Gateway | Process | L4 \u2014 Deployment Infrastructure |")
+    return _STALE_ROW % ("| Component | Type |", "|---|---|", "| Gateway | Process |")
+
+
+@pytest.mark.parametrize("with_column,layer_id", [(True, "L4"), (False, "L1")], ids=["section-1-column", "no-column"])
+def test_maestro_data_takes_a_findings_layer_from_its_component_when_section_1_has_the_column(with_column, layer_id):
+    groups = _load_extract_module().parse_maestro_data(_stale_row_model(with_column))["maestro_findings_by_layer"]
+    assert [(group["layer_id"], [finding["id"] for finding in group["findings"]]) for group in groups] == [(layer_id, ["AGP-01"])]

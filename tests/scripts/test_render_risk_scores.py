@@ -3742,6 +3742,8 @@ THREATS_MD_FIELDS = (  # (finding, the field the message names, the table's head
 @pytest.mark.parametrize("finding_id,field,title,column,cell", THREATS_MD_FIELDS, ids=["%s-%s" % case[:2] for case in THREATS_MD_FIELDS])
 def test_refusal_a_forbidden_character_in_a_threats_md_field_is_refused_naming_the_finding_and_the_field(stage, renderer, tmp_path, finding_id, field, title, column, cell):
     text = edit_table_cell(make_threats_md(), title, finding_id, column, cell.format(RLO))
+    if field == "layer":   # read only when Section 1 has no layer column (FR-19); with one, SCOPE_CELLS' a-component-layer is the case
+        text = drop_column(text, "### Components", "MAESTRO Layer")
     project = Project(stage, renderer, tmp_path, threats_text=text)
     project.earlier()
     project.prepare()
@@ -5083,19 +5085,24 @@ def test_v48_a_finding_takes_its_layer_from_its_own_row_and_one_with_no_row_is_u
     assert results["AGP-01"]["properties"]["maestro-layer"] == COMPONENTS["vector-store"][1], "a row of a bold-labelled sub-table"
 
 
-def test_v48_section_7s_cell_comes_first_then_the_findings_own_row_then_its_components_layer(stage, renderer, tmp_path):
-    """S-2's Section 7 cell is set, so a differing row of its own is not asked. S-10's cell is blank, so its row comes ahead of its component's Section 1
-    layer. T-1's cell is blank and it has no row, so its component's layer stands, as it did before the rows were read."""
+@pytest.mark.parametrize("with_column", [True, False], ids=["section-1-column", "no-column"])
+def test_v48_a_findings_layer_is_its_components_else_section_7s_cell_then_its_own_row(stage, renderer, tmp_path, with_column):
+    """FR-19, pr2 §6: with Section 1's layer column, each finding takes its component's layer, whatever its own cells say. Without it
+    (FR-19.1), S-2's Section 7 cell is set, so a differing row of its own is not asked; S-10's cell is blank, so its row stands; T-1's
+    cell is blank and it has no row, so it is Unclassified."""
     other_row, other_cell = "L5 " + DASH + " Evaluation and Observability", "L1 " + DASH + " Foundation Model"
     text = edit_table_cell(make_threats_md(), "## 7. Recommended Actions", "S-10", "MAESTRO Layer", "")
     text = edit_table_cell(text, "## 7. Recommended Actions", "T-1", "MAESTRO Layer", "")
     text = edit_table_cell(text, "## 7. Recommended Actions", "E-3", "MAESTRO Layer", other_cell)
+    if not with_column:
+        text = drop_column(text, "### Components", "MAESTRO Layer")
     rows = "\n".join(["### 3.1 Spoofing (S)", ""] + V48_HEAD + [v48_row("S-2", layer=other_row), v48_row("S-10", layer=other_row), v48_row("E-3", layer=other_row), ""])
     project = Project(stage, renderer, tmp_path, threats_text=text.replace("## 6. Risk Summary", rows + "\n## 6. Risk Summary", 1))
     res = project.run()
     assert res.code in (0, 5), res.describe()
     results = results_by_id(project.sarif)
-    wanted = {"S-2": COMPONENTS["edge-gateway"][1], "S-10": other_row, "T-1": COMPONENTS["auth-broker"][1], "E-3": other_cell}
+    of_component = {finding_id: COMPONENTS[by_id(finding_id)["component"]][1] for finding_id in ("S-2", "S-10", "T-1", "E-3")}
+    wanted = of_component if with_column else {"S-2": COMPONENTS["edge-gateway"][1], "S-10": other_row, "T-1": "Unclassified", "E-3": other_cell}
     for finding_id, layer in wanted.items():
         assert results[finding_id]["properties"]["maestro-layer"] == layer == layer_of_line(project.md, finding_id), finding_id
 

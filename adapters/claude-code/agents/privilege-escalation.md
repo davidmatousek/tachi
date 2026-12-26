@@ -94,7 +94,7 @@ Each finding produced by this agent conforms to `../../../schemas/finding.yaml` 
 | `category` | Always `privilege-escalation` | `privilege-escalation` |
 | `component` | Name of the Process under analysis | `MCP Tool Server` |
 | `threat` | Specific privilege escalation threat description — what privilege is gained, how, and what boundary is violated | `Authenticated user invokes administrative tool endpoints on the MCP Tool Server by manipulating the tool_name parameter because the server does not enforce role-based access control on tool dispatch, allowing standard users to execute privileged operations such as configuration changes and data exports` |
-| `likelihood` | Assessed using OWASP factors: attacker skill level (often low for IDOR), tool availability, access surface | `HIGH` |
+| `likelihood` | Rated by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md` | `HIGH` |
 | `impact` | Assessed using OWASP factors: scope of unauthorized access gained, data sensitivity exposed, system control obtained | `HIGH` |
 | `risk_level` | Computed from OWASP 3x3 matrix (likelihood x impact) | `Critical` |
 | `mitigation` | Actionable countermeasure — specific access control enforcement, authorization pattern, or boundary check | `Implement RBAC policy on the MCP Tool Server that maps each tool endpoint to a required permission set; validate caller role against the tool permission manifest before dispatch; reject unauthorized tool invocations with 403 and log the attempt with caller identity and requested tool` |

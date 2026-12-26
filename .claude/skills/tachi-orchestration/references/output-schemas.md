@@ -104,8 +104,8 @@ When baseline-aware, an additional Status column is included after ID:
 
 - **ID**: Pattern `{S|T|R|I|D|E}-{N}` where N is a sequential integer starting at 1 within each category.
 - **Component**: The target component name from the architecture input.
-- **MAESTRO Layer**: The CSA MAESTRO architectural layer classification inherited from the component's Phase 1 classification (e.g., "L3 — Agent Framework"). Defaults to "Unclassified" if the component matched no layer keywords.
-- **Agentic Pattern**: The canonical CSA MAESTRO cross-cutting agentic threat pattern assigned during Phase 3.6 pattern synthesis (Feature 142). One of eight enum values: `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`, `none` (sentinel — finding does not map to any canonical pattern), or `multiple` (finding exemplifies two or more patterns equally; rare). Default: `none`. Introduced in schema version 1.4 (Feature 142). See [ADR-026](../../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the classification mechanism and [`maestro-agentic-patterns-shared.md`](../../tachi-shared/references/maestro-agentic-patterns-shared.md) for the canonical definitions and classification rule table. The column always renders for consistent table shape across architectures; `none` values display as `—` (em dash) per FR-009.
+- **MAESTRO Layer**: The CSA MAESTRO architectural layer of the finding's component (e.g., "L3 — Agent Framework"), or "Unclassified" if the component matched no layer keywords. Code assigns it (`tachi-stage.py layers`) and the joiner writes it; no part holds it.
+- **Agentic Pattern**: The canonical CSA MAESTRO cross-cutting agentic threat pattern (Feature 142), which the joiner assigns by the rules in `scripts/tachi_maestro_rules.py`; no part holds it. One of eight enum values: `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`, `none` (sentinel — finding does not map to any canonical pattern), or `multiple` (finding exemplifies two or more patterns equally; rare). Default: `none`. Introduced in schema version 1.4 (Feature 142). See [ADR-026](../../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the classification mechanism and [`maestro-agentic-patterns-shared.md`](../../tachi-shared/references/maestro-agentic-patterns-shared.md) for the canonical definitions and classification rule table. The column always renders for consistent table shape across architectures; `none` values display as `—` (em dash) per FR-009.
 - **Threat**: Description of the identified threat.
 - **Likelihood**: One of `LOW`, `MEDIUM`, `HIGH`.
 - **Impact**: One of `LOW`, `MEDIUM`, `HIGH`.
@@ -151,8 +151,8 @@ When baseline-aware, an additional Status column is included after ID:
 | ID | Status | Component | MAESTRO Layer | Agentic Pattern | Threat | OWASP Reference | Likelihood | Impact | Risk Level | Mitigation |
 |----|--------|-----------|---------------|-----------------|--------|------------------|------------|--------|------------|------------|
 
-- **MAESTRO Layer**: The CSA MAESTRO architectural layer classification inherited from the component's Phase 1 classification. Same field as in STRIDE tables.
-- **Agentic Pattern**: The canonical CSA MAESTRO cross-cutting agentic threat pattern assigned during Phase 3.6 pattern synthesis (Feature 142). Same field as in STRIDE tables (see Section 3 for the full enum value list and semantics). Column always renders; `none` values display as `—`. Introduced in schema version 1.4.
+- **MAESTRO Layer**: The CSA MAESTRO architectural layer of the finding's component, written by the joiner. Same field as in STRIDE tables.
+- **Agentic Pattern**: The canonical CSA MAESTRO cross-cutting agentic threat pattern, assigned by the joiner. Same field as in STRIDE tables (see Section 3 for the full enum value list and semantics). Column always renders; `none` values display as `—`. Introduced in schema version 1.4.
 - **OWASP Reference**: The applicable OWASP identifier (e.g., `ASI-01`, `MCP-03`, `OWASP LLM01:2026`).
 
 **5-agent-to-2-table mapping**:
@@ -172,7 +172,7 @@ Conditional section introduced in Feature 142 (schema version 1.4) that groups f
 
 **Position**: Rendered AFTER Section 4a (intra-component correlation) and BEFORE Section 5 (Coverage Matrix). This pattern-grouping section owns the `## 4b.` heading permanently. The baseline-aware Resolved Findings artifact (a separate section, unrelated to pattern grouping) is `## 4c.` — renumbered specifically to avoid colliding with this section (FR-K12.5); the resolved-findings parser also accepts the legacy `## 4b.` spelling for backward compatibility (FR-K12.4). The two "Section 4b" meanings are never the same section.
 
-**Conditional rendering**: This section is rendered ONLY when the `has-agentic-patterns` boolean is `true` (i.e., at least one finding has `agentic_pattern` value other than `none` after Phase 3.6 synthesis). The section is **suppressed entirely** — including its header — when all findings have `agentic_pattern: none`. This preserves backward compatibility for single-agent architectures where the multi-agent gate predicate (FR-006) evaluates to `false`.
+**Conditional rendering**: The joiner writes this section, and ONLY when the `has-agentic-patterns` boolean is `true` (i.e., at least one open finding has an `agentic_pattern` value other than `none`). The section is **suppressed entirely** — including its header — when all findings have `agentic_pattern: none`. This preserves backward compatibility for single-agent architectures where the multi-agent gate predicate (FR-006) evaluates to `false`.
 
 **Grouping table**: Lists each canonical pattern present in the finding set, with finding count and finding IDs.
 
@@ -238,7 +238,7 @@ A subsection within the Risk Summary showing finding counts and highest severity
 
 - **Completeness**: Always include all 7 canonical MAESTRO layers (L1–L7) as rows, regardless of finding count. No canonical layer is ever omitted from the table.
 - **Ordering**: Rows are ordered in canonical layer order (L1→L7), then the conditional "Unclassified" row last. (This replaces the former severity-descending order.)
-- **Three-state Highest-Severity contract**: the cell carries exactly one of three states, decided by the orchestrator from the Phase 1 component→layer set (the carried token is the **sole applicability authority** — FR-001/FR-002/FR-007; downstream extractors inherit it, never re-derive):
+- **Three-state Highest-Severity contract**: the cell carries exactly one of three states, which the joiner decides from the component layers in `phase1/layers.json` (the carried token is the **sole applicability authority** — FR-001/FR-002/FR-007; downstream extractors inherit it, never re-derive):
 
   | State | Precondition | Finding Count | Highest Severity cell |
   |-------|--------------|---------------|-----------------------|
@@ -365,13 +365,15 @@ Before finalizing the output document, run the following validation checklist ag
 
 ### Phase 3.6 Outputs (conditional on multi-agent gate predicate + pattern synthesis)
 
-- [ ] Every finding in the IR has an `agentic_pattern` field populated after Phase 3.6 synthesis (one of 8 enum values: `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`, `none`, `multiple`). Findings without pattern relevance have `agentic_pattern: none` (sentinel); missing/null values are not permitted.
-- [ ] Multi-agent gate predicate (FR-006) evaluated exactly once per architecture; when all three conditions (a)/(b)/(c) evaluate to `false`, every finding receives `agentic_pattern: none` and no net-new `AGP-NN` findings are generated.
+Code runs the pattern rules (`scripts/tachi_maestro_rules.py`): you assign no pattern and generate no finding. These rows hold of the joined file.
+
+- [ ] Every finding has one `agentic_pattern` value (one of 8 enum values: `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`, `none`, `multiple`). Findings without pattern relevance have `agentic_pattern: none` (sentinel), shown as `—`.
+- [ ] When the multi-agent test (FR-006) fails, no net-new `AGP-NN` finding is generated.
 - [ ] Net-new pattern findings (when generated) use ID prefix `AGP-` with sequential numbering (e.g., `AGP-01`, `AGP-02`) — distinct from the `S|T|R|I|D|E|AG|LLM` detection-tier prefixes and aligned with the extended `finding.yaml` `id.pattern` regex.
 - [ ] Section 4b (Findings by Agentic Pattern) is present when `has-agentic-patterns: true` (at least one finding has non-`none` pattern). Section contains the Pattern / Count / Findings grouping table with rows ordered by count descending then canonical pattern enum order. Section is omitted entirely (header and table) when `has-agentic-patterns: false`.
 - [ ] SARIF output propagates `maestro-pattern:<pattern_name>` tags on `result.properties.tags` for findings with non-`none` `agentic_pattern`, matching the existing `maestro-layer:<L#>` lowercase / colon-separator convention. Findings with `agentic_pattern: none` do NOT receive a `maestro-pattern:` tag.
 - [ ] `attack-chains.md` artifact is NOT modified by Phase 3.6 (FR-008 independence invariant — pattern data placement is confined to the finding IR and threats.md only).
-- [ ] `has-agentic-patterns` boolean is set for downstream consumption — consumed by the threat-report agent (conditional Agentic Pattern Analysis section gating), the threats.md output template (conditional Section 4b rendering), and the security-report PDF extraction pipeline (`extract-report-data.py` conditional pattern data emission). The boolean is defined as `true` iff at least one finding has `agentic_pattern != 'none'` after Phase 3.6 synthesis completes; propagates through `parse_threats_findings()` / `detect_artifacts()` in `scripts/tachi_parsers.py` mirroring the `has-attack-chains` propagation path from Feature 141.
+- [ ] `has-agentic-patterns` boolean is derived for downstream consumption — consumed by the threat-report agent (conditional Agentic Pattern Analysis section gating), the threats.md output template (conditional Section 4b rendering), and the security-report PDF extraction pipeline (`extract-report-data.py` conditional pattern data emission). The boolean is defined as `true` iff at least one finding has `agentic_pattern != 'none'`; propagates through `parse_threats_findings()` / `detect_artifacts()` in `scripts/tachi_parsers.py` mirroring the `has-attack-chains` propagation path from Feature 141.
 
 ---
 

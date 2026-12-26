@@ -109,7 +109,8 @@ EXCLUDED: dict[str, str] = {}
 # tachi_parts, assemble-report.py adds tachi_scoring and tachi_scoring_rules,
 # and generate-threats-sarif.py imports sarif_common, tachi_parsers,
 # tachi_parts and tachi_scoring. PR 2's W3' (T098) adds check-threat-model.py, which imports
-# tachi_parsers and tachi_parts, so DISTRIBUTED_HELPERS is unchanged a third time.
+# tachi_parsers and tachi_parts, so DISTRIBUTED_HELPERS is unchanged a third time. F-488 PR 2 (T045) adds
+# tachi_maestro_rules.py (a helper), which imports only the standard library.
 REQUIRED_SCRIPT_NAMES = (
     "extract-report-data.py",
     "extract-infographic-data.py",
@@ -127,12 +128,13 @@ REQUIRED_SCRIPT_NAMES = (
     "assemble-report.py",
     "generate-threats-sarif.py",
     "check-threat-model.py",
+    "tachi_maestro_rules.py",
 )
 
 # The sibling modules a distributable script may import at module load besides the standard library: the
 # distributed helpers themselves. S-13 widens from tachi_parsers alone to each helper as it ships (ADR-050 D16).
 DISTRIBUTED_HELPERS = frozenset(
-    {"tachi_parsers", "tachi_parts", "tachi_scoring", "tachi_scoring_rules", "sarif_common"}
+    {"tachi_parsers", "tachi_parts", "tachi_scoring", "tachi_scoring_rules", "sarif_common", "tachi_maestro_rules"}
 )
 
 

@@ -36,7 +36,7 @@ Build the finding registry from the shipped projection, never from a whole-file 
 python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'
 ```
 
-It prints one compact JSON line per baseline finding: ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and the location key defined under Fingerprint Correlation. It prints no `threat` or `mitigation` text, so the registry holds none: the joiner copies those cells from the baseline for an UNCHANGED finding, and Phase 3a's similarity step is skipped when the carried text isn't in context.
+It prints one compact JSON line per baseline finding: ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and the location key defined under Fingerprint Correlation. It prints no `threat` or `mitigation` text, so the registry holds none: the joiner copies those cells from the baseline for an UNCHANGED or UPDATED finding, and lays an UPDATED finding's new fields over them. Phase 3a's similarity step is skipped when the carried text isn't in context.
 
 ### Table Parsing Order
 
@@ -89,9 +89,11 @@ For each finding in the registry, compute:
 
 ### Matching Algorithm
 
+Phase 2's findings are matched against the carried findings that stay open: those that `reassess/checked.json` doesn't resolve. A Phase 2 finding that matches only a resolved finding is NEW, with an ID above the high-water mark. A match never changes a carried finding's status.
+
 ```
 FOR each current_finding IN current_run:
-    match = baseline_registry.find_by_id(current_finding.id)
+    match = carried_open.find_by_id(current_finding.id)
     
     IF match found:
         IF match.location_key == current_finding.location_key:
@@ -103,8 +105,7 @@ FOR each current_finding IN current_run:
         → Candidate for NEW finding
         
 FOR each baseline_finding IN baseline_registry:
-    IF NOT matched by any current_finding:
-        → Candidate for RESOLVED
+    Its status is the one that checked.json gives it, matched or not
 ```
 
 ### Tie-Breaking Rules
@@ -119,16 +120,18 @@ Tie-breaking is deterministic: given the same inputs, the same matches are produ
 
 ## Delta Classification
 
-After matching, classify each finding:
+**The delta rule** (FR-12): a carried finding is UPDATED only when a change affects its threat, likelihood, impact or mitigation. A change of its layer, pattern, OWASP token or component name alone doesn't count. Code decides it, in `reassess/checked.json`.
+
+`tachi-stage.py reassess-check` writes that file after Phase 2, from the verdicts of the re-assessment pass (`dispatch-record-brief-shared.md`, "Re-assessment Pass"). The status of each finding is:
 
 | Status | Condition | ID Assignment | Score Treatment |
 |--------|-----------|---------------|-----------------|
-| `UNCHANGED` | Baseline match found, same assessment | Inherit baseline ID | Inherit all scores |
-| `UPDATED` | Baseline match found, changed description or context | Inherit baseline ID | Re-score fresh |
-| `RESOLVED` | Baseline finding has no current match (component/threat removed) | Retain baseline ID | Retain last-known score |
-| `NEW` | Current finding has no baseline match | Assign new sequential ID | Score fresh |
+| `UNCHANGED` | A carried finding that `checked.json` leaves unchanged: no candidate, a verdict `unchanged`, or not re-assessed | Inherit baseline ID | Inherit all scores |
+| `UPDATED` | A carried finding with the outcome `updated` | Inherit baseline ID | Re-score fresh |
+| `RESOLVED` | A carried finding with a `resolved:` outcome: its verdict, a removed component, or an `AGP-` condition that no longer holds | Retain baseline ID | Retain last-known score |
+| `NEW` | A Phase 2 finding that matches no carried finding that stays open | Assign new sequential ID | Score fresh |
 
-**MAESTRO layer handling**: `maestro_layer` is a classification field, not a score. For `UNCHANGED` and `UPDATED` findings, re-derive `maestro_layer` from the current Phase 1 component inventory rather than inheriting from the baseline finding. This prevents stale layer labels from persisting across MAESTRO taxonomy revisions (schema version bumps or keyword table changes). `RESOLVED` findings retain the baseline `maestro_layer` because the component is absent from the current inventory.
+**MAESTRO layer handling**: `maestro_layer` is a classification field, not a score. Code assigns each component's layer (`tachi-stage.py layers`), and the joiner writes it on every finding row, carried rows included, so no layer is inherited from the baseline. This keeps a stale layer label from persisting across MAESTRO taxonomy revisions (schema version bumps or keyword table changes).
 
 **OWASP edition re-keying**: `owasp_ref` is also a classification field. For every carried-forward finding (`UNCHANGED`, `UPDATED` and `RESOLVED`), replace each `LLM<NN>:2025` token in `owasp_ref` with its 2026 token from the table below. This is the OWASP LLM Top 10 2025 → 2026 mapping adopted in ADR-048, which bars re-emitting 2025 tokens. The change between editions is a permutation, not a renumbering, so a token copied verbatim would name a different category than a NEW finding's token with the same number: `LLM07:2025` is System Prompt Leakage, while `LLM07:2026` is Misinformation. Replace only the token and keep the rest of the cell, so `OWASP LLM07:2025` becomes `OWASP LLM08:2026`, and `OWASP LLM01:2025, ASI-01` becomes `OWASP LLM01:2026, ASI-01`. Leave `:2026`, ASI and MCP tokens unchanged. Re-keying is not a change of assessment: it never changes a finding's delta status, so an `UNCHANGED` finding stays `UNCHANGED`.
 

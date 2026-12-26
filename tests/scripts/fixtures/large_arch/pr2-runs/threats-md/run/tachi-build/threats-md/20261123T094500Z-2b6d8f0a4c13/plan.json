@@ -192,15 +192,40 @@
   ],
   "created_utc": "2026-11-23T09:45:00Z",
   "inputs": {
+    "agp_plan": {
+      "bytes": 1406,
+      "path": "/synthetic-case/run/.tachi-build/phase1/agp.json",
+      "sha256": "c20c92a6487308c8a047559679637b15e1e7afbf858190c6820e7ef7956912cd"
+    },
     "baseline_threats": {
       "bytes": 48385,
       "path": "/synthetic-case/baseline/threats.md",
       "sha256": "ed6529500a1be56a7451bf94b1a3c34ac6f902661b706ba136141d8df8f9f74c"
     },
+    "inventory": {
+      "bytes": 3837,
+      "path": "/synthetic-case/run/.tachi-build/phase1/inventory.json",
+      "sha256": "8aa1d6ec3e57b0b117115d142c2012753fbe37ccee86cf8e1e8301a5fbec02ce"
+    },
+    "layers": {
+      "bytes": 1251,
+      "path": "/synthetic-case/run/.tachi-build/phase1/layers.json",
+      "sha256": "99b1f910002aab86cb326c3271891156c5c63c3f304a894a78ca3e9e0da9e243"
+    },
+    "reassess_checked": {
+      "bytes": 4147,
+      "path": "/synthetic-case/run/.tachi-build/reassess/checked.json",
+      "sha256": "3abc36cd9247056ebc4f0393ec504ef3bdc57068446ce3cdfdef8f97849e6a11"
+    },
+    "reassess_plan": {
+      "bytes": 1678,
+      "path": "/synthetic-case/run/.tachi-build/reassess/plan.json",
+      "sha256": "3c360fb36ea3168a503e69d9cf2da2a0f1f76d7866675f5d35a6b044158df577"
+    },
     "sections": {
-      "bytes": 1317,
+      "bytes": 1254,
       "path": "/synthetic-case/run/.tachi-build/sections.json",
-      "sha256": "ad2bc9f76e9e79d0d5040ecd9601fb2bfdfbd86cefc0a7354587bb3d9761bb86"
+      "sha256": "519b4ebb5003ccc8a0213e899d415d87960871abe78b5c40f9d184148a5ad255"
     }
   },
   "out_snapshot": null,

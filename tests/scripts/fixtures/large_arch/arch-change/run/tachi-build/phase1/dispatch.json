@@ -1,0 +1,189 @@
+{
+  "rows": [
+    {
+      "ai": [],
+      "component": "Dispatch Clerk",
+      "stride": [
+        "S",
+        "R"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Intake API",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Partner Gateway",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [
+        "AG",
+        "LLM"
+      ],
+      "component": "Planning Agent",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [
+        "AG"
+      ],
+      "component": "Routing Agent",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Rule Catalog",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Report Builder",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Chart Renderer",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Ledger Store",
+      "stride": [
+        "T",
+        "I",
+        "D"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Search Index",
+      "stride": [
+        "T",
+        "I",
+        "D"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Tile Store",
+      "stride": [
+        "T",
+        "I",
+        "D"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Map Service",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Queue Worker",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Status Board",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Alert Dispatcher",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    },
+    {
+      "ai": [],
+      "component": "Batch Archiver",
+      "stride": [
+        "S",
+        "T",
+        "R",
+        "I",
+        "D",
+        "E"
+      ]
+    }
+  ],
+  "schema": "tachi.phase1-dispatch/1"
+}

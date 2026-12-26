@@ -17,7 +17,11 @@ isn't, never from an agent's reply (ADR-050 D3, D4, D6; ``contracts/cli.md``).
     python3 scripts/tachi-stage.py close     --stage threat-model --out DIR --plan ID --plan-digest HEX
     python3 scripts/tachi-stage.py architecture-source --threats FILE --architecture PATH
     python3 scripts/tachi-stage.py id-mark   --threats FILE (--baseline FILE | --no-baseline)
+    python3 scripts/tachi-stage.py layers    --out DIR (--baseline FILE | --no-baseline)
+    python3 scripts/tachi-stage.py reassess-plan --out DIR --baseline FILE
+    python3 scripts/tachi-stage.py reassess-check --out DIR --baseline FILE
     python3 scripts/tachi-stage.py watch     --out DIR DSP [DSP ...]
+    python3 scripts/tachi-stage.py watch     --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]
 
 Each command prints one JSON object on stdout and errors on stderr, in D4's four-line form (``TACHI <STAGE>
 FAILED``, the batch or agent, ``Remedy:``, ``Kept for diagnosis:``). The exit codes are D4's:
@@ -65,8 +69,9 @@ PR 2 adds four stages and two modes (``contracts/cli.md``; ``contracts/part-file
 
 * ``threat-model``, the run-level plan of Step 1.5, plans no unit and reads no file. It copies the pre-images of the run's four canonical files and takes
   the ``{out}`` snapshot, so that ``fail`` can move and restore those four and ``close`` can check the whole run against the snapshot (D4).
-* ``threats-md`` plans the template's 24 tables as parts from the section manifest that the orchestrator wrote at ``{out}/.tachi-build/sections.json``
-  (item O-beta). The orchestrator writes each part itself, so ``plan`` and ``reconcile`` also print each batch's part path, table, rows and last problem.
+* ``threats-md`` plans the template's tables, all but the three that the joiner writes whole, as parts from the section manifest that the
+  orchestrator wrote at ``{out}/.tachi-build/sections.json`` (item O-beta). The orchestrator writes each part itself, so ``plan`` and
+  ``reconcile`` also print each batch's part path, table, rows and last problem.
 * ``trees`` plans the open Critical and High findings whose tree an agent generates, by the tree agent's own Step 1 table (Rule 1, Rule 2 with Rule 3's
   units, no baseline, no-op), from the joined ``threats.md`` and the baseline's ``attack-trees/``. ``reconcile`` also holds each tree file to
   ``tachi_parsers.attack_tree_source`` (D14).
@@ -75,12 +80,27 @@ PR 2 adds four stages and two modes (``contracts/cli.md``; ``contracts/part-file
   paths of the whole run and writes the run's stage record. ``fail`` folds the same files, and for a batch stage it writes its failed record and moves nothing.
 * ``id-mark`` writes the ID high-water mark line of ``threats.md`` (ruling B).
 
+``layers`` (F-488; ``contracts/pr2-detection.md`` sections 2, 3 and 12) runs after Phase 1's two files and before any brief. It assigns each
+component of the inventory its MAESTRO layer and plans the ``AGP-`` findings from the inventory, the baseline ``threats.md`` and the two
+copies of the architecture file, through ``tachi_maestro_rules``, and writes ``phase1/layers.json`` and ``phase1/agp.json``. The ``threats-md``
+plan pins both and the inventory as inputs, and on a run with a baseline ``reassess/plan.json`` and ``reassess/checked.json`` too. It makes the files
+that code decided again from what their commands read, and refuses one that differs.
+
+``reassess-plan`` (pr2 sections 5 and 12) runs on a run with a baseline, once Phase 2's records are complete. It decides by code which carried
+findings the changes of the architecture file can affect, and writes ``reassess/plan.json`` (IDs, routes and line numbers) and then one input for
+each agent that re-assesses them, ``reassess/inputs/<route>.json``, with the carried text marked as data.
+
+``reassess-check`` (pr2 sections 5, 7a and 12) runs after the pass, and on a run with a baseline even when nothing was dispatched. It holds each
+agent's return, ``reassess/returns/<route>.json``, to the plan, one verdict at a time, and writes ``reassess/checked.json``: one outcome for every
+open baseline finding, which code decides. A return that can't be used leaves its findings unassessed and never fails the run.
+
 ``watch`` is Phase 2's bound (ADR-050 D6; ``contracts/threat-model-records.md``, "The watch"). The orchestrator starts one in the
 background with each wave of threat-agent dispatches, naming the wave's dispatch IDs. It looks every ``WATCH_POLL_SECONDS`` for each
 dispatch's record under ``--out``, and exits 0 once every one has it, or exits 3 when ``WATCH_SECONDS`` have passed on the monotonic clock,
 printing the IDs that have none, so a dispatch whose agent never returns can't hold the run for good. It writes nothing, not even a stage
 record: the orchestrator writes each timed-out dispatch's record from that exit. The deadline is a constant and not an adopter setting, and
-:func:`watch`'s ``seconds`` and ``poll`` arguments are the one way a test sets a smaller one.
+:func:`watch`'s ``seconds`` and ``poll`` arguments are the one way a test sets a smaller one. ``watch --pass reassess`` (pr2 section 5) waits the same way for
+the return file of each route it names, at ``WATCH_SECONDS_REASSESS``, and with ``--retry`` for each retry file.
 
 Everything the batch commands write sits under ``--out``, and every path under it is recomputed from ``--out``, the
 stage and allow-listed IDs by ``tachi_parts``' layout builders, never read from a file, except the plan's
@@ -96,6 +116,7 @@ if sys.version_info < (3, 9):  # the floor, checked before any other import (ADR
     sys.exit(2)
 
 import argparse
+import collections
 import datetime
 import json
 import os
@@ -105,13 +126,14 @@ import stat
 import time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 if __name__ == "__main__":  # pragma: no cover  (a process alone shows it: test_write_confinement.py)
     sys.dont_write_bytecode = True  # no bytecode cache for the local imports below (ADR-049 D8)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import sarif_common as sc  # noqa: E402
+import tachi_maestro_rules as maestro  # noqa: E402
 import tachi_parsers as tpar  # noqa: E402  (PR 2 calls `parse_chain_outcome` and `attack_tree_source` through the module: the assemblers share them)
 import tachi_parts as tp  # noqa: E402
 import tachi_scoring as ts  # noqa: E402
@@ -150,6 +172,13 @@ WAVE_SIZE = 16          # S-8: at most 16 in flight per wave, which leaves margi
 MAX_ATTEMPT = 3         # P-8: the original and at most two retries per lineage
 MAX_BATCHES = 999       # the batch ID is B followed by three digits
 MAX_RESCORE_CHARS = 4096  # pr1 §10: --rescore's list, which holds at most tp.MAX_IDS IDs
+MAX_CANDIDATES = 200         # pr2 §5 (P-7): the re-assessment pass's candidates in one run
+MAX_ROUTE_CANDIDATES = 40    # and in one agent's dispatch
+MAX_COMPARED_NAMES = 2000    # pr2 §5, ruling 58: the names that the pass looks for in the changed lines; a run's inventory holds at most 500
+MAX_LISTED_NEIGHBOURS = 20   # pr2 §5, ruling 61: the names in each neighbour list of a re-assessment input
+MAX_CANDIDATE_COMPONENT = 200  # ruling 61: a candidate's ``component``, and its carried one
+# Each agent's dispatch key, in ``tp.ROSTER``'s order: what a dispatch table plans. ``check-threat-model.py``'s roster says the same, and a test compares them.
+ROSTER_KEYS = tp.STRIDE_LETTERS + ("AG",) * 3 + ("LLM",) * 5
 
 # --reason -> (what failed, the remedy). The first is the message's reason, and the second its `Remedy:` line.
 REASONS = {
@@ -929,11 +958,11 @@ def _finding_layers(text: str, findings: Dict[str, Dict[str, Any]]) -> Dict[str,
     """Each finding's MAESTRO layer, by canonical ID, as the controls renderer takes it.
 
     ``findings`` holds the open rows of ``threats.md``'s Section 7 (``parse_reference_set``) and ``text`` is that file. The chain is the
-    renderer's (``render-compensating-controls.py``, ``_read_reference`` and ``_overlay_reference``), and ADR-050 D2 gives it one
-    reader for its first two steps (``parse_finding_layers``), so the planner's copy can't drift from the renderers': the MAESTRO Layer
-    cell of the finding's own Section 7 row, else its own row in a per-finding table (§3 and §4), else the MAESTRO Layer of its
-    component's Section 1 row (found by name, then case-folded; ``Unspecified`` for a row with no component, as the scorer writes
-    it), else ``Unclassified``. The agent copies it, and the renderer checks the agent's cell against it, so a row without it
+    renderer's (``render-compensating-controls.py``, ``_read_reference`` and ``_overlay_reference``), and its first step is the one reader
+    of a finding's layer (``parse_finding_layers``), so the planner's copy can't drift from the renderers': its component's Section 1
+    layer, or, in a file whose Section 1 has no MAESTRO Layer column, its own Section 7 or per-finding cell (pr2 §6). Else the MAESTRO
+    Layer of its component's Section 1 row (found by name, then case-folded; ``Unspecified`` for a row with no component, as the scorer
+    writes it), else ``Unclassified``. The agent copies it, and the renderer checks the agent's cell against it, so a row without it
     would have the agent guess and every classified finding flagged ``input:maestro_layer:sources-disagree``.
     """
     by_component: Dict[str, str] = {}
@@ -1253,19 +1282,91 @@ def _threats_md_baseline(stage: str, source: Optional[str]) -> tuple:
     return {"baseline_threats": _input_entry(stage, path, raw)}, {"baseline_dir": os.fspath(resolution.run_dir)}, False
 
 
+# The files that the run leaves under ``.tachi-build/`` for the joiner, by their name among the plan's inputs (pr2 §7a). Every run pins the three of
+# Phase 1; a run with a baseline pins the re-assessment pass's two beside them. Each entry: name, directory, file, schema, what it is, and how to remake it.
+_PHASE1_PINS = (("layers", "phase1", "layers.json", tp.LAYERS_SCHEMA, "the layer assignments", "layers"),
+                ("inventory", "phase1", "inventory.json", tp.INVENTORY_SCHEMA, "the Phase 1 inventory", "layers"),
+                ("agp_plan", "phase1", "agp.json", tp.AGP_PLAN_SCHEMA, "the AGP- plan", "layers"))
+_PASS_PINS = (("reassess_plan", "reassess", "plan.json", tp.REASSESS_PLAN_SCHEMA, "the re-assessment plan", "reassess-plan"),
+              ("reassess_checked", "reassess", "checked.json", tp.REASSESS_CHECKED_SCHEMA, "the checked outcomes", "reassess-check"))
+
+
+def _hold_to_derivation(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]], documents: Dict[str, Dict[str, Any]]) -> None:
+    """Make each file that code decided again, in memory, from the files that its command read, and exit 2 on the first that differs (pr2 §7a,
+    ruling 60). ``documents`` holds the run's files by their input name, loaded and held to their baseline's digest.
+
+    ``layers.json`` and ``agp.json`` are made on every run, over the baseline that ``agp.json`` says it was made over: the pinned one, or in the full
+    form, where none is pinned, the one that ``source`` names. The re-assessment pass's two files are made only over a pinned baseline.
+    """
+    inventory = documents["inventory"]
+    pinned = baseline.get("baseline_threats")
+    path = None if pinned is None else pinned["path"]
+    if documents["agp_plan"]["baseline_sha256"] is None:
+        path = None
+    elif path is None and source is not None:
+        found = rules.resolve_baseline(flag=None, baseline_source=source, cwd=Path(os.getcwd())).files.get("threats.md")
+        path = None if found is None else os.fspath(found)
+    made: Dict[str, Dict[str, Any]] = {}
+
+    def hold(name: str, document: Dict[str, Any]) -> None:
+        made[name] = document
+        if _dump(document) != _dump(documents[name]):
+            directory, filename, command = next((pin[1], pin[2], pin[5]) for pin in _PHASE1_PINS + _PASS_PINS if pin[0] == name)
+            raise StageError(2, stage, "%s/%s is not what tachi-stage.py %s makes from this run's files" % (directory, filename, command),
+                             "start a new run; nothing may edit a file that a tachi-stage.py command wrote")
+
+    assigned, agp = _derive_layers(stage, out, inventory, path)
+    hold("layers", assigned)
+    hold("agp_plan", agp)
+    if pinned is None or "reassess_plan" not in documents:
+        return
+    raw, text = _read_threats(stage, pinned["path"], "name the baseline run's threats.md", regular=True)
+    hold("reassess_plan", _derive_plan(stage, out, inventory, pinned["path"], raw, text)[0])
+    hold("reassess_checked", _derive_checked(stage, out, made["reassess_plan"], made["agp_plan"], inventory, raw, text)[0])
+
+
+def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """The run's files as digest-checked inputs of a ``threats-md`` plan: exit 1 when one is missing, 2 when it fails its loader, or when one that code
+    decided isn't what its command makes from this run's files (``_hold_to_derivation``).
+
+    A run has a baseline when the manifest names a ``source``, whether or not that file can be used. A file that holds a ``baseline_sha256`` must have
+    been made over the baseline that ``baseline`` pins (``baseline_threats``), and ``agp.json`` over none when there is no ``source`` (pr2 §7a). A
+    baseline that isn't pinned, so that the plan takes the full form, is not compared.
+    """
+    inputs: Dict[str, Dict[str, Any]] = {}
+    documents: Dict[str, Dict[str, Any]] = {}
+    pinned = baseline.get("baseline_threats")
+    for name, directory, filename, schema, what, command in _PHASE1_PINS + (_PASS_PINS if source is not None else ()):
+        path = os.path.join(out, tp.BUILD_DIR, directory, filename)
+        document = documents[name] = _read_document(stage, path, out, schema, what)
+        inputs[name] = _input_entry(stage, path)
+        if "baseline_sha256" not in document:
+            continue
+        made_over = document["baseline_sha256"]
+        if (pinned is not None and made_over != pinned["sha256"]) or (source is None and made_over is not None):
+            raise StageError(2, stage, "%s/%s was not made over this run's baseline" % (directory, filename),
+                             "run tachi-stage.py %s again with this run's baseline, then plan" % command)
+    _hold_to_derivation(stage, out, source, baseline, documents)
+    return inputs
+
+
 def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optional[int]) -> Dict[str, Any]:
     """``plan --stage threats-md`` (item O-beta): the parts that the orchestrator writes itself, one table of ``threats.md`` each, from the section manifest.
 
     The manifest at its fixed path is the planner's only source (the compiled findings live only in the orchestrator's context, C-7), strict-loaded and
     checked by ``tachi_parts.validate_sections``, so a rule that it breaks is exit 2 and nothing is written, and a manifest that isn't there is exit 1. Its
     digest is the plan's input ``sections``, which the joiner checks again. Each of the template's 24 tables that has a unit is cut into parts of its own size
-    (``THREATS_MD_SECTIONS``), contiguous and balanced: a table keyed by row has the manifest's row count, and a table keyed by finding has the open IDs of its
-    prefixes (Section 7: every open ID; Section 4c: the resolved ones). A row unit is ``{section, row}`` with the table's 1-based row number, a finding unit
+    (``THREATS_MD_SECTIONS``; the three that the joiner writes whole, keyed ``code``, have none), contiguous and balanced: a table keyed by
+    row has the manifest's row count, and a table keyed by finding has the open IDs of its prefixes (Section 7: every open ID; Section 4c:
+    the resolved ones). A row unit is ``{section, row}`` with the table's 1-based row number, a finding unit
     ``{section, finding_id}`` in S-2 order, and a row part's batch names no finding.
 
     The manifest's ``frontmatter.baseline.source`` also gives the baseline (``_threats_md_baseline``, S1P-A147): its ``threats.md`` is the plan's input
     ``baseline_threats``, its directory is ``refs.baseline_dir``, and ``params.full_form`` says whether every carried row must be written in full (a baseline
     that can't be used). Every wave entry carries it.
+
+    ``phase1/layers.json``, ``phase1/inventory.json`` and ``phase1/agp.json`` are inputs too, and with a baseline ``reassess/plan.json`` and
+    ``reassess/checked.json`` (``_run_pins``, pr2 §7a).
     """
     path = os.path.join(out, tp.BUILD_DIR, "sections.json")
     manifest = _read_document(stage, path, out, tp.SECTIONS_SCHEMA, "the section manifest")
@@ -1283,8 +1384,10 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
         for start, stop in _runs(len(units), size or section.size):
             batches.append((ids[start:stop], units[start:stop]))
     sections = _input_entry(stage, path)
-    pinned, refs, full_form = _threats_md_baseline(stage, manifest["frontmatter"]["baseline"]["source"])
-    return _write_plan(stage, out, dict(pinned, sections=sections), refs, None, dict(params, full_form=full_form), None, batches, snapshot=False)
+    source = manifest["frontmatter"]["baseline"]["source"]
+    pinned, refs, full_form = _threats_md_baseline(stage, source)
+    inputs = dict(pinned, sections=sections, **_run_pins(stage, out, source, pinned))
+    return _write_plan(stage, out, inputs, refs, None, dict(params, full_form=full_form), None, batches, snapshot=False)
 
 
 def _band(finding: Dict[str, Any]) -> str:
@@ -1394,7 +1497,11 @@ def _table_rows(text: str, key: str) -> List[Dict[str, str]]:
 
 
 def _category_rows(text: str) -> Dict[str, Dict[str, str]]:
-    """Each finding's row of its category table (Sections 3 and 4), by canonical ID, decoded and without its ID: the first row of an ID wins."""
+    """Each finding's row of its category table (Sections 3 and 4), by canonical ID, decoded and without its ID: the first row of an ID wins.
+
+    Where Section 1 has the MAESTRO Layer column, a row's ``maestro_layer`` is the finding's layer from ``parse_finding_layers``, or
+    ``Unclassified``, and not the row's own cell, so the report shows the layer that every other reader shows (pr2 §6, ruling 38).
+    """
     found: Dict[str, Dict[str, str]] = {}
     for section in tp.THREATS_MD_SECTIONS:
         if section.keyed != "prefixes":
@@ -1402,6 +1509,10 @@ def _category_rows(text: str) -> Dict[str, Dict[str, str]]:
         for row in _table_rows(text, section.key):
             if tp.id_matches("finding", row["finding_id"]):
                 found.setdefault(tp.canonical_finding_id(row["finding_id"]), {key: value for key, value in row.items() if key != "finding_id"})
+    if tpar.component_layers(text) is not None:
+        layers = parse_finding_layers(text)
+        for finding, row in found.items():
+            row["maestro_layer"] = layers.get(finding, "Unclassified")
     return found
 
 
@@ -1638,13 +1749,14 @@ def _tree_result(out: str, plan_id: str, entry: Dict[str, Any], batch_input: Dic
     return None if invalid is None else tp.PartResult("invalid", invalid)
 
 
-def _baseline_hold(result: tp.PartResult, batch_input: Dict[str, Any], rows: Dict[str, Dict[str, Dict[str, str]]]) -> tp.PartResult:
+def _baseline_hold(result: tp.PartResult, batch_input: Dict[str, Any], rows: Dict[str, Dict[str, Dict[str, str]]],
+                   outcomes: Optional[Dict[str, Dict[str, Any]]] = None) -> tp.PartResult:
     """A valid ``threats-md`` part held to the baseline that its plan pins (part-files.md, "Carried rows by reference"): ``invalid`` for the first item with
     no usable baseline row in the reference form, or in the full form with a copied cell that differs from a usable row's (``tachi_parts.baseline_problem``),
-    so the batch is retried with the same units, and the part as it was otherwise."""
+    so the batch is retried with the same units, and the part as it was otherwise. ``outcomes`` is the pinned ``checked.json``'s, whose cells are exempt."""
     table = batch_input["units"][0]["section"] if batch_input["units"] else None
     for item in result.part["items"] if table in tp.THREATS_MD_REFERENCE_KEYS else ():
-        problem = tp.baseline_problem(item, table, rows)
+        problem = tp.baseline_problem(item, table, rows, outcomes)
         if problem is not None:
             return tp.PartResult("invalid", problem)
     return result
@@ -1658,10 +1770,11 @@ def _reference_hold(stage: str, result: tp.PartResult, batch_input: Dict[str, An
     return tp.PartResult("invalid", "references does not give the check value of each reference file that the batch input names")
 
 
-def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], rows: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None) -> tp.PartResult:
+def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any], rows: Optional[Dict[str, Dict[str, Dict[str, str]]]] = None,
+                outcomes: Optional[Dict[str, Dict[str, Any]]] = None) -> tp.PartResult:
     """A batch's part for its current attempt, read as D3 reads it. A part of PR 2's three batch stages is valid only against its batch input's units, and every
     part is held to the reference files of its batch (``_reference_hold``), so the input is read too. A ``trees`` batch whose part is valid is held to its tree files (``_tree_result``), and a ``threats-md`` batch to the baseline's
-    rows (``_baseline_hold``, given ``rows``)."""
+    rows (``_baseline_hold``, given ``rows`` and ``outcomes``)."""
     batch_input = _batch_input(stage, out, plan["plan_id"], entry)
     result = tp.read_part(tp.part_path(out, stage, plan["plan_id"], entry["batch_id"], entry["attempt"]), out,
                           plan["plan_id"], entry["batch_id"], stage, plan["agent_type"], entry["finding_ids"], batch_input["units"])
@@ -1670,7 +1783,7 @@ def _read_batch(stage: str, out: str, plan: Dict[str, Any], entry: Dict[str, Any
     if stage == TREES and result.state == "done":
         return _tree_result(out, plan["plan_id"], entry, batch_input) or result
     if stage == THREATS_MD and result.state == "done" and rows is not None:
-        return _baseline_hold(result, batch_input, rows)
+        return _baseline_hold(result, batch_input, rows, outcomes)
     return result
 
 
@@ -1744,12 +1857,16 @@ def reconcile_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     exhausted = []
     rows = tp.baseline_rows(tpar, tp.plan_input_bytes(stage, plan["inputs"]["baseline_threats"], "baseline_threats", tp.plan_dir(out, stage, plan_id))
                             if "baseline_threats" in plan["inputs"] else None) if stage == THREATS_MD else None  # the pinned version, read once
+    outcomes = None
+    if stage == THREATS_MD and "reassess_checked" in plan["inputs"]:  # the pinned ``checked.json``, which the plan's loader has already accepted
+        raw = tp.plan_input_bytes(stage, plan["inputs"]["reassess_checked"], "reassess_checked", tp.plan_dir(out, stage, plan_id))
+        outcomes = tp.load_json_text(raw.decode("utf-8"))["outcomes"]
     problems: Dict[str, str] = {}  # what was wrong with the attempt just judged, by the ID of each batch that now waits for a retry
     for entry in list(plan["batches"]):  # a snapshot: children inserted below wait for the next reconcile
         if entry["state"] == "split":
             continue
         if entry["state"] != "failed":
-            result = _read_batch(stage, out, plan, entry, rows)
+            result = _read_batch(stage, out, plan, entry, rows, outcomes)
             if result.state == "done":
                 entry["state"] = "done"
                 continue
@@ -1929,7 +2046,10 @@ def close_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     Any warning or undeclared path makes the status ``success-with-warnings`` and the exit 5. Nothing is moved or restored, and nothing is written until
     every check has passed, so a ``close`` that exits 2 leaves no success record.
 
-    Prints ``{record, warnings, undeclared_paths}``: the record's path, and its own two lists, so the command prints them on exit 5 without reading it (S1P-A50).
+    The record also takes ``provenance.json``'s ``advisories`` when it has any, and no status counts them (Feature 488, pr2 section 8).
+
+    Prints ``{record, warnings, undeclared_paths}``: the record's path, and its own two lists, so the command prints them on exit 5 without reading it (S1P-A50),
+    and ``advisories`` when the record has them.
     """
     if stage != THREAT_MODEL:
         raise StageError(2, stage, "close takes the threat-model stage only", "pass --stage threat-model")
@@ -1963,9 +2083,12 @@ def close_stage(stage: str, out: Any, plan_id: str, digest: str) -> tuple:
     record = tp.stage_record(stage, out, plan, tp.input_digest({"sources": sources, "params": plan["params"], "items": [], "fragments": []}),
                              dict(provenance["counts"]), outputs, _cap_warnings(warnings + undeclared_warnings), undeclared)
     record["batches"] = dict(provenance["batches"])  # Phase 2's six counts: the plan has no batch of its own
+    notes = {"advisories": provenance["advisories"]} if "advisories" in provenance else {}
+    record.update(notes)
     record_path = tp.stage_record_path(out, stage, plan_id)
     _write_document(stage, record_path, record, tp.STAGE_RECORD_SCHEMA, tp.validate_stage_record)
-    return (5 if record["status"] == "success-with-warnings" else 0), {"record": record_path, "warnings": record["warnings"], "undeclared_paths": record["undeclared_paths"]}
+    printed = dict({"record": record_path, "warnings": record["warnings"], "undeclared_paths": record["undeclared_paths"]}, **notes)
+    return (5 if record["status"] == "success-with-warnings" else 0), printed
 
 
 def _accepted_parts(stage: str, out: str, plan: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -2240,6 +2363,12 @@ def _read_mark(line: str) -> Optional[Dict[str, int]]:
     return numbers
 
 
+def _mark_of(text: str) -> Optional[Dict[str, int]]:
+    """The mark of a ``threats.md`` that has exactly one mark line that reads, else ``None``: none or several lines read as absent."""
+    spans, _ = _mark_scan(text)
+    return _read_mark(text[spans[0][0]:spans[0][1]].rstrip("\n")) if len(spans) == 1 else None
+
+
 def _highest(finding_ids: List[str]) -> Dict[str, int]:
     """The highest number of each prefix among some finding IDs, in canonical form: ``AGP-01`` counts as 1."""
     numbers: Dict[str, int] = {}
@@ -2303,8 +2432,7 @@ def id_mark(threats: Any, baseline: Any = None) -> tuple:
     where = "none"
     if baseline is not None:
         _raw, base_text = _read_threats(stage, os.path.abspath(os.fspath(baseline)), "name the baseline run's threats.md", regular=True)
-        spans, _ = _mark_scan(base_text)
-        mark = _read_mark(base_text[spans[0][0]:spans[0][1]].rstrip("\n")) if len(spans) == 1 else None  # none or several lines read as absent
+        mark = _mark_of(base_text)
         if mark is not None:
             floor, where = mark, "mark"
         else:
@@ -2330,6 +2458,15 @@ def id_mark(threats: Any, baseline: Any = None) -> tuple:
 # baseline-index (S1P-A147, part 2): the baseline's findings without their prose
 # =============================================================================
 
+def _baseline_file(stage: str, baseline: Any) -> str:
+    """``--baseline`` as the baseline run's ``threats.md``, through the resolver's checks for a run file: exit 1 when it names nothing, else 2."""
+    checked = rules.check_run_file(os.fspath(baseline), cwd=Path(os.getcwd()), expected_name="threats.md")
+    if checked.path is None:
+        raise StageError(1 if checked.reason == "missing" else 2, stage, "--baseline %s is not a baseline threats.md (%s)" % (os.fspath(baseline), checked.reason),
+                         "name the threats.md of a finished run, below the working directory, with no link in its path")
+    return os.fspath(checked.path)
+
+
 def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
     """The findings of a baseline ``threats.md`` as one object each, with no ``threat`` or ``mitigation`` text (read-only; ADR-050 rev. 4, S1P-A147).
 
@@ -2342,14 +2479,11 @@ def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
     (KB 22). A baseline whose tables have no row gives no line.
     """
     stage = THREAT_MODEL
-    checked = rules.check_run_file(os.fspath(baseline), cwd=Path(os.getcwd()), expected_name="threats.md")
-    if checked.path is None:
-        raise StageError(1 if checked.reason == "missing" else 2, stage, "--baseline %s is not a baseline threats.md (%s)" % (os.fspath(baseline), checked.reason),
-                         "name the threats.md of a finished run, below the working directory, with no link in its path")
-    raw, text = _read_threats(stage, os.fspath(checked.path), "name the baseline run's threats.md", regular=True)
+    path = _baseline_file(stage, baseline)
+    raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
     sections = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
     if not any(section.headings[-1] in text for section in sections):
-        raise StageError(2, stage, "%s holds none of the category tables' headings" % checked.path, "name the threats.md of a finished run")
+        raise StageError(2, stage, "%s holds none of the category tables' headings" % path, "name the threats.md of a finished run")
     rows = tp.baseline_rows(tpar, raw)
     lines = []
     for section in sections:
@@ -2363,12 +2497,530 @@ def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
 
 
 # =============================================================================
+# layers (F-488; contracts/pr2-detection.md sections 2, 3, 5 and 12)
+# =============================================================================
+
+def _is_name(value: str) -> bool:
+    """Whether ``value`` is a ``NAME`` (pr2 section 11), by the loaders' own rule."""
+    try:
+        tp._name(value, "name")
+    except tp.PartError:
+        return False
+    return True
+
+
+def _listed_components(scope: Dict[str, Any]) -> Dict[str, tuple]:
+    """The components that a baseline's Section 1 lists, as ``{name_key: (name, type cell)}``. A name that isn't a ``NAME`` isn't listed."""
+    listed: Dict[str, tuple] = {}
+    for entry in scope["components"]:
+        if _is_name(entry["name"]):
+            listed.setdefault(rules.name_key(entry["name"]), (entry["name"], entry["type"]))
+    return listed
+
+
+def _renames_and_removed(scope: Dict[str, Any], inventory: Dict[str, Any], state: str, before: Optional[str], current: Optional[str]) -> tuple:
+    """The baseline's components that this run renamed or removed (pr2 section 5, P-10): ``([{from, to}], [names])``. ``layers`` and
+    ``reassess-plan`` share it.
+
+    ``scope`` is ``parse_scope_data`` of the baseline's ``threats.md``, ``before`` and ``current`` are the two architecture copies, and ``state``
+    is ``architecture_change``'s for them. Names are compared by ``name_key``. A component is renamed when exactly one new one has its type and
+    the same flow neighbours, at least one, and that one matches no other. It is removed only when the file changed, the baseline's copy names it
+    and this run's doesn't.
+    """
+    listed = _listed_components(scope)
+    here = {rules.name_key(component["name"]): component for component in inventory["components"]}
+    absent = [key for key in listed if key not in here]
+    was, now = rules.flow_neighbours(scope["data_flows"]), rules.flow_neighbours(inventory["data_flows"])
+    matches = {old: [new for new in here if new not in listed and was.get(old) and now.get(new) == was[old]
+                     and rules.name_key(here[new]["dfd_type"]) == rules.name_key(listed[old][1])] for old in absent}
+    claimed = collections.Counter(new for found in matches.values() for new in found)
+    renamed = {old: found[0] for old, found in matches.items() if len(found) == 1 and claimed[found[0]] == 1}
+    renames = [{"from": listed[old][0], "to": here[new]["name"]} for old, new in renamed.items()]
+    if state != "changed":
+        return renames, []
+    names = [listed[old][0] for old in absent if old not in renamed]
+    # Against an empty text every line of a copy is a changed one, so ``named`` holds every name that the copy contains.
+    held = [{rules.name_key(name) for found in rules.architecture_change(copy, "", names).named.values() for name in found} for copy in (before, current)]
+    return renames, [name for name in names if rules.name_key(name) in held[0] - held[1]]
+
+
+def _baseline_open(raw: bytes, text: str) -> Dict[str, Dict[str, Any]]:
+    """A baseline's open findings by canonical ID, each as ``{component, pattern, row}`` (pr2 section 5): Section 7's where that is in the table
+    form, else those of the category tables.
+
+    ``row`` is the category table's row, or ``None``. The component is its cell, else Section 7's. The pattern is an ``AGP-`` finding's, as
+    ``carried_agp_patterns`` gives it (pr2 section 2, ruling 42), and ``none`` for any other finding.
+    """
+    rows = tp.baseline_rows(tpar, raw)
+    by_table = {finding: row for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes" for finding, row in rows[section.key].items()}
+    try:
+        reference = parse_reference_set(text)
+    except ReferenceSetError:
+        reference = None
+    if reference is not None and reference["form"] == "table":
+        listed = {tp.canonical_finding_id(found["id"]): found for found in reference["open"]}
+    else:
+        listed = {finding: {} for finding in by_table}
+    patterns = tpar.carried_agp_patterns(text)
+    opened = {}
+    for finding, found in listed.items():
+        row = by_table.get(finding)
+        opened[finding] = {"component": (row or {}).get("component") or found.get("component") or "",
+                           "pattern": patterns.get(finding, "none"), "row": row}
+    return opened
+
+
+def _compared_names(stage: str, inventory: Dict[str, Any], scope: Dict[str, Any], opened: Dict[str, Dict[str, Any]]) -> List[str]:
+    """The names that the comparison of the two architecture copies looks for, one for each ``name_key``: this run's components, the baseline's Section 1
+    and the open findings' component cells, in that order (pr2 section 5, ruling 58).
+
+    Over ``MAX_COMPARED_NAMES`` is exit 2: each name is looked for in each changed line, and only a baseline that tachi didn't write names that many.
+    """
+    names = ([component["name"] for component in inventory["components"]] + [name for name, _ in _listed_components(scope).values()]
+             + [found["component"] for found in opened.values()])
+    distinct: Dict[str, str] = {}
+    for name in names:
+        distinct.setdefault(rules.name_key(name), name)
+    if len(distinct) > MAX_COMPARED_NAMES:
+        raise StageError(2, stage, "the baseline names %d components, more than the %d that tachi compares" % (len(distinct), MAX_COMPARED_NAMES),
+                         "name a baseline threats.md that tachi wrote, or run without a baseline")
+    return list(distinct.values())
+
+
+def _derive_layers(stage: str, out: str, inventory: Dict[str, Any], baseline_path: Optional[str]) -> tuple:
+    """``(layers.json, agp.json)`` as documents, from the inventory, the baseline ``threats.md`` at ``baseline_path`` (``None`` for a run with none) and the
+    two architecture copies. It writes nothing: ``layers`` writes them, and the ``threats-md`` plan makes them again (``_hold_to_derivation``).
+    """
+    components = [maestro.Component(entry["name"], entry["dfd_type"], entry["description"]) for entry in inventory["components"]]
+    flows = [maestro.Flow(**flow) for flow in inventory["data_flows"]]
+    digest, state, changed, carried, highest = None, "none", [], [], 0
+    if baseline_path is not None:
+        raw, text = _read_threats(stage, baseline_path, "name the baseline run's threats.md", regular=True)
+        current, before = rules.architecture_copy(out), rules.architecture_copy(os.path.dirname(baseline_path))
+        change = rules.architecture_change(current, before, [])
+        digest, state, changed = tp.sha256_hex(raw), change.state, list(change.changed_lines[:20])
+        scope = tpar.parse_scope_data(text)
+        opened = _baseline_open(raw, text)
+        _compared_names(stage, inventory, scope, opened)  # its bound holds the rename match's and ``removed``'s cost too
+        _, removed = _renames_and_removed(scope, inventory, state, before, current)
+        gone = {rules.name_key(name) for name in removed}
+        agp = sorted((finding for finding in opened if finding.startswith("AGP-")), key=tp.finding_sort_key)
+        carried = [(finding, opened[finding]["pattern"]) for finding in agp if rules.name_key(opened[finding]["component"]) not in gone]
+        mark = _mark_of(text)
+        if mark is None:
+            mark = _highest([found["id"] for found in tpar.parse_resolved_findings(text) if tp.id_matches("finding", found["id"])])
+        highest = max([mark.get("AGP", 0)] + [int(finding[len("AGP-"):]) for finding in agp])
+    plan = maestro.generate_agp(maestro.multi_agent(components, flows), maestro.Architecture(components, flows),
+                                maestro.BaselineAgp(carried, highest, "unknown" if state == "none" else state))
+    assigned = [dict(maestro.assign_layer(*component)._asdict(), name=component.name) for component in components]
+    return ({"schema": tp.LAYERS_SCHEMA, "components": assigned},
+            {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": digest, "facts": {"state": state, "changed_lines": changed},
+             "new": plan.new, "cells": plan.cells, "kept": plan.kept, "resolved": plan.resolved})
+
+
+def layers(out: Any, baseline: Any = None) -> Dict[str, Any]:
+    """Write ``phase1/layers.json`` and ``phase1/agp.json``, and return what ``layers`` prints (pr2 sections 2, 3 and 12).
+
+    ``baseline`` is the baseline run's ``threats.md``, or ``None`` for a run with none. Its open ``AGP-`` findings are carried, except one on a
+    removed component: that one isn't passed to the rules, so a new finding for its pattern can take its place. New IDs continue above the
+    baseline's ID mark, or without one above its highest open or resolved ``AGP-`` ID. An architecture copy that can't be read gives the state
+    ``unknown``, so nothing is removed.
+    """
+    stage = THREAT_MODEL
+    out = _out_dir(stage, out)
+    phase1 = os.path.join(out, tp.BUILD_DIR, "phase1")
+    inventory = _read_document(stage, os.path.join(phase1, "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
+    assigned, agp = _derive_layers(stage, out, inventory, None if baseline is None else _baseline_file(stage, baseline))
+    _write_document(stage, os.path.join(phase1, "layers.json"), assigned, tp.LAYERS_SCHEMA, tp.validate_layers)
+    _write_document(stage, os.path.join(phase1, "agp.json"), agp, tp.AGP_PLAN_SCHEMA, tp.validate_agp_plan)
+    return {"components": len(inventory["components"]), "agp": {"new": [entry["id"] for entry in agp["new"]], "kept": agp["kept"],
+                                                                "resolved": [entry["id"] for entry in agp["resolved"]]}}
+
+
+# =============================================================================
+# reassess-plan (F-488; contracts/pr2-detection.md sections 5 and 12)
+# =============================================================================
+
+def _listing(stage: str, directory: str) -> List[str]:
+    """The names in ``directory``, sorted, and none when it is absent. A link or a file in its place is exit 2."""
+    if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
+        raise StageError(2, stage, "%s is a symbolic link or not a directory" % directory, "remove it and re-run")
+    try:
+        return sorted(os.listdir(directory))
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise StageError(2, stage, "cannot list %s (%s)" % (directory, exc.strerror or "error"), "check its permissions and re-run") from None
+
+
+def _require_phase2(stage: str, out: str, table: Dict[str, Any]) -> None:
+    """Exit 2 unless Phase 2's records are complete (pr2 section 5): each brief has its record, and each agent that the dispatch table plans
+    has at least one record."""
+    build = os.path.join(out, tp.BUILD_DIR)
+    remedy = "finish Phase 2 and write each dispatch's record, then plan the re-assessment"
+    briefs, records = ([name for name in _listing(stage, os.path.join(build, folder)) if name.endswith(".json")] for folder in ("briefs", "records"))
+    if not all(tp.id_matches("dispatch", name[:-len(".json")]) for name in briefs + records):
+        raise StageError(2, stage, "briefs/ or records/ holds a file whose name is not a dispatch ID", remedy)
+    missing = sorted(set(briefs) - set(records))
+    if missing:
+        raise StageError(2, stage, "%d brief(s) have no record, such as %s" % (len(missing), missing[0]), remedy)
+    recorded = {_read_document(stage, os.path.join(build, "records", name), out, tp.DISPATCH_RECORD_SCHEMA, "the record %s" % name)["agent_type"]
+                for name in records}
+    absent = [agent for agent, key in zip(tp.ROSTER, ROSTER_KEYS)
+              if agent not in recorded and any(key in row["stride"] or key in row["ai"] for row in table["rows"])]
+    if absent:
+        raise StageError(2, stage, "no record for %s, which phase1/dispatch.json plans" % ", ".join(absent), remedy)
+
+
+def _one_line(text: str, limit: int = tp.MAX_STRING_CHARS) -> str:
+    """``text`` as a re-assessment input holds it: cut at ``limit``, with each tab, newline and forbidden character turned into a space."""
+    return "".join(" " if char in "\t\n" or tp.forbidden_character(char) else char for char in tp.shorten(text, limit))
+
+
+def _carried_cells(row: Optional[Dict[str, str]]) -> Optional[Dict[str, str]]:
+    """A category row's cells that the pass carries, or ``None`` when the row isn't usable (pr2 section 5, ruling 30).
+
+    Usable means all six cells, likelihood and impact exactly ``LOW``, ``MEDIUM`` or ``HIGH``, a risk level of the closed set, and a component,
+    threat and mitigation that aren't blank and that ``closed_string`` accepts. Nothing is repaired, and the rating isn't held to the matrix.
+    """
+    cells = {key: (row or {}).get(key) or "" for key in tp.KEY_SETS["reassess-carried"][0]}
+    if not (cells["likelihood"] in tp.THREATS_MD_LEVELS and cells["impact"] in tp.THREATS_MD_LEVELS and cells["risk_level"] in tp.RISK_LEVELS):
+        return None
+    for key in ("component", "threat", "mitigation"):
+        if not cells[key].strip():
+            return None
+        try:
+            tp.closed_string(cells[key], key)
+        except tp.PartError:
+            return None
+    return cells
+
+
+def _reassessment(scope: Dict[str, Any], inventory: Dict[str, Any], opened: Dict[str, Dict[str, Any]], change: Any, renames: List[Dict[str, str]],
+                  removed: List[str]) -> tuple:
+    """``(candidates, invalid IDs)`` of the pass, before the cap (pr2 section 5, "What has changed").
+
+    A candidate is a carried finding, never an ``AGP-`` one and never one of a removed component, whose component has changed. Each holds
+    ``finding_id``, ``component`` (this run's name, else the baseline's), ``route``, ``why``, ``lines``, ``changes``, ``inventory`` and
+    ``carried_data``, as the plan and the inputs do. A candidate with no usable row is one of the invalid IDs instead.
+
+    A component's zone is the first that lists it, in table order, and its level hasn't moved when this run still lists it in any zone of the
+    baseline's level (ruling 57). A type outside ``DFD_TYPES`` is given as ``other`` (ruling 59), and each neighbour list holds its first
+    ``MAX_LISTED_NEIGHBOURS`` names (ruling 61).
+    """
+    listed = _listed_components(scope)
+    here = {rules.name_key(component["name"]): component for component in inventory["components"]}
+    to_now = {rules.name_key(entry["from"]): entry["to"] for entry in renames}
+    gone = {rules.name_key(name) for name in removed}
+    # The baseline's flows under this run's names, so that a renamed neighbour is no change.
+    old_flows = [{end: to_now.get(rules.name_key(flow[end]), flow[end]) for end in ("source", "destination")} for flow in scope["data_flows"]]
+    was, now = rules.flow_neighbours(old_flows), rules.flow_neighbours(inventory["data_flows"])
+    spelled: Dict[str, str] = {}
+    for flow in list(inventory["data_flows"]) + old_flows:
+        for end in (flow["source"], flow["destination"]):
+            spelled.setdefault(rules.name_key(end), end)
+    spelled.update({key: component["name"] for key, component in here.items()})
+
+    names_was = [name for name, _ in listed.values()]
+    zones_was: Dict[str, tuple] = {}  # a component in two zones belongs to the first, in table order
+    for zone in scope["trust_boundaries"]:
+        for member in rules.zone_members(zone["components"], names_was):
+            if zone["zone"]:
+                zones_was.setdefault(rules.name_key(member), (zone["zone"], zone["trust-level"]))
+    zones_now: Dict[str, List[tuple]] = {}  # every zone of a component, the first one first
+    for zone in inventory["trust_zones"]:
+        for member in zone["components"]:
+            zones_now.setdefault(rules.name_key(member), []).append((zone["name"], zone["trust_level"]))
+
+    changed = change.changed_lines
+    naming: Dict[str, set] = {}  # each name's changed lines, as indexes into ``changed``
+    for index, line in enumerate(changed):
+        for name in change.named.get(line, ()):
+            naming.setdefault(rules.name_key(name), set()).add(index)
+
+    def level(zone: Optional[tuple]) -> Optional[str]:
+        return None if zone is None else rules.resolve_trust_label(zone[1]).level
+
+    around: Dict[str, tuple] = {}  # a component's flow changes and the changed lines of its neighbours, made once for all of its findings
+
+    def neighbourhood(new: str) -> tuple:
+        """``(moved, added names, removed names, the changed lines that name a neighbour)`` for the component with the key ``new``."""
+        if new not in around:
+            current, before = set(now.get(new, ())), set(was.get(new, ()))
+            lists = [[spelled[key] for key in sorted(found) if _is_name(spelled[key])][:MAX_LISTED_NEIGHBOURS]
+                     for found in (current - before, before - current)]
+            near = current | before  # of either run, so that a lost neighbour's deleted lines are named (ruling 29)
+            near.update([key for key, name in to_now.items() if rules.name_key(name) in near])  # a renamed neighbour's lines, under either name
+            around[new] = (current != before, lists[0], lists[1], set().union(*(naming.get(key, ()) for key in near)))
+        return around[new]
+
+    candidates: List[Dict[str, Any]] = []
+    invalid: List[str] = []
+    for finding in sorted(opened, key=tp.finding_sort_key):
+        old = rules.name_key(opened[finding]["component"])
+        if finding.startswith("AGP-") or old in gone or change.state == "unchanged":
+            continue
+        new = rules.name_key(to_now[old]) if old in to_now else old
+        component = here.get(new)
+        changes: Dict[str, Any] = {"type": None, "trust_level": None, "neighbours_added": [], "neighbours_removed": []}
+        zones = zones_now.get(new, [])
+        moved = False
+        if component is not None and old in listed:
+            cell = rules.name_key(listed[old][1])
+            if rules.name_key(component["dfd_type"]) != cell:  # the cell is the baseline's text, so the input gets only a type that tachi knows
+                changes["type"] = {"from": next((kind for kind in tp.DFD_TYPES if rules.name_key(kind) == cell), "other"),
+                                   "to": component["dfd_type"]}
+            levels = level(zones_was.get(old)), level(zones[0] if zones else None)
+            if levels[0] != levels[1] and levels[0] not in [level(zone) for zone in zones]:
+                changes["trust_level"] = {"from": levels[0], "to": levels[1]}
+            moved, changes["neighbours_added"], changes["neighbours_removed"], _ = neighbourhood(new)
+        own = set(naming.get(old, ())) | set(naming.get(new, ()))
+        why = ("name-in-changed-line" if own else "type" if changes["type"] else "trust-level" if changes["trust_level"]
+               else "flow-neighbours" if moved else None)
+        if why is None:
+            continue
+        row = opened[finding]["row"]
+        carried = _carried_cells(row)
+        if carried is None:
+            invalid.append(finding)
+            continue
+        theirs = neighbourhood(new)[3] - own
+        zone = zones[0] if zones else (None, None)
+        candidates.append({
+            "finding_id": finding,
+            "component": _one_line(component["name"] if component is not None else opened[finding]["component"], MAX_CANDIDATE_COMPONENT),
+            "route": maestro.route(finding, row.get("owasp_reference") or ""), "why": why,
+            "lines": [changed[index] for index in (sorted(own) + sorted(theirs))[:20]], "changes": changes,
+            "inventory": None if component is None else {"dfd_type": component["dfd_type"], "description": _one_line(component["description"]),
+                                                         "zone": zone[0], "trust_level": zone[1]},
+            "carried_data": {key: _one_line(value, {"component": MAX_CANDIDATE_COMPONENT, "threat": 2000, "mitigation": 2000}.get(key, tp.MAX_STRING_CHARS))
+                             for key, value in carried.items()}})
+    return candidates, invalid
+
+
+def _derive_plan(stage: str, out: str, inventory: Dict[str, Any], path: str, raw: bytes, text: str) -> tuple:
+    """``(plan.json as a document, the candidates taken, (this run's architecture copy, the baseline's))``, from the inventory, the baseline
+    ``threats.md`` (at ``path``, whose bytes are ``raw`` and text ``text``) and the two copies. It writes nothing.
+    """
+    current, before = rules.architecture_copy(out), rules.architecture_copy(os.path.dirname(path))
+    scope = tpar.parse_scope_data(text)
+    opened = _baseline_open(raw, text)
+    change = rules.architecture_change(current, before, _compared_names(stage, inventory, scope, opened))
+    renames, removed = _renames_and_removed(scope, inventory, change.state, before, current)
+    candidates, invalid = _reassessment(scope, inventory, opened, change, renames, removed)
+
+    candidates.sort(key=lambda entry: (tp.RISK_LEVELS.index(entry["carried_data"]["risk_level"]), tp.finding_sort_key(entry["finding_id"])))
+    taken: List[Dict[str, Any]] = []
+    routed: Dict[str, int] = collections.Counter()
+    left = [(finding, "invalid") for finding in invalid]
+    for entry in candidates:
+        if len(taken) < MAX_CANDIDATES and routed[entry["route"]] < MAX_ROUTE_CANDIDATES:
+            taken.append(entry)
+            routed[entry["route"]] += 1
+        else:
+            left.append((entry["finding_id"], "cap"))
+    plan = {"schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": tp.sha256_hex(raw),
+            "facts": {"state": change.state, "changed_lines": list(change.changed_lines),
+                      "unnamed_lines": [line for line in change.changed_lines if line not in change.named]},
+            "renames": renames, "removed": removed,
+            "candidates": [{key: entry[key] for key in tp.KEY_SETS["reassess-candidate"][0]} for entry in taken],
+            "left_out": [{"finding_id": finding, "reason": reason} for finding, reason in sorted(left, key=lambda item: tp.finding_sort_key(item[0]))],
+            "dispatches": [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": routed[route]}
+                           for route in tp.REASSESS_ROUTES if routed[route]]}
+    return plan, taken, (current, before)
+
+
+def reassess_plan(out: Any, baseline: Any) -> Dict[str, Any]:
+    """Write ``reassess/plan.json`` and then ``reassess/inputs/<route>.json``, and return what ``reassess-plan`` prints (pr2 sections 5 and 12).
+
+    It runs once Phase 2's records are complete and before the pass's first return. The plan holds no carried text, and the inputs are written
+    after it, so none is on disk while Phase 2 runs. Candidates are taken highest risk first, at most ``MAX_CANDIDATES`` in all and
+    ``MAX_ROUTE_CANDIDATES`` for one route; every other one is left out. ``phase1/agp.json`` must have been planned over this same baseline.
+    """
+    stage = THREAT_MODEL
+    out = _out_dir(stage, out)
+    build = os.path.join(out, tp.BUILD_DIR)
+    inventory = _read_document(stage, os.path.join(build, "phase1", "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
+    table = _read_document(stage, os.path.join(build, "phase1", "dispatch.json"), out, tp.DISPATCH_TABLE_SCHEMA, "the dispatch table")
+    _require_phase2(stage, out, table)
+    reassess = os.path.join(build, "reassess")
+    if _listing(stage, os.path.join(reassess, "returns")):
+        raise StageError(2, stage, "reassess/returns/ already holds a file, so the pass was dispatched and can't be planned again",
+                         "continue with reassess-check, or start a new run")
+    agp = _read_document(stage, os.path.join(build, "phase1", "agp.json"), out, tp.AGP_PLAN_SCHEMA, "the AGP- plan")
+    path = _baseline_file(stage, baseline)
+    raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
+    if agp["baseline_sha256"] != tp.sha256_hex(raw):
+        raise StageError(2, stage, "phase1/agp.json was not planned over this baseline", "name the baseline that tachi-stage.py layers was given")
+    plan, taken, (current, before) = _derive_plan(stage, out, inventory, path, raw, text)
+
+    for directory in (reassess, os.path.join(reassess, "inputs")):
+        if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
+            raise StageError(2, stage, "%s is a symbolic link or not a directory" % directory, "remove it and re-run")
+        os.makedirs(directory, exist_ok=True)
+    _write_document(stage, os.path.join(reassess, "plan.json"), plan, tp.REASSESS_PLAN_SCHEMA, tp.validate_reassess_plan)
+    copies = {True: (current or "").split("\n"), False: (before or "").split("\n")}  # by the sign of a changed line's number
+    dispatches = []
+    changed = plan["facts"]["changed_lines"]
+    for dispatch in plan["dispatches"]:
+        mine = [entry for entry in taken if entry["route"] == dispatch["route"]]
+        held = {line for entry in mine for line in entry["lines"]}
+        document = {
+            "schema": tp.REASSESS_INPUT_SCHEMA, "route": dispatch["route"], "architecture": os.path.join(out, "architecture.md"),
+            "changed_lines": [{"line": line, "text": _one_line(copies[line > 0][abs(line) - 1].replace("\r", "").rstrip(), 2000)}
+                              for line in changed if line in held],
+            "candidates": [{key: entry[key] for key in tp.KEY_SETS["reassess-input-candidate"][0]} for entry in mine]}
+        target = os.path.join(build, *dispatch["input"].split("/"))
+        _write_document(stage, target, document, tp.REASSESS_INPUT_SCHEMA, tp.validate_reassess_input)
+        dispatches.append({"route": dispatch["route"], "agent_type": "tachi-" + dispatch["route"], "prompt": tp.reassess_prompt(target, PROJECT_ROOT),
+                           "count": dispatch["count"]})
+    return {"state": plan["facts"]["state"], "candidates": len(taken), "left_out": len(plan["left_out"]), "dispatches": dispatches}
+
+
+# =============================================================================
+# reassess-check (F-488; contracts/pr2-detection.md sections 5, 7a and 12)
+# =============================================================================
+
+def _return_path(out: str, route: str, retry: bool = False) -> str:
+    return os.path.join(out, tp.BUILD_DIR, "reassess", "returns", route + (".retry" if retry else "") + ".json")
+
+
+def _route_return(out: str, route: str) -> tuple:
+    """A route's reply as ``(verdict entries, None)``, or ``(None, why not)``: ``failed``, ``timed_out`` or ``invalid`` (pr2 section 5).
+
+    The retry file is read in place of a first file that says ``failed`` or ``timed_out``, or isn't there, which counts as ``failed``. A file that
+    can't be loaded or names another route, and a reply with no end marker or whose text isn't a ``tachi.verdicts/1`` object, is ``invalid``.
+    """
+    reason = "failed"
+    for retry in (False, True):
+        try:
+            found = tp.read_document(_return_path(out, route, retry), out, tp.REASSESS_RETURN_SCHEMA)
+            if found["route"] != route:
+                return None, "invalid"
+            if found["outcome"] != "returned":
+                reason = found["outcome"]
+                continue
+            if not found["end_marker"]:
+                return None, "invalid"
+            return tp.validate_verdicts(tp.load_json_text(found["text"]))["verdicts"], None
+        except tp.PartError as exc:
+            if exc.kind != "missing":
+                return None, "invalid"
+    return None, reason
+
+
+def _checked_component(cell: str, here: Dict[str, str], to_now: Dict[str, str]) -> str:
+    """The ``component`` of an outcome (pr2 section 7a): this run's name for the baseline's cell, else the cell, and an em dash for a cell that is
+    blank or that ``closed_string`` refuses (ruling 30)."""
+    try:
+        usable = tp.closed_string(cell, "component").strip()
+    except tp.PartError:
+        usable = ""
+    if not usable:
+        return "\u2014"
+    name = to_now.get(rules.name_key(cell), cell)
+    return here.get(rules.name_key(name), name)
+
+
+def _derive_checked(stage: str, out: str, plan: Dict[str, Any], agp: Dict[str, Any], inventory: Dict[str, Any], raw: bytes, text: str) -> tuple:
+    """``(checked.json as a document, what reassess-check prints)``, from the plan, ``agp.json``, the inventory, the baseline ``threats.md`` (its bytes
+    and text) and the return files under ``out``. It writes nothing.
+    """
+    unassessed = {entry["finding_id"]: entry["reason"] for entry in plan["left_out"]}
+    verdicts: Dict[str, Dict[str, Any]] = {}
+    ignored = 0
+    for dispatch in plan["dispatches"]:
+        mine = [entry for entry in plan["candidates"] if entry["route"] == dispatch["route"]]
+        entries, reason = _route_return(out, dispatch["route"])
+        if entries is None:
+            unassessed.update({candidate["finding_id"]: reason for candidate in mine})
+            continue
+        given: Dict[str, list] = {candidate["finding_id"]: [] for candidate in mine}
+        for entry in entries:
+            finding = entry.get("finding_id") if isinstance(entry, dict) else None
+            finding = tp.canonical_finding_id(finding) if tp.id_matches("finding", finding) else None
+            if finding in given:
+                given[finding].append(entry)
+            else:
+                ignored += 1
+        for candidate in mine:
+            found = given[candidate["finding_id"]]
+            if len(found) == 1 and tp.verdict_problem(found[0], candidate) is None:
+                verdicts[candidate["finding_id"]] = found[0]
+            else:
+                unassessed[candidate["finding_id"]] = "invalid"
+
+    opened = _baseline_open(raw, text)
+    here = {rules.name_key(component["name"]): component["name"] for component in inventory["components"]}
+    to_now = {rules.name_key(entry["from"]): entry["to"] for entry in plan["renames"]}
+    removed = {rules.name_key(name) for name in plan["removed"]}
+    resolved_agp = {entry["id"]: entry for entry in agp["resolved"]}
+    outcomes: Dict[str, Dict[str, Any]] = {}
+    updated: List[Dict[str, str]] = []
+    for finding in sorted(opened, key=tp.finding_sort_key):
+        outcome = outcomes[finding] = {"outcome": "unchanged", "component": _checked_component(opened[finding]["component"], here, to_now)}
+        verdict = verdicts.get(finding)
+        if rules.name_key(opened[finding]["component"]) in removed:
+            outcome["outcome"] = "resolved:component-removed"
+        elif finding in resolved_agp:
+            entry = resolved_agp[finding]
+            outcome["outcome"] = "resolved:agp-conditions"
+            outcome["cause"] = {"kind": entry["cause"], "condition": entry["condition"], "state": agp["facts"]["state"],
+                                "lines": agp["facts"]["changed_lines"]}
+        elif verdict is not None and verdict["verdict"] == "no-longer-applies":
+            outcome.update(outcome="resolved:verdict", reason=verdict["reason"], cause=verdict["cause"])
+        elif verdict is not None and verdict["verdict"] == "changed":
+            row = opened[finding]["row"]
+            if any(row[key].strip() != value.strip() for key, value in verdict["fields"].items()):  # ruling 56: edge whitespace is no change
+                outcome.update(outcome="updated", fields=verdict["fields"], reason=verdict["reason"])
+                merged = dict(row, **verdict["fields"])
+                updated.append({"finding_id": finding, "risk_level": tp.risk_level(merged["likelihood"], merged["impact"])})
+
+    document = {"schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": tp.sha256_hex(raw), "ignored": ignored, "outcomes": outcomes,
+                "unassessed": [{"finding_id": finding, "reason": unassessed[finding]} for finding in sorted(unassessed, key=tp.finding_sort_key)]}
+    counts = collections.Counter(outcome["outcome"] for outcome in outcomes.values())
+    printed = {"counts": {name: counts[name] for name in tp.REASSESS_OUTCOMES}, "updated": updated,
+               "resolved": [finding for finding, outcome in outcomes.items() if outcome["outcome"].startswith("resolved:")],
+               "renames": plan["renames"], "unassessed": len(unassessed)}
+    return document, printed
+
+
+def reassess_check(out: Any, baseline: Any) -> Dict[str, Any]:
+    """Write ``reassess/checked.json``, one outcome for every open baseline finding, and return what ``reassess-check`` prints (pr2 sections 5, 7a
+    and 12).
+
+    Code decides each outcome, in this order: the finding's component was removed, ``agp.json`` resolved it, its candidate has a valid verdict,
+    else it is unchanged. A candidate without one, and a finding that the plan left out, is also listed as unassessed, with why. A ``changed``
+    verdict whose fields all equal the baseline's, once their edge whitespace is stripped, is unchanged. ``reassess/plan.json`` and ``phase1/agp.json`` must have been made over this
+    same baseline. No return fails the run.
+    """
+    stage = THREAT_MODEL
+    out = _out_dir(stage, out)
+    build = os.path.join(out, tp.BUILD_DIR)
+    plan = _read_document(stage, os.path.join(build, "reassess", "plan.json"), out, tp.REASSESS_PLAN_SCHEMA, "the re-assessment plan")
+    agp = _read_document(stage, os.path.join(build, "phase1", "agp.json"), out, tp.AGP_PLAN_SCHEMA, "the AGP- plan")
+    inventory = _read_document(stage, os.path.join(build, "phase1", "inventory.json"), out, tp.INVENTORY_SCHEMA, "the Phase 1 inventory")
+    path = _baseline_file(stage, baseline)
+    raw, text = _read_threats(stage, path, "name the baseline run's threats.md", regular=True)
+    digest = tp.sha256_hex(raw)
+    for name, document in (("phase1/agp.json", agp), ("reassess/plan.json", plan)):
+        if document["baseline_sha256"] != digest:
+            raise StageError(2, stage, "%s was not made over this baseline" % name, "name the baseline that layers and reassess-plan were given")
+
+    document, printed = _derive_checked(stage, out, plan, agp, inventory, raw, text)
+    _write_document(stage, os.path.join(build, "reassess", "checked.json"), document, tp.REASSESS_CHECKED_SCHEMA, tp.validate_reassess_checked)
+    return printed
+
+
+# =============================================================================
 # watch (Phase 2's bound; ADR-050 D6, S1P-PM9; contracts/threat-model-records.md, "The watch")
 # =============================================================================
 
 # The deadline is 90 minutes, about four times the longest working child that a live run measured (ADR-050 D6). It is a constant and not an adopter
 # setting: a test sets a smaller one only through ``watch``'s arguments, and the live demonstration (T160) changes this one line in an installed copy.
 WATCH_SECONDS = 5400
+# The re-assessment pass's deadline (pr2 section 5, P-7): provisional, until a live run's dispatch durations are in.
+WATCH_SECONDS_REASSESS = 1800
 WATCH_POLL_SECONDS = 5
 WATCH_STAGE = "threat-model"  # the banner of its refusals: Phase 2 belongs to the run-level stage
 
@@ -2413,16 +3065,37 @@ def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS, poll: flo
     ``watch`` has no exit 1.
     """
     out = _out_dir(WATCH_STAGE, out, missing_code=2)
-    ids = _watch_ids(dispatch_ids)
+    return _wait(_watch_ids(dispatch_ids), lambda dispatch_id: _recorded(out, dispatch_id), seconds, poll)
+
+
+def _wait(names: List[str], there: Callable[[str], bool], seconds: float, poll: float) -> tuple:
+    """Look for every one of ``names`` until ``there`` finds them all, or ``seconds`` have passed: ``watch``'s ``(code, printed)``."""
     deadline = time.monotonic() + seconds
     while True:
-        pending = [dispatch_id for dispatch_id in ids if not _recorded(out, dispatch_id)]
+        pending = [name for name in names if not there(name)]
         if not pending:
             return 0, {"status": "done", "pending": []}
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return 3, {"status": "timed-out", "pending": pending}
         time.sleep(min(poll, remaining))
+
+
+def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = WATCH_SECONDS_REASSESS, poll: float = WATCH_POLL_SECONDS) -> tuple:
+    """``watch`` for the re-assessment pass (pr2 section 5): wait for each route's return file, or with ``retry`` its retry file.
+
+    ``routes`` are names of ``tachi_maestro_rules.ROUTE_NAMES``, at least one and none twice, else exit 2. A file counts as a dispatch's record
+    does: a regular file with no link on the way down from ``out``. It is never opened, and nothing is written.
+    """
+    out = _out_dir(WATCH_STAGE, out, missing_code=2)
+    names = list(routes)
+    if not names:
+        raise StageError(2, WATCH_STAGE, "watch --pass reassess takes at least one route name", "name the routes of the pass's dispatches")
+    for position, value in enumerate(names):
+        if value not in maestro.ROUTE_NAMES or value in names[:position]:
+            raise StageError(2, WATCH_STAGE, "%s is not a route name, or is named twice" % repr(value)[:60],
+                             "name each route once, as reassess-plan printed it, such as spoofing")
+    return _wait(names, lambda route: tp.path_guard_problem(_return_path(out, route, retry), out) is None, seconds, poll)
 
 
 # =============================================================================
@@ -2480,6 +3153,21 @@ def _run_id_mark(args: argparse.Namespace) -> int:
     return code
 
 
+def _run_layers(args: argparse.Namespace) -> int:
+    _emit(layers(args.out, None if args.no_baseline else args.baseline))
+    return 0
+
+
+def _run_reassess_plan(args: argparse.Namespace) -> int:
+    _emit(reassess_plan(args.out, args.baseline))
+    return 0
+
+
+def _run_reassess_check(args: argparse.Namespace) -> int:
+    _emit(reassess_check(args.out, args.baseline))
+    return 0
+
+
 def _run_baseline_index(args: argparse.Namespace) -> int:
     for line in baseline_index(args.baseline):
         sys.stdout.write(json.dumps(line, separators=(",", ":")) + "\n")
@@ -2487,7 +3175,12 @@ def _run_baseline_index(args: argparse.Namespace) -> int:
 
 
 def _run_watch(args: argparse.Namespace) -> int:
-    code, printed = watch(args.out, args.dispatch_ids)
+    if args.pass_name is not None:
+        code, printed = watch_reassess(args.out, args.names, args.retry)
+    elif args.retry:
+        raise StageError(2, WATCH_STAGE, "--retry goes with --pass reassess alone", "drop --retry, or add --pass reassess")
+    else:
+        code, printed = watch(args.out, args.names)
     _emit(printed)
     return code
 
@@ -2547,13 +3240,32 @@ def _build_parser() -> argparse.ArgumentParser:
     baseline.add_argument("--no-baseline", action="store_true", help="the run has no baseline")
     mark.set_defaults(run=_run_id_mark)
 
+    layer = commands.add_parser("layers", help="assign each component its MAESTRO layer and plan the AGP- findings, after Phase 1")
+    layer.add_argument("--out", required=True, help="the run's output directory, which holds Phase 1's inventory")
+    against = layer.add_mutually_exclusive_group(required=True)
+    against.add_argument("--baseline", help="the baseline run's threats.md, which is only read, as is the architecture.md beside it")
+    against.add_argument("--no-baseline", action="store_true", help="the run has no baseline")
+    layer.set_defaults(run=_run_layers)
+
+    again = commands.add_parser("reassess-plan", help="pick the carried findings to re-assess and write each agent's input, after Phase 2")
+    again.add_argument("--out", required=True, help="the run's output directory, which holds Phase 2's records")
+    again.add_argument("--baseline", required=True, help="the baseline run's threats.md, the one that layers was given")
+    again.set_defaults(run=_run_reassess_plan)
+
+    decide = commands.add_parser("reassess-check", help="decide every carried finding's outcome from the plan and the agents' returns, after the pass")
+    decide.add_argument("--out", required=True, help="the run's output directory, which holds reassess-plan's plan and the returns")
+    decide.add_argument("--baseline", required=True, help="the baseline run's threats.md, the one that layers was given")
+    decide.set_defaults(run=_run_reassess_check)
+
     index = commands.add_parser("baseline-index", help="print one JSON line for each finding of a baseline threats.md, with no threat or mitigation text")
     index.add_argument("--baseline", required=True, help="the baseline run's threats.md, which is only read")
     index.set_defaults(run=_run_baseline_index)
 
-    waiting = commands.add_parser("watch", help="wait until every dispatch of a Phase 2 wave has its record, or the deadline passes")
-    waiting.add_argument("--out", required=True, help="the run's output directory; the records are looked for under it, and nothing is written")
-    waiting.add_argument("dispatch_ids", nargs="*", metavar="DSP", help="the wave's dispatch IDs, 1 to 16 of them, such as dsp-001")
+    waiting = commands.add_parser("watch", help="wait until every dispatch of a wave has its record or return, or the deadline passes")
+    waiting.add_argument("--out", required=True, help="the run's output directory; the files are looked for under it, and nothing is written")
+    waiting.add_argument("--pass", dest="pass_name", choices=("reassess",), help="wait for the re-assessment pass's returns, not Phase 2's records")
+    waiting.add_argument("--retry", action="store_true", help="with --pass: wait for the retry wave's return files")
+    waiting.add_argument("names", nargs="*", metavar="DSP_OR_ROUTE", help="the wave's dispatch IDs, 1 to 16 of them, such as dsp-001; with --pass, its route names")
     waiting.set_defaults(run=_run_watch)
     return parser
 

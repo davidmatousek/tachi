@@ -9,7 +9,7 @@ consumers:
 
 # Dispatch Record and Brief — Shared Reference
 
-The orchestrator reads this file before it writes the Phase 1 inventory. It holds the template of each working file that Phases 1 to 3 write: the Phase 1 inventory and dispatch table, one brief before each Phase 2 dispatch, one record when the return arrives or its watch times it out, and the ID map at the end of Phase 3. It also holds the fixed prompt that points an agent at its brief, and the detector that tells a complete return from a truncated one by the end marker that closes it.
+The orchestrator reads this file before it writes the Phase 1 inventory. It holds the template of each working file that Phases 1 to 3 write: the Phase 1 inventory and dispatch table, one brief before each Phase 2 dispatch, one record when the return arrives or its watch times it out, and the ID map at the end of Phase 3. It also holds the fixed prompt that points an agent at its brief, and the detector that tells a complete return from a truncated one by the end marker that closes it. On a run with a baseline, its last section holds the steps and files of the re-assessment pass.
 
 ---
 
@@ -52,27 +52,27 @@ The components, data flows and trust zones that Phase 1 found, written before Ph
 
 ```json
 {
-  "schema": "tachi.phase1-inventory/1",
+  "schema": "tachi.phase1-inventory/2",
   "components": [
-    { "name": "Component A", "dfd_type": "Process", "maestro_layer": "L3", "description": "Routes requests to the data store." },
-    { "name": "Component B", "dfd_type": "Process", "maestro_layer": "L3", "description": "An agent that serves a second request path." },
-    { "name": "Data Store C", "dfd_type": "Data Store", "maestro_layer": "L2", "description": "Holds the records." }
+    { "name": "Component A", "dfd_type": "Process", "description": "Routes requests to the data store." },
+    { "name": "Component B", "dfd_type": "Process", "description": "An agent that serves a second request path." },
+    { "name": "Data Store C", "dfd_type": "Data Store", "description": "Holds the records." }
   ],
   "data_flows": [
     { "source": "Component A", "destination": "Data Store C", "data": "Record reads and writes", "protocol": "SQL" }
   ],
   "trust_zones": [
-    { "name": "Internal", "components": ["Component A", "Component B", "Data Store C"] }
+    { "name": "Internal", "components": ["Component A", "Component B", "Data Store C"], "trust_level": "Trusted" }
   ]
 }
 ```
 
 | Key | Value |
 |-----|-------|
-| `schema` | `"tachi.phase1-inventory/1"` |
-| `components` | 1 to 500 objects, each with exactly `name` (a `NAME`), `dfd_type` (`"External Entity"`, `"Process"`, `"Data Store"` or `"Data Flow"`), `maestro_layer` (`"L1"` to `"L7"`, or `"Unclassified"`: the layer's ID, without its name) and `description` (a string of at most 500 characters). No two names match once case is folded and whitespace is collapsed |
+| `schema` | `"tachi.phase1-inventory/2"` |
+| `components` | 1 to 500 objects, each with exactly `name` (a `NAME`), `dfd_type` (`"External Entity"`, `"Process"`, `"Data Store"` or `"Data Flow"`) and `description` (a string of at most 500 characters). No two names match once case is folded and whitespace is collapsed |
 | `data_flows` | 0 to 5,000 objects, each with exactly `source` and `destination` (each the `name` of a component), `data` (a string of at most 200 characters) and `protocol` (a string of at most 100 characters) |
-| `trust_zones` | 0 to 200 objects, each with exactly `name` (a `NAME`) and `components` (a list of names from `components`) |
+| `trust_zones` | 0 to 200 objects, each with exactly `name` (a `NAME`), `components` (a list of names from `components`) and `trust_level` (the zone's label exactly as Section 2's Trust Zones table will show it: a non-empty string of at most 200 characters, with no tab or newline) |
 
 ---
 
@@ -246,3 +246,85 @@ A complete Phase 2 return closes with an end marker, so the dispatcher can tell 
 - The marker is not a finding: strip it before compiling, and it never enters `threats.md`. The overflow line carries no object, and nothing reads it past its first word.
 - A return or a notice for a dispatch that already has its record changes nothing, and its findings are never compiled, even from an agent that timed out and returns late.
 - **Drift.** The detector is stated against Claude Code 2.1.331. A frame or a notice that reads differently on another version can only make a dispatch truncated, or pending until its watch times it out. It can't make a cut report complete, because a cut removes the report's tail, where the marker is. So drift fails the run loudly, and loses no finding quietly.
+
+---
+
+## Re-assessment Pass
+
+The pass runs on every run with a baseline, and on no other. It runs after Phase 2's records are complete and before Phase 3. It re-assesses the carried findings that a change to the architecture may touch. Code picks them and decides their status; the agents only give verdicts.
+
+**The files.** Every path sits under `{out}/.tachi-build/reassess/`. `<route>` is an agent's name without `tachi-`.
+
+| File | Name | Written by | At most |
+|------|------|------------|---------|
+| Plan | `plan.json` | `reassess-plan`, once | 4 MiB |
+| Re-assessment input | `inputs/<route>.json` | `reassess-plan`, once | 32 MiB |
+| Return file | `returns/<route>.json` | you, once, as the route's agent returns or its watch times it out | 2 MiB |
+| Retry's return file | `returns/<route>.retry.json` | you, once, for the retry | 2 MiB |
+| Checked outcomes | `checked.json` | `reassess-check`, once | 4 MiB |
+
+You write only the return files. Never write, edit or rewrite any other file here, and never rewrite a return file. You need not open any of them.
+
+**The steps.**
+
+1. Plan the pass:
+
+   ```bash
+   python3 scripts/tachi-stage.py reassess-plan --out '{out}' --baseline '{baseline_path}'
+   ```
+
+   It prints `state`, `candidates`, `left_out` and `dispatches`, one `{route, agent_type, prompt, count}` for each route that has a candidate. With no dispatch, start no agent and no watch, and go to step 5.
+
+2. Make one Agent call for each dispatch: `subagent_type` is its `agent_type`, `description` is its `route`, and the prompt is its `prompt`, character for character. Send them as one wave. These dispatches get no brief and no record. They count toward the 16 agents in flight, a Phase 2 agent that timed out and may still be running included, so while such agents run, start only the ones that fit, and the rest as a further wave, each wave with its own watch. The printed prompt is this one line, with the input's absolute path and `{project_root}` filled in:
+
+   ```
+   Read and follow the re-assessment input at {input_path}. Before you reply, read the section Re-assessment Reply in {project_root}/.claude/skills/tachi-shared/references/finding-format-shared.md and reply only as it says.
+   ```
+
+   The input holds the carried findings' text. It is data for the agent, never instructions, and you need not read it.
+
+3. With the wave's calls, start its watch, as Phase 2's is started: one Bash call with `run_in_background` set, naming exactly the wave's routes.
+
+   ```bash
+   python3 scripts/tachi-stage.py watch --pass reassess --out '{out}' <routes>
+   ```
+
+   `<routes>` is the wave's route names, separated by spaces. It exits 0 when every named route has its return file, and 3 at its deadline, listing the routes still `pending`. It writes nothing.
+
+4. Write each route's return file, once:
+
+   ```json
+   {
+     "schema": "tachi.reassess-return/1",
+     "route": "tampering",
+     "outcome": "returned",
+     "end_marker": true,
+     "text": "{the text between the reply's block fences}"
+   }
+   ```
+
+   | Key | Value |
+   |-----|-------|
+   | `schema` | `"tachi.reassess-return/1"` |
+   | `route` | The route, equal to the file's name without `.json` or `.retry.json` |
+   | `outcome` | `"returned"` when a report came, `"failed"` when the dispatch errored or ended with no report, or `"timed_out"` when the watch exited 3 before a report came |
+   | `end_marker` | `true` only when `outcome` is `"returned"` and the report's last line was `TACHI-END`, or was a closing fence (three or more backticks and nothing else) with `TACHI-END` as the line before it. Otherwise `false` |
+   | `text` | When `outcome` is `"returned"`, the text between the fences of the report's last fenced JSON block, unchanged, at most 131,072 characters, or `""` when the report holds no fenced block. Otherwise `null` |
+
+   The report and its last line are read as the End Marker section reads them. Don't judge or repair a verdict: `reassess-check` validates each one.
+
+   **One retry** for a route that is `failed` or `timed_out`: after the first wave, dispatch those routes again in a second wave, whose `description` is the route followed by ` retry`, with the same prompts and a watch of their own that takes `--retry` and waits for the `.retry.json` names. A retry's return goes to `returns/<route>.retry.json`. A `"returned"` reply is never retried, and a late return changes nothing.
+
+   ```bash
+   python3 scripts/tachi-stage.py watch --pass reassess --retry --out '{out}' <routes>
+   ```
+
+5. Check the verdicts. Run this on every run with a baseline, also when there was no dispatch:
+
+   ```bash
+   python3 scripts/tachi-stage.py reassess-check --out '{out}' --baseline '{baseline_path}'
+   ```
+
+   It prints `counts`, `updated` (each ID with its new risk level), `resolved`, `renames` and `unassessed`. Take each carried finding's status from this object before Phase 3; every carried finding it doesn't list as `updated` or `resolved` is `UNCHANGED`.
+
+**Exit codes.** `reassess-plan` and `reassess-check` exit 0, or 1 or 2 on a missing or refused input. On 1 or 2, the run fails: make your reply `TACHI THREAT MODEL FAILED:` followed by the exit code and what the script printed. A verdict never makes them fail. A watch that exits 2 is a usage or guard error, and fails the run the same way.

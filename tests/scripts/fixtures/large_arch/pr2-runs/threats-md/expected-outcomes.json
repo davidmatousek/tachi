@@ -2,7 +2,8 @@
   "notes": [
     "The stage's own files for the forms run: the sections manifest the orchestrator writes after Phase 4, the plan, one batch input and part for each planned part, and the baseline that the manifest's baseline.source names. The manifest counts 0 rows for every table that no finding keys, so the plan holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
     "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
-    "The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item would copy. Each UNCHANGED item is the reference form: finding_id, status, maestro_layer, owasp_reference in the AI tables and pattern in Section 7. NEW and UPDATED items, and Section 4c's rows, are the full form."
+    "run/tachi-build/reassess/ holds the re-assessment pass's plan and checked outcomes, which the plan pins as reassess_plan and reassess_checked. The joiner writes the UPDATED findings' new mitigation and each Section 4c reason from them.",
+    "The baseline has a row for every carried finding in its category table and in Section 7, with the cells that the run's UNCHANGED item would copy. Each UNCHANGED item is the reference form: finding_id, status and, in the AI tables, owasp_reference. NEW and UPDATED items, and Section 4c's rows, are the full form."
   ],
   "run": {
     "baseline": "baseline/threats.md",
@@ -174,7 +175,7 @@
       }
     ],
     "legacy_baseline": false,
-    "plan_digest": "a3ad4f60de1981a5740b31e1549c085eb25b67cceeca5314aec44db226296358",
+    "plan_digest": "e7bd6eb7a434a479a9cb4227c8653effe962a6b5e2de802c1ef8dc0335496815",
     "plan_id": "20261123T094500Z-2b6d8f0a4c13",
     "reference_form_items": 62,
     "unchanged_full_form_items": 0

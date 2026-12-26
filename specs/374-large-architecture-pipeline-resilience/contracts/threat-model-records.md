@@ -37,18 +37,19 @@ DISP := ID | "=" ID | "~" ID | ">" ID    (kept | matched exactly | matched by si
 ```
 **Persisted Phase 1 tables**: `phase1/inventory.json` (at most 512 KiB) and `phase1/dispatch.json` (at most 256 KiB).
 ```
-inventory: schema "tachi.phase1-inventory/1"
+inventory: schema "tachi.phase1-inventory/2"
   components [{"name": NAME, "dfd_type": "External Entity"|"Process"|"Data Store"|"Data Flow",
-               "maestro_layer": "L1".."L7"|"Unclassified", "description": str <= 500}] 1-500,
+               "description": str <= 500}] 1-500,
                names unique after casefold + whitespace collapse
   data_flows [{"source": NAME, "destination": NAME, "data": str <= 200, "protocol": str <= 100}] 0-5000
-  trust_zones [{"name": NAME, "components": [NAME]}] 0-200     (every NAME is a component)
+  trust_zones [{"name": NAME, "components": [NAME], "trust_level": NAME}] 0-200     (every name in components is one;
+               trust_level is the zone's label as Section 2 shows it)
 dispatch:  schema "tachi.phase1-dispatch/1"
   rows [{"component": NAME, "stride": [S|T|R|I|D|E], "ai": [AG|LLM]}]  one row per component, lists unique
 ```
 **Section manifest** (item O-β): `sections.json`, at most 256 KiB.
 ```
-schema "tachi.sections/1"
+schema "tachi.sections/2"
 frontmatter {"date": DATE, "input_format": "ascii"|"free-text"|"mermaid"|"plantuml"|"c4",
              "classification": TOKEN, "run_id": RUN,
              "baseline": {"source": TEXT|null, "date": TEXT|null, "finding_count": int >= 0|null, "run_id": TEXT|null},
@@ -57,9 +58,8 @@ frontmatter {"date": DATE, "input_format": "ascii"|"free-text"|"mermaid"|"plantu
                                          "resolution": "findings_produced"|"analyzed_clean"|"dispatch_failure"}]}}
 open [ID] at least 1, unique by canonical ID          Section 7's set
 resolved [ID] unique, disjoint from open | null       null <=> frontmatter.baseline.source is null
-rows {"components", "data_flows", "technologies", "trust_zones", "boundary_crossings", "correlated", "patterns",
-      "coverage", "gate_requirements", "gate_gaps", "risk_by_layer", "risk_levels", "lifecycle",
-      "baseline_reference": int 0-5000}
+rows {"components", "data_flows", "technologies", "trust_zones", "boundary_crossings", "correlated",
+      "coverage", "gate_requirements", "gate_gaps", "risk_levels", "baseline_reference": int 0-5000}
 DATE := YYYY-MM-DD   RUN := YYYY-MM-DDTHH-MM-SS   TOKEN := [a-z][a-z0-9-]{0,39}
 TEXT := 1-1000 characters, with no '"', '\' or control character
 ```
@@ -146,7 +146,7 @@ A tree batch's part is its manifest: D3's envelope, with one item per finding, `
     breaking_target the finding_id of one of its members, by Step 4's rules
   member (chain-member):
     finding_id      as Section 7 spells it: a STRIDE finding of the reference set, passing tachi_parts' finding pattern
-    layer           "L1" to "L7": Section 7's cell, else the inventory's; no two members share one
+    layer           "L1" to "L7": the finding's, by tachi_parsers.parse_finding_layers; no two members share one
     role            "initial_exploit" for the first, "terminal_impact" for the last, "intermediate_cascade" between
   ```
   - **Derived, with no key of their own.** A chain's layers are its members' layers, in order. Its rank is the number in its ID. Its finding count is the number of its members. The chains that aren't listed are counted only: K = N − S − (the listed chains that aren't surfaced).
@@ -249,7 +249,7 @@ The orchestrator writes `{out}/.tachi-build/sections.json` once, in one Write, a
   - the frontmatter's values, which the joiner writes;
   - `open`, the open finding IDs, which is Section 7's set;
   - `resolved`, Section 4c's IDs, or null when the run has no baseline;
-  - the row count of each of the 14 tables that aren't keyed by finding.
+  - the row count of each of the 11 tables that aren't keyed by finding and that the orchestrator writes. The joiner writes Section 4b, Risk by MAESTRO Layer and Finding Lifecycle itself.
 - **What the planner derives.** Each category table's IDs are the open IDs with its prefixes: `S`, `T`, `R`, `I`, `D` and `E` for 3.1–3.6; `AG`, `AGP` and `TE` for 4.1; `LLM`, `OI` and `MI` for 4.2. Section 7 holds every open ID, and Section 4c every RESOLVED one. So "one Section 7 row per ID" and Section 4c's set hold by construction.
 - **No empty run.** `open` holds at least one ID, because every later reader of the reference set refuses an empty one (KB 22).
 - **Spelling.** IDs compare in canonical form (ADR-050 D3), so two spellings of one ID, within a list or across the two lists, are a duplicate. The joiner writes each ID as the manifest spells it.

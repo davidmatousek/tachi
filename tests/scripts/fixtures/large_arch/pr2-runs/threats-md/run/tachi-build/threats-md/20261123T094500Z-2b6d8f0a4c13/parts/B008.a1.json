@@ -19,31 +19,26 @@
   "items": [
     {
       "finding_id": "LLM-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "owasp_reference": "OWASP LLM01:2026",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-2",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "owasp_reference": "OWASP LLM01:2026",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "OWASP LLM01:2026",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "OWASP LLM01:2026",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-5",
-      "maestro_layer": "L1 \u2014 Foundation Model",
       "owasp_reference": "OWASP LLM01:2026",
       "status": "UNCHANGED"
     },
@@ -52,7 +47,6 @@
       "finding_id": "LLM-6",
       "impact": "HIGH",
       "likelihood": "HIGH",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "mitigation": "Restrict write access to the ingestion path of vector-store-a, sign documents from authoritative sources and prefer them when answers conflict. Name an owner for this control, review it each quarter and route violations to audit-ledger so that responders see them in one place.",
       "owasp_reference": "OWASP LLM05:2026",
       "risk_level": "Critical",
@@ -64,7 +58,6 @@
       "finding_id": "LLM-7",
       "impact": "HIGH",
       "likelihood": "HIGH",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Restrict what worker-2 may fetch to an allowlist of domains and types, fetch through a sandbox and present the results as untrusted data. Confirm the fix with a targeted test against worker-2, and keep the evidence with the change record for later audits.",
       "owasp_reference": "OWASP LLM01:2026",
       "risk_level": "Critical",
@@ -76,7 +69,6 @@
       "finding_id": "LLM-8",
       "impact": "LOW",
       "likelihood": "LOW",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Strip remote resources from the output of worker-2 before display, proxy images through a controlled service and disable automatic loading. Verify the control in a pre-production exercise and review it again after any change to worker-2.",
       "owasp_reference": "OWASP LLM10:2026",
       "risk_level": "Note",
@@ -88,7 +80,6 @@
       "finding_id": "LLM-9",
       "impact": "MEDIUM",
       "likelihood": "LOW",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Stamp every source used by intake-agent with an effective date, suppress answers built on expired sources and alert owners when content ages out. Add a regression test for this abuse path to the CI suite and alert through audit-ledger when the control fires.",
       "owasp_reference": "OWASP LLM07:2026",
       "risk_level": "Low",
@@ -97,19 +88,16 @@
     },
     {
       "finding_id": "OI-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "OWASP LLM10:2026",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "OI-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "OWASP LLM10:2026",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "MI-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "owasp_reference": "OWASP LLM07:2026",
       "status": "UNCHANGED"
     }

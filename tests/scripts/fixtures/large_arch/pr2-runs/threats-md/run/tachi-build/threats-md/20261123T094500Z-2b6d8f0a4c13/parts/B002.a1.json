@@ -11,17 +11,14 @@
   "items": [
     {
       "finding_id": "T-1",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "T-2",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "T-3",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "status": "UNCHANGED"
     },
     {
@@ -29,7 +26,6 @@
       "finding_id": "T-4",
       "impact": "MEDIUM",
       "likelihood": "LOW",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "mitigation": "Validate credential assertions and session grants against a strict schema at the boundary of auth-broker, reject unknown fields and normalise encodings before any downstream use. Confirm the fix with a targeted test against auth-broker, and keep the evidence with the change record for later audits.",
       "risk_level": "Low",
       "status": "NEW",

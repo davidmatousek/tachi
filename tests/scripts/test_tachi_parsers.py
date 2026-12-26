@@ -51,6 +51,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import sarif_common  # noqa: E402  -- correlation_assignments re-applies D8's rules, and one test runs both
+import tachi_parsers  # noqa: E402  -- for the private fence scan (T079)
 import tachi_parts  # noqa: E402  -- the escapers whose references the decoder reverses
 
 from tachi_parsers import (  # noqa: E402  -- import after sys.path mutation
@@ -92,7 +93,11 @@ from tachi_parsers import (  # noqa: E402  -- import after sys.path mutation
     strip_bold,
     recommendation_text,
     parse_finding_layers,
+    component_layers,
+    finding_layer_of,
+    carried_agp_patterns,
     _assign_correlation_groups,
+    _section_4b_patterns,
     _find_table_with_column,
     _ids_of_a_bolded_lead,
     _per_finding_layers,
@@ -2007,7 +2012,7 @@ def test_the_claim_rule_holds_in_the_fallback_with_the_groups_in_section_order()
 
 @pytest.mark.parametrize("text", [
     "", "   ", "not json", "{", '{"runs": [', "[1, 2", "{'runs': []}", '{"a": NaN}', '{"a": Infinity}', '{"a": -Infinity}',
-    '{"a": ' + "9" * 25 + "}", "[" * 200000, '{"a":' * 5000 + "1" + "}" * 5000, '{"a": 1e999999999999999999999999}',
+    '{"a": ' + "9" * 25 + "}", pytest.param("[" * 200000, id="200000-open-brackets"), '{"a":' * 5000 + "1" + "}" * 5000, '{"a": 1e999999999999999999999999}',
 ])
 def test_text_that_is_not_json_raises_value_error_and_never_echoes_it(text):
     with pytest.raises(ValueError) as raised:
@@ -4081,6 +4086,8 @@ def test_parse_finding_layers_reads_section_7_with_one_table_call_and_no_more_wh
     assert len(calls) == 1, "one call for Section 7's table, none for the 200 per-finding tables: each call splits the whole text again"
     assert parse_finding_layers(_layers_doc(*tables)) == {"S-%d" % number: _FOUNDATION for number in range(1, 201)}
     assert len(calls) == 1, "a file with no Section 7 makes no call"
+    parse_finding_layers(_layers_doc(_components_table([("Gateway", _DATA_OPS)]), *tables, _section_7_table([("T-1", _DATA_OPS)])))
+    assert len(calls) == 3, "with Section 1's column: one call for its table and one for Section 7's"
 
 
 def test_a_file_of_a_great_many_tables_is_read_in_linear_time():
@@ -4144,6 +4151,271 @@ def test_the_agentic_app_rows_wider_than_their_header_give_the_layer_that_sits_b
         parse_markdown_table(text, "### 4.2 LLM Threats (LLM)", overlong=overlong)
         assert line in overlong and text.split("\n")[line - 1].startswith("| LLM-5 |"), (relative, "premise: the row is wider than its header")
         assert parse_finding_layers(text)["LLM-5"] == _FOUNDATION, relative
+
+
+# =============================================================================
+# Feature 488 (PR 2, T056): component_layers, and parse_finding_layers as its per-finding form (contract pr2 §6, ruling 13)
+# =============================================================================
+
+_COMPONENTS_HEADER = ["Component", "Type", "MAESTRO Layer", "Description"]
+
+
+def _components_table(pairs, header=_COMPONENTS_HEADER):
+    """Section 1's components table: one row for each ``(component, layer cell)``."""
+    rows = [[name, "Process"] + ([layer] if "MAESTRO Layer" in header else []) + ["A part."] for name, layer in pairs]
+    return "## 1. System Overview\n\n### Components\n\n" + _gfm([cell for cell in header], rows)
+
+
+def test_component_layers_keys_are_casefolded_and_collapsed_and_a_blank_cell_has_no_entry():
+    assert list(inspect.signature(component_layers).parameters) == ["threats_md"]
+    doc = _layers_doc(_components_table([("API   Gateway", "**" + _DEPLOYMENT + "**"), ("Stra\u00dfe", _DATA_OPS), ("Queue", ""), ("Cache", "&#10;"),
+                                         ("Bot", "Unclassified"), ("", _POISON)]))
+    assert component_layers(doc) == {"api gateway": _DEPLOYMENT, "strasse": _DATA_OPS, "bot": "Unclassified"}
+
+
+def test_component_layers_takes_the_first_row_of_a_name_blank_or_not():
+    doc = _layers_doc(_components_table([("Gateway", _DEPLOYMENT), ("gateway", _POISON), ("Store", ""), ("Store", _POISON)]))
+    assert component_layers(doc) == {"gateway": _DEPLOYMENT}
+
+
+@pytest.mark.parametrize("text", [
+    "",
+    "## 1. System Overview\n\nNo tables.\n",
+    "### Components\n\nA line.\n\n## 2. Trust Boundaries\n\n| Component | MAESTRO Layer |\n|---|---|\n| A | L1 |\n",
+    _components_table([("Gateway", "")], header=["Component", "Type", "Description"]),
+    "```\n" + _components_table([("Gateway", _POISON)]) + "\n```\n",
+], ids=["empty", "no-table", "the-table-of-a-later-section", "no-layer-column", "a-fenced-table"])
+def test_component_layers_is_none_with_no_components_table_or_no_layer_column(text):
+    assert component_layers(text) is None
+
+
+def test_component_layers_is_empty_and_not_none_for_a_table_with_the_column_and_no_layer():
+    assert component_layers(_layers_doc(_components_table([]))) == {}
+    assert component_layers(_layers_doc(_components_table([("Gateway", "")]))) == {}
+
+
+def test_a_findings_layer_is_its_components_and_not_the_cell_on_its_own_row():
+    """The components of ``_per_finding_table`` and ``_section_7_table`` are all ``Gateway``."""
+    doc = _layers_doc(_components_table([("gateway", _DATA_OPS)]), _per_finding_table([("S-1", _DEPLOYMENT), ("S-2", "")]),
+                      _section_7_table([("S-1", _POISON), ("T-3", "")]))
+    assert parse_finding_layers(doc) == {"S-1": _DATA_OPS, "T-3": _DATA_OPS, "S-2": _DATA_OPS}
+
+
+def test_a_findings_component_is_section_7s_cell_else_the_one_on_its_own_row():
+    tables = _gfm(_PER_FINDING_HEADER, [["S-1", "[NEW]", "Store", _POISON, "A threat.", "High"], ["S-2", "[NEW]", "Store", _POISON, "A threat.", "High"],
+                                        ["S-3", "[NEW]", "Elsewhere", _POISON, "A threat.", "High"]])
+    section_7 = _gfm(_SECTION_7_HEADER, [["S-1", "NEW", "Gateway", _POISON, "A threat.", "High", "A fix."],
+                                         ["S-2", "NEW", "", _POISON, "A threat.", "High", "A fix."],
+                                         ["S-3", "NEW", "Unlisted", _POISON, "A threat.", "High", "A fix."],
+                                         ["S-4", "NEW", "Gateway \\| Store", _POISON, "A threat.", "High", "A fix."]])
+    doc = _layers_doc(_components_table([("Gateway", _DEPLOYMENT), ("Store", _DATA_OPS), ("Elsewhere", _FRAMEWORK), ("Gateway | Store", _ECOSYSTEM)])
+                      .replace("Gateway | Store", "Gateway &#124; Store"), tables, "## 7. Recommended Actions\n\n" + section_7)
+    assert parse_finding_layers(doc) == {"S-1": _DEPLOYMENT, "S-2": _DATA_OPS, "S-4": _ECOSYSTEM}, "S-3's component is Section 7's, which has no entry"
+
+
+def test_a_file_whose_section_1_has_the_column_never_uses_a_findings_own_cell():
+    doc = _layers_doc(_components_table([("Gateway", "")]), _per_finding_table([("S-1", _DEPLOYMENT)]), _section_7_table([("S-1", _DATA_OPS)]))
+    assert parse_finding_layers(doc) == {}
+
+
+def test_a_file_whose_section_1_has_no_layer_column_keeps_the_two_finding_level_steps():
+    doc = _layers_doc(_components_table([("Gateway", "")], header=["Component", "Type", "Description"]),
+                      _per_finding_table([("S-1", _DEPLOYMENT), ("S-2", _DEPLOYMENT)]), _section_7_table([("S-1", _DATA_OPS)]))
+    assert parse_finding_layers(doc) == {"S-1": _DATA_OPS, "S-2": _DEPLOYMENT}
+
+
+def test_finding_layer_of_reads_any_spelling_of_an_id_and_gives_nothing_for_other_cells():
+    layers = {"AGP-1": _FOUNDATION}
+    assert finding_layer_of(layers, "AGP-01") == finding_layer_of(layers, "AGP-1") == _FOUNDATION
+    assert [finding_layer_of(layers, cell) for cell in ("S-1", "ID", "", "AGP-1 (NEW)")] == ["", "", "", ""]
+
+
+# ---- every reader of a finding's or a component's layer (FR-19, pr2 §6) -------------------------------------------
+
+_LAYER_SOURCE = ("component_layers", "parse_finding_layers")
+
+# Every function in scripts/ that names the MAESTRO Layer column or calls the one source, by file and function. A new reader goes
+# through ``component_layers`` or ``parse_finding_layers`` and is added here with what it reads. ``<module>`` is a constant.
+LAYER_READERS = {
+    ("tachi_parsers.py", "<module>"): "the column's name",
+    ("tachi_parsers.py", "component_layers"): "the source: Section 1's column",
+    ("tachi_parsers.py", "parse_finding_layers"): "the source, per finding",
+    ("tachi_parsers.py", "_section_7_layers"): "the source's cells for a file with no Section 1 column",
+    ("tachi_parsers.py", "_per_finding_layers"): "the source's cells for a file with no Section 1 column",
+    ("tachi_parsers.py", "_parse_chain_member_findings"): "attack-chains.md, which attack-chains.py wrote from the source",
+    ("tachi_parts.py", "<module>"): "the headers of the tables that the join writes",
+    ("attack-chains.py", "_read_section_7"): "the source",
+    ("check-threat-model.py", "section_6_mismatches"): "the source, and Section 6's table",
+    ("render-risk-scores.py", "<module>"): "the columns that the forbidden-character check names",
+    ("render-risk-scores.py", "_prepare"): "the source; Section 1's cell only for that check",
+    ("render-compensating-controls.py", "<module>"): "its own output's header",
+    ("render-compensating-controls.py", "_read_reference"): "the source; and Section 1's cell beside it",
+    ("generate-threats-sarif.py", "_prepare"): "the source; and Section 1's cell beside it",
+    ("tachi-stage.py", "_category_rows"): "the source with a Section 1 column, else the finding's row",
+    ("tachi-stage.py", "_finding_layers"): "the source; and Section 1's cell beside it",
+    ("extract-report-data.py", "parse_maestro_data"): "Section 6's table, and the source with a Section 1 column, else the finding's row",
+    ("extract-infographic-data.py", "parse_maestro_layer_distribution"): "Section 6's table",
+    ("extract-infographic-data.py", "parse_per_finding_maestro"): "the source with a Section 1 column, else the finding's row",
+    ("extract-infographic-data.py", "parse_component_layer_mapping"): "Section 1's column",
+    ("populate-maestro-coverage.py", "_parse_mapped_layers"): "Section 1's column: which layers any component holds, no finding's layer",
+}
+
+
+def _layer_readers(path):
+    """The functions of a script that name the MAESTRO Layer column, directly or by a constant, or call the one source."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+
+    def is_column(node):
+        return isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.casefold() == "maestro layer"
+
+    constants = {target.id for node in tree.body if isinstance(node, ast.Assign) and is_column(node.value)
+                 for target in node.targets if isinstance(target, ast.Name)}
+    found = set()
+
+    def walk(node, where):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            where = node.name
+        if is_column(node) or (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in constants):
+            found.add(where)
+        if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in _LAYER_SOURCE:
+            found.add(where)
+        for child in ast.iter_child_nodes(node):
+            walk(child, where)
+
+    walk(tree, "<module>")
+    return found
+
+
+def test_no_reader_of_layers_is_missing_from_the_list():
+    found = {(path.name, where) for path in sorted((REPO_ROOT / "scripts").glob("*.py")) for where in _layer_readers(path)}
+    assert found - set(LAYER_READERS) == set(), "a new reader of layers: read through component_layers or parse_finding_layers, and list it"
+    assert set(LAYER_READERS) - found == set(), "a listed reader is gone: take it off the list"
+
+
+# =============================================================================
+# Feature 488 (PR 2, ruling 42): carried_agp_patterns, the pattern of a carried AGP- finding (contract pr2 §2)
+# =============================================================================
+
+
+def _patterns_table(rows, heading="## 4b. Findings by Agentic Pattern"):
+    return heading + "\n\n" + _gfm(["Pattern", "Count", "Findings"], [[pattern, "1", findings] for pattern, findings in rows])
+
+
+def _agp_section_7(ids, patterns=None):
+    """Section 7 as a table, with a Pattern column only when ``patterns`` gives its cells."""
+    header = ["Finding ID", "Status", "Component", "Threat", "Risk Level", "Mitigation"] + ([] if patterns is None else ["Pattern"])
+    rows = [[finding_id, "NEW", "Gateway", "A threat.", "High", "A fix."] + ([] if patterns is None else [patterns[number]])
+            for number, finding_id in enumerate(ids)]
+    return "## 7. Recommended Actions\n\n" + _gfm(header, rows)
+
+
+@pytest.mark.parametrize("example,expected", [
+    ("maestro-reference", {"AGP-1": "agent_collusion", "AGP-2": "temporal_attack", "AGP-3": "emergent_behavior"}),
+    ("agentic-app", {"AGP-1": "emergent_behavior"}),
+    ("agentic-app/sample-report", {"AGP-1": "emergent_behavior"}),
+])
+def test_carried_agp_patterns_of_the_shipped_models_come_from_section_4b(example, expected):
+    text = _example_threats(example)
+    assert [finding["agentic_pattern"] for finding in parse_reference_set(text)["open"] if finding["id"].startswith("AGP")] == [
+        "none"] * len(expected), "premise: Section 7 has no Pattern column"
+    assert carried_agp_patterns(text) == expected
+
+
+def test_carried_agp_patterns_takes_section_7s_cell_first_and_asks_section_4b_for_a_blank_or_a_dash():
+    table = _patterns_table([("temporal_attack", "AGP-1, AGP-2, AGP-3, AGP-4"), ("agent_collusion", "S-1")])
+    doc = _layers_doc(table, _agp_section_7(["AGP-01", "AGP-02", "AGP-03", "AGP-04", "AGP-05", "S-1"],
+                                             ["resource_competition", "", "\u2014", "multiple", "", ""]))
+    assert carried_agp_patterns(doc) == {"AGP-1": "resource_competition", "AGP-2": "temporal_attack", "AGP-3": "temporal_attack",
+                                         "AGP-4": "multiple", "AGP-5": "none"}, "the open AGP- findings alone, each in canonical form"
+
+
+@pytest.mark.parametrize("rows,patterns,expected", [
+    ([("agent_collusion", "AGP-1, AGP-2"), ("emergent_behavior", "AGP-2")], None,
+     {"AGP-1": "agent_collusion", "AGP-2": "emergent_behavior"}),
+    ([("agent_collusion", "AGP-2"), ("emergent_behavior", "AGP-2")], ["agent_collusion", ""],
+     {"AGP-1": "agent_collusion", "AGP-2": "emergent_behavior"}),
+    ([("agent_collusion", "AGP-1, AGP-2"), ("emergent_behavior", "AGP-1, AGP-2")], None,
+     {"AGP-1": "agent_collusion", "AGP-2": "agent_collusion"}),
+    ([("emergent_behavior", "AGP-2"), ("agent_collusion", "AGP-2")], None,
+     {"AGP-1": "none", "AGP-2": "emergent_behavior"}),
+], ids=["another-is-listed-under-it", "another-holds-it-in-section-7", "every-one-is-taken-so-the-first", "row-order"])
+def test_an_agp_finding_under_two_patterns_takes_the_first_that_no_other_has(rows, patterns, expected):
+    assert carried_agp_patterns(_layers_doc(_patterns_table(rows), _agp_section_7(["AGP-1", "AGP-2"], patterns))) == expected
+
+
+@pytest.mark.parametrize("heading", ["## 4b. Findings by Agentic Pattern", "## Section 4b: Findings by Agentic Pattern",
+                                     "### 4b: Patterns"])
+def test_each_section_4b_heading_is_read_and_its_first_table_past_any_prose(heading):
+    doc = _layers_doc(_patterns_table([("Agent_Collusion", "**AGP-01**, TBD")], heading + "\n\nThe gate passes."),
+                      _agp_section_7(["AGP-1"]))
+    assert carried_agp_patterns(doc) == {"AGP-1": "agent_collusion"}
+
+
+@pytest.mark.parametrize("section_4b", [
+    "```\n" + _patterns_table([("agent_collusion", "AGP-1")]) + "\n```",
+    "## 4b. Findings by Agentic Pattern\n\n```\n| Pattern | Findings |\n|---|---|\n| agent_collusion | AGP-1 |\n```",
+    _patterns_table([("multiple", "AGP-1"), ("none", "AGP-1"), ("a_new_word", "AGP-1")]),
+    "## 4b. Findings by Agentic Pattern\n\n| Pattern | Count |\n|---|---|\n| agent_collusion | AGP-1 |",
+    "## 4b. Findings by Agentic Pattern\n\nNo table.\n\n## 5. Coverage\n\n| Pattern | Findings |\n|---|---|\n| agent_collusion | AGP-1 |",
+], ids=["a-fenced-heading", "a-fenced-table", "no-pattern-word", "no-findings-column", "a-later-sections-table"])
+def test_a_section_4b_that_gives_no_pattern_leaves_none(section_4b):
+    assert carried_agp_patterns(_layers_doc(section_4b, _agp_section_7(["AGP-1"]))) == {"AGP-1": "none"}
+
+
+@pytest.mark.parametrize("section_7", [
+    "## 7. Recommended Actions\n\n1. **AGP-01** \u2014 Add a rate limit",
+    "## 7. Recommended Actions\n\nNothing.",
+    "",
+    _agp_section_7(["AGP-1"]).replace("| A fix. |", "| A | fix. |"),
+], ids=["list-form", "no-findings", "no-section-7", "a-refused-row"])
+def test_carried_agp_patterns_is_empty_where_no_baseline_is_pinned_and_raises_nothing(section_7):
+    assert carried_agp_patterns(_layers_doc(_patterns_table([("agent_collusion", "AGP-1")]), section_7)) == {}
+
+
+def _carried_row_by_row(threats_md):
+    """pr2 §2's rule as a loop that asks every other row, the reference for the counted form. Its cost is the square of the rows."""
+    cells = {tachi_parts.canonical_finding_id(finding["id"]): finding["agentic_pattern"] for finding in parse_reference_set(threats_md)["open"]}
+    cells = {finding_id: cell for finding_id, cell in cells.items() if finding_id.startswith("AGP-")}
+    listed = _section_4b_patterns(threats_md)
+    patterns = {}
+    for finding_id, cell in cells.items():
+        own = listed.get(finding_id, [])
+        taken = {held for other in cells if other != finding_id for held in [cells[other]] + listed.get(other, [])}
+        patterns[finding_id] = cell if cell != "none" else next((p for p in own if p not in taken), own[0] if own else "none")
+    return patterns
+
+
+def test_carried_agp_patterns_agrees_with_the_row_by_row_rule_over_random_baselines():
+    """Few patterns and few IDs, so that they collide: a row's cell and its own 4b list name one pattern, a list repeats it, two
+    spellings of an ID are one row, a cell reads ``none`` or ``multiple``, and 4b lists findings that Section 7 doesn't."""
+    chosen = random.Random(488)
+    words = ["agent_collusion", "emergent_behavior", "temporal_attack"]
+    ids = ["AGP-1", "AGP-01", "AGP-2", "AGP-3", "AGP-4", "AGP-9", "S-1"]
+    passed_over = 0
+    for _ in range(1500):
+        rows = chosen.sample(ids, chosen.randint(1, 6))
+        cells = chosen.choice([None, chosen.choices(words + ["", "", "", "\u2014", "none", "multiple"], k=len(rows))])
+        listed = [(chosen.choice(words + ["multiple", "none"]), ", ".join(chosen.choices(ids, k=chosen.randint(1, 6))))
+                  for _ in range(chosen.randint(0, 6))]
+        doc = _layers_doc(_patterns_table(listed), _agp_section_7(rows, cells))
+        patterns = carried_agp_patterns(doc)
+        assert patterns == _carried_row_by_row(doc), doc
+        own = _section_4b_patterns(doc)
+        passed_over += sum(finding_id in own and pattern in own[finding_id] and pattern != own[finding_id][0]
+                           for finding_id, pattern in patterns.items())
+    assert passed_over > 50, "premise: the search often passes over a taken pattern"
+
+
+def test_carried_agp_patterns_of_20000_rows_is_read_in_linear_time():
+    """The size is the test, as in S7-1's: a baseline is a file that the scanned repository writes, and asking every other row about each
+    of these is 400 million steps, minutes. Counting each pattern's holders once takes about a second, and the bound only turns a slow
+    pass into a failure."""
+    ids = ["AGP-%d" % number for number in range(1, 20001)]
+    doc = _layers_doc(_patterns_table([("temporal_attack", ", ".join(ids)), ("agent_collusion", ", ".join(ids[1:]))]), _agp_section_7(ids))
+    started = time.perf_counter()
+    patterns = carried_agp_patterns(doc)
+    assert time.perf_counter() - started < 10, "the carried patterns are no longer read in linear time"
+    assert patterns == dict.fromkeys(ids, "temporal_attack"), "every pattern is taken, so each finding keeps its first"
 
 
 # =============================================================================
@@ -5209,3 +5481,46 @@ def test_parse_attack_chains_reads_wide_ids_in_file_order_and_ends_each_section_
     chains = parse_attack_chains(text)
     assert [(chain["chain_id"], chain["layers"], chain["surfaced"]) for chain in chains] == [("CHAIN-999", ["L2", "L3"], True),
                                                                                            ("CHAIN-1000", ["L1", "L4"], False)]
+
+
+# =============================================================================
+# Feature 488 (T079): Section 9's fence is found in linear time, with the old pattern's result
+# =============================================================================
+
+# The pattern that the reader used until T079. It backtracks over a run of blank lines that no closing fence follows, so it is kept here
+# as the oracle only.
+OLD_SECTION_9_FENCE = re.compile(r"```yaml\s*\n(.*?)\n```", re.DOTALL)
+FENCE_PIECES = ("```yaml", "```", "\n", " ", "\t", "\x0b", "x", "A-1: []")
+
+
+def _old_fence(text):
+    found = OLD_SECTION_9_FENCE.search(text)
+    return None if found is None else found.group(1)
+
+
+def test_section_9_reader_matches_the_old_pattern():
+    draw = random.Random(488)
+    weights = (6, 4, 8, 3, 1, 1, 2, 2)
+    found = 0
+    for _ in range(20000):
+        text = "".join(draw.choices(FENCE_PIECES, weights, k=draw.randint(0, 14)))
+        expected = _old_fence(text)
+        found += expected is not None
+        assert tachi_parsers._first_yaml_fence(text) == expected, repr(text)
+    assert 2000 < found < 18000, "premise: the draw gives texts with a block and texts without one"
+
+
+@pytest.mark.parametrize("text", ["```yaml\n\n```", "```yaml \n```", "```yaml\n \n\t\n```", "```yaml\nA-1: []\n\n```", "```yaml\r\n\r\n```",
+                                  "```yaml\u2028\n\u00a0\n```", "```yaml```yaml\n\n```", "```yaml x\n```yaml\nb\n```", "```yaml\n```", "```yaml"],
+                         ids=lambda text: "len-%d" % len(text))
+def test_section_9_reader_matches_the_old_pattern_where_the_blank_run_reaches_the_closing_fence(text):
+    assert tachi_parsers._first_yaml_fence(text) == _old_fence(text), repr(text)
+
+
+def test_section_9_reader_is_linear_on_an_unclosed_fence():
+    content = "## 9. Source Attribution\n\n```yaml" + "\n" * 200000
+    started = time.perf_counter()
+    block = tachi_parsers._extract_source_attribution_block(content)
+    elapsed = time.perf_counter() - started
+    assert block == {}
+    assert elapsed < 1.0, "%.1f s" % elapsed

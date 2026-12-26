@@ -128,7 +128,7 @@ Organized by source layer. Each entry defines a valid (source STRIDE category, s
 
 The shipped script `scripts/attack-chains.py` runs this algorithm, and this reference describes it (ADR-050 D13; spec S-3). It uses the transition table above, and a drift test pins the script's copy of the table against this file.
 
-**The finding set.** Findings with a STRIDE prefix (S, T, R, I, D, E) on a layer from L1 to L7. The layer is the finding's MAESTRO Layer in Section 7, or else its component's layer in the inventory. A finding whose layer is `Unclassified`, or that is not a STRIDE finding, doesn't take part.
+**The finding set.** Findings with a STRIDE prefix (S, T, R, I, D, E) on a layer from L1 to L7. The layer is the finding's MAESTRO Layer in Section 7, or else the one in its own row of a per-finding table. A finding whose layer is `Unclassified`, that has no layer in either place, or that is not a STRIDE finding, doesn't take part.
 
 **The order of IDs (S-2).** Wherever a rule below says "in ID order", IDs are ordered first by prefix rank, `S`, `T`, `R`, `I`, `D`, `E`, `AG`, `AGP`, `LLM`, `OI`, `MI`, `TE`, then by their numeric suffix as an integer, so `T-9` comes before `T-10`.
 
@@ -212,4 +212,4 @@ The following transitions are explicitly excluded from the lookup table because 
 
 These exclusions prevent false chain links. When CSA publishes additional cross-layer attack evidence, transitions can be added to the lookup table.
 
-<!-- tachi-reference-check: fd73f53c -->
+<!-- tachi-reference-check: 647b9ff8 -->

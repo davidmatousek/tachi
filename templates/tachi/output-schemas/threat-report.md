@@ -315,11 +315,11 @@ _Table summarizing finding counts by lifecycle status._
 
 | Status | Count | Description |
 |--------|-------|-------------|
-| NEW | _{count}_ | Findings discovered in this run with no baseline match |
-| UNCHANGED | _{count}_ | Findings identical to baseline (same component, threat, assessment) |
-| UPDATED | _{count}_ | Findings with changed context since baseline |
-| RESOLVED | _{count}_ | Baseline findings no longer applicable (from Section 4c) |
-| **Total** | _{total}_ | Sum of all findings (active + resolved) |
+| NEW | _{count}_ | Findings discovered in this run that match no finding carried from the baseline |
+| UNCHANGED | _{count}_ | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |
+| UPDATED | _{count}_ | Findings whose threat, likelihood, impact or mitigation changed since the baseline |
+| RESOLVED | _{count}_ | Baseline findings that no longer apply (see Section 4c for details) |
+| **Total** | _{total}_ | Sum of all findings (active and resolved) |
 
 ### Remediation Progress
 

@@ -10,17 +10,14 @@
   "items": [
     {
       "finding_id": "D-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "D-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "D-3",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "status": "UNCHANGED"
     }
   ],

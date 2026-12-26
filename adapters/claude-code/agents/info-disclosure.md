@@ -88,7 +88,7 @@ Each finding produced by this agent conforms to `../../../schemas/finding.yaml` 
 | `category` | Always `info-disclosure` | `info-disclosure` |
 | `component` | Name of the Process, Data Store, or Data Flow under analysis | `Knowledge Base` |
 | `threat` | Specific information disclosure threat description — what data is exposed, to whom, and through what mechanism | `Knowledge Base returns full document contents including internal metadata and embedding vectors in query responses to the LLM Agent Orchestrator without field-level filtering — an attacker with prompt injection access can extract sensitive training data, internal document classifications, and storage schema details through crafted queries` |
-| `likelihood` | Assessed using OWASP factors: ease of discovery, ease of exploit, attacker awareness, intrusion detection capability | `HIGH` |
+| `likelihood` | Rated by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md` | `HIGH` |
 | `impact` | Assessed using OWASP factors: confidentiality loss scope, data sensitivity classification, secondary attack enablement | `MEDIUM` |
 | `risk_level` | Computed from OWASP 3x3 matrix (likelihood x impact) | `High` |
 | `mitigation` | Actionable countermeasure — specific configuration, filtering, or encryption mechanism | `Implement field-level projection on Knowledge Base query responses to return only content fields required by the orchestrator; strip internal metadata, embedding vectors, and storage identifiers; enforce query-scoped access controls matching the requesting user's authorization level` |

@@ -50,11 +50,12 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
-from ..conftest import load_references
+from ..conftest import MAX_TEST_ID, load_references, pytest_collection_modifyitems
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -78,6 +79,7 @@ REQUIRED_NOW = (
     "attack-chains.py",  # lane OC: T115 to T117
     "assemble-report.py",  # lane T: T108 and T109
     "check-threat-model.py",  # lane OC (W3'): T095 and T096; T098 wires it
+    "tachi_maestro_rules.py",  # F-488 PR 2 (T045): a helper, so it takes no core-path driver
 )
 
 # Scripts a later wave adds, with the wave that lands each. While one is missing its checks skip with
@@ -886,11 +888,10 @@ def _drive_generate_threats_sarif(interp, workdir):
 # ---- Section 8's tables.
 
 _JOIN_PLAN = "20261125T090000Z-0a1b2c3d4e5f"
-_JOIN_LAYER = "L4 \u2014 Deployment Infrastructure"
-# In S-2 order: (ID, component, risk level, pattern, OWASP reference, status in a baseline-aware run).
-_JOIN_FINDINGS = (("S-1", "Gateway", "Critical", "\u2014", "ASI-01", "NEW"),
-                  ("AG-1", "Planner Agent", "High", "temporal_attack", "ASI-06", "UNCHANGED"),
-                  ("LLM-1", "Planner Agent", "Medium", "\u2014", "LLM01:2026", "UPDATED"))
+# In S-2 order: (ID, component, risk level, OWASP reference, status in a baseline-aware run).
+_JOIN_FINDINGS = (("S-1", "Gateway", "Critical", "ASI-01", "NEW"),
+                  ("AG-1", "Planner Agent", "High", "ASI-06", "UNCHANGED"),
+                  ("LLM-1", "Planner Agent", "Medium", "LLM01:2026", "UPDATED"))
 _JOIN_RESOLVED = {"finding_id": "I-7", "component": "Legacy Cache", "threat": "Stale entries leak data", "last_risk_level": "Medium",
                   "resolution_reason": "Component removed from the architecture"}
 _JOIN_MATRIX = {"Critical": ("HIGH", "HIGH"), "High": ("MEDIUM", "HIGH"), "Medium": ("MEDIUM", "MEDIUM")}  # likelihood and impact of a risk level
@@ -898,30 +899,65 @@ _JOIN_MATRIX = {"Critical": ("HIGH", "HIGH"), "High": ("MEDIUM", "HIGH"), "Mediu
 
 def _join_values(finding, baseline):
     """Every value that a finding's rows can hold, under the key names of ``tachi_parts.THREATS_MD_SECTIONS``."""
-    finding_id, component, risk, pattern, owasp, status = finding
+    finding_id, component, risk, owasp, status = finding
     likelihood, impact = _JOIN_MATRIX[risk]
-    return {"finding_id": finding_id, "status": status if baseline else "NEW", "component": component, "maestro_layer": _JOIN_LAYER,
+    return {"finding_id": finding_id, "status": status if baseline else "NEW", "component": component,
             "threat": "Threat %s against %s" % (finding_id, component), "likelihood": likelihood, "impact": impact, "risk_level": risk,
-            "mitigation": "Mitigation for %s" % finding_id, "owasp_reference": owasp, "pattern": pattern}
+            "mitigation": "Mitigation for %s" % finding_id, "owasp_reference": owasp}
+
+
+def _join_phase1(out, baseline):
+    """Phase 1's inventory and the two files that ``layers`` writes, under ``phase1/``, and in a baseline-aware run the pass's two files under
+    ``reassess/``, as the plan's pinned inputs."""
+    tp = _shipped()[0]
+    names = ("Gateway", "Planner Agent")
+    documents = (
+        ("inventory", "inventory.json", {"schema": tp.INVENTORY_SCHEMA, "data_flows": [], "trust_zones": [], "components": [
+            {"name": name, "dfd_type": "Process", "description": ""} for name in names]}),
+        ("layers", "layers.json", {"schema": tp.LAYERS_SCHEMA, "components": [
+            {"name": name, "layer": "L4", "keyword": "gateway", "rule": "name"} for name in names]}),
+        ("agp_plan", "agp.json", {"schema": tp.AGP_PLAN_SCHEMA, "baseline_sha256": None, "facts": {"state": "none", "changed_lines": []},
+                                  "new": [], "cells": {}, "kept": [], "resolved": []}))
+    documents = [(name, "phase1", filename, document) for name, filename, document in documents]
+    if baseline:
+        outcomes = {finding_id: dict({"outcome": "unchanged", "component": component}, **(
+            {"outcome": "updated", "fields": {"mitigation": "Mitigation for %s" % finding_id}, "reason": "A control moved."} if status == "UPDATED" else {}))
+            for finding_id, component, _risk, _owasp, status in _JOIN_FINDINGS if status != "NEW"}
+        outcomes[_JOIN_RESOLVED["finding_id"]] = {"outcome": "resolved:component-removed", "component": _JOIN_RESOLVED["component"]}
+        documents += [
+            ("reassess_plan", "reassess", "plan.json", {
+                "schema": tp.REASSESS_PLAN_SCHEMA, "baseline_sha256": "0" * 64, "facts": {"state": "unchanged", "changed_lines": [], "unnamed_lines": []},
+                "renames": [], "removed": [], "candidates": [], "left_out": [], "dispatches": []}),
+            ("reassess_checked", "reassess", "checked.json", {
+                "schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": "0" * 64, "ignored": 0, "outcomes": outcomes,
+                "unassessed": [{"finding_id": "AG-1", "reason": "cap"}]})]
+    inputs = {}
+    for name, directory, filename, document in documents:
+        path = out / tp.BUILD_DIR / directory / filename
+        _put_json(path, document)
+        inputs[name] = _plan_input(path)
+    return inputs
 
 
 def _join_world(out, baseline):
     """The section manifest, and a ``threats-md`` plan with a part for every table that has a row. Returns the plan's digest."""
     tp = _shipped()[0]
     rows = {section.key: 0 for section in tp.THREATS_MD_SECTIONS if section.keyed == "row"}
-    rows.update(components=1, data_flows=1, lifecycle=int(baseline), baseline_reference=int(baseline))
+    rows.update(components=1, data_flows=1, baseline_reference=int(baseline))
     batches = []
     for section in tp.THREATS_MD_SECTIONS:
         if section.keyed == "row":
             units = [{"section": section.key, "row": number} for number in range(1, rows[section.key] + 1)]
-            items = [{name: "%s %d" % (name, unit["row"]) for name in section.keys} for unit in units]
+            items = [{name: "%s %d" % (name, unit["row"]) for name in tp.item_keys(section)} for unit in units]
+        elif section.keyed == "code":
+            units = []
         elif section.keyed == "resolved":
             units = [{"section": section.key, "finding_id": _JOIN_RESOLVED["finding_id"]}] if baseline else []
             items = [dict(_JOIN_RESOLVED)] if baseline else []
         else:
             chosen = [f for f in _JOIN_FINDINGS if section.keyed == "open" or f[0].partition("-")[0] in section.prefixes]
             units = [{"section": section.key, "finding_id": f[0]} for f in chosen]
-            items = [{name: _join_values(f, baseline)[name] for name in section.keys} for f in chosen]
+            items = [{name: _join_values(f, baseline)[name] for name in tp.item_keys(section)} for f in chosen]
         if units:
             batches.append({"units": units, "items": items})
     front_baseline = ({"source": "baseline/threats.md", "date": "2026-11-18", "finding_count": 4, "run_id": "2026-11-18T09-00-00"} if baseline
@@ -933,7 +969,7 @@ def _join_world(out, baseline):
                         "baseline": front_baseline, "coverage_gate": {"status": "pass", "gaps": []}},
         "open": [f[0] for f in _JOIN_FINDINGS], "resolved": [_JOIN_RESOLVED["finding_id"]] if baseline else None, "rows": rows})
     return _batch_stage(out, "threats-md", "tachi-orchestrator", _JOIN_PLAN, batches, {"scoring_date": "2026-11-25"},
-                        {"sections": _plan_input(manifest)}, None)
+                        dict(_join_phase1(out, baseline), sections=_plan_input(manifest)), None)
 
 
 def _drive_join_threats_md(interp, workdir):
@@ -1059,11 +1095,11 @@ def _chain_threats_md():
 
 
 def _chain_inventory():
-    components = [{"name": component, "dfd_type": "Process", "maestro_layer": "L%d" % layer, "description": "A synthetic component."}
-                  for _fid, _title, component, layer, _risk in _CHAIN_FINDINGS]
+    components = [{"name": component, "dfd_type": "Process", "description": "A synthetic component."}
+                  for _fid, _title, component, _layer, _risk in _CHAIN_FINDINGS]
     return {"schema": _shipped()[0].INVENTORY_SCHEMA, "components": components,
             "data_flows": [{"source": a, "destination": b, "data": "Task requests", "protocol": "HTTPS"} for a, b in _CHAIN_FLOWS],
-            "trust_zones": [{"name": "Test Zone", "components": [c["name"] for c in components]}]}
+            "trust_zones": [{"name": "Test Zone", "components": [c["name"] for c in components], "trust_level": "Internal"}]}
 
 
 def _drive_attack_chains(interp, workdir):
@@ -1196,3 +1232,18 @@ def test_entry_scripts_refuse_python_below_39_before_importing_anything(name, sh
     assert "3.8.18" in proc.stderr, "the refusal must name the version it found: %r" % proc.stderr
     assert sorted(set(report["imports"]) - {"__future__", "sys"}) == [], "an import ran before the guard: %s" % report["imports"]
     assert sorted(set(report["new_modules"]) - {"__future__"}) == [], report["new_modules"]
+
+
+# ---- the floor job's own log. Its pytest is the last to support 3.9, and it prints a parameter's whole value in the test ID.
+
+
+def test_a_test_id_too_long_for_a_ci_log_line_stops_collection():
+    """GitHub's runner masks secrets in time quadratic in a line's length (actions/runner#4798), so one 1 MB ID hangs the job."""
+    short = types.SimpleNamespace(nodeid="m.py::test_short[ok]")
+    long = types.SimpleNamespace(nodeid="m.py::test_long[" + "x" * MAX_TEST_ID + "]")
+    pytest_collection_modifyitems([short])
+    with pytest.raises(pytest.UsageError) as refused:
+        pytest_collection_modifyitems([short, long])
+    message = str(refused.value)
+    assert "m.py::test_long[" in message and "test_short" not in message
+    assert len(message) < 1000, "the refusal must not print the long ID itself"

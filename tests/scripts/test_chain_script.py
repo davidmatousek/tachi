@@ -34,7 +34,7 @@ What these tests assume of ``attack-chains.py`` (T116 and T117 follow them). Whe
    rename ``attack-chains.md`` to ``attack-chains.inconsistent.md``, and writes its hand-off file
    ``.tachi-build/threat-model/<plan_id>/checks/attack-chains.json`` (``tachi.check-handoff/1``), and nothing else.
 3. **The algorithm** is S-3 with S-2's order wherever an ID decides an order: the finding set (STRIDE prefixes, layers L1 to L7,
-   Section 7's layer cell first and the inventory's component layer after it), links through the flow graph's transitive closure
+   Section 7's layer cell first and the finding's own per-finding row after it), links through the flow graph's transitive closure
    in either direction and the transition table (embedded in the script, compared here with ``attack-chain-patterns-shared.md``
    by behavior), greedy assembly, deduplication, the filter, the folding of contiguous runs, ranking, ``CHAIN-`` IDs, surfacing
    (at most five, one per terminal finding, each with its converging count) and the chain-breaking target of Step 4.
@@ -205,14 +205,13 @@ def make_threats(findings, date=DATE, section5=True, section7=True, assets=True)
     return "\n".join(out) + "\n"
 
 
-def make_inventory(components, flows, schema="tachi.phase1-inventory/1"):
-    """tachi.phase1-inventory/1 (contracts/threat-model-records.md). ``components`` is [(name, layer or None)]."""
+def make_inventory(components, flows, schema="tachi.phase1-inventory/2"):
+    """tachi.phase1-inventory/2 (pr2 §1). ``components`` is [(name, layer or None)]; the inventory holds no layer, so only the names are used."""
     names = [name for name, _ in components]
     doc = {"schema": schema,
-           "components": [{"name": name, "dfd_type": "Process", "maestro_layer": "L%d" % layer if layer else "Unclassified",
-                           "description": "A synthetic component of the test project."} for name, layer in components],
+           "components": [{"name": name, "dfd_type": "Process", "description": "A synthetic component of the test project."} for name in names],
            "data_flows": [{"source": a, "destination": b, "data": "Task requests", "protocol": "HTTPS (TLS 1.3)"} for a, b in flows],
-           "trust_zones": [{"name": "Test Zone", "components": names}] if names else []}
+           "trust_zones": [{"name": "Test Zone", "components": names, "trust_level": "Internal"}] if names else []}
     return json.dumps(doc, indent=2, sort_keys=True) + "\n"
 
 
@@ -283,7 +282,7 @@ class Run(object):
 class Project(Run):
     """A synthetic run: ``threats.md`` from findings, and an inventory from their components, ``hops`` and ``flows``."""
 
-    def __init__(self, root, findings, flows=(), hops=(), layers=None, threats=None, inventory=None, **options):
+    def __init__(self, root, findings, flows=(), hops=(), threats=None, inventory=None, **options):
         Run.__init__(self, Path(root) / "run")
         self.findings = list(findings)
         components = collections.OrderedDict()
@@ -291,8 +290,6 @@ class Project(Run):
             components.setdefault(f.comp, f.layer)
         for name, layer in hops:
             components.setdefault(name, layer)
-        for name, layer in (layers or {}).items():
-            components[name] = layer
         self.components, self.flows = list(components.items()), [tuple(flow) for flow in flows]
         if inventory is None:
             for a, b in self.flows:
@@ -695,8 +692,7 @@ def test_harness_synthetic_runs_are_read_as_intended_by_the_shipped_reference_se
     layers = tachi_parsers.parse_finding_layers(project.text())
     assert layers["T-1"].startswith("L5") and layers["S-12"].startswith("L6") and layers["E-3"] == "Unclassified" and "AG-2" not in layers
     inventory = json.loads(project.inventory.read_text(encoding="utf-8"))
-    assert {c["name"]: c["maestro_layer"] for c in inventory["components"]} == {
-        "ingest gateway": "L5", "policy checker": "L6", "agent core": "Unclassified"}
+    assert [c["name"] for c in inventory["components"]] == ["ingest gateway", "policy checker", "agent core"]
 
 
 def shared_module(name):
@@ -998,35 +994,31 @@ def test_set_ai_findings_never_join_a_chain(chains, tmp_path):
     assert listing(doc) == PATH3_LISTING and record["value"] == PATH3_RECORD
 
 
-def test_set_a_finding_on_an_unclassified_layer_is_left_out(chains, tmp_path):
-    """A STRIDE finding that has no layer (Section 7 says Unclassified, and so does its component) takes no part in a chain."""
+@pytest.mark.parametrize("cell", ["Unclassified", ""], ids=["unclassified", "blank"])
+def test_set_a_finding_on_an_unclassified_layer_is_left_out(chains, tmp_path, cell):
+    """A STRIDE finding that has no layer (Section 7 says Unclassified or nothing, and no per-finding table has its row) takes no part in a chain."""
     project = Project(tmp_path, [F("T-1", "ingest-gateway", 5, "High"), F("T-2", "policy-checker", 6, "Medium"),
-                                 F("E-1", "agent-core", 3, "Critical"), F("S-9", "legacy-adapter", None, "Critical", cell="Unclassified")],
+                                 F("E-1", "agent-core", 3, "Critical"), F("S-9", "legacy-adapter", None, "Critical", cell=cell)],
                       flows=[("ingest-gateway", "policy-checker"), ("policy-checker", "agent-core"), ("legacy-adapter", "ingest-gateway")])
     flow, doc, record = observe(chains, project)
     assert listing(doc) == PATH3_LISTING and record["value"] == PATH3_RECORD
 
 
-def test_set_a_blank_layer_cell_falls_back_to_the_inventory(chains, tmp_path):
-    """A finding whose Section 7 cell is blank takes its component's layer from the inventory (ADR-050 D13, D2's chain)."""
-    project = Project(tmp_path, [F("I-1", "gateway-a", 3, "High", cell=""), F("I-2", "portal-b", 7, "Critical")],
-                      flows=[("gateway-a", "portal-b")])
+def test_set_a_blank_section_7_cell_takes_the_components_layer_from_section_1(chains, tmp_path):
+    """A finding's layer is its component's (FR-19, pr2 §6), so the path of three chains although no Section 7 row says a layer."""
+    findings = [F("T-1", "ingest-gateway", 5, "High", cell=""), F("T-2", "policy-checker", 6, "Medium", cell=""),
+                F("E-1", "agent-core", 3, "Critical", cell="")]
+    table = ["## 1. System Overview", "", "### Components", "", "| Component | Type | MAESTRO Layer | Description |", "|---|---|---|---|"]
+    table += ["| %s | Process | %s | A component. |" % (f.comp, layer_cell(f.layer)) for f in findings] + ["", ""]
+    text = make_threats(findings).replace("## 5. Coverage Matrix", "\n".join(table) + "## 5. Coverage Matrix", 1)
+    project = Project(tmp_path, findings, flows=[("ingest-gateway", "policy-checker"), ("policy-checker", "agent-core")], threats=text)
     flow, doc, record = observe(chains, project)
-    assert listing(doc) == [("CHAIN-001", ["I-1", "I-2"], ["L3", "L7"], "Critical", "I-2")]
-
-
-def test_set_section_7s_layer_cell_wins_over_the_inventory(chains, tmp_path):
-    """A finding's own Section 7 layer comes before its component's: the inventory says L4, Section 7 says L3, and the chain uses L3."""
-    project = Project(tmp_path, [F("I-1", "gateway-a", 3, "High"), F("I-2", "portal-b", 7, "Critical")],
-                      flows=[("gateway-a", "portal-b")], layers={"gateway-a": 4})
-    assert dict(project.components)["gateway-a"] == 4
-    flow, doc, record = observe(chains, project)
-    assert listing(doc) == [("CHAIN-001", ["I-1", "I-2"], ["L3", "L7"], "Critical", "I-2")]
+    assert listing(doc) == PATH3_LISTING and record["value"] == PATH3_RECORD
 
 
 def test_set_component_names_compare_after_casefolding_and_collapsing_whitespace(chains, tmp_path):
-    """'Gateway  Node', 'gateway node' and 'GATEWAY NODE' are one component (ADR-050 D13): the layer and the flow are found."""
-    findings = [F("I-1", "Gateway  Node", 3, "High", cell=""), F("I-2", "Portal Node", 7, "Critical")]
+    """'Gateway  Node', 'gateway node' and 'GATEWAY NODE' are one component (ADR-050 D13): the flow is found."""
+    findings = [F("I-1", "Gateway  Node", 3, "High"), F("I-2", "Portal Node", 7, "Critical")]
     inventory = make_inventory([("gateway node", 3), ("PORTAL   node", 7)], [("GATEWAY NODE", "portal  NODE")])
     project = Project(tmp_path, findings, inventory=inventory)
     flow, doc, record = observe(chains, project)

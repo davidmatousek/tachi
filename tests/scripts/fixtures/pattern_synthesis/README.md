@@ -1,14 +1,17 @@
 # Pattern Synthesis Test Fixtures
 
-Fixtures for `tests/scripts/test_pattern_synthesis.py` — exercising the
-Phase 3.6 pattern synthesis engine (Feature 142) deterministically.
+Fixtures for `tests/scripts/test_pattern_synthesis.py`, which runs the rules of
+`scripts/tachi_maestro_rules.py` (Phase 3.6 pattern synthesis) on small
+architectures.
 
 ## Contents
 
-- `arch_*.yaml` — synthetic Phase 1 architecture abstracts (component
-  inventory + data flow graph + architecture description). One per
-  baseline example plus the `single_agent_with_fine_tuning` synthetic
-  case (architect LOW-5) and the `agentic_app_extended` case (post-T020).
+- `arch_*.yaml` — Phase 1 architecture abstracts: each component's name, DFD type
+  and, where it matters, description, and the data flows.
+  `arch_mermaid_agentic_app.yaml` holds the tables of the real
+  `examples/mermaid-agentic-app/threats.md`. The others are synthetic: one per
+  baseline example, the `single_agent_with_fine_tuning` case (architect LOW-5)
+  and the `agentic_app_extended` case.
 
 - `threats_pre_f142.md` — pre-Feature-142 threats.md snapshot (Section 7
   findings table WITHOUT the Pattern column). Used to exercise
@@ -18,16 +21,5 @@ Phase 3.6 pattern synthesis engine (Feature 142) deterministically.
   7 findings table WITH the Pattern column, including `—` empties and
   canonical pattern enum values).
 
-- `rules.yaml` — test-local structured copy of the classification rules
-  R-01 through R-06. Mirrors
-  `.claude/skills/tachi-shared/references/maestro-agentic-patterns-shared.md`
-  Section 3. Kept in-repo (vs reading the markdown rule table at test
-  time) so the test suite can exercise tied-priority cases and synthetic
-  rule variants without edits to the shared reference.
-
-## Fixture Files Are Synthetic
-
-These fixtures do NOT duplicate real `examples/<name>/` content. They are
-deliberately small synthetic abstractions so the test suite runs fast
-and failures point to synthesis-engine logic bugs (not parser or
-example-architecture drift).
+The rule table isn't copied here: the tests use the module's, and
+`test_maestro_rules.py` compares it with the shared reference.

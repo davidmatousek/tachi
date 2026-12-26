@@ -8,6 +8,7 @@ Used by extract-report-data.py and extract-infographic-data.py to ensure
 consistent, cross-output-identical parsing of the same source artifacts.
 """
 
+from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import json
@@ -497,7 +498,8 @@ def _escaped_pipe_cells(line: str) -> list:
 
 
 def parse_markdown_table(content: str, section_header: str = None, start_line: int = None, skipped: list = None,
-                         row_lines: list = None, keep_bold: bool = False, overlong: list = None, escaped_pipes: bool = False) -> list:
+                         row_lines: list = None, keep_bold: bool = False, overlong: list = None, escaped_pipes: bool = False,
+                         header: list = None) -> list:
     """Parse a markdown table found after a section header.
 
     Args:
@@ -532,6 +534,8 @@ def parse_markdown_table(content: str, section_header: str = None, start_line: i
             too few and its caller can refuse it (P2-1). The header row is read by the same rule as the rows under it, so both count
             their cells alike. The default splits at every ``|``, as it always has (NFR-1), and the F-374 reference set's Section 7
             reader alone asks for the other reading (P1-3, ADR-050 D3): the per-finding tables and every extractor keep the default.
+        header: An optional list. When given, the table's column names are appended to it, so a caller can tell a table that lacks a
+            column, or a missing table (nothing is appended), from a table with no rows.
 
     Returns:
         List of dicts, one per row, with keys from the header row.
@@ -609,6 +613,8 @@ def parse_markdown_table(content: str, section_header: str = None, start_line: i
 
     if not columns:
         return []
+    if header is not None:
+        header.extend(columns)
 
     # Skip separator row (|---|---|...)
     data_start = table_header_idx + 1
@@ -1278,6 +1284,31 @@ def _parse_source_attribution_flow_dict(body: str) -> dict:
     return out
 
 
+def _first_yaml_fence(text: str) -> Optional[str]:
+    """What the pattern ```` ```yaml\\s*\\n(.*?)\\n``` ```` (DOTALL) captures first in ``text``, or ``None``, found in linear time.
+
+    The pattern itself backtracks over every newline of a long blank run that no closing fence follows. A block opens at the last newline of the
+    whitespace after ```` ```yaml ```` and closes at the first newline that three backticks follow.
+    """
+    opening = text.find("```yaml")
+    while opening != -1:
+        end = opening + len("```yaml")
+        while end < len(text) and text[end].isspace():   # ``\s`` in a text pattern
+            end += 1
+        last = text.rfind("\n", opening, end)
+        if last != -1:
+            close = text.find("\n```", last + 1)
+            if close != -1:
+                return text[last + 1:close]
+            # The one other match: the run's last newline is the closing one, and the block opens at the newline before it.
+            previous = text.rfind("\n", opening, last)
+            if previous != -1 and text.startswith("\n```", last):
+                return text[previous + 1:last]
+            return None   # no newline that three backticks follow is left for any later opening
+        opening = text.find("```yaml", opening + 1)
+    return None
+
+
 def _extract_source_attribution_block(content: str):
     """Extract the ``## 9. Source Attribution`` YAML block as a dict.
 
@@ -1291,10 +1322,9 @@ def _extract_source_attribution_block(content: str):
     if not header:
         return None
     rest = content[header.end():]
-    fence = re.search(r"```yaml\s*\n(.*?)\n```", rest, re.DOTALL)
-    if not fence:
+    text = _first_yaml_fence(rest)
+    if text is None:
         return {}
-    text = fence.group(1)
 
     result: dict = {}
     current_id = None
@@ -1704,7 +1734,7 @@ def parse_reference_set(content: str, source: str = "threats.md") -> dict:
 
 
 # =============================================================================
-# The MAESTRO layer of each finding (F-374 W4, from T066's group U-1; ADR-050 D2's layer chain, steps 1 and 2)
+# The MAESTRO layer of each component and finding (F-488 pr2 §6; before it, ADR-050 D2's layer chain, steps 1 and 2)
 # =============================================================================
 
 # The row under a table's header, as `parse_markdown_table` recognizes it.
@@ -1712,10 +1742,34 @@ _TABLE_SEPARATOR = re.compile(r"^\|[\s\-:|]+\|$")
 # A per-finding table (the template's §3 and §4) opens with `ID`, and Section 7's table with `Finding ID`.
 _PER_FINDING_ID_COLUMN = "ID"
 _LAYER_COLUMN = "MAESTRO Layer"
+_COMPONENT_COLUMN = "Component"
+_COMPONENTS_HEADING = r"^###\s+Components\b"
 
 
-def _section_7_layers(content: str) -> Dict[str, str]:
-    """Section 7's ``MAESTRO Layer`` cell of each finding's first row, by canonical ID, blank or not.
+def component_layers(threats_md: str) -> Optional[Dict[str, str]]:
+    """Each component's MAESTRO layer from Section 1's components table, the one stored layer source (FR-19, pr2 §6).
+
+    Keys are component names, casefolded with whitespace collapsed. Values are the ``MAESTRO Layer`` cells as
+    :func:`parse_markdown_table` gives them. The first row of a name counts, and a blank cell in it gives no entry. ``None`` when
+    there is no such table outside code fences, or it has no ``MAESTRO Layer`` column.
+    """
+    start = match_heading(_COMPONENTS_HEADING, threats_md, outside_fences=True)
+    if start is None:
+        return None
+    header: list = []
+    rows = parse_markdown_table(threats_md, start_line=start, header=header)
+    if _LAYER_COLUMN not in header:
+        return None
+    first: Dict[str, str] = {}
+    for row in rows:
+        name = tachi_parts._folded(row.get(_COMPONENT_COLUMN, ""))
+        if name:
+            first.setdefault(name, row[_LAYER_COLUMN])
+    return {name: layer for name, layer in first.items() if layer.strip()}
+
+
+def _section_7_layers(content: str, column: str = _LAYER_COLUMN) -> Dict[str, str]:
+    """Section 7's ``MAESTRO Layer`` cell (or ``column``'s) of each finding's first row, by canonical ID, blank or not.
 
     Section 7 is found where :func:`parse_reference_set` finds it, under either heading, and its table is read as that function reads
     it (GFM's ``\\|`` is a pipe in its cell, P1-3), so a row here is a row of the reference set and a pipe before the layer cell can't move
@@ -1729,12 +1783,12 @@ def _section_7_layers(content: str) -> Dict[str, str]:
         for row in parse_markdown_table(content, start_line=start, escaped_pipes=True):
             finding_id = row.get("Finding ID", "").strip()
             if tachi_parts.id_matches("finding", finding_id):
-                layers.setdefault(tachi_parts.canonical_finding_id(finding_id), row.get(_LAYER_COLUMN, "").strip())
+                layers.setdefault(tachi_parts.canonical_finding_id(finding_id), row.get(column, "").strip())
     return layers
 
 
-def _per_finding_layers(lines: Sequence[str]) -> Dict[str, str]:
-    """The ``MAESTRO Layer`` cell of each finding's first row, by canonical ID, blank or not, over every per-finding table.
+def _per_finding_layers(lines: Sequence[str], column: str = _LAYER_COLUMN) -> Dict[str, str]:
+    """The ``MAESTRO Layer`` cell (or ``column``'s) of each finding's first row, by canonical ID, blank or not, over every per-finding table.
 
     A per-finding table is outside every code fence (:func:`_unfenced_lines`), has ``ID`` as its header's first cell and has a
     ``MAESTRO Layer`` column: the template's §3 and §4 tables, and any table under them, such as a bold-labelled sub-table in §4.2. A
@@ -1752,7 +1806,7 @@ def _per_finding_layers(lines: Sequence[str]) -> Dict[str, str]:
         if index + 1 >= len(lines) or not _TABLE_SEPARATOR.match(lines[index + 1].strip()):
             continue   # no separator row under it, so no table: the cheap test comes before the header's cells are read
         header = [decode_references(strip_bold(cell.strip())) for cell in stripped.split("|")[1:-1]]
-        if header[:1] != [_PER_FINDING_ID_COLUMN] or _LAYER_COLUMN not in header:
+        if header[:1] != [_PER_FINDING_ID_COLUMN] or column not in header:
             continue
         columns = [cell for cell in header if cell]
         number = index + 2
@@ -1764,46 +1818,114 @@ def _per_finding_layers(lines: Sequence[str]) -> Dict[str, str]:
             row = dict(zip(columns, cells))
             finding_id = row.get(_PER_FINDING_ID_COLUMN, "").strip()
             if tachi_parts.id_matches("finding", finding_id):
-                layers.setdefault(tachi_parts.canonical_finding_id(finding_id), row.get(_LAYER_COLUMN, "").strip())
+                layers.setdefault(tachi_parts.canonical_finding_id(finding_id), row.get(column, "").strip())
     return layers
 
 
 def parse_finding_layers(content: str) -> Dict[str, str]:
-    """Each finding's MAESTRO layer, by canonical ID: the two finding-level steps of ADR-050 D2's layer chain (ruled at W4, T066's U-1).
+    """Each finding's MAESTRO layer, by canonical ID: :func:`component_layers` applied per finding (FR-19, pr2 §6).
 
-    A finding's layer is the first of these that holds one for it:
+    A finding's layer is its component's layer. Its component is the ``Component`` cell of its Section 7 row (table form), else of its
+    own row in a per-finding table. A finding whose component has no entry has none here, and its reader shows ``Unclassified``.
 
-    1. **Section 7's** ``MAESTRO Layer`` cell, where :func:`parse_reference_set` finds Section 7, in the table form;
-    2. **the finding's own row in a per-finding table**: a table outside code fences whose header's first cell is ``ID`` and that has a
-       ``MAESTRO Layer`` column (the template's §3 and §4 tables, and any table under them). v4.48.x threat models hold the layer only
-       there, and the scorer of that version read it there.
+    A file whose Section 1 has no ``MAESTRO Layer`` column, or no components table (:func:`component_layers` returns ``None``), keeps
+    the two finding-level steps of v4.48.x (ADR-050 D2), because such a file holds its layers on its findings' rows alone: Section 7's
+    ``MAESTRO Layer`` cell, else the finding's own row in a per-finding table. A file with the column never uses them.
 
-    A value is the cell as :func:`parse_markdown_table` gives it (stripped, unbolded and decoded), stripped once more as each caller did
-    before this reader, so whitespace that a reference decodes to at its edge never reaches the caller's checks or an output. A caller never
-    decodes it again. A blank cell gives nothing, so the next source is asked, and an ID that neither source gives has no entry. Within a source, the first row of an
-    ID is the one that counts, in file order, and Section 7 comes first. Tables whose first header cell isn't ``ID`` are never read, such
-    as the Phase 1 inventory (``Component``), §6's ``Risk by MAESTRO Layer`` (``MAESTRO Layer``) and §4b's tables (``Finding ID``),
-    and a row whose first cell isn't an allow-listed finding ID is ignored.
+    Section 7 is found where :func:`parse_reference_set` finds it, under either heading. A per-finding table is outside code fences,
+    has ``ID`` as its header's first cell and has the column read (the template's §3 and §4 tables, and any table under them). Tables
+    whose first header cell isn't ``ID`` are never read, such as the Phase 1 inventory (``Component``), §6's ``Risk by MAESTRO Layer``
+    (``MAESTRO Layer``) and §4b's tables (``Finding ID``), and a row whose first cell isn't an allow-listed finding ID is ignored.
 
-    It raises nothing on content and flags nothing when the two sources disagree: Section 7 wins (ADR-050 D2). It never reads the
-    component's layer or infers one from other findings, so the caller's chain goes on to the component's Section 1 cell, then
-    ``Unclassified``. The caller checks every value it takes for a forbidden character (P0-4), as it checks each other value that
-    ``threats.md`` gives it.
+    Each cell is read as :func:`parse_markdown_table` gives it (stripped, unbolded and decoded), and a value is stripped once more, so
+    whitespace that a reference decodes to at its edge never reaches a caller. A caller never decodes it again. A blank cell gives
+    nothing, so the next source is asked. Within a source, the first row of an ID is the one that counts, and Section 7 comes first.
 
-    The reference set's refusal of a row with more cells than its header (M1) is not applied: a long row is read by the header's
-    positions, as the extractors read it (NFR-1). ``examples/agentic-app`` has such rows in §4.2, each with its GFM ``\\|`` after the layer cell.
-    Section 7's own rows are read as the reference set reads them, with GFM's ``\\|`` as a pipe in its cell (P1-3). The per-finding tables keep
-    the extractors' rule: a ``\\|`` there splits the row.
-
-    The scorer renderer, the controls renderer and the planner's controls unit row each take the layer from here, so the chain's three
-    copies can't drift (the controls file's ``maestro-layer`` is the scorer file's, gap B).
+    It raises nothing on content. The caller checks every value it takes for a forbidden character (P0-4), as it checks each other
+    value that ``threats.md`` gives it. The reference set's refusal of a row with more cells than its header (M1) is not applied: a
+    long row is read by the header's positions, as the extractors read it (NFR-1). Section 7's rows are read with GFM's ``\\|`` as a
+    pipe in its cell (P1-3); a ``\\|`` in a per-finding table splits the row.
     """
-    layers: Dict[str, str] = {}
-    for found in (_section_7_layers(content), _per_finding_layers(content.split("\n"))):
-        for finding_id, layer in found.items():
-            if layer:
-                layers.setdefault(finding_id, layer)
-    return layers
+    by_component = component_layers(content)
+    column = _LAYER_COLUMN if by_component is None else _COMPONENT_COLUMN
+    cells: Dict[str, str] = {}
+    for found in (_section_7_layers(content, column), _per_finding_layers(content.split("\n"), column)):
+        for finding_id, cell in found.items():
+            if cell:
+                cells.setdefault(finding_id, cell)
+    if by_component is None:
+        return cells
+    of_component = ((finding_id, by_component.get(tachi_parts._folded(name), "").strip()) for finding_id, name in cells.items())
+    return {finding_id: layer for finding_id, layer in of_component if layer}
+
+
+def finding_layer_of(layers: Dict[str, str], finding_id: str) -> str:
+    """The layer that :func:`parse_finding_layers` gives ``finding_id`` in any spelling (``AGP-01`` is ``AGP-1``), or ``""``."""
+    if not tachi_parts.id_matches("finding", finding_id):
+        return ""
+    return layers.get(tachi_parts.canonical_finding_id(finding_id), "")
+
+
+# =============================================================================
+# The pattern of a carried AGP- finding (F-488 pr2 §2, ruling 42)
+# =============================================================================
+
+_SECTION_4B_HEADING = r"^#{2,3}\s+(?:Section\s+)?4b[.:]"
+
+
+def _section_4b_patterns(content: str) -> Dict[str, list]:
+    """The patterns under which Section 4b lists each finding, by canonical ID, in row order.
+
+    The table is the first under the heading, with code fences left out, and it needs the ``Pattern`` and ``Findings`` columns. A row
+    whose pattern reads as ``none`` or ``multiple`` is skipped.
+    """
+    lines = content.split("\n")
+    bare = [""] * len(lines)   # a fenced line reads as blank, so a quoted heading or table is neither
+    for index, line in _unfenced_lines(lines):
+        bare[index] = line
+    text = "\n".join(bare)
+    listed: Dict[str, list] = {}
+    start = match_heading(_SECTION_4B_HEADING, text, outside_fences=True)
+    if start is None:
+        return listed
+    header: list = []
+    rows = parse_markdown_table(text, start_line=start, header=header)
+    if "Pattern" not in header or "Findings" not in header:
+        return listed
+    for row in rows:
+        pattern = parse_finding_pattern(row["Pattern"])
+        if pattern in ("none", "multiple"):
+            continue
+        for finding_id in (part.strip() for part in row["Findings"].split(",")):
+            if tachi_parts.id_matches("finding", finding_id):
+                listed.setdefault(tachi_parts.canonical_finding_id(finding_id), []).append(pattern)
+    return listed
+
+
+def carried_agp_patterns(threats_md: str) -> Dict[str, str]:
+    """The pattern of each open ``AGP-`` finding of a ``threats.md``, by canonical ID (pr2 §2). ``layers`` and the joiner read it here.
+
+    Empty when :func:`parse_reference_set` refuses the file or reads Section 7 as a list, which is when no baseline is pinned. A
+    finding's pattern is its Section 7 cell. When that is ``none`` (no column, a blank or a dash), Section 4b is asked: of the
+    patterns that list the finding, the first that no other open ``AGP-`` finding has, else the first. A finding that nothing gives
+    a pattern is ``none``. It raises nothing on content.
+    """
+    try:
+        reference = parse_reference_set(threats_md)
+    except ReferenceSetError:
+        return {}
+    if reference["form"] == "list":
+        return {}
+    cells = {tachi_parts.canonical_finding_id(finding["id"]): finding["agentic_pattern"] for finding in reference["open"]}
+    cells = {finding_id: cell for finding_id, cell in cells.items() if finding_id.startswith("AGP-")}
+    listed = _section_4b_patterns(threats_md)
+    # Each row's patterns are counted once, so the cost is linear in the rows. A row holds each of its own, so another has one when two do.
+    holders = Counter(held for finding_id, cell in cells.items() for held in {cell, *listed.get(finding_id, [])})
+    patterns: Dict[str, str] = {}
+    for finding_id, cell in cells.items():
+        own = listed.get(finding_id, [])
+        patterns[finding_id] = cell if cell != "none" else next((p for p in own if holders[p] == 1), own[0] if own else "none")
+    return patterns
 
 
 # =============================================================================

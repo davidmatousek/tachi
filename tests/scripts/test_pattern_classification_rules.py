@@ -1,6 +1,8 @@
-"""Structural invariant tests for the classification rule table in
-``.claude/skills/tachi-shared/references/maestro-agentic-patterns-shared.md``
-Section 3 (Feature 142 — MAESTRO Phase 3 Agentic Pattern Expansion).
+"""Structural invariant tests for the classification rule table of
+``scripts/tachi_maestro_rules.py`` (Feature 142 — MAESTRO Phase 3 Agentic
+Pattern Expansion). Since F-488 (T057) the module's table is what runs, and
+``test_maestro_rules.py`` compares it with Section 3 of
+``maestro-agentic-patterns-shared.md``.
 
 Four invariants validated (per Feature 142 tasks.md T012):
 
@@ -52,16 +54,8 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from tachi_maestro_rules import RULES  # noqa: E402
 from tachi_parsers import VALID_AGENTIC_PATTERNS  # noqa: E402
-
-SHARED_REF_PATH = (
-    REPO_ROOT
-    / ".claude"
-    / "skills"
-    / "tachi-shared"
-    / "references"
-    / "maestro-agentic-patterns-shared.md"
-)
 
 FINDING_SCHEMA_PATH = REPO_ROOT / "schemas" / "finding.yaml"
 
@@ -109,64 +103,15 @@ PLACEHOLDER_RE = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
 
 
 # =============================================================================
-# Rule table extraction
-# =============================================================================
-
-# Match the FIRST fenced YAML block in Section 3 of the shared reference.
-# The rule table is published inside a ```yaml ... ``` block immediately
-# after the ``## Section 3`` heading. We anchor on ``## Section 3`` to
-# avoid accidentally picking up later code fences (e.g., Section 4
-# algorithm pseudocode).
-_SECTION_3_RE = re.compile(
-    r"##\s+Section\s+3[^\n]*\n(.*?)(?:\n##\s+|\Z)",
-    re.DOTALL,
-)
-_YAML_FENCE_RE = re.compile(
-    r"```yaml\s*\n(.*?)\n```",
-    re.DOTALL,
-)
-
-
-def _extract_rule_table_yaml(shared_ref_text: str) -> str:
-    """Return the raw YAML string containing the rule table.
-
-    Raises ``AssertionError`` with a diagnostic message if the expected
-    structure (Section 3 heading followed by a fenced ``yaml`` block) is
-    not found — this is itself a structural invariant on the shared ref.
-    """
-    sec3_match = _SECTION_3_RE.search(shared_ref_text)
-    assert sec3_match is not None, (
-        "Section 3 heading not found in "
-        f"{SHARED_REF_PATH} — expected ``## Section 3`` heading."
-    )
-    fence_match = _YAML_FENCE_RE.search(sec3_match.group(1))
-    assert fence_match is not None, (
-        "No fenced ``yaml`` block found inside Section 3 — expected "
-        "```yaml ... ``` code fence containing the ``rules:`` list."
-    )
-    return fence_match.group(1)
-
-
-# =============================================================================
 # Fixtures
 # =============================================================================
 
 
 @pytest.fixture(scope="module")
 def rule_table() -> list[dict]:
-    """Parse the rule table from the shared reference Section 3 once per module."""
-    shared_ref_text = SHARED_REF_PATH.read_text(encoding="utf-8")
-    yaml_text = _extract_rule_table_yaml(shared_ref_text)
-    parsed = yaml.safe_load(yaml_text)
-    assert isinstance(parsed, dict) and "rules" in parsed, (
-        "Rule table YAML block must parse as a dict with a top-level ``rules`` key; "
-        f"got keys={list(parsed) if isinstance(parsed, dict) else type(parsed).__name__}"
-    )
-    rules = parsed["rules"]
-    assert isinstance(rules, list) and len(rules) >= 6, (
-        f"Rule table must contain at least 6 rules (R-01..R-06); got {len(rules) if isinstance(rules, list) else 'non-list'}"
-    )
-    return rules
+    """The module's rule table, R-01 to R-06."""
+    assert len(RULES) >= 6, f"Rule table must contain at least 6 rules (R-01..R-06); got {len(RULES)}"
+    return list(RULES)
 
 
 @pytest.fixture(scope="module")

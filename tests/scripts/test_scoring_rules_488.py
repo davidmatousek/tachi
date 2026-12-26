@@ -664,3 +664,42 @@ def test_the_variance_tool_prints_each_findings_range_and_the_run_sets_facts(tmp
                  "- Input SHA-256: " + hashlib.sha256(b"input\n").hexdigest()):
         assert line in out.splitlines()
     assert score_variance.main(["--model", "m", "--effort", "e", "--input", str(scored), str(scored)]) == 1, "no scores"
+
+
+# =============================================================================
+# 11. A zone's members, and the architecture copy (pr2 §5, ruling 57; RV-1 and RV-6)
+# =============================================================================
+
+@pytest.mark.parametrize("cell,listed,members", [
+    ("Planner (LLM, tools), Cache", ["Planner (LLM, tools)", "Cache"], ["Planner (LLM, tools)", "Cache"]),
+    ("Planner (LLM, tools), Cache", [], ["Planner (LLM", "tools)", "Cache"]),
+    ("Planner (LLM, tools), Cache", ["Cache"], ["Planner (LLM", "tools)", "Cache"]),
+    ("Cache, planner  (llm, Tools)", ["Planner (LLM, tools)"], ["Cache", "planner  (llm, Tools)"]),
+    ("A, B, C", ["A, B", "A, B, C"], ["A, B, C"]),
+    ("A, B, C", ["A, B", "C"], ["A, B", "C"]),
+    ("Cache,, ,Queue,", [], ["Cache", "Queue"]),
+    ("", ["Cache"], []),
+], ids=["a-name-with-a-comma", "nothing-listed", "only-plain-names", "another-case-and-spacing", "the-longest-run", "a-run-then-a-name", "blank-pieces", "empty"])
+def test_zone_members_matches_listed_names_before_splitting(cell, listed, members):
+    assert rules.zone_members(cell, listed) == members
+
+
+def test_architecture_copy_reads_like_the_stage_did(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    monkeypatch.chdir(root)
+
+    def copy(name, content=None, link=None):
+        folder = root / name
+        folder.mkdir()
+        if content is not None:
+            (folder / "architecture.md").write_bytes(content)
+        if link is not None:
+            (folder / "architecture.md").symlink_to(link)
+        return rules.architecture_copy(str(folder))
+
+    assert copy("plain", "# Parcel Desk\n\u00e9\n".encode("utf-8")) == "# Parcel Desk\n\u00e9\n"
+    assert copy("missing") is None
+    assert copy("linked", link=root / "plain" / "architecture.md") is None
+    assert copy("not-utf8", b"\xff\xfe") is None
+    assert copy("at-the-cap", b"x" * rules.MAX_COMPARED_BYTES) == "x" * rules.MAX_COMPARED_BYTES
+    assert copy("over-the-cap", b"x" * (rules.MAX_COMPARED_BYTES + 1)) is None

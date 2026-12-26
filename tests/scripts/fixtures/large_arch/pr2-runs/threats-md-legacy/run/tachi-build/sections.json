@@ -73,12 +73,9 @@
     "data_flows": 0,
     "gate_gaps": 0,
     "gate_requirements": 0,
-    "lifecycle": 0,
-    "patterns": 0,
-    "risk_by_layer": 0,
     "risk_levels": 0,
     "technologies": 0,
     "trust_zones": 0
   },
-  "schema": "tachi.sections/1"
+  "schema": "tachi.sections/2"
 }

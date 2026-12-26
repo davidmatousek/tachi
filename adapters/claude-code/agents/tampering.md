@@ -86,7 +86,7 @@ Each finding produced by this agent conforms to `../../../schemas/finding.yaml` 
 | `category` | Always `tampering` | `tampering` |
 | `component` | Name of the Process, Data Store, or Data Flow under analysis | `Knowledge Base` |
 | `threat` | Specific tampering threat description — what data is modified, how, and what integrity assumption is violated | `Attacker injects malicious content into the Knowledge Base via the LLM Agent Orchestrator's write path, because input sanitization is not enforced before persisting user-supplied or agent-generated data to the data store` |
-| `likelihood` | Assessed using OWASP factors: attacker skill level, availability of injection tools, input validation coverage | `HIGH` |
+| `likelihood` | Rated by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md` | `HIGH` |
 | `impact` | Assessed using OWASP factors: data integrity loss, financial impact, downstream system corruption | `HIGH` |
 | `risk_level` | Computed from OWASP 3x3 matrix (likelihood x impact) | `Critical` |
 | `mitigation` | Actionable countermeasure — specific validation, signing, or integrity mechanism | `Implement input validation with allowlist-based content filtering on all write operations to the Knowledge Base; enforce integrity checksums (SHA-256) on stored records; apply write-audit logging with immutable append-only storage for change history` |

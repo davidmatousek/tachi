@@ -52,7 +52,7 @@ Extended for mobile-platform topologies, this agent additionally covers improper
 1. Iterate dispatched components from orchestrator input, filtering to External Entity and Process DFD element types.
 2. For each component, match against the loaded pattern catalog (authentication bypass, credential theft, session hijacking, service impersonation, federated identity attacks).
 3. For each match, construct a finding using the canonical schema defined in `finding-format-shared.md`, assigning `category: spoofing`, a sequential `S-N` id, and the target component name.
-4. Assign `likelihood` and `impact` using OWASP factors (attacker skill, opportunity, detection difficulty; loss of confidentiality, integrity, accountability), then compute `risk_level` via the matrix in `severity-bands-shared.md`.
+4. Rate `likelihood` by the Likelihood Rubric in `.claude/skills/tachi-shared/references/severity-bands-shared.md`. Assign `impact` using OWASP factors (loss of confidentiality, integrity, accountability), then compute `risk_level` via the matrix in the same file.
 5. Provide actionable, technology-specific `mitigation` guidance and cite supporting `references` (OWASP, CWE, MITRE ATT&CK, OWASP M1:2024, OWASP M3:2024, MASTG-AUTH, MASVS-AUTH) from the pattern catalog's Primary Sources list. Populate `source_attribution` with one `relationship: primary` taxonomy entry (typically OWASP A07:2021, OWASP API2:2023, or OWASP M1/M3:2024 depending on the surface) plus ≥1 `relationship: related` CWE entry, mirroring the F-1/F-2/F-4 net-new agent precedent per ADR-037 D-3.
 6. Emit the finding list to the orchestrator for Phase 3 aggregation.
 

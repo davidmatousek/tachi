@@ -28,44 +28,32 @@
   "items": [
     {
       "finding_id": "AG-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "AG-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "emergent_behavior",
       "status": "UNCHANGED"
     },
     {
       "component": "tool-server-1",
       "finding_id": "AG-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Tag memory entries with provenance and trust level, sanitise them on read and let operators review and expire entries written by tool-server-1.",
-      "pattern": "\u2014",
       "risk_level": "Critical",
       "status": "UPDATED",
       "threat": "Memory written by tool-server-1 is trusted on later runs, so one poisoned entry changes the behaviour of..."
     },
     {
       "finding_id": "AG-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "AG-5",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "component": "planner-agent",
       "finding_id": "AG-6",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Apply per-task and per-tool quotas to planner-agent, alert on unusual call patterns and block calls once a cost ceiling is reached.",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "NEW",
       "threat": "planner-agent does not limit the rate or total number of tool calls per task, so abuse of a costly tool goes..."
@@ -73,9 +61,7 @@
     {
       "component": "intake-agent",
       "finding_id": "AG-7",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Neutralise urgency and pressure wording in intake-agent, present alternatives with their trade-offs and require a deliberate action to approve.",
-      "pattern": "trust_exploitation",
       "risk_level": "Low",
       "status": "NEW",
       "threat": "Persuasive phrasing from intake-agent pushes operators to approve proposals quickly, which reduces careful..."
@@ -83,49 +69,35 @@
     {
       "component": "worker-2",
       "finding_id": "AGP-01",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "mitigation": "Monitor combined activity across agents, set aggregate budgets for groups of workers and separate the channels that agents can use to coordinate....",
-      "pattern": "agent_collusion",
+      "mitigation": "Monitor combined activity across agents, set aggregate budgets for groups of workers and separate the channels that agents can use to coordinate. Recommended controls: behavioural baselining of the collective agent system and alerts on coordinated bursts.",
       "risk_level": "Medium",
       "status": "NEW",
-      "threat": "Worker agents coordinate through the shared message bus and memory so that each stays under its individual..."
+      "threat": "Worker agents coordinate through the shared message bus and memory so that each stays under its individual limits while together they exceed the authority intended for any one of them, and no single-agent control observes the combined behaviour. The weakness sits at layer Agent Framework of the stack, so every workflow that depends on work orders and route candidates inherits the exposure. Rated MEDIUM likelihood because the path needs a foothold on a neighbouring service or a prepared request, and MEDIUM impact because the effect is bounded to one workflow or one tenant and can be corrected with effort."
     },
     {
       "finding_id": "LLM-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-2",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "LLM-5",
-      "maestro_layer": "L1 \u2014 Foundation Model",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "component": "vector-store-a",
       "finding_id": "LLM-6",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "mitigation": "Restrict write access to the ingestion path of vector-store-a, sign documents from authoritative sources and prefer them when answers conflict.",
-      "pattern": "\u2014",
       "risk_level": "Critical",
       "status": "UPDATED",
       "threat": "Anyone who can write to the ingestion path of vector-store-a can slip in documents that contradict..."
@@ -133,9 +105,7 @@
     {
       "component": "worker-2",
       "finding_id": "LLM-7",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Restrict what worker-2 may fetch to an allowlist of domains and types, fetch through a sandbox and present the results as untrusted data.",
-      "pattern": "\u2014",
       "risk_level": "Critical",
       "status": "NEW",
       "threat": "worker-2 follows links and files named in work orders and route candidates, which turns a harmless-looking..."
@@ -143,9 +113,7 @@
     {
       "component": "worker-2",
       "finding_id": "LLM-8",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Strip remote resources from the output of worker-2 before display, proxy images through a controlled service and disable automatic loading.",
-      "pattern": "\u2014",
       "risk_level": "Note",
       "status": "NEW",
       "threat": "Markdown or HTML produced by worker-2 contains remote images that leak data when a client renders it."
@@ -153,35 +121,25 @@
     {
       "component": "intake-agent",
       "finding_id": "LLM-9",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Stamp every source used by intake-agent with an effective date, suppress answers built on expired sources and alert owners when content ages out.",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "NEW",
       "threat": "Stale data in the knowledge base lets intake-agent present superseded tariffs as current, causing wrong quotes."
     },
     {
       "finding_id": "OI-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "OI-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "MI-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "\u2014",
       "status": "UNCHANGED"
     },
     {
       "finding_id": "TE-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
-      "pattern": "trust_exploitation",
       "status": "UNCHANGED"
     }
   ],

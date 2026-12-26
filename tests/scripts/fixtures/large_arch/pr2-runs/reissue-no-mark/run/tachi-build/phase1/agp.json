@@ -1,0 +1,20 @@
+{
+  "baseline_sha256": "42237b303ca69bc7698558a4e30a974ae8a41fe59705a0fae62b47a489201986",
+  "cells": {},
+  "facts": {
+    "changed_lines": [
+      -40,
+      -41,
+      -42,
+      -43,
+      -44
+    ],
+    "state": "changed"
+  },
+  "kept": [
+    "AGP-1"
+  ],
+  "new": [],
+  "resolved": [],
+  "schema": "tachi.agp-plan/1"
+}

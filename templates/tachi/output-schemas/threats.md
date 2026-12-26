@@ -243,7 +243,7 @@ One table per STRIDE category containing threat findings for each applicable com
 | D | Denial of Service |
 | E | Elevation of Privilege |
 
-**Status column** (baseline-aware mode only): Every finding includes a delta annotation showing its lifecycle status relative to the baseline: `NEW` (discovered this run), `UNCHANGED` (identical to baseline), `UPDATED` (component context changed). `RESOLVED` findings appear in Section 4c, not in these tables. When no baseline is present (first run), all findings show `NEW`.
+**Status column** (baseline-aware mode only): Every finding includes a delta annotation showing its lifecycle status relative to the baseline: `NEW` (discovered this run), `UNCHANGED` (carried from the baseline), `UPDATED` (changed since the baseline, as Section 8 describes). `RESOLVED` findings appear in Section 4c, not in these tables. When no baseline is present (first run), all findings show `NEW`.
 
 **Risk level computation (OWASP 3x3 matrix):**
 
@@ -509,8 +509,8 @@ Findings from the baseline that are no longer applicable in the current architec
 
 | ID | Component | Threat | Last Risk Level | Resolution Reason |
 |----|-----------|--------|-----------------|-------------------|
-| T-2 | Legacy API | SQL injection through unvalidated query parameters in deprecated endpoint | High | Component 'Legacy API' removed from architecture |
-| LLM-3 | Chat Widget | Indirect prompt injection via user-uploaded documents | Medium | Threat category no longer applicable to 'Chat Widget' (reclassified as External Entity) |
+| T-2 | Legacy API | SQL injection through unvalidated query parameters in deprecated endpoint | High | Resolved because the component is no longer in the architecture. |
+| LLM-3 | Chat Widget | Indirect prompt injection via user-uploaded documents | Medium | The widget no longer passes uploaded documents to a model. Cause: lines 14, 15. |
 
 **Field definitions:**
 
@@ -520,7 +520,7 @@ Findings from the baseline that are no longer applicable in the current architec
 | Component | Baseline component name | The component targeted by the finding at the time of its last assessment |
 | Threat | Baseline threat description | The full threat description from the last assessment |
 | Last Risk Level | Baseline risk level | The risk level at the time of the last active assessment (Critical/High/Medium/Low/Note) |
-| Resolution Reason | Carry-forward classification | Brief explanation of why the finding is resolved (component removed, category inapplicable, etc.) |
+| Resolution Reason | Re-assessment outcome | Why the finding is resolved: the re-assessment's reason with its cause, a removed component, or a generated pattern finding whose conditions no longer hold |
 
 ---
 
@@ -681,7 +681,7 @@ When correlation groups exist and the deduplicated total differs from the raw fi
 
 Prioritized list of all findings sorted by risk level descending, providing a remediation roadmap. Critical and High findings should be addressed before deployment. Medium findings should be addressed within the current development cycle. Low and Note findings should be tracked for future consideration.
 
-**Status column** (baseline-aware mode only): Carries the `delta_status` lifecycle annotation for each finding. Values: `NEW` (discovered this run), `UNCHANGED` (identical to baseline), `UPDATED` (component context changed). RESOLVED findings do not appear in this table — they are listed in Section 4c. When no baseline is present (first run), all findings show `NEW`. The Status column enables downstream consumers (extraction scripts, report agents) to access delta information from a single parsed table.
+**Status column** (baseline-aware mode only): Carries the `delta_status` lifecycle annotation for each finding. Values: `NEW` (discovered this run), `UNCHANGED` (carried from the baseline), `UPDATED` (changed since the baseline, as Section 8 describes). RESOLVED findings do not appear in this table — they are listed in Section 4c. When no baseline is present (first run), all findings show `NEW`. The Status column enables downstream consumers (extraction scripts, report agents) to access delta information from a single parsed table.
 
 **Pattern column** (always rendered): Carries the canonical CSA MAESTRO agentic threat pattern assigned during Phase 3.6 pattern synthesis (Feature 142 — see [ADR-026](../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md)). Values: one of the six canonical pattern enum values (`agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`), or `multiple` (finding exemplifies two or more patterns equally; rare). Empty/sentinel values (`agentic_pattern: none`) display as `—` (em-dash, U+2014). The column MUST always render across all architectures for consistent table shape (FR-009), including when the multi-agent gate predicate evaluates `false` (in which case every row's Pattern cell shows `—`). The column header is `Pattern` (the parser in `scripts/tachi_parsers.py::parse_threats_findings()` also accepts `Agentic Pattern` case-insensitively).
 
@@ -715,11 +715,19 @@ This section provides an aggregate lifecycle breakdown of all findings relative 
 
 | Status | Count | Description |
 |--------|-------|-------------|
-| NEW | _{count}_ | Findings discovered in this run with no baseline match |
-| UNCHANGED | _{count}_ | Findings identical to baseline (same component, threat, assessment) |
-| UPDATED | _{count}_ | Findings with changed context since baseline |
-| RESOLVED | _{count}_ | Baseline findings no longer applicable (see Section 4c for details) |
-| **Total** | _{total}_ | Sum of all findings (active + resolved) |
+| NEW | _{count}_ | Findings discovered in this run that match no finding carried from the baseline |
+| UNCHANGED | _{count}_ | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |
+| UPDATED | _{count}_ | Findings whose threat, likelihood, impact or mitigation changed since the baseline |
+| RESOLVED | _{count}_ | Baseline findings that no longer apply (see Section 4c for details) |
+| **Total** | _{total}_ | Sum of all findings (active and resolved) |
+
+**Carried, not re-assessed**: _{count}_ (_{finding IDs}_)
+
+**Updated in this run**:
+
+- _{ID}_: _{what changed, for example likelihood HIGH to LOW}_. _{reason}_
+
+Each of the two blocks under the table appears only when it has an entry. The first lists the carried findings that the re-assessment couldn't judge, which keep `UNCHANGED`. The second lists each `UPDATED` finding with what changed (likelihood, impact, risk, threat, mitigation, in that order) and why.
 
 ### Baseline Reference
 
@@ -736,11 +744,18 @@ This section provides an aggregate lifecycle breakdown of all findings relative 
 
 | Status | Count | Description |
 |--------|-------|-------------|
-| NEW | 5 | Findings discovered in this run with no baseline match |
-| UNCHANGED | 12 | Findings identical to baseline (same component, threat, assessment) |
-| UPDATED | 2 | Findings with changed context since baseline |
-| RESOLVED | 3 | Baseline findings no longer applicable (see Section 4c for details) |
-| **Total** | **22** | Sum of all findings (active + resolved) |
+| NEW | 5 | Findings discovered in this run that match no finding carried from the baseline |
+| UNCHANGED | 12 | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |
+| UPDATED | 2 | Findings whose threat, likelihood, impact or mitigation changed since the baseline |
+| RESOLVED | 3 | Baseline findings that no longer apply (see Section 4c for details) |
+| **Total** | **22** | Sum of all findings (active and resolved) |
+
+**Carried, not re-assessed**: 1 (D-3)
+
+**Updated in this run**:
+
+- S-2: likelihood HIGH to MEDIUM, risk Critical to High. The gateway now requires a client certificate.
+- T-1: mitigation changed. The new queue needs its own input check.
 
 ### Baseline Reference
 

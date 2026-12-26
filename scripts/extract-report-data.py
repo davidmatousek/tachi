@@ -74,6 +74,9 @@ from tachi_parsers import (
     MAESTRO_LAYERS,
     MAESTRO_LAYER_HEADING,
     classify_maestro_coverage_state,
+    component_layers,
+    finding_layer_of,
+    parse_finding_layers,
     escape_typst_string,
     parse_frontmatter,
     parse_baseline_frontmatter,
@@ -371,7 +374,7 @@ def parse_maestro_data(threats_content):
 
     Extracts:
     - Section 6 "Risk by MAESTRO Layer" table for per-layer aggregates
-    - Section 3/4 agent tables for per-finding MAESTRO layer assignment
+    - Section 3/4 agent tables for the findings, with the layer of each one
     - Groups findings by layer for the MAESTRO findings page
 
     Returns dict with:
@@ -433,6 +436,8 @@ def parse_maestro_data(threats_content):
     result["maestro_layer_distribution"] = parsed_layers
 
     # --- Parse Section 3/4 per-finding MAESTRO layer ---
+    # With Section 1's MAESTRO Layer column, a finding's layer is its component's (FR-19, pr2 §6). Without it, the row's cell stands.
+    layers = parse_finding_layers(threats_content) if component_layers(threats_content) is not None else None
     lines = threats_content.split("\n")
     per_finding = []
 
@@ -485,6 +490,8 @@ def parse_maestro_data(threats_content):
             maestro_layer = ""
             if maestro_idx is not None and maestro_idx < len(cells):
                 maestro_layer = cells[maestro_idx].strip()
+            if layers is not None:
+                maestro_layer = finding_layer_of(layers, fid)
 
             component = cells[comp_idx].strip() if comp_idx is not None and comp_idx < len(cells) else ""
             threat = cells[threat_idx].strip() if threat_idx is not None and threat_idx < len(cells) else ""

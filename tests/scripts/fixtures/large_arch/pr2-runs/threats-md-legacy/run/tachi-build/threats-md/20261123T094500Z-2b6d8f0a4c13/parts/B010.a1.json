@@ -29,9 +29,7 @@
     {
       "component": "edge-gateway",
       "finding_id": "S-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "mitigation": "Replace the shared bearer token with per-workload identities that rotate automatically, and alert when one identity authenticates from two...",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "UNCHANGED",
       "threat": "A shared or long-lived bearer token on edge-gateway lets anyone who obtains one copy authenticate as every..."
@@ -39,9 +37,7 @@
     {
       "component": "auth-broker",
       "finding_id": "S-3",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "mitigation": "Replace the shared refresh token with per-workload identities that rotate automatically, and alert when one identity authenticates from two...",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "A shared or long-lived refresh token on auth-broker lets anyone who obtains one copy authenticate as every..."
@@ -49,9 +45,7 @@
     {
       "component": "tool-server-1",
       "finding_id": "S-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Replace the shared tool API key with per-workload identities that rotate automatically, and alert when one identity authenticates from two...",
-      "pattern": "trust_exploitation",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "A shared or long-lived tool API key on tool-server-1 lets anyone who obtains one copy authenticate as every..."
@@ -59,9 +53,7 @@
     {
       "component": "tool-server-1",
       "finding_id": "S-5",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Remove implicit trust in route names: authenticate every route of tool-server-1, including callbacks and health checks, and drop requests that...",
-      "pattern": "trust_exploitation",
       "risk_level": "Medium",
       "status": "NEW",
       "threat": "An unauthenticated callback or health route on tool-server-1 accepts requests that downstream code treats as..."
@@ -69,9 +61,7 @@
     {
       "component": "auth-broker",
       "finding_id": "T-1",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "mitigation": "Protect exports and backups of credential assertions and session grants with write-once storage and dual approval for restore, and verify...",
-      "pattern": "\u2014",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "Backups and exports of credential assertions and session grants on auth-broker are writable by operators..."
@@ -79,9 +69,7 @@
     {
       "component": "vector-store-a",
       "finding_id": "T-2",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "mitigation": "Replace permissive deserialisation in vector-store-a with a closed schema of allowed types, and reject payloads that name types outside it.",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "UNCHANGED",
       "threat": "Serialised objects arriving from worker-2 are deserialised by vector-store-a with permissive type handling..."
@@ -89,9 +77,7 @@
     {
       "component": "audit-ledger",
       "finding_id": "T-3",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "mitigation": "Sign messages between tool-server-1 and audit-ledger with a per-service key and verify the signature and a monotonic counter before accepting any...",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "UNCHANGED",
       "threat": "An attacker who can write to the channel between tool-server-1 and audit-ledger modifies approval and tool..."
@@ -99,9 +85,7 @@
     {
       "component": "auth-broker",
       "finding_id": "T-4",
-      "maestro_layer": "L6 \u2014 Security and Compliance",
       "mitigation": "Validate credential assertions and session grants against a strict schema at the boundary of auth-broker, reject unknown fields and normalise...",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "NEW",
       "threat": "Unsanitised credential assertions and session grants reach auth-broker and are processed as trusted..."
@@ -109,9 +93,7 @@
     {
       "component": "intake-agent",
       "finding_id": "R-1",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Synchronise intake-agent and edge-gateway to a trusted time source, record monotonic sequence numbers with every event and alert when drift...",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "Clock drift between intake-agent and edge-gateway leaves events in inconsistent order, so the sequence of..."
@@ -119,9 +101,7 @@
     {
       "component": "tool-server-1",
       "finding_id": "R-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Bind each approval to the exact change hash it covers, record approver and time in the audit ledger and refuse to execute unbound changes.",
-      "pattern": "\u2014",
       "risk_level": "Low",
       "status": "UNCHANGED",
       "threat": "Operators approve changes to tool call arguments and results through a chat message or ticket comment that..."
@@ -129,9 +109,7 @@
     {
       "component": "tool-server-1",
       "finding_id": "R-4",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Log the verified principal, request identifier, source address and outcome for every state change in tool-server-1, and ship the records to the...",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "Actions taken through tool-server-1 are logged without the authenticated principal or a request identifier..."
@@ -139,9 +117,7 @@
     {
       "component": "edge-gateway",
       "finding_id": "I-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "mitigation": "Pass the bearer token to edge-gateway through a secret manager mount, exclude it from process listings and diagnostics, and rotate it after any...",
-      "pattern": "\u2014",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "Secrets such as the bearer token for edge-gateway appear in process arguments and environment dumps that..."
@@ -149,9 +125,7 @@
     {
       "component": "worker-2",
       "finding_id": "I-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Redact or tokenise sensitive fields before worker-2 emits logs and traces, and restrict the logging pipeline to the roles that need it.",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "Logs and traces emitted by worker-2 include raw work orders and route candidates, so anyone with access to..."
@@ -159,9 +133,7 @@
     {
       "component": "model-gateway",
       "finding_id": "I-4",
-      "maestro_layer": "L1 \u2014 Foundation Model",
       "mitigation": "Enforce tenant isolation in the data layer with row-level policies or separate keys, and add a regression test that queries across tenants.",
-      "pattern": "\u2014",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "Cross-tenant filters on model-gateway are applied in application code only, so one missing predicate exposes..."
@@ -169,9 +141,7 @@
     {
       "component": "vector-store-a",
       "finding_id": "I-5",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "mitigation": "Grant access to embedded documents and metadata per workload identity with least privilege, enforce it at vector-store-a and remove...",
-      "pattern": "\u2014",
       "risk_level": "Critical",
       "status": "NEW",
       "threat": "embedded documents and metadata held by vector-store-a are readable by any service in the Data Zone that..."
@@ -179,9 +149,7 @@
     {
       "component": "edge-gateway",
       "finding_id": "D-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "mitigation": "Isolate calls from edge-gateway to the dependency with timeouts and bulkheads, serve degraded results where possible and alert on dependency health.",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "A dependency of edge-gateway becomes unavailable and the failure cascades because edge-gateway waits on it..."
@@ -189,9 +157,7 @@
     {
       "component": "intake-agent",
       "finding_id": "D-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Cap payload size, nesting depth and parse time in intake-agent, and reject requests that exceed the limits before allocation.",
-      "pattern": "\u2014",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "A single oversized or deeply nested payload makes intake-agent spend disproportionate memory and CPU parsing..."
@@ -199,9 +165,7 @@
     {
       "component": "vector-store-a",
       "finding_id": "D-3",
-      "maestro_layer": "L2 \u2014 Data Operations",
       "mitigation": "Add jittered exponential backoff and a retry budget to worker-2, and enable a circuit breaker so that vector-store-a can recover.",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "Retry storms from worker-2 multiply the load on vector-store-a when it slows down, turning a brief delay..."
@@ -209,9 +173,7 @@
     {
       "component": "edge-gateway",
       "finding_id": "E-1",
-      "maestro_layer": "L4 \u2014 Deployment Infrastructure",
       "mitigation": "Check ownership or entitlement for every object reference at edge-gateway on the server, and deny by default when the check cannot be made.",
-      "pattern": "\u2014",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "Object identifiers in requests to edge-gateway are trusted without an ownership check, so a caller can read..."
@@ -219,9 +181,7 @@
     {
       "component": "intake-agent",
       "finding_id": "E-2",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Resolve roles for intake-agent from the authoritative directory on each request or from a short cache, and ignore role claims supplied by the caller.",
-      "pattern": "\u2014",
       "risk_level": "Medium",
       "status": "UNCHANGED",
       "threat": "Role claims carried in the service token presented to intake-agent are honoured without confirmation against..."
@@ -229,9 +189,7 @@
     {
       "component": "planner-agent",
       "finding_id": "E-3",
-      "maestro_layer": "L3 \u2014 Agent Framework",
       "mitigation": "Reduce the permissions of planner-agent to the minimum for task plans and tool selections, drop capabilities it does not use and review the grants...",
-      "pattern": "\u2014",
       "risk_level": "High",
       "status": "UNCHANGED",
       "threat": "planner-agent runs with broader permissions than its function needs, so a flaw in handling task plans and..."

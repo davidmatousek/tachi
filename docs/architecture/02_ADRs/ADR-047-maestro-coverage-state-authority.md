@@ -35,6 +35,8 @@ We adopt **Option (c) — the Section-6 Highest-Severity cell is the sole applic
 
 ### D1 — Applicability is decided once, at the orchestrator source
 
+> **Note (2026-12-23, Feature 488, PR 2). Accepted.** The shipped joiner, `join-threats-md.py`, now writes this token, from `phase1/layers.json`, in place of the orchestrator ([ADR-050](ADR-050-large-architecture-output-authority.md) D1). It is still decided once and is still the sole authority, and the readers don't change.
+
 The orchestrator, which already holds the Section-1 component→layer mapping at authoring time, decides each zero-finding layer's state and **encodes it once** into that layer's Section-6 Highest-Severity cell:
 
 - ≥1 component maps to the layer (finding_count == 0) → the **clean** token `Analyzed — no findings this scan` (unchanged from Model A; em-dash U+2014, no trailing period);

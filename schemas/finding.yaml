@@ -66,9 +66,9 @@ finding:
       - MEDIUM
       - HIGH
     description: >
-      Assessed probability of exploitation using OWASP likelihood
-      factors (skill level, motive, opportunity, size, ease of
-      discovery, ease of exploit, awareness, intrusion detection).
+      Assessed probability of exploitation, rated by the Likelihood Rubric in
+      .claude/skills/tachi-shared/references/severity-bands-shared.md
+      (attacker access, preconditions and known techniques).
 
   impact:
     type: string
@@ -140,11 +140,15 @@ finding:
     default: "Unclassified"
     description: >
       CSA MAESTRO architectural layer classification for the
-      finding's target component. Assigned during Phase 1 based
-      on keyword matching against component name, description,
-      and DFD type. Propagated passively through all downstream
-      phases. Optional — defaults to "Unclassified" when not
-      present or when the component matches no layer keywords.
+      finding's target component. Code assigns it to each component
+      in Phase 1 (`tachi-stage.py layers`, through
+      `scripts/tachi_maestro_rules.py`), by keyword matching against
+      the component's name, then its DFD type and description, and
+      the joiner writes it into every finding row on that component.
+      After the run, readers take it from Section 1's components
+      table of threats.md. An agent does not set it. Optional —
+      defaults to "Unclassified" when not present or when the
+      component matches no layer keywords.
 
   # Agentic Pattern Classification (v1.4 — Feature 142)
 
@@ -241,10 +245,12 @@ finding:
     required_when: baseline_present
     default: NEW
     description: >
-      Lifecycle status relative to the baseline run.
-      NEW: first appearance (no baseline match).
-      UNCHANGED: identical to baseline (same component, threat, assessment).
-      UPDATED: same finding with changed description or context.
+      Lifecycle status relative to the baseline run. Code decides a carried
+      finding's status, by the delta rule in
+      .claude/skills/tachi-orchestration/references/baseline-correlation.md.
+      NEW: matches no finding carried from the baseline.
+      UNCHANGED: carried from the baseline, and not UPDATED by that rule.
+      UPDATED: carried from the baseline, and changed as that rule says.
       RESOLVED: baseline finding no longer applicable in current architecture.
       Defaults to NEW when no baseline is provided.
 

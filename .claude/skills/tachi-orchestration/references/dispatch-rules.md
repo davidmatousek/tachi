@@ -156,6 +156,10 @@ AI findings produced by the dispatched agents are grouped into 2 output tables:
 | AG (Agentic Threats) | agent-autonomy, tool-abuse, human-trust-exploitation | OWASP Agentic Top 10, MCP Top 10, OWASP ASI09:2026 |
 | LLM (LLM Threats) | prompt-injection, data-poisoning, model-theft, output-integrity, misinformation | OWASP LLM Top 10 v2026 |
 
+### Re-assessment Routing
+
+In a baseline run, the re-assessment pass gives each carried finding to one agent, and code picks it (`route` in `scripts/tachi_maestro_rules.py`); you route nothing. A finding goes by its ID prefix: the six STRIDE prefixes to their agents, `TE` to human-trust-exploitation, `OI` to output-integrity and `MI` to misinformation. An `AG` or `LLM` finding goes to the owner of the first OWASP token in its reference that an agent declares, else to agent-autonomy for `AG` and prompt-injection for `LLM`. An `AGP-` finding is never re-assessed: code decides it.
+
 ---
 
 ## Dispatch Table Format (Working Table and Persisted File)
@@ -366,7 +370,7 @@ After Phase 3.5 completes, whatever its record says, proceed to Phase 3.7.
 
 ## Phase 3.6: Pattern Synthesis Engine (Feature 142)
 
-Phase 3.6 runs after Phase 3 and before Phase 4 Assess, and before any `threats.md` part is written. It no longer follows Phase 3.5, which now runs on the joined file (ADR-050 D13). It synthesizes the `agentic_pattern` field on every deduplicated finding using a deterministic rule-based classification engine, and optionally emits net-new findings for previously-uncovered CSA MAESTRO patterns (Agent Collusion, Emergent Behavior, Temporal Attack). See [`ADR-026`](../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the authoritative mechanism decision and governance rule for future post-hoc synthesis phases.
+Phase 3.6's rules run in code (`scripts/tachi_maestro_rules.py`), not in the orchestrator: `tachi-stage.py layers` plans the `AGP-` findings after Phase 1, and the joiner gives every finding its pattern in Phase 4. It no longer follows Phase 3.5, which now runs on the joined file (ADR-050 D13). It synthesizes the `agentic_pattern` field on every deduplicated finding using a deterministic rule-based classification engine, and optionally emits net-new findings for previously-uncovered CSA MAESTRO patterns (Agent Collusion, Emergent Behavior, Temporal Attack). See [`ADR-026`](../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the authoritative mechanism decision and governance rule for future post-hoc synthesis phases.
 
 ### Placement
 

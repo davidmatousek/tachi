@@ -163,7 +163,7 @@ message, exit code, reason string and cap it had (S1P-A11):
   gives each check its own list of warning codes, and no other code loads (S1P-A52). ``HANDOFF_WARNING_CODES`` is their union.
 * The ``threats-md`` payload (item O-beta). ``THREATS_MD_SECTIONS`` is the template's 24 tables in their order (``ThreatsMdSection``: key, headings, what keys its
   units, item keys, header cells and rows per part), and ``THREATS_MD_BY_KEY`` indexes it. ``classify_part`` and ``read_part`` take the batch input's ``units`` for
-  it: a part holds the rows of one table, under the table's closed item keys, and nothing in it is markdown. ``tachi.sections/1``, the manifest that the planner
+  it: a part holds the rows of one table, under the table's closed item keys, and nothing in it is markdown. ``tachi.sections/2``, the manifest that the planner
   reads, is ``SECTIONS_SCHEMA`` with ``validate_sections``.
 * The ``trees`` per-unit rule (S1P-A43). A ``trees`` part needs the batch input's ``units``: each item's ``delta_status`` is its unit's, and so is its ``action``,
   except that a Rule 3 unit (planned ``regenerated``) says ``regenerated`` or ``carried_forward`` and alone carries ``similarity_score``.
@@ -172,7 +172,7 @@ message, exit code, reason string and cap it had (S1P-A11):
   the run-level plan's own files and each batch stage's layout.
 * ``reference_digest(reference_set)``: the SHA-256 of a reference set's canonical JSON, the one value of ``params.reference_digest`` and ``chains.json``.
 * The closed values beside them: ``NO_REPORT_REASONS`` (the two reasons that mean no report came), ``PLANNED_TREE_ACTIONS``, ``THREATS_MD_LEVELS``,
-  ``ACTION_PATTERNS``, ``INPUT_FORMATS``, ``GATE_STATUSES`` and ``GAP_RESOLUTIONS``.
+  ``INPUT_FORMATS``, ``GATE_STATUSES`` and ``GAP_RESOLUTIONS``.
 
 **Added at W2' (the batch rulings, S1P-A90 and S1P-A91):**
 
@@ -181,6 +181,27 @@ message, exit code, reason string and cap it had (S1P-A11):
   With the defaults nothing changes (S1P-PM2).
 * ``HANDOFF_WARNING_CODES_BY_CHECK["attack-chains"]`` gains ``chain-outcome:earlier-file-moved``, after ``chain-outcome:rewritten``: ``check`` moved an earlier
   run's ``attack-chains.md`` aside, and the record stands, because the run-level plan's pre-image keeps the file. ``HANDOFF_WARNING_CODES`` follows.
+
+**Added for Feature 488's detection (T049; ``specs/488-scoring-delta-rules/contracts/pr2-detection.md``, pr2 §11):**
+
+* The inventory is ``tachi.phase1-inventory/2``: no component holds a layer, and each trust zone holds its ``trust_level``.
+* Two record documents, ``validate_layers`` (``tachi.layers/1``) and ``validate_agp_plan`` (``tachi.agp-plan/1``), with their closed values, and
+  ``risk_level(likelihood, impact)``.
+* An optional ``advisories`` list in the provenance hand-off and the ``threat-model`` stage record, under ``ADVISORY_CODES``. No status counts it.
+* The six likelihood counts in ``THREAT_MODEL_COUNTS``, four provenance warning codes, and the run grammar's new files, ``REASSESS_ROUTES``' included.
+
+**Added for the re-assessment pass (T049b; pr2 §5 and §11):**
+
+* Four record documents: ``validate_reassess_plan``, ``validate_reassess_input``, ``validate_reassess_return`` and ``validate_reassess_checked``.
+* ``validate_verdicts`` (``tachi.verdicts/1``, the text inside an agent's reply, never a file) checks the top level, and ``verdict_problem(entry, candidate)``
+  each entry, so that one bad entry costs only its own candidate.
+* ``reassess_prompt(input_path, project_root)``, ``load_json_text(text)`` (``load_json``'s steps after decoding), ``line_list(lines)`` and ``LAYER_NAMES``.
+
+**Changed for the joiner's forms (T059a; pr2 §4):**
+
+* The section manifest is ``tachi.sections/2``. ``ThreatsMdSection.filled`` names the cells that the joiner fills (the MAESTRO layer, and Section 7's
+  pattern), which no item holds (``item_keys``), and the three tables that the joiner writes whole are keyed ``code``: no unit and no manifest row count.
+* The reference form serves an ``UPDATED`` item too, and a Section 4c item (``finding_id`` alone).
 """
 from __future__ import annotations
 
@@ -199,7 +220,7 @@ import tempfile
 import textwrap
 import unicodedata
 from decimal import Decimal
-from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 # Turn bytecode writing off before anything else loads (feature 391, FR-007; ADR-049 D8).
 # This helper is already compiled when this line runs and imports no local module itself,
@@ -342,13 +363,24 @@ BRIEF_SCHEMA = "tachi.brief/1"
 # The fixed prompt ("Fixed Prompt" in dispatch-record-brief-shared.md); %s is the brief's absolute path (S1P-A141).
 FIXED_PROMPT = ("Read and follow the brief at %s. Before you report, read the section Ending Your Report in "
                 ".claude/skills/tachi-shared/references/finding-format-shared.md and end as it says, even if you found nothing.")
+# The re-assessment pass's prompt (pr2 §5); %s is the input's absolute path.
+REASSESS_FIXED_PROMPT = ("Read and follow the re-assessment input at %s. Before you reply, read the section Re-assessment Reply in "
+                         ".claude/skills/tachi-shared/references/finding-format-shared.md and reply only as it says.")
 IDMAP_SCHEMA = "tachi.idmap/1"
-INVENTORY_SCHEMA = "tachi.phase1-inventory/1"
+INVENTORY_SCHEMA = "tachi.phase1-inventory/2"
 DISPATCH_TABLE_SCHEMA = "tachi.phase1-dispatch/1"
 CHAINS_SCHEMA = "tachi.chains/1"
 CHAIN_NARRATIVES_SCHEMA = "tachi.chain-narratives/1"
 HANDOFF_SCHEMA = "tachi.check-handoff/1"
-SECTIONS_SCHEMA = "tachi.sections/1"
+SECTIONS_SCHEMA = "tachi.sections/2"
+# Feature 488's (pr2 §11).
+LAYERS_SCHEMA = "tachi.layers/1"
+AGP_PLAN_SCHEMA = "tachi.agp-plan/1"
+REASSESS_PLAN_SCHEMA = "tachi.reassess-plan/1"
+REASSESS_INPUT_SCHEMA = "tachi.reassess-input/1"
+REASSESS_RETURN_SCHEMA = "tachi.reassess-return/1"
+VERDICTS_SCHEMA = "tachi.verdicts/1"  # never a file: an agent's reply holds it, inside a return's ``text``
+REASSESS_CHECKED_SCHEMA = "tachi.reassess-checked/1"
 
 # The stages this version knows, each with its agent. `threat-model` is PR 2's run-level plan (it plans no units, and it owns D4's four canonical
 # files); `threats-md`, `trees` and `report` are its batch stages (part-files.md section 5). Phase 2 has no stage: it writes records, not parts, and it
@@ -424,6 +456,8 @@ DISPATCH_KEYS = ("S", "T", "R", "I", "D", "E", "AG", "LLM")  # the contracts' `C
 STRIDE_LETTERS = DISPATCH_KEYS[:6]
 AI_KEYS = DISPATCH_KEYS[6:]
 LAYERS = ("L1", "L2", "L3", "L4", "L5", "L6", "L7")  # the MAESTRO layers
+LAYER_NAMES = ("Foundation Model", "Data Operations", "Agent Framework", "Deployment Infrastructure", "Evaluation and Observability",
+               "Security and Compliance", "Agent Ecosystem")  # in ``LAYERS``' order
 RISK_LEVELS = ("Critical", "High", "Medium", "Low", "Note")
 DFD_TYPES = ("External Entity", "Process", "Data Store", "Data Flow")
 DISPATCH_ORIGINS = ("planned", "redispatch", "coverage-gap")
@@ -446,7 +480,8 @@ HANDOFF_ERROR_CODES = ("no-records", "envelope", "lineage", "provenance", "compl
 HANDOFF_WARNING_CODES_BY_CHECK: Dict[str, Tuple[str, ...]] = {
     "attack-chains": ("chain-outcome:rewritten", "chain-outcome:earlier-file-moved"),
     "provenance": (("section6:mismatch", "id:reissued") + tuple("coverage-gap:unrecovered:" + reason for reason in DISPATCH_REASONS)
-                   + ("correlation-member-repeated",)),
+                   + ("correlation-member-repeated",)
+                   + ("reassess:unassessed", "arch-change:unnamed-lines", "arch-change:not-checked", "trust-label:differs")),
 }
 HANDOFF_WARNING_CODES = HANDOFF_WARNING_CODES_BY_CHECK["attack-chains"] + HANDOFF_WARNING_CODES_BY_CHECK["provenance"]
 DELTA_STATUSES = ("NEW", "UNCHANGED", "UPDATED")
@@ -460,13 +495,28 @@ REPORT_CATEGORY_KEYS = ("spoofing", "tampering", "repudiation", "information_dis
 REPORT_PATTERNS = ("agent_collusion", "emergent_behavior", "temporal_attack", "trust_exploitation", "communication_vulnerability",
                    "resource_competition")
 
-# The `threats-md` payload's closed values (part-files.md, "String classes"), which only a finding table has: `likelihood` and `impact`, and `pattern` in
-# Section 7 (one of the six patterns, `multiple`, or an em dash for none). The rest of a part's values are evidence.
+# The `threats-md` payload's closed values (part-files.md, "String classes"), which only a finding table has: `likelihood` and `impact`. The rest of a part's
+# values are evidence.
 THREATS_MD_LEVELS = ("LOW", "MEDIUM", "HIGH")
-ACTION_PATTERNS = REPORT_PATTERNS + ("multiple", "\u2014")
 INPUT_FORMATS = ("ascii", "free-text", "mermaid", "plantuml", "c4")  # the section manifest's `input_format`
 GATE_STATUSES = ("pass", "warn")
 GAP_RESOLUTIONS = ("findings_produced", "analyzed_clean", "dispatch_failure")
+
+# Feature 488's closed values (pr2 §11).
+LAYER_RULES = ("name", "type-description", "none")
+AGP_PATTERNS = ("agent_collusion", "temporal_attack", "emergent_behavior")  # the patterns that generate a finding
+AGP_CAUSES = ("rule-change", "architecture-change")
+AGP_CONDITIONS = ("multi-agent-test", "inter-agent-flow", "persistent-state", "two-agents", "inter-agent-channel")
+CHANGE_STATES = ("unchanged", "changed", "unknown")  # `agp-facts` also takes `none`, for a run with no baseline
+REASSESS_ROUTES = tuple(name[len("tachi-"):] for name in ROSTER)  # `tachi_maestro_rules.ROUTE_NAMES`, restated so that this module imports nothing new
+ADVISORY_CODES = ("likelihood-calibration", "reassess:lowered", "reassess:resolved")
+CANDIDATE_REASONS = ("name-in-changed-line", "type", "trust-level", "flow-neighbours")  # a candidate's ``why``, the first that applies
+UNASSESSED_REASONS = ("cap", "failed", "timed_out", "invalid")
+LEFT_OUT_REASONS = ("cap", "invalid")  # those that ``reassess-plan`` knows before any dispatch
+RETURN_OUTCOMES = ("returned", "failed", "timed_out")
+VERDICTS = ("unchanged", "changed", "no-longer-applies")
+REASSESS_OUTCOMES = ("unchanged", "updated", "resolved:verdict", "resolved:component-removed", "resolved:agp-conditions")
+MAX_RETURN_TEXT_CHARS = 131072  # a return's ``text``, which ``MAX_STRING_CHARS`` doesn't bound
 
 
 class ThreatsMdSection(NamedTuple):
@@ -475,11 +525,13 @@ class ThreatsMdSection(NamedTuple):
 
     key: str                    # the name a part's units give, and a row table's key in the manifest's ``rows``
     headings: Tuple[str, ...]   # the heading lines that the table sits under, outermost first; a section's ``##`` line is on the first table beneath it only
-    keyed: str                  # what gives the table its units: ``row`` (the manifest's row count), ``prefixes`` (the open IDs with ``prefixes``), ``open`` or ``resolved``
+    keyed: str                  # what gives the table its units: ``row`` (the manifest's row count), ``prefixes`` (the open IDs with ``prefixes``), ``open``,
+                                # ``resolved`` or ``code`` (no units: the joiner writes the whole table)
     prefixes: Tuple[str, ...]   # the finding prefixes of a ``prefixes`` table, and ``()`` for any other
     keys: Tuple[str, ...]       # an item's keys, in header order; a finding table's first is ``finding_id``
     header: Tuple[str, ...]     # the header cells in the template's words (the single 4b table is ``output-schemas.md``'s); ``actions`` has the joiner's ``Category`` cell too
     size: int                   # rows per part, ADR-050 D6's W0 method
+    filled: Tuple[str, ...] = ()  # the keys that the joiner fills, which no item holds
 
 
 _STRIDE_KEYS = ("finding_id", "status", "component", "maestro_layer", "threat", "likelihood", "impact", "risk_level", "mitigation")
@@ -491,7 +543,8 @@ _AI_HEADER = tuple(_STRIDE_HEADER[:5]) + ("OWASP Reference",) + tuple(_STRIDE_HE
 # templates/tachi/output-schemas/threats.md, and Section 4b's against output-schemas.md.
 THREATS_MD_SECTIONS: Tuple[ThreatsMdSection, ...] = (
     ThreatsMdSection("components", ("## 1. System Overview", "### Components"), "row", (),
-                     ("component", "type", "maestro_layer", "description"), ("Component", "Type", "MAESTRO Layer", "Description"), 59),
+                     ("component", "type", "maestro_layer", "description"), ("Component", "Type", "MAESTRO Layer", "Description"), 59,
+                     ("maestro_layer",)),
     ThreatsMdSection("data_flows", ("### Data Flows",), "row", (),
                      ("source", "destination", "data", "protocol"), ("Source", "Destination", "Data", "Protocol"), 59),
     ThreatsMdSection("technologies", ("### Technologies",), "row", (),
@@ -501,18 +554,18 @@ THREATS_MD_SECTIONS: Tuple[ThreatsMdSection, ...] = (
     ThreatsMdSection("boundary_crossings", ("### Boundary Crossings",), "row", (),
                      ("crossing", "from_zone", "to_zone", "components", "controls"),
                      ("Crossing", "From Zone", "To Zone", "Components", "Controls"), 59),
-    ThreatsMdSection("spoofing", ("## 3. STRIDE Tables", "### 3.1 Spoofing (S)"), "prefixes", ("S",), _STRIDE_KEYS, _STRIDE_HEADER, 16),
-    ThreatsMdSection("tampering", ("### 3.2 Tampering (T)",), "prefixes", ("T",), _STRIDE_KEYS, _STRIDE_HEADER, 16),
-    ThreatsMdSection("repudiation", ("### 3.3 Repudiation (R)",), "prefixes", ("R",), _STRIDE_KEYS, _STRIDE_HEADER, 16),
-    ThreatsMdSection("information_disclosure", ("### 3.4 Information Disclosure (I)",), "prefixes", ("I",), _STRIDE_KEYS, _STRIDE_HEADER, 16),
-    ThreatsMdSection("denial_of_service", ("### 3.5 Denial of Service (D)",), "prefixes", ("D",), _STRIDE_KEYS, _STRIDE_HEADER, 16),
-    ThreatsMdSection("elevation_of_privilege", ("### 3.6 Elevation of Privilege (E)",), "prefixes", ("E",), _STRIDE_KEYS, _STRIDE_HEADER, 16),
-    ThreatsMdSection("agentic", ("## 4. AI Threat Tables", "### 4.1 Agentic Threats (AG)"), "prefixes", ("AG", "AGP", "TE"), _AI_KEYS, _AI_HEADER, 16),
-    ThreatsMdSection("llm", ("### 4.2 LLM Threats (LLM)",), "prefixes", ("LLM", "OI", "MI"), _AI_KEYS, _AI_HEADER, 16),
+    ThreatsMdSection("spoofing", ("## 3. STRIDE Tables", "### 3.1 Spoofing (S)"), "prefixes", ("S",), _STRIDE_KEYS, _STRIDE_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("tampering", ("### 3.2 Tampering (T)",), "prefixes", ("T",), _STRIDE_KEYS, _STRIDE_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("repudiation", ("### 3.3 Repudiation (R)",), "prefixes", ("R",), _STRIDE_KEYS, _STRIDE_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("information_disclosure", ("### 3.4 Information Disclosure (I)",), "prefixes", ("I",), _STRIDE_KEYS, _STRIDE_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("denial_of_service", ("### 3.5 Denial of Service (D)",), "prefixes", ("D",), _STRIDE_KEYS, _STRIDE_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("elevation_of_privilege", ("### 3.6 Elevation of Privilege (E)",), "prefixes", ("E",), _STRIDE_KEYS, _STRIDE_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("agentic", ("## 4. AI Threat Tables", "### 4.1 Agentic Threats (AG)"), "prefixes", ("AG", "AGP", "TE"), _AI_KEYS, _AI_HEADER, 16, ("maestro_layer",)),
+    ThreatsMdSection("llm", ("### 4.2 LLM Threats (LLM)",), "prefixes", ("LLM", "OI", "MI"), _AI_KEYS, _AI_HEADER, 16, ("maestro_layer",)),
     ThreatsMdSection("correlated", ("## 4a. Correlated Findings",), "row", (),
                      ("group", "findings", "component", "threat_summary", "risk_level"),
                      ("Group", "Findings", "Component", "Threat Summary", "Risk Level"), 27),
-    ThreatsMdSection("patterns", ("## 4b. Findings by Agentic Pattern",), "row", (),
+    ThreatsMdSection("patterns", ("## 4b. Findings by Agentic Pattern",), "code", (),
                      ("pattern", "count", "findings"), ("Pattern", "Count", "Findings"), 59),
     ThreatsMdSection("resolved", ("## 4c. Resolved Findings",), "resolved", (),
                      ("finding_id", "component", "threat", "last_risk_level", "resolution_reason"),
@@ -526,27 +579,38 @@ THREATS_MD_SECTIONS: Tuple[ThreatsMdSection, ...] = (
     ThreatsMdSection("gate_gaps", ("### Gap Resolution Details",), "row", (),
                      ("component", "missing_category", "agents_dispatched", "resolution", "findings_added"),
                      ("Component", "Missing Category", "Agent(s) Dispatched", "Resolution", "Findings Added"), 59),
-    ThreatsMdSection("risk_by_layer", ("## 6. Risk Summary", "#### Risk by MAESTRO Layer"), "row", (),
+    ThreatsMdSection("risk_by_layer", ("## 6. Risk Summary", "#### Risk by MAESTRO Layer"), "code", (),
                      ("maestro_layer", "finding_count", "highest_severity"), ("MAESTRO Layer", "Finding Count", "Highest Severity"), 59),
     ThreatsMdSection("risk_levels", (), "row", (),
                      ("risk_level", "count", "percentage"), ("Risk Level", "Count", "Percentage"), 59),
     ThreatsMdSection("actions", ("## 7. Recommended Actions",), "open", (),
                      ("finding_id", "status", "pattern", "component", "maestro_layer", "threat", "risk_level", "mitigation"),
-                     ("Finding ID", "Status", "Category", "Pattern", "Component", "MAESTRO Layer", "Threat", "Risk Level", "Mitigation"), 41),
-    ThreatsMdSection("lifecycle", ("## 8. Delta Summary", "### Finding Lifecycle"), "row", (),
+                     ("Finding ID", "Status", "Category", "Pattern", "Component", "MAESTRO Layer", "Threat", "Risk Level", "Mitigation"), 41,
+                     ("pattern", "maestro_layer")),
+    ThreatsMdSection("lifecycle", ("## 8. Delta Summary", "### Finding Lifecycle"), "code", (),
                      ("status", "count", "description"), ("Status", "Count", "Description"), 59),
     ThreatsMdSection("baseline_reference", ("### Baseline Reference",), "row", (), ("field", "value"), ("Field", "Value"), 59),
 )
 THREATS_MD_BY_KEY: Dict[str, ThreatsMdSection] = {section.key: section for section in THREATS_MD_SECTIONS}
-# The reference form of an `UNCHANGED` item (S1P-A147, part 1): the keys it may hold in the eight category tables and Section 7, in header order. They are
-# `finding_id`, `status` and `maestro_layer`, with `owasp_reference` in the AI tables and `pattern` in Section 7. The joiner copies the rest from the baseline.
+# The reference form (S1P-A147, part 1; pr2 §4): the keys that an `UNCHANGED` or `UPDATED` item may hold alone in the eight category tables and Section 7, in
+# header order, and those of a Section 4c item. A category table's and Section 7's are `finding_id` and `status`, with `owasp_reference` in the AI tables.
+# The joiner copies the rest from the baseline.
 THREATS_MD_REFERENCE_KEYS: Dict[str, Tuple[str, ...]] = {
-    section.key: tuple(key for key in section.keys if key in ("finding_id", "status", "maestro_layer", "owasp_reference", "pattern"))
-    for section in THREATS_MD_SECTIONS if section.keyed == "prefixes" or section.key == "actions"}
+    section.key: tuple(key for key in section.keys if key in ("finding_id", "status", "owasp_reference"))
+    for section in THREATS_MD_SECTIONS if section.keyed in ("prefixes", "open", "resolved")}
+REFERENCE_STATUSES = ("UNCHANGED", "UPDATED")  # the statuses that the reference form of a category table's or Section 7's item serves
+
+
+def item_keys(section: ThreatsMdSection) -> Tuple[str, ...]:
+    """The keys of a part's full-form item: ``section.keys`` without those that the joiner fills."""
+    return tuple(key for key in section.keys if key not in section.filled)
 
 # The run-level `threat-model` stage record's counts, and the provenance hand-off's: FR-N4.5's three provenance classes, the renumbered and folded
-# kept dispositions, and FR-E.19's reissued IDs, beside the reference set's two counts (part-files.md sections 5 and 6).
-THREAT_MODEL_COUNTS = ("open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id")
+# kept dispositions, and FR-E.19's reissued IDs, beside the reference set's two counts (part-files.md sections 5 and 6). Last, the likelihoods of the new
+# and the carried findings (pr2 §8).
+THREAT_MODEL_COUNTS = ("open", "resolved", "recorded", "carried", "rule", "renumbered", "folded", "reused-id",
+                       "likelihood_new_high", "likelihood_new_medium", "likelihood_new_low",
+                       "likelihood_carried_high", "likelihood_carried_medium", "likelihood_carried_low")
 
 # The stage record's closed `counts` keys, per stage: the base counts and the flag kinds (ADR-050 D2, D9) for PR 1's two stages, the scorer's own (Feature
 # 488, pr1 §1), and PR 2's own for each of its four (part-files.md section 5). `cell_overwrites` is the eighth base count, the controls renderer's: the
@@ -579,7 +643,7 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "plan-pointer": (("schema", "plan_id"), ()),
     "stage-record": (("schema", "stage", "plan_id", "status", "tachi_version", "started_utc", "finished_utc",
                       "input_digest", "counts", "batches", "overflow_events", "retries", "warnings",
-                      "undeclared_paths", "outputs", "error"), ()),
+                      "undeclared_paths", "outputs", "error"), ("advisories",)),
     "scorer-item": (("finding_id", "cvss_vector", "exploitability", "scalability", "reachability", "rationale"),
                     ("metric_rationale", "subscore_rationale")),
     "controls-item": (("finding_id", "control_status", "control_category", "confidence", "carried_forward",
@@ -610,9 +674,9 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "brief-focus": (("component", "covered"), ()),
     "idmap": (("schema", "records"), ()),
     "phase1-inventory": (("schema", "components", "data_flows", "trust_zones"), ()),
-    "inventory-component": (("name", "dfd_type", "maestro_layer", "description"), ()),
+    "inventory-component": (("name", "dfd_type", "description"), ()),
     "inventory-flow": (("source", "destination", "data", "protocol"), ()),
-    "inventory-zone": (("name", "components"), ()),
+    "inventory-zone": (("name", "components", "trust_level"), ()),
     "phase1-dispatch": (("schema", "rows"), ()),
     "dispatch-row": (("component", "stride", "ai"), ()),
     "chains": (("schema", "outcome", "reason", "chain_count", "candidate_count", "surfaced_count", "reference_digest",
@@ -621,7 +685,7 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "chain-member": (("finding_id", "layer", "role"), ()),
     "chain-narratives": (("schema", "narratives"), ()),
     "chain-text": (("title", "narrative"), ()),
-    "check-handoff": (("schema", "check", "plan_id", "status", "counts", "batches", "warnings", "error"), ()),
+    "check-handoff": (("schema", "check", "plan_id", "status", "counts", "batches", "warnings", "error"), ("advisories",)),
     "handoff-counts": (THREAT_MODEL_COUNTS, ()),
     "handoff-error": (("code", "message", "finding_ids", "remedy"), ()),
     "trees-item": (("finding_id", "delta_status", "action"), ("similarity_score",)),
@@ -636,6 +700,37 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "sections-gate": (("status", "gaps"), ()),
     "sections-gap": (("component", "missing_category", "resolution"), ()),
     "sections-rows": (tuple(section.key for section in THREATS_MD_SECTIONS if section.keyed == "row"), ()),
+    # Feature 488 (pr2 §11). An `advisory` is an entry of the optional `advisories` list in `check-handoff` and `stage-record`.
+    "layers": (("schema", "components"), ()),
+    "layers-component": (("name", "layer", "keyword", "rule"), ()),
+    "agp-plan": (("schema", "baseline_sha256", "facts", "new", "cells", "kept", "resolved"), ()),
+    "agp-facts": (("state", "changed_lines"), ()),
+    "agp-new": (("id", "pattern"), ()),
+    "agp-cells": (("component", "threat", "likelihood", "impact", "risk_level", "mitigation", "owasp_reference"), ()),
+    "agp-resolved": (("id", "cause", "condition"), ()),
+    "advisory": (("code", "detail"), ()),
+    # The re-assessment pass's (pr2 §11).
+    "reassess-plan": (("schema", "baseline_sha256", "facts", "renames", "removed", "candidates", "left_out", "dispatches"), ()),
+    "reassess-facts": (("state", "changed_lines", "unnamed_lines"), ()),
+    "reassess-rename": (("from", "to"), ()),
+    "reassess-candidate": (("finding_id", "component", "route", "why", "lines"), ()),
+    "reassess-left-out": (("finding_id", "reason"), ()),
+    "reassess-dispatch": (("route", "input", "count"), ()),
+    "reassess-input": (("schema", "route", "architecture", "changed_lines", "candidates"), ()),
+    "reassess-line": (("line", "text"), ()),
+    "reassess-input-candidate": (("finding_id", "component", "lines", "changes", "inventory", "carried_data"), ()),
+    "reassess-changes": (("type", "trust_level", "neighbours_added", "neighbours_removed"), ()),
+    "reassess-change": (("from", "to"), ()),
+    "reassess-inventory": (("dfd_type", "description", "zone", "trust_level"), ()),
+    "reassess-carried": (("component", "threat", "likelihood", "impact", "risk_level", "mitigation"), ()),
+    "reassess-return": (("schema", "route", "outcome", "end_marker", "text"), ()),
+    "verdicts": (("schema", "verdicts"), ()),
+    "verdict": (("finding_id", "verdict", "reason"), ("fields", "cause")),
+    "verdict-fields": ((), ("threat", "likelihood", "impact", "mitigation")),
+    "verdict-cause": (("lines",), ("note",)),
+    "reassess-checked": (("schema", "baseline_sha256", "ignored", "outcomes", "unassessed"), ()),
+    "reassess-outcome": (("outcome", "component"), ("fields", "reason", "cause")),
+    "agp-cause": (("kind", "condition", "state", "lines"), ()),
 }
 
 # The 24 flag fields: the `<field>` of `input:<field>:narrative-fallback` and `input:<field>:truncated`,
@@ -667,6 +762,15 @@ MAX_DOCUMENT_BYTES: Dict[str, int] = {
     CHAIN_NARRATIVES_SCHEMA: MAX_PART_BYTES,
     HANDOFF_SCHEMA: 1024 * 1024,
     SECTIONS_SCHEMA: 256 * 1024,
+    # Feature 488's (pr2 §11).
+    LAYERS_SCHEMA: 2 * 1024 * 1024,
+    AGP_PLAN_SCHEMA: 256 * 1024,
+    REASSESS_PLAN_SCHEMA: 4 * 1024 * 1024,
+    # The pass's two files that hold free text allow 12 bytes a character, the most that the writer's ASCII escapes take (rulings 61 and 62): an input
+    # at its limits is about 26 MB, and a return's ``text`` at its limit, with the keys, is under 2 MiB.
+    REASSESS_INPUT_SCHEMA: 32 * 1024 * 1024,
+    REASSESS_RETURN_SCHEMA: 2 * 1024 * 1024,
+    REASSESS_CHECKED_SCHEMA: 4 * 1024 * 1024,
 }
 MAX_NESTING = 8
 MAX_INT_DIGITS = 20
@@ -878,6 +982,11 @@ def load_json(path: object, out: object, max_bytes: int = MAX_PART_BYTES) -> Dic
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         _fail("the file is not strict UTF-8", "unparseable")
+    return load_json_text(text)
+
+
+def load_json_text(text: str) -> Dict[str, Any]:
+    """``load_json``'s steps after decoding (its step 4), for JSON that is text already, as a return's ``text`` is. Raises ``PartError("unparseable")``."""
     try:
         obj = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_refuse_constant,
                          parse_float=Decimal, parse_int=_bounded_int)
@@ -1743,8 +1852,7 @@ def _report_findings(units: Any, planned: List[str]) -> Callable[[str, Dict[str,
 # are checked and never cut, and every other value is evidence: its edge whitespace goes, it may not be empty, and it is never cut, because no limit is below
 # step 10's 16,384 characters, so one that is over it, or that holds a forbidden character, rejects the part. No value is narrative, so step 11 doesn't run.
 _THREATS_MD_CLOSED = {"status": DELTA_STATUSES, "likelihood": THREATS_MD_LEVELS, "impact": THREATS_MD_LEVELS, "risk_level": RISK_LEVELS,
-                      "last_risk_level": RISK_LEVELS, "pattern": ACTION_PATTERNS}
-_MAESTRO_LAYER = re.compile(r"L[1-7]( \u2014 .{1,60})?|Unclassified")  # a layer code, optionally with an em dash and its name; or `Unclassified`
+                      "last_risk_level": RISK_LEVELS}
 
 
 def _threats_md_units(units: Any, planned: List[str]) -> Tuple[ThreatsMdSection, List[Dict[str, Any]]]:
@@ -1756,7 +1864,8 @@ def _threats_md_units(units: Any, planned: List[str]) -> Tuple[ThreatsMdSection,
     if not isinstance(units, list) or not units or not all(isinstance(unit, dict) for unit in units):
         _fail("the planned units are missing or malformed")
     names = [unit.get("section") for unit in units]
-    if not all(isinstance(name, str) for name in names) or len(set(names)) != 1 or names[0] not in THREATS_MD_BY_KEY:
+    if (not all(isinstance(name, str) for name in names) or len(set(names)) != 1 or names[0] not in THREATS_MD_BY_KEY
+            or THREATS_MD_BY_KEY[names[0]].keyed == "code"):
         _fail("the planned units don't name one table of threats.md")
     section = THREATS_MD_BY_KEY[names[0]]
     if section.keyed == "row":
@@ -1773,15 +1882,16 @@ def _threats_md_units(units: Any, planned: List[str]) -> Tuple[ThreatsMdSection,
 
 def _threats_md_item(item: Dict[str, Any], section: ThreatsMdSection, finding_id: Optional[str]) -> Dict[str, Any]:
     """One row of a ``threats-md`` part, against its table's keys: the closed key set, every value text, the closed values of a finding table in their sets
-    and every other value as evidence. An ``UNCHANGED`` item of a category table or Section 7 may hold only ``THREATS_MD_REFERENCE_KEYS`` instead. Returns the row with its evidence stripped, and ``finding_id`` (a canonical ID) in place of the part's spelling.
+    and every other value as evidence. An ``UNCHANGED`` or ``UPDATED`` item of a category table or Section 7, and a Section 4c item, may hold only
+    ``THREATS_MD_REFERENCE_KEYS`` instead. Returns the row with its evidence stripped, and ``finding_id`` (a canonical ID) in place of the part's spelling.
 
     A closed value is checked as written and never cut or stripped, so a padded ``NEW`` is not one. Evidence loses its edge whitespace, may not be empty
     after that, and is checked for step 10's characters and length. A detail names the key and never gives the value. An unknown key is named only when its
     spelling is a plain name, because the agent chose it.
     """
-    keys = section.keys
+    keys = item_keys(section)
     reference = THREATS_MD_REFERENCE_KEYS.get(section.key)
-    if reference is not None and item.get("status") == "UNCHANGED" and any(key not in item for key in keys):
+    if reference is not None and (section.key == "resolved" or item.get("status") in REFERENCE_STATUSES) and any(key not in item for key in keys):
         # Not the full form. It is the reference form, unless it holds a key that only the full form has: then it is a full form that lacks a key.
         if not any(key in item for key in keys if key not in reference):
             keys = reference
@@ -1799,12 +1909,9 @@ def _threats_md_item(item: Dict[str, Any], section: ThreatsMdSection, finding_id
         if key == "finding_id":
             clean[key] = finding_id
             continue
-        if section.keyed != "row" and (key == "maestro_layer" or key in _THREATS_MD_CLOSED):  # a closed value: as written, in its set
+        if section.keyed != "row" and key in _THREATS_MD_CLOSED:  # a closed value: as written, in its set
             _check_characters(value, key)
-            if key == "maestro_layer":
-                if _MAESTRO_LAYER.fullmatch(value) is None:
-                    _fail("%s is not a layer in the contract's form" % key)
-            elif value not in _THREATS_MD_CLOSED[key]:
+            if value not in _THREATS_MD_CLOSED[key]:
                 _fail("%s is not one of the allowed values" % key)
         else:  # evidence
             value = value.strip()
@@ -1816,8 +1923,9 @@ def _threats_md_item(item: Dict[str, Any], section: ThreatsMdSection, finding_id
 
 
 def carried_keys(table: str) -> List[str]:
-    """The cells of a category table or Section 7 that an ``UNCHANGED`` item takes from the baseline: those that its reference form doesn't hold."""
-    return [key for key in THREATS_MD_BY_KEY[table].keys if key not in THREATS_MD_REFERENCE_KEYS[table]]
+    """The cells of a category table, Section 7 or Section 4c that a reference-form item takes from the baseline: those that it doesn't hold and the joiner
+    doesn't fill. A Section 4c item's ``resolution_reason`` is never the baseline's: the joiner writes it from ``checked.json`` (pr2 §7a)."""
+    return [key for key in item_keys(THREATS_MD_BY_KEY[table]) if key not in THREATS_MD_REFERENCE_KEYS[table] and key != "resolution_reason"]
 
 
 def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dict[str, str]]]:
@@ -1828,6 +1936,9 @@ def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dic
     ``parse_markdown_table`` under its heading, and holds each key whose column the baseline's table has (``finding_id`` in the baseline's own spelling). Section 7 is read by ``parse_reference_set`` in its table
     form, and an ``actions`` row holds ``component``, ``threat``, ``risk_level``, ``mitigation`` and, when the reader gives one, ``pattern``. A baseline that
     can't be decoded or read, and a row that is too wide or that the reader found lacking, give no entry. The first row of an ID wins.
+
+    ``resolved`` holds what a Section 4c item takes (``component``, ``threat``, ``last_risk_level``) for an ID that no category table holds: from Section 7's
+    row where that has them, a Status column or not (pr2 §7a, ruling 33).
     """
     rows: Dict[str, Dict[str, Dict[str, str]]] = {key: {} for key in THREATS_MD_REFERENCE_KEYS}
     try:
@@ -1851,8 +1962,11 @@ def baseline_rows(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, Dic
     except parsers.ReferenceSetError:
         return rows
     if reference["form"] == "table":
+        categories = {finding for section in THREATS_MD_SECTIONS if section.keyed == "prefixes" for finding in rows[section.key]}
         for found in reference["open"]:
             finding = canonical_finding_id(found["id"])
+            if finding not in categories and not {"component", "threat", "risk_level"} & set(reference["lacking"].get(finding, ())):
+                rows["resolved"].setdefault(finding, {"component": found["component"], "threat": found["threat"], "last_risk_level": found["risk_level"]})
             if finding not in reference["lacking"]:
                 row = {key: found[key] for key in carried_keys("actions")}
                 if found.get("agentic_pattern") is not None:
@@ -1870,29 +1984,66 @@ def carried_cells(table: str, row: Optional[Mapping[str, str]]) -> Optional[Dict
 def baseline_item(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """An item of ``table`` with its carried cells copied from the baseline's row of the same ID, as ``(the item, None)``, or ``(None, why)`` when the
     baseline has no usable row for it. The copy is validated as a full-form item is (closed values, characters, no empty cell). ``why`` holds the words
-    ``no baseline row``, and never a value."""
+    ``no baseline row``, and never a value. A Section 4c item gets a dash for its reason, which the joiner writes over."""
     section = THREATS_MD_BY_KEY[table]
-    cells = carried_cells(table, rows.get(table, {}).get(item["finding_id"]))
-    why = "has no baseline row in %s" % ("Section 7" if table == "actions" else "the %s table" % table)
+    row = rows.get(table, {}).get(item["finding_id"])
+    if table == "resolved":  # the category table's row first: ``rows["resolved"]`` is Section 7's, for an ID that no category table holds
+        held = next((rows[other.key][item["finding_id"]] for other in THREATS_MD_SECTIONS
+                     if other.keyed == "prefixes" and item["finding_id"] in rows.get(other.key, {})), None)
+        if held is not None:
+            row = dict(held, last_risk_level=held["risk_level"]) if "risk_level" in held else held
+    cells = carried_cells(table, row)
+    why = "has no baseline row in %s" % ("Section 7" if table == "actions" else "its category table or Section 7" if table == "resolved"
+                                         else "the %s table" % table)
     if cells is not None:
+        full = dict(item, **cells)
+        if table == "resolved":
+            full.setdefault("resolution_reason", "\u2014")
         try:
-            return _threats_md_item(dict(item, **cells), section, item["finding_id"]), None
+            return _threats_md_item(full, section, item["finding_id"]), None
         except PartError as exc:
             why = "has no baseline row that holds a usable value (%s)" % exc.detail
     return None, why
 
 
-def baseline_problem(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]]) -> Optional[str]:
-    """What is wrong with a validated ``UNCHANGED`` item of ``table`` against the baseline, for ``reconcile``'s hold (part-files.md, "Carried rows by
-    reference"), or ``None``. A reference-form item with no usable baseline row is ``<ID> has no baseline row ...``, and a full-form item whose copied cell
-    differs from a usable row's is ``<ID>'s <key> differs from the baseline row``. A full-form item with no usable row is accepted as written."""
-    if table not in THREATS_MD_REFERENCE_KEYS or item.get("status") != "UNCHANGED":
+def overlaid_keys(outcome: Optional[Mapping[str, Any]], row: Mapping[str, str]) -> Set[str]:
+    """The cells that ``checked.json``'s ``outcome`` writes over a carried finding's baseline ``row`` (pr2 §7a), which neither hold compares: the component
+    when it differs from the row's (never an em dash), and for an ``updated`` finding its changed fields and the recomputed risk level."""
+    if outcome is None:
+        return set()
+    keys = set(outcome.get("fields", ()))
+    if outcome["outcome"] == "updated":
+        keys.add("risk_level")
+    if outcome.get("component") not in (None, "\u2014", row.get("component")):
+        keys.add("component")
+    return keys
+
+
+def baseline_problem(item: Dict[str, Any], table: str, rows: Mapping[str, Mapping[str, Mapping[str, str]]],
+                     outcomes: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Optional[str]:
+    """What is wrong with a validated carried item of ``table`` against the baseline, for ``reconcile``'s hold (part-files.md, "Carried rows by
+    reference"), or ``None``. A reference-form item (``UNCHANGED``, ``UPDATED`` or Section 4c's) with no usable baseline row is ``<ID> has no baseline row
+    ...``, and a full-form ``UNCHANGED`` or Section 4c item whose copied cell differs from a usable row's is ``<ID>'s <key> differs from the baseline row``. A
+    full-form item with no usable row is accepted as written.
+
+    ``outcomes`` is the pinned ``checked.json``'s. With it, the cells that it writes over the row are exempt (``overlaid_keys``) and a full-form ``UPDATED``
+    item is held in every other; without it, a full-form ``UPDATED`` item's cells may differ. A Section 4c item has no exempt cell: it keeps the baseline's
+    name."""
+    status = item.get("status")
+    if table not in THREATS_MD_REFERENCE_KEYS or (table != "resolved" and status not in REFERENCE_STATUSES):
+        return None
+    carried = carried_keys(table)
+    reference = any(key not in item for key in carried)
+    outcome = None if table == "resolved" else (outcomes or {}).get(item["finding_id"])
+    if not reference and status == "UPDATED" and outcome is None:
         return None
     copied, why = baseline_item(item, table, rows)
-    carried = carried_keys(table)
-    if any(key not in item for key in carried):
+    if reference:
         return None if copied is not None else "%s %s" % (item["finding_id"], why)
-    wrong = next((key for key in carried if copied is not None and item[key] != copied[key]), None)
+    if copied is None:
+        return None
+    exempt = overlaid_keys(outcome, copied)
+    wrong = next((key for key in carried if key not in exempt and item[key] != copied[key]), None)
     return None if wrong is None else "%s's %s differs from the baseline row" % (item["finding_id"], wrong)
 
 
@@ -2198,6 +2349,19 @@ def _warning_entry(entry: Any, what: str) -> None:
     closed_string(entry["detail"], "%s.detail" % what, 0, 500)
 
 
+def _advisories(value: Any) -> None:
+    """The optional ``advisories`` list (pr2 §8): up to 10 ``{code, detail}`` entries, each code of ``ADVISORY_CODES`` and none twice. A detail holds up to
+    2,000 characters, so ``_warning_entry`` doesn't serve."""
+    if not isinstance(value, list) or len(value) > 10:
+        _fail("advisories is not a list of at most 10 entries")
+    for entry in value:
+        _check_keys(entry, "advisory")
+        _enum(entry["code"], ADVISORY_CODES, "advisories.code")
+        closed_string(entry["detail"], "advisories.detail", 0, 2000)
+    if len({entry["code"] for entry in value}) != len(value):
+        _fail("advisories names one code twice")
+
+
 def _stage_pair(stage: Any, agent_type: Any) -> None:
     if not isinstance(stage, str) or STAGE_AGENTS.get(stage) != agent_type:
         _fail("stage is unknown, or agent_type is not the stage's agent")
@@ -2390,6 +2554,10 @@ def validate_stage_record(obj: Any) -> Dict[str, Any]:
         _fail("the run-level record lists no overflow event and no retry")
     if obj["stage"] in BATCH_STAGES and obj["undeclared_paths"]:
         _fail("a batch stage's record names no undeclared path")
+    if "advisories" in obj:
+        if obj["stage"] != "threat-model":
+            _fail("only a threat-model record holds advisories")
+        _advisories(obj["advisories"])
     for event in obj["overflow_events"]:
         _check_keys(event, "overflow-event")
         _id("batch", event["batch_id"], "overflow_events.batch_id")
@@ -2475,6 +2643,11 @@ def fixed_prompt(brief: str, project_root: Optional[str] = None) -> str:
     """The one line that a threat agent is sent, with the finding format's path under ``project_root``. With no root it is the relative form that v4.48.6
     and earlier sent, so an older run's records still read."""
     return (FIXED_PROMPT if project_root is None else FIXED_PROMPT.replace(".claude/", project_root.replace("%", "%%") + "/.claude/", 1)) % brief
+
+
+def reassess_prompt(input_path: str, project_root: str) -> str:
+    """The one line that a re-assessment agent is sent, with the finding format's path under ``project_root``, made absolute as ``fixed_prompt`` does it."""
+    return REASSESS_FIXED_PROMPT.replace(".claude/", project_root.replace("%", "%%") + "/.claude/", 1) % input_path
 
 
 def _is_fixed_prompt(prompt: Any, brief: str) -> bool:
@@ -2597,10 +2770,10 @@ def validate_idmap(obj: Any) -> Dict[str, Any]:
 
 
 def validate_phase1_inventory(obj: Any) -> Dict[str, Any]:
-    """``tachi.phase1-inventory/1``: the components, data flows and trust zones that the orchestrator persists before any dispatch (D11).
+    """``tachi.phase1-inventory/2``: the components, data flows and trust zones that the orchestrator persists before any dispatch (D11; pr2 §1).
 
     Component names are unique once casefolded and whitespace-collapsed, and every name in a trust zone is a component. A flow's ends are not checked
-    against the components: the contract says that of the zones only.
+    against the components: the contract says that of the zones only. A zone's ``trust_level`` is its label as Section 2 shows it, held as a name is.
     """
     _check_keys(obj, "phase1-inventory")
     _schema(obj, INVENTORY_SCHEMA)
@@ -2611,7 +2784,6 @@ def validate_phase1_inventory(obj: Any) -> Dict[str, Any]:
         _check_keys(component, "inventory-component")
         _name(component["name"], "components.name")
         _enum(component["dfd_type"], DFD_TYPES, "components.dfd_type")
-        _enum(component["maestro_layer"], LAYERS + ("Unclassified",), "components.maestro_layer")
         closed_string(component["description"], "components.description", 0, 500)
     known = {_folded(component["name"]) for component in components}
     if len(known) != len(components):
@@ -2634,6 +2806,7 @@ def validate_phase1_inventory(obj: Any) -> Dict[str, Any]:
         names = zone["components"]
         if not isinstance(names, list) or not {_folded(_name(name, "trust_zones.components")) for name in names} <= known:
             _fail("a trust zone is not a list of components")
+        _name(zone["trust_level"], "trust_zones.trust_level")
     return obj
 
 
@@ -2761,11 +2934,11 @@ def validate_chain_narratives(obj: Any) -> Dict[str, Any]:
 def validate_check_handoff(obj: Any) -> Dict[str, Any]:
     """``tachi.check-handoff/1``: what a main-session check tells ``close`` and ``fail`` (part-files.md section 6; RR5).
 
-    ``attack-chains`` has no counts, batches or error. ``provenance`` has the eight counts and Phase 2's six batch counts, each 0 to 1,000,000, and an
+    ``attack-chains`` has no counts, batches or error. ``provenance`` has ``THREAT_MODEL_COUNTS`` and Phase 2's six batch counts, each 0 to 1,000,000, and an
     ``error`` that is null or names the failed rule, how many IDs are involved and the first 20 of them in S-2 order. ``status`` is ``fail`` when there is an
     error, otherwise ``warn`` when there are warnings, otherwise ``pass``. The warning codes are closed for each check (``HANDOFF_WARNING_CODES_BY_CHECK``,
-    S1P-A52): a code that belongs to the other check, or to neither, fails the load. That ``check`` is the file's stem and ``plan_id`` the run's is the
-    reader's.
+    S1P-A52): a code that belongs to the other check, or to neither, fails the load. Only ``provenance`` may hold ``advisories``, which ``status`` doesn't
+    count. That ``check`` is the file's stem and ``plan_id`` the run's is the reader's.
     """
     _check_keys(obj, "check-handoff")
     _schema(obj, HANDOFF_SCHEMA)
@@ -2779,6 +2952,10 @@ def validate_check_handoff(obj: Any) -> Dict[str, Any]:
         _warning_entry(warning, "warnings")
         if warning["code"] not in HANDOFF_WARNING_CODES_BY_CHECK[check]:
             _fail("a warning code that this check doesn't have")
+    if "advisories" in obj:
+        if check != "provenance":
+            _fail("only the provenance hand-off holds advisories")
+        _advisories(obj["advisories"])
     error = obj["error"]
     if check == "attack-chains":
         if obj["counts"] is not None or obj["batches"] is not None or error is not None:
@@ -2836,12 +3013,12 @@ def _manifest_ids(value: Any, what: str, minimum: int) -> List[str]:
 
 
 def validate_sections(obj: Any) -> Dict[str, Any]:
-    """``tachi.sections/1``: the section manifest, written once after Phase 4 (item O-beta; threat-model-records.md, "The section manifest").
+    """``tachi.sections/2``: the section manifest, written once after Phase 4 (item O-beta; threat-model-records.md, "The section manifest").
 
     The frontmatter's values are what the joiner writes, double-quoted, so no string among them holds a quote, a backslash or a control character (``_text``),
     and the date, the run ID and the two tokens are in their exact forms. ``open`` is Section 7's set, at least one ID, and ``resolved`` is Section 4c's, null
-    exactly when the baseline has no source. The two lists share no finding, and no list names a finding twice, in either spelling. ``rows`` counts the 14
-    tables that no finding keys, 0 to 5,000 each. Whether the counts fit the files that the run holds is the planner's, and the joiner's from-disk check.
+    exactly when the baseline has no source. The two lists share no finding, and no list names a finding twice, in either spelling. ``rows`` counts the 11
+    tables that no finding keys and that the joiner doesn't write whole, 0 to 5,000 each. Whether the counts fit the files that the run holds is the planner's, and the joiner's from-disk check.
     """
     _check_keys(obj, "sections")
     _schema(obj, SECTIONS_SCHEMA)
@@ -2881,12 +3058,370 @@ def validate_sections(obj: Any) -> Dict[str, Any]:
     return obj
 
 
+# =============================================================================
+# Feature 488's record documents (T049; pr2 §11)
+# =============================================================================
+
+def risk_level(likelihood: str, impact: str) -> str:
+    """The OWASP 3x3 matrix, as the joiner's ``MATRIX`` lines print it. Raises ``ValueError`` for a level outside ``THREATS_MD_LEVELS``."""
+    return RISK_LEVELS[4 - THREATS_MD_LEVELS.index(likelihood) - THREATS_MD_LEVELS.index(impact)]
+
+
+def _lines(value: Any, what: str, limit: int) -> List[int]:
+    """Up to ``limit`` line numbers: integers other than 0, from -20,000 to 20,000, none twice. A negative one is a line of the baseline's copy (pr2 §5)."""
+    if not isinstance(value, list) or len(value) > limit:
+        _fail("%s is not a list of at most %d line numbers" % (what, limit))
+    for number in value:
+        if _int(number, -20000, 20000, what) == 0:
+            _fail("%s holds line 0" % what)
+    if len(set(value)) != len(value):
+        _fail("%s names one line twice" % what)
+    return value
+
+
+def validate_layers(obj: Any) -> Dict[str, Any]:
+    """``tachi.layers/1``: each component's MAESTRO layer and what decided it, the one stored layer source of a run (pr2 §2).
+
+    Component names are unique as the inventory's are, and a component is ``Unclassified`` with no keyword exactly when no rule matched. That the names are
+    the inventory's, in its order, is the reader's.
+    """
+    _check_keys(obj, "layers")
+    _schema(obj, LAYERS_SCHEMA)
+    components = obj["components"]
+    if not isinstance(components, list):
+        _fail("components is not a list")
+    for component in components:
+        _check_keys(component, "layers-component")
+        rule = _enum(component["rule"], LAYER_RULES, "components.rule")
+        layer = _enum(component["layer"], LAYERS + ("Unclassified",), "components.layer")
+        keyword = closed_string(component["keyword"], "components.keyword", 0, 40)
+        if not (layer == "Unclassified") == (keyword == "") == (rule == "none"):
+            _fail("a component is Unclassified with no keyword exactly when no rule matched")
+    _names([component["name"] for component in components], "components.name", 1, 500)
+    return obj
+
+
+def validate_agp_plan(obj: Any) -> Dict[str, Any]:
+    """``tachi.agp-plan/1``: the ``AGP-`` findings that a run adds, keeps and resolves (pr2 §3).
+
+    ``baseline_sha256`` is null, and ``facts.state`` ``none``, exactly for a run with no baseline, and changed lines are listed only for a changed file.
+    ``new`` holds at most one finding for each generating pattern and ``cells`` a row for each of its IDs, rated as the matrix gives. Every ID is a canonical
+    ``AGP-`` ID, in one of ``new``, ``kept`` and ``resolved``, once. What the IDs are in the baseline is the reader's.
+    """
+    _check_keys(obj, "agp-plan")
+    _schema(obj, AGP_PLAN_SCHEMA)
+    facts = obj["facts"]
+    _check_keys(facts, "agp-facts")
+    state = _enum(facts["state"], CHANGE_STATES + ("none",), "facts.state")
+    if _lines(facts["changed_lines"], "facts.changed_lines", 20) and state != "changed":
+        _fail("facts.changed_lines is empty unless the state is changed")
+    digest = obj["baseline_sha256"]
+    if (digest is None) != (state == "none"):
+        _fail("baseline_sha256 is null exactly when there is no baseline")
+    if digest is not None:
+        _stamp(digest, _HEX64, "baseline_sha256")
+    new, kept, resolved = obj["new"], obj["kept"], obj["resolved"]
+    if not isinstance(new, list) or len(new) > 3:
+        _fail("new is not a list of at most three findings")
+    if not isinstance(kept, list) or not isinstance(resolved, list):
+        _fail("kept or resolved is not a list")
+    for entry in new:
+        _check_keys(entry, "agp-new")
+        _enum(entry["pattern"], AGP_PATTERNS, "new.pattern")
+    if len({entry["pattern"] for entry in new}) != len(new):
+        _fail("new names one pattern twice")
+    for entry in resolved:
+        _check_keys(entry, "agp-resolved")
+        _enum(entry["cause"], AGP_CAUSES, "resolved.cause")
+        _enum(entry["condition"], AGP_CONDITIONS, "resolved.condition")
+    ids = [entry["id"] for entry in new] + kept + [entry["id"] for entry in resolved]
+    for finding_id in ids:
+        if not id_matches("finding", finding_id) or not finding_id.startswith("AGP-") or canonical_finding_id(finding_id) != finding_id:
+            _fail("an ID is not a canonical AGP- ID")
+    if len(set(ids)) != len(ids):
+        _fail("new, kept and resolved name one ID twice")
+    cells = obj["cells"]
+    if not isinstance(cells, dict) or set(cells) != {entry["id"] for entry in new}:
+        _fail("cells does not hold exactly the new IDs")
+    for row in cells.values():
+        _check_keys(row, "agp-cells")
+        for key in ("component", "threat", "mitigation", "owasp_reference"):  # a baseline's component cell can be longer than a name
+            closed_string(row[key], "cells." + key)
+        likelihood = _enum(row["likelihood"], THREATS_MD_LEVELS, "cells.likelihood")
+        impact = _enum(row["impact"], THREATS_MD_LEVELS, "cells.impact")
+        if row["risk_level"] != risk_level(likelihood, impact):
+            _fail("cells.risk_level is not what the likelihood and the impact give")
+    return obj
+
+
+# =============================================================================
+# The re-assessment pass's documents (T049b; pr2 §5 and §11)
+# =============================================================================
+
+def line_list(lines: Sequence[int]) -> str:
+    """The changed lines as a reason prints them (pr2 §7): ``lines 12, 40``, and ``baseline line 9`` for a negative number, the two joined with ``; ``."""
+    parts = []
+    for label, numbers in (("line", sorted(n for n in lines if n > 0)), ("baseline line", sorted(-n for n in lines if n < 0))):
+        if numbers:
+            parts.append("%s%s %s" % (label, "" if len(numbers) == 1 else "s", ", ".join(str(n) for n in numbers)))
+    return "; ".join(parts)
+
+
+def _list(value: Any, what: str, low: int = 0, high: Optional[int] = None) -> List[Any]:
+    if not isinstance(value, list) or len(value) < low or (high is not None and len(value) > high):
+        _fail("%s is not a list in range" % what)
+    return value
+
+
+def _flat(value: Any, what: str, low: int = 1, high: Optional[int] = None) -> str:
+    """Text on one line with no tab, as every value of a re-assessment input is."""
+    closed_string(value, what, low, high)
+    if "\t" in value or "\n" in value:
+        _fail("%s holds a control byte" % what)
+    return value
+
+
+def _cell(value: Any, what: str, limit: int) -> str:
+    """A verdict's text, held as a ``threats-md`` item's evidence cell is: not blank, and with no forbidden character."""
+    closed_string(value, what, 1, limit)
+    if not value.strip():
+        _fail("%s is blank" % what)
+    return value
+
+
+def _canonical_id(value: Any, what: str) -> str:
+    """A finding ID as code writes it under ``.tachi-build/``."""
+    if not id_matches("finding", value) or canonical_finding_id(value) != value:
+        _fail("%s is not a canonical finding ID" % what)
+    return value
+
+
+def _no_repeats(values: List[Any], what: str) -> None:
+    if len(set(values)) != len(values):
+        _fail("%s names one twice" % what)
+
+
+def validate_reassess_plan(obj: Any) -> Dict[str, Any]:
+    """``tachi.reassess-plan/1``: the candidates of the pass, what was left out and the dispatches (pr2 §5). It holds IDs, routes and line numbers only."""
+    _check_keys(obj, "reassess-plan")
+    _schema(obj, REASSESS_PLAN_SCHEMA)
+    _stamp(obj["baseline_sha256"], _HEX64, "baseline_sha256")
+    facts = obj["facts"]
+    _check_keys(facts, "reassess-facts")
+    state = _enum(facts["state"], CHANGE_STATES, "facts.state")
+    changed = set(_lines(facts["changed_lines"], "facts.changed_lines", 40000))
+    if not set(_lines(facts["unnamed_lines"], "facts.unnamed_lines", 40000)) <= changed:
+        _fail("facts.unnamed_lines holds a line that did not change")
+    if changed and state != "changed":
+        _fail("facts.changed_lines is empty unless the state is changed")
+    renames = _list(obj["renames"], "renames")
+    for rename in renames:
+        _check_keys(rename, "reassess-rename")
+    for side in ("from", "to"):
+        _names([rename[side] for rename in renames], "renames." + side, 0, len(renames))
+    removed = _list(obj["removed"], "removed")
+    if _names(removed, "removed", 0, len(removed)) and state != "changed":
+        _fail("removed is empty unless the state is changed")
+    candidates = _list(obj["candidates"], "candidates", 0, 200)
+    for candidate in candidates:
+        _check_keys(candidate, "reassess-candidate")
+        _canonical_id(candidate["finding_id"], "candidates.finding_id")
+        closed_string(candidate["component"], "candidates.component")
+        _enum(candidate["route"], REASSESS_ROUTES, "candidates.route")
+        _enum(candidate["why"], CANDIDATE_REASONS, "candidates.why")
+        if not set(_lines(candidate["lines"], "candidates.lines", 20)) <= changed:
+            _fail("a candidate names a line that did not change")
+    if candidates and state == "unchanged":
+        _fail("an unchanged architecture file gives no candidate")
+    left_out = _list(obj["left_out"], "left_out")
+    for entry in left_out:
+        _check_keys(entry, "reassess-left-out")
+        _canonical_id(entry["finding_id"], "left_out.finding_id")
+        _enum(entry["reason"], LEFT_OUT_REASONS, "left_out.reason")
+    _no_repeats([entry["finding_id"] for entry in candidates + left_out], "candidates and left_out")
+    routed = [(route, sum(candidate["route"] == route for candidate in candidates)) for route in REASSESS_ROUTES]
+    if any(count > 40 for _, count in routed):
+        _fail("a route has more than 40 candidates")
+    for entry in _list(obj["dispatches"], "dispatches"):
+        _check_keys(entry, "reassess-dispatch")
+        _int(entry["count"], 1, 40, "dispatches.count")
+    if obj["dispatches"] != [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": count} for route, count in routed if count]:
+        _fail("dispatches is not one entry, in the routes' order, for each route that has a candidate")
+    return obj
+
+
+def validate_reassess_input(obj: Any) -> Dict[str, Any]:
+    """``tachi.reassess-input/1``: what one re-assessment agent reads (pr2 §5). The baseline's cells are under ``carried_data``, which is data, never
+    instructions, and every text is on one line: the writer turns a tab, a newline or a forbidden character into a space. A type or trust level in
+    ``changes`` is of a closed set (ruling 59), and each neighbour list holds at most 20 names (ruling 61)."""
+    _check_keys(obj, "reassess-input")
+    _schema(obj, REASSESS_INPUT_SCHEMA)
+    _enum(obj["route"], REASSESS_ROUTES, "route")
+    _path_text(obj["architecture"], "architecture", absolute=True)
+    lines = _list(obj["changed_lines"], "changed_lines", 0, 800)
+    for entry in lines:
+        _check_keys(entry, "reassess-line")
+        _flat(entry["text"], "changed_lines.text", 0, 2000)
+    held = set(_lines([entry["line"] for entry in lines], "changed_lines.line", 800))
+    candidates = _list(obj["candidates"], "candidates", 1, 40)
+    for candidate in candidates:
+        _check_keys(candidate, "reassess-input-candidate")
+        _canonical_id(candidate["finding_id"], "candidates.finding_id")
+        _flat(candidate["component"], "candidates.component")
+        if not set(_lines(candidate["lines"], "candidates.lines", 20)) <= held:
+            _fail("a candidate names a line that changed_lines doesn't hold")
+        changes = candidate["changes"]
+        _check_keys(changes, "reassess-changes")
+        for key, froms, tos in (("type", DFD_TYPES + ("other",), DFD_TYPES), ("trust_level", TRUST_LEVELS, TRUST_LEVELS)):
+            change = changes[key]
+            if change is not None:
+                _check_keys(change, "reassess-change")
+                for side, allowed in (("from", froms), ("to", tos)):
+                    if change[side] is not None or key == "type":  # only a trust level has none
+                        _enum(change[side], allowed, "changes.%s.%s" % (key, side))
+        for key in ("neighbours_added", "neighbours_removed"):
+            for name in _list(changes[key], "changes." + key, 0, 20):
+                _name(name, "changes." + key)
+        inventory = candidate["inventory"]
+        if inventory is None:
+            if any(changes.values()):
+                _fail("a component that this run lacks has no changes to list")
+        else:
+            _check_keys(inventory, "reassess-inventory")
+            _enum(inventory["dfd_type"], DFD_TYPES, "inventory.dfd_type")
+            _flat(inventory["description"], "inventory.description", 0)
+            if (inventory["zone"] is None) != (inventory["trust_level"] is None):
+                _fail("a component in no zone has neither a zone nor a trust level")
+            if inventory["zone"] is not None:
+                _name(inventory["zone"], "inventory.zone")
+                _name(inventory["trust_level"], "inventory.trust_level")
+        carried = candidate["carried_data"]
+        _check_keys(carried, "reassess-carried")
+        for key in KEY_SETS["reassess-carried"][0]:
+            _flat(carried[key], "carried_data." + key, 1, 2000 if key in ("threat", "mitigation") else None)
+    _no_repeats([candidate["finding_id"] for candidate in candidates], "candidates")
+    return obj
+
+
+def validate_reassess_return(obj: Any) -> Dict[str, Any]:
+    """``tachi.reassess-return/1``: one route's reply as the orchestrator records it (pr2 §5). ``text`` is the raw text between the block's fences, which
+    ``reassess-check`` parses; its characters are checked there, value by value. That ``route`` is the file name's is the reader's."""
+    _check_keys(obj, "reassess-return")
+    _schema(obj, REASSESS_RETURN_SCHEMA)
+    _enum(obj["route"], REASSESS_ROUTES, "route")
+    returned = _enum(obj["outcome"], RETURN_OUTCOMES, "outcome") == "returned"
+    if type(obj["end_marker"]) is not bool or (obj["end_marker"] and not returned):
+        _fail("end_marker is not true or false, or is true with no reply")
+    text = obj["text"]
+    if not (isinstance(text, str) and len(text) <= MAX_RETURN_TEXT_CHARS if returned else text is None):
+        _fail("text is a string in range exactly when the agent returned")
+    return obj
+
+
+def validate_verdicts(obj: Any) -> Dict[str, Any]:
+    """The top level of ``tachi.verdicts/1``. Each entry is ``verdict_problem``'s, so one bad entry doesn't cost the route's others."""
+    _check_keys(obj, "verdicts")
+    _schema(obj, VERDICTS_SCHEMA)
+    _list(obj["verdicts"], "verdicts", 0, 200)
+    return obj
+
+
+def _verdict_fields(fields: Any) -> None:
+    _check_keys(fields, "verdict-fields")
+    if not fields:
+        _fail("fields holds no key")
+    for key, value in fields.items():
+        if key in ("likelihood", "impact"):
+            _enum(value, THREATS_MD_LEVELS, "fields." + key)
+        else:
+            _cell(value, "fields." + key, 600)
+
+
+def _verdict_cause(cause: Any) -> Set[int]:
+    """A cause's shape. Returns its lines. With no line it needs a note."""
+    _check_keys(cause, "verdict-cause")
+    lines = set(_lines(cause["lines"], "cause.lines", 20))
+    if "note" in cause:
+        closed_string(cause["note"], "cause.note", 0, 200)
+    if not lines and not cause.get("note", "").strip():
+        _fail("a cause with no line needs a note")
+    return lines
+
+
+def verdict_problem(entry: Any, candidate: Mapping[str, Any]) -> Optional[str]:
+    """What is wrong with one verdict entry for ``candidate``, its candidate in ``plan.json``, or ``None``. It never raises and never echoes a value."""
+    try:
+        _check_keys(entry, "verdict")
+        if not id_matches("finding", entry["finding_id"]) or canonical_finding_id(entry["finding_id"]) != candidate["finding_id"]:
+            _fail("finding_id is not the candidate's")
+        verdict = _enum(entry["verdict"], VERDICTS, "verdict")
+        _cell(entry["reason"], "reason", 300)
+        if ("fields" in entry) != (verdict == "changed") or ("cause" in entry) != (verdict == "no-longer-applies"):
+            _fail("fields goes with changed alone, and cause with no-longer-applies alone")
+        if "fields" in entry:
+            _verdict_fields(entry["fields"])
+        if "cause" in entry:
+            lines = _verdict_cause(entry["cause"])
+            if not lines <= set(candidate["lines"]) or (candidate["lines"] and not lines):
+                _fail("cause.lines is not a choice of the candidate's lines")
+    except PartError as exc:
+        return exc.detail
+    return None
+
+
+def validate_reassess_checked(obj: Any) -> Dict[str, Any]:
+    """``tachi.reassess-checked/1``: the outcome of every open baseline finding, as ``reassess-check`` decided it (pr2 §5, §7a). That ``outcomes`` names
+    them all is the reader's."""
+    _check_keys(obj, "reassess-checked")
+    _schema(obj, REASSESS_CHECKED_SCHEMA)
+    _stamp(obj["baseline_sha256"], _HEX64, "baseline_sha256")
+    _int(obj["ignored"], 0, None, "ignored")
+    outcomes = obj["outcomes"]
+    if not isinstance(outcomes, dict):
+        _fail("outcomes is not an object")
+    for finding_id, entry in outcomes.items():
+        _canonical_id(finding_id, "an outcomes key")
+        _check_keys(entry, "reassess-outcome")
+        outcome = _enum(entry["outcome"], REASSESS_OUTCOMES, "outcomes.outcome")
+        closed_string(entry["component"], "outcomes.component")
+        wanted = {"updated": ("fields", "reason"), "resolved:verdict": ("reason", "cause"), "resolved:agp-conditions": ("cause",)}.get(outcome, ())
+        if set(entry) != set(("outcome", "component") + wanted):
+            _fail("an outcome does not hold exactly its own keys")
+        if "reason" in entry:
+            _cell(entry["reason"], "outcomes.reason", 300)
+        if outcome == "updated":
+            _verdict_fields(entry["fields"])
+        elif outcome == "resolved:verdict":
+            _verdict_cause(entry["cause"])
+        elif outcome == "resolved:agp-conditions":
+            cause = entry["cause"]
+            _check_keys(cause, "agp-cause")
+            _enum(cause["kind"], AGP_CAUSES, "cause.kind")
+            _enum(cause["condition"], AGP_CONDITIONS, "cause.condition")
+            state = _enum(cause["state"], CHANGE_STATES, "cause.state")
+            if _lines(cause["lines"], "cause.lines", 20) and state != "changed":
+                _fail("cause.lines is empty unless the state is changed")
+    unassessed = _list(obj["unassessed"], "unassessed")
+    for entry in unassessed:
+        _check_keys(entry, "reassess-left-out")
+        _canonical_id(entry["finding_id"], "unassessed.finding_id")
+        _enum(entry["reason"], UNASSESSED_REASONS, "unassessed.reason")
+        if outcomes.get(entry["finding_id"], {}).get("outcome") != "unchanged":
+            _fail("an unassessed finding's outcome is not unchanged")
+    ids = [entry["finding_id"] for entry in unassessed]
+    if ids != sorted(set(ids), key=finding_sort_key):
+        _fail("unassessed is not each finding once, in finding-ID order")
+    return obj
+
+
 _DOCUMENTS = {PLAN_SCHEMA: validate_plan, POINTER_SCHEMA: validate_pointer,
               BATCH_INPUT_SCHEMA: validate_batch_input, STAGE_RECORD_SCHEMA: validate_stage_record,
               DISPATCH_RECORD_SCHEMA: validate_dispatch_record, BRIEF_SCHEMA: validate_brief, IDMAP_SCHEMA: validate_idmap,
               INVENTORY_SCHEMA: validate_phase1_inventory, DISPATCH_TABLE_SCHEMA: validate_phase1_dispatch,
               CHAINS_SCHEMA: validate_chains, CHAIN_NARRATIVES_SCHEMA: validate_chain_narratives, HANDOFF_SCHEMA: validate_check_handoff,
-              SECTIONS_SCHEMA: validate_sections}
+              SECTIONS_SCHEMA: validate_sections, LAYERS_SCHEMA: validate_layers, AGP_PLAN_SCHEMA: validate_agp_plan,
+              REASSESS_PLAN_SCHEMA: validate_reassess_plan, REASSESS_INPUT_SCHEMA: validate_reassess_input,
+              REASSESS_RETURN_SCHEMA: validate_reassess_return, REASSESS_CHECKED_SCHEMA: validate_reassess_checked}
 
 
 def read_document(path: object, out: object, schema: str) -> Dict[str, Any]:
@@ -2894,7 +3429,8 @@ def read_document(path: object, out: object, schema: str) -> Dict[str, Any]:
 
     ``schema`` is the document the caller expects, so a file that names another schema is ``invalid``: the
     key set is chosen by the caller's expectation and the file's own ``schema`` must agree (F5). Raises
-    ``ValueError`` for a ``schema`` that isn't one of the documents (``_DOCUMENTS``: the four of the batch plan, and PR 2's eight records and section manifest), and
+    ``ValueError`` for a ``schema`` that isn't one of the documents (``_DOCUMENTS``: the four of the batch plan, PR 2's eight records and section manifest, and
+    Feature 488's six), and
     ``PartError`` for anything wrong with the file.
     """
     if schema not in _DOCUMENTS:
@@ -3179,10 +3715,14 @@ def snapshot_key(relpath: str) -> str:
 
 
 # The run-level `threat-model` grammar's names (S1P-A62, R13; part-files.md, "The run's declared-paths grammar"). `_RUN_TOP_FILES` are D4's four files, the
-# run's architecture snapshot and D13's quarantine name, directly in `{out}`; `_RUN_FILES` are D11 and D13's flat files under `.tachi-build/`; `_TREE_FILE` is
+# run's architecture snapshot and D13's quarantine name, directly in `{out}`; `_RUN_FILES` are D11 and D13's flat files under `.tachi-build/`, and Feature
+# 488's (pr2 §11), each re-assessment route's input, return and retried return among them; `_TREE_FILE` is
 # a tree's name, its finding ID in lower case as an ASCII full match, so `agp-01`, which the shipped examples spell so, is one and `\u017f-1` is not.
 _RUN_TOP_FILES = frozenset(CANONICAL_OUTPUTS["threat-model"] + ("architecture.md", "attack-chains.inconsistent.md"))
-_RUN_FILES = frozenset(("sections.json", "idmap.json", "phase1/inventory.json", "phase1/dispatch.json", "chains/chains.json", "chains/narratives.json"))
+_RUN_FILES = frozenset(("sections.json", "idmap.json", "phase1/inventory.json", "phase1/dispatch.json", "chains/chains.json", "chains/narratives.json",
+                        "phase1/layers.json", "phase1/agp.json", "reassess/plan.json", "reassess/checked.json")
+                       + tuple("reassess/%s.json" % stem for route in REASSESS_ROUTES
+                               for stem in ("inputs/" + route, "returns/" + route, "returns/" + route + ".retry")))
 _RUN_CHECKS = tuple(check + ".json" for check in HANDOFF_CHECKS)
 _TREE_FILE = re.compile(ID_PATTERNS["finding"].lower() + r"-attack-tree\.md", re.ASCII)
 
@@ -3211,7 +3751,9 @@ def _threat_model_declared(relpath: str, plan_id: str) -> bool:
     1. D4's four files, ``architecture.md`` and ``attack-chains.inconsistent.md``;
     2. ``attack-trees/.manifest.json`` and ``attack-trees/<t>-attack-tree.md`` (D4's ``attack-trees/*``, narrowed to what ``trees`` writes);
     3. under ``.tachi-build/``, flat: ``sections.json``, ``idmap.json``, ``phase1/inventory.json``, ``phase1/dispatch.json``, ``briefs/<dispatch ID>.json``,
-       ``records/<dispatch ID>.json``, ``chains/chains.json`` and ``chains/narratives.json``;
+       ``records/<dispatch ID>.json``, ``chains/chains.json``, ``chains/narratives.json``, ``phase1/layers.json``, ``phase1/agp.json``,
+       ``reassess/plan.json``, ``reassess/checked.json`` and, for a route of ``REASSESS_ROUTES``, ``reassess/inputs/<route>.json``,
+       ``reassess/returns/<route>.json`` and ``reassess/returns/<route>.retry.json``;
     4. ``.tachi-build/threat-model/current.json`` and, under ``.tachi-build/threat-model/<plan_id>/``, ``plan.json``, ``stage-record.json``, the two hand-off
        files in ``checks/`` and a canonical file in ``preimage/`` or ``failed/``;
     5. for each batch stage, ``.tachi-build/<stage>/current.json`` and, for any plan ID, D3's layout (``_layout_declared``), plus ``trees/<t>-attack-tree.md`` in

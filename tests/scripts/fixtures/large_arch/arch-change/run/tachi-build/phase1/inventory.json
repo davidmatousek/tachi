@@ -1,0 +1,213 @@
+{
+  "components": [
+    {
+      "description": "books deliveries through a web form.",
+      "dfd_type": "External Entity",
+      "name": "Dispatch Clerk"
+    },
+    {
+      "description": "accepts booking requests over HTTPS.",
+      "dfd_type": "Process",
+      "name": "Intake API"
+    },
+    {
+      "description": "exchanges booking updates with carriers.",
+      "dfd_type": "Process",
+      "name": "Partner Gateway"
+    },
+    {
+      "description": "plans delivery routes from the current request alone.",
+      "dfd_type": "Process",
+      "name": "Planning Agent"
+    },
+    {
+      "description": "assigns each planned route to a depot.",
+      "dfd_type": "Process",
+      "name": "Routing Agent"
+    },
+    {
+      "description": "holds the delivery rules.",
+      "dfd_type": "Process",
+      "name": "Rule Catalog"
+    },
+    {
+      "description": "compiles the daily delivery report.",
+      "dfd_type": "Process",
+      "name": "Report Builder"
+    },
+    {
+      "description": "draws the charts of the daily report.",
+      "dfd_type": "Process",
+      "name": "Chart Renderer"
+    },
+    {
+      "description": "keeps the delivery ledger.",
+      "dfd_type": "Data Store",
+      "name": "Ledger Store"
+    },
+    {
+      "description": "answers lookups over past deliveries.",
+      "dfd_type": "Data Store",
+      "name": "Search Index"
+    },
+    {
+      "description": "holds the map tiles.",
+      "dfd_type": "Data Store",
+      "name": "Tile Store"
+    },
+    {
+      "description": "looks up distances between depots.",
+      "dfd_type": "Process",
+      "name": "Map Service"
+    },
+    {
+      "description": "runs the queued background jobs.",
+      "dfd_type": "Process",
+      "name": "Queue Worker"
+    },
+    {
+      "description": "shows the state of each delivery.",
+      "dfd_type": "Process",
+      "name": "Status Board"
+    },
+    {
+      "description": "sends arrival notices to customers.",
+      "dfd_type": "Process",
+      "name": "Alert Dispatcher"
+    },
+    {
+      "description": "packs old records into archive files.",
+      "dfd_type": "Process",
+      "name": "Batch Archiver"
+    }
+  ],
+  "data_flows": [
+    {
+      "data": "delivery data",
+      "destination": "Intake API",
+      "protocol": "HTTPS",
+      "source": "Dispatch Clerk"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Planning Agent",
+      "protocol": "HTTPS",
+      "source": "Intake API"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Routing Agent",
+      "protocol": "HTTPS",
+      "source": "Planning Agent"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Planning Agent",
+      "protocol": "HTTPS",
+      "source": "Rule Catalog"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Routing Agent",
+      "protocol": "HTTPS",
+      "source": "Partner Gateway"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Report Builder",
+      "protocol": "HTTPS",
+      "source": "Ledger Store"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Chart Renderer",
+      "protocol": "HTTPS",
+      "source": "Report Builder"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Report Builder",
+      "protocol": "HTTPS",
+      "source": "Search Index"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Search Index",
+      "protocol": "HTTPS",
+      "source": "Map Service"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Status Board",
+      "protocol": "HTTPS",
+      "source": "Queue Worker"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Alert Dispatcher",
+      "protocol": "HTTPS",
+      "source": "Status Board"
+    },
+    {
+      "data": "delivery data",
+      "destination": "Ledger Store",
+      "protocol": "HTTPS",
+      "source": "Routing Agent"
+    }
+  ],
+  "schema": "tachi.phase1-inventory/2",
+  "trust_zones": [
+    {
+      "components": [
+        "Dispatch Clerk"
+      ],
+      "name": "Public zone",
+      "trust_level": "Untrusted"
+    },
+    {
+      "components": [
+        "Intake API",
+        "Partner Gateway"
+      ],
+      "name": "Edge zone",
+      "trust_level": "Semi-Trusted"
+    },
+    {
+      "components": [
+        "Planning Agent",
+        "Routing Agent",
+        "Rule Catalog"
+      ],
+      "name": "Reasoning zone",
+      "trust_level": "Trusted"
+    },
+    {
+      "components": [
+        "Report Builder",
+        "Chart Renderer"
+      ],
+      "name": "Reporting zone",
+      "trust_level": "Semi-Trusted"
+    },
+    {
+      "components": [
+        "Ledger Store",
+        "Search Index",
+        "Tile Store",
+        "Map Service"
+      ],
+      "name": "Data zone",
+      "trust_level": "Trusted"
+    },
+    {
+      "components": [
+        "Queue Worker",
+        "Status Board",
+        "Alert Dispatcher",
+        "Batch Archiver"
+      ],
+      "name": "Operations zone",
+      "trust_level": "Trusted"
+    }
+  ]
+}

@@ -325,7 +325,7 @@ If your part won't fit in one Write, write a `tachi.overflow/1` object at your `
 
 `schema` selects the key set before any other check, so a well-formed overflow object is classified `overflow`, never `invalid`. Well-formed includes the match with the planned batch: an object whose `plan_id`, `batch_id`, `stage` or `agent_type` differs from the planned batch's is `invalid`. The error is advisory. It is counted, but no decision depends on it: a missing part triggers the same retry, narrower.
 
-<!-- tachi-reference-check: c763de21 -->
+<!-- tachi-reference-check: 7a1f8f3a -->
 
 ---
 
@@ -525,6 +525,7 @@ Every stage writes one stage record, `tachi.stage-record/1`, with a closed key s
 | `overflow_events` | an array of `{batch_id, attempt, kind}`, where `kind` is `missing`, `overflow-reported`, `unparseable` or `invalid` |
 | `retries` | an array of `{batch_id, attempt, cause, children}` |
 | `warnings` | an array of `{code, detail}` |
+| `advisories` | optional: an array of up to 10 `{code, detail}` notes, which leave `status` as it is. Only a `threat-model` record may hold it, so a record of this file's two stages never does |
 | `undeclared_paths` | an array of relative paths, sorted, with at most 1,000 entries. When there are more, the writer adds the warning `undeclared-paths-truncated`, with the full count |
 | `outputs` | an array of `{path, sha256}` |
 | `error` | `null`, or `{code, message, batch_id, finding_ids, remedy}` |

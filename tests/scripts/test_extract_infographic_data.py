@@ -5,6 +5,7 @@ direct module-level calls through the ``extract_infographic_data`` conftest fixt
 (for helper-function and payload-shape assertions).
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -1640,3 +1641,29 @@ def test_k11_reductions_are_never_negative_across_funnel_fixtures():
             assert pct is None or pct >= 0.0, f"[{fixture}] negative reduction: {pct}"
         if td["risk_reduction"] is not None:
             assert td["risk_reduction"] >= 0.0, f"[{fixture}] negative risk_reduction"
+
+
+# ---- F-488 (T056): a finding's layer is its component's (FR-19, pr2 §6) -------------------------------------------
+
+_STALE_ROW = "\n".join([
+    "## 1. System Overview", "", "### Components", "",
+    "%s", "%s", "%s", "",
+    "## 4. AI Threat Tables", "", "### 4.1 Agentic Threats (AG)", "",
+    "| ID | Component | MAESTRO Layer | Threat | Risk Level |", "|---|---|---|---|---|",
+    "| AGP-01 | Gateway | L1 \u2014 Foundation Model | A threat. | High |", ""])
+
+
+def _stale_row_model(with_column):
+    """A finding whose row says L1 and whose component Section 1 puts on L4, or says nothing about when ``with_column`` is false."""
+    if with_column:
+        return _STALE_ROW % ("| Component | Type | MAESTRO Layer |", "|---|---|---|", "| Gateway | Process | L4 \u2014 Deployment Infrastructure |")
+    return _STALE_ROW % ("| Component | Type |", "|---|---|", "| Gateway | Process |")
+
+
+@pytest.mark.parametrize("with_column,layer_id", [(True, "L4"), (False, "L1")], ids=["section-1-column", "no-column"])
+def test_maestro_data_takes_a_findings_layer_from_its_component_when_section_1_has_the_column(with_column, layer_id):
+    spec = importlib.util.spec_from_file_location("extract_infographic_data_t056", SCRIPT_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    found = module.extract_maestro_data(_stale_row_model(with_column))["per_finding_maestro"]
+    assert [(finding["id"], finding["maestro_layer"].split()[0]) for finding in found] == [("AGP-01", layer_id)]

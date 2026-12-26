@@ -46,6 +46,9 @@ from tachi_parsers import (
     compute_risk_posture,
     parse_score,
     classify_maestro_coverage_state,
+    component_layers,
+    finding_layer_of,
+    parse_finding_layers,
     parse_markdown_table,
     match_heading,
     parse_project_name,
@@ -1842,9 +1845,12 @@ def parse_per_finding_maestro(threats_content):
     """Parse Section 3 and Section 4 agent tables for per-finding MAESTRO layer.
 
     Returns list of dicts: {id, component, maestro_layer, risk_level, threat}.
+    With Section 1's MAESTRO Layer column, a finding's layer is its component's (FR-19).
     Handles both 8-column STRIDE tables and 9-column AI tables.
     Returns empty list if no MAESTRO data found.
     """
+    # With Section 1's MAESTRO Layer column, a finding's layer is its component's (FR-19, pr2 §6). Without it, the row's cell stands.
+    layers = parse_finding_layers(threats_content) if component_layers(threats_content) is not None else None
     lines = threats_content.split("\n")
     findings = []
 
@@ -1891,6 +1897,8 @@ def parse_per_finding_maestro(threats_content):
             maestro_layer = ""
             if maestro_idx is not None and maestro_idx < len(cells):
                 maestro_layer = cells[maestro_idx].strip()
+            if layers is not None:
+                maestro_layer = finding_layer_of(layers, fid)
 
             # Determine other fields by header position
             comp_idx = None

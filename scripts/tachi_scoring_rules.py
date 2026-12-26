@@ -33,7 +33,8 @@ pure over its arguments and reads only the paths its caller passes (D5). It impo
 * ``read_rules_marker``: whether a baseline was written before the current scoring rules (§2).
 * ``resolve_trust_label``, ``effective_trust_level``, ``entry_points``, ``reachability_score``: exposure that
   follows a zone's label and the data flows (§3, §4).
-* ``architecture_change``, ``flow_neighbours``: what changed since the baseline's architecture copy (§5).
+* ``architecture_copy``, ``architecture_change``, ``flow_neighbours``: what changed since the baseline's architecture copy (§5).
+* ``zone_members``: the members that a baseline's Trust Zones cell lists (pr2 §5).
 * ``derived_cause``, ``rule_change_corrections``, ``borrowed_from``: why a carried value moves (§1, §6, §8).
 
 Rules this module holds:
@@ -59,7 +60,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 # Turn bytecode writing off before the local imports below (feature 391; ADR-049 D8).
 sys.dont_write_bytecode = True
@@ -1264,6 +1265,33 @@ def name_key(name: str) -> str:
     return " ".join(name.casefold().split())
 
 
+def zone_members(cell: str, names: Iterable[str]) -> List[str]:
+    """The members that a Trust Zones table's Components cell lists, with blank ones dropped (pr2 §5, ruling 57).
+
+    The cell is split at commas, except that a run of pieces whose text is one of ``names``, by ``name_key``, is one member: the longest such run at
+    each place. So a component whose name holds a comma is read whole.
+    """
+    known = {name_key(name) for name in names}
+    longest = max((len(key) for key in known if "," in key), default=0)   # no run of pieces with a longer key can be a name
+    pieces = cell.split(",")
+    members: List[str] = []
+    start = 0
+    while start < len(pieces):
+        stop = end = start + 1
+        while longest and end < len(pieces):
+            key = name_key(",".join(pieces[start:end + 1]))
+            if len(key) > longest:
+                break
+            end += 1
+            if key in known:
+                stop = end
+        member = ",".join(pieces[start:stop]).strip()
+        if member:
+            members.append(member)
+        start = stop
+    return members
+
+
 @dataclass(frozen=True)
 class EntryPoints:
     raised: Mapping[str, Tuple[str, str]]   # component -> (source, the flow's data cell), names as ``components`` spells them
@@ -1425,6 +1453,20 @@ def architecture_change(current: Optional[str], baseline: Optional[str], compone
         if found:
             named[number] = found
     return ArchitectureChange("changed" if changed else "unchanged", tuple(number for number, _ in changed), named)
+
+
+def architecture_copy(directory: str) -> Optional[str]:
+    """The text of ``directory``'s ``architecture.md`` for ``architecture_change``, or ``None`` when it can't be read (pr1 §5).
+
+    The one reading of a run's and a baseline's copy, so the stage and the check see the same text: a regular file below the working directory, with no
+    link in its path, at most ``MAX_COMPARED_BYTES``, and UTF-8.
+    """
+    checked = check_run_file(os.path.join(directory, "architecture.md"), cwd=Path(os.getcwd()), expected_name="architecture.md")
+    raw = tachi_parts.read_capped(checked.path, MAX_COMPARED_BYTES)[0] if checked.path is not None else None
+    try:
+        return None if raw is None else raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def flow_neighbours(flows: Sequence[Mapping[str, str]]) -> Mapping[str, frozenset]:

@@ -1,0 +1,125 @@
+{
+  "agent_type": "tachi-tampering",
+  "baseline_focus": [
+    {
+      "component": "Intake API",
+      "covered": [
+        "S",
+        "T"
+      ]
+    },
+    {
+      "component": "Partner Gateway",
+      "covered": [
+        "S",
+        "I"
+      ]
+    },
+    {
+      "component": "Planning Agent",
+      "covered": [
+        "AG",
+        "LLM"
+      ]
+    },
+    {
+      "component": "Routing Agent",
+      "covered": [
+        "AG"
+      ]
+    },
+    {
+      "component": "Rule Catalog",
+      "covered": [
+        "T"
+      ]
+    },
+    {
+      "component": "Report Builder",
+      "covered": [
+        "T",
+        "E"
+      ]
+    },
+    {
+      "component": "Chart Renderer",
+      "covered": [
+        "I"
+      ]
+    },
+    {
+      "component": "Ledger Store",
+      "covered": [
+        "I"
+      ]
+    },
+    {
+      "component": "Search Index",
+      "covered": [
+        "I",
+        "D"
+      ]
+    },
+    {
+      "component": "Tile Store",
+      "covered": [
+        "I"
+      ]
+    },
+    {
+      "component": "Map Service",
+      "covered": [
+        "D"
+      ]
+    },
+    {
+      "component": "Queue Worker",
+      "covered": [
+        "T",
+        "E"
+      ]
+    },
+    {
+      "component": "Status Board",
+      "covered": [
+        "R",
+        "E"
+      ]
+    },
+    {
+      "component": "Alert Dispatcher",
+      "covered": [
+        "T",
+        "D"
+      ]
+    },
+    {
+      "component": "Batch Archiver",
+      "covered": []
+    }
+  ],
+  "dispatch_id": "dsp-002",
+  "inputs": {
+    "architecture": "/synthetic-case/arch-change/run/architecture.md",
+    "dispatch_table": "/synthetic-case/arch-change/run/.tachi-build/phase1/dispatch.json",
+    "inventory": "/synthetic-case/arch-change/run/.tachi-build/phase1/inventory.json"
+  },
+  "schema": "tachi.brief/1",
+  "targets": [
+    "Intake API",
+    "Partner Gateway",
+    "Planning Agent",
+    "Routing Agent",
+    "Rule Catalog",
+    "Report Builder",
+    "Chart Renderer",
+    "Ledger Store",
+    "Search Index",
+    "Tile Store",
+    "Map Service",
+    "Queue Worker",
+    "Status Board",
+    "Alert Dispatcher",
+    "Batch Archiver"
+  ]
+}
