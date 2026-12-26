@@ -1118,6 +1118,13 @@ Reference: PRD #296, BLP-04 Adoption Push Wave 1 (Distribution Launch).
 
 ---
 
+## [4.48.9](https://github.com/davidmatousek/tachi/compare/v4.48.8...v4.48.9) (2026-12-26)
+
+
+### Bug Fixes
+
+* **488:** detection rules for likelihood, delta and labels ([#500](https://github.com/davidmatousek/tachi/issues/500)) ([b9769ec](https://github.com/davidmatousek/tachi/commit/b9769ec5e1ab783f605621b4631c87529d539884)), closes [#488](https://github.com/davidmatousek/tachi/issues/488)
+
 ## [4.48.8](https://github.com/davidmatousek/tachi/compare/v4.48.7...v4.48.8) (2026-12-23)
 
 
