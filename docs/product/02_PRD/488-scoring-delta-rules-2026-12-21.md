@@ -3,8 +3,12 @@ prd:
   number: 488
   topic: scoring-delta-rules
   created: 2026-12-21
-  status: Approved
+  status: Delivered
   approved: 2026-12-21   # v1.3; all three Triad roles APPROVED_WITH_CONCERNS
+  delivered: 2026-12-26
+  pr: [489, 500]          # PR 1 Scoring, PR 2 Detection
+  merge_commit: [dd9b0df4, b9769ec5]
+  release: [4.48.8, 4.48.9]   # patch; release PRs #499 and #501, both published
   type: feature
 triad:
   pm_signoff:
@@ -35,7 +39,9 @@ bundle:
 
 # PRD-488 — Scoring and Delta Rules
 
-**Status**: Approved (v1.3, 2026-12-21). The PM, the Architect and the Team-Lead each approved it with concerns. Lead issue: [#488](https://github.com/davidmatousek/tachi/issues/488).
+**Status**: Delivered 2026-12-26 in two `fix(488):` patch PRs. PR 1 [#489](https://github.com/davidmatousek/tachi/pull/489) (Scoring) squash-merged as `dd9b0df4` and released as v4.48.8; PR 2 [#500](https://github.com/davidmatousek/tachi/pull/500) (Detection) squash-merged as `b9769ec5` and released as v4.48.9 (release PR [#501](https://github.com/davidmatousek/tachi/pull/501)). #488 is closed; 99/99 tasks; #397's N9, N10 and N11 shipped in PR 2. Claims are those of the release notes (`specs/488-scoring-delta-rules/release-notes-pr1.md`, `release-notes-pr2.md`). Shipped as known limitations, not claimed: SC-4(b), a reworded line can still make findings UPDATED (#504); a new finding can be folded into a carried ID on a baseline run (#502); the wave watch may not arm, so no wave deadline is claimed live (#503). The likelihood rubric's shift toward HIGH is disclosed, measured on one example only; #505 measures it on more inputs. Follow-ups #502–#509; #492 retitled. Retrospective: `specs/488-scoring-delta-rules/delivery.md`.
+
+Approved (v1.3, 2026-12-21). The PM, the Architect and the Team-Lead each approved it with concerns. Lead issue: [#488](https://github.com/davidmatousek/tachi/issues/488).
 
 > **Bundle PRD.** The N-numbers are #397's defect IDs. N12 and N17(a) shipped with #374, and N13's documentation fix shipped with #421. Pointers are to `main` at `83b1cf2d` (v4.48.7). v1.1 folds in the PM and Architect reviews of v1.0, v1.2 the Team-Lead's review and estimate, and v1.3 the second PM and Architect reviews.
 

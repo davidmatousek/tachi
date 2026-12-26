@@ -33,6 +33,13 @@ tw0:
 - **PR 1, Scoring:** phases 1.x, user stories US1 to US4. Draft PR #489, "Refs #488".
 - **PR 2, Detection:** phases 2.x, user stories US6, US7 and US5, in the plan's build order. Its PR says "Closes #488".
 
+> **Definition of Done** (canonical bar = constitution VII), per PR, as plan.md's Constitution Check states it. The block was added at `/aod.deliver` (2026-12-26): `/aod.tasks` generated this file without it.
+> 1. ✅ Pushed to Production — the PR squash-merged to `main`, and its `fix(488)` patch release published. PR 1 refers to #488, and PR 2 closes it.
+> 2. ✅ Tested — every existing gate green on the PR and on `push:[main]`; red CI blocks the merge.
+> 3. ✅ User Validated — one live baseline-aware run on each release candidate (NFR-8), recorded with its dispositions.
+
+<!-- DOD-ACK -->
+
 ## Format: `- [ ] T### [P?] [US<n>?] (W<n> · <lane> · <agent>) <action> (<effort> d) — <exact file path(s)>`
 
 - **[P]**: the task touches no file that another task in its wave touches, and depends on no incomplete task.

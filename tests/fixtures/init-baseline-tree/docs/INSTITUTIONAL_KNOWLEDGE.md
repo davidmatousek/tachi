@@ -895,3 +895,35 @@ Captured during the structured delivery retrospective. The final live runs found
 **Related**: Entry 27 (PR 1: the batch size bounds the write, not the thinking), Entry 22 (gate on the compiled artifact).
 
 ---
+
+### Entry 29: F-488 Scoring and Delta Rules — Delivery Retrospective (a test ID is also a CI log line)
+
+## [Tooling insight] - Bound test-ID length: a CI job cancelled with no log and an unfired step timeout points at the runner, not at pytest
+
+**Date**: 2026-12-26 | **Category**: Tooling | **Feature**: F-488 (both PRs) | **Issues**: #488, PR #489 (PR 1, v4.48.8), PR #500 (PR 2, v4.48.9 via release PR #501)
+
+**Context**: Delivery retrospective for F-488. Estimated: 6.5 eng-days (the PRD's feasibility estimate; floor 4.0, ceiling 11.5; 8.6 central at the tasks stage, 6.1 when re-checked on PR 1's actuals). Actual: 5 days (2026-12-21 to 2026-12-26). PR 1 and the plan stage measured 1.0 attention-day against 3.8 planned.
+
+**Problem**:
+In PR 2, `f374-py39-floor` was cancelled three times with no stored log. The step had its own `timeout` and a per-test timeout, and neither fired. The cause was one test ID of 1,048,683 characters: a `parametrize` value of `b"x" * (1024 * 1024 + 1)` in `test_tachi_stage.py`. `pytest -v` prints each ID on one line, and GitHub's runner masks secrets in time quadratic in a line's length (actions/runner#4798), so that one line cost the runner about 800 s, past the job's limit. Only the 3.9 job was hit: its pytest 8.4.2 prints the whole value, while the 3.11 job's pytest 9.2.0 prints `[copy2]`. Resources weren't the cause (peak 556 MB, no kill signal).
+
+**Solution**:
+- Give a large parameter a short `id=`. `tests/conftest.py` now refuses any test ID over 32,768 characters at collection, so the run fails at once with a usage error that names the test (`d1ff46fa`, test first). In CI, `f374-py39-floor` then passed in 3 min 42 s.
+- Read the signature: a job that ends at its limit plus the five-minute cancel timeout, with no log and no step timeout fired, is the runner stalling on output, not a hung test. Measure the longest output line before adding test-side timeouts or diagnostics. W3′'s diagnostic bounds (`a54e731a`) couldn't help and were removed.
+- A job that passes on one Python version and stalls on another can differ in its pytest version, not its code: check what each job's pytest prints.
+
+**Why This Matters**:
+Captured during the structured delivery retrospective. The surprise: one 1 MB parametrize ID stalled CI three times with no log, because the runner, not pytest, was spending the time. The usual fixes for a hang (timeouts, smaller shards, more memory) don't touch this cause, and the missing log hides it.
+
+**Tags**: #retrospective #delivery #tooling #configuration #ci
+
+### Related Files:
+- `specs/488-scoring-delta-rules/spec.md` — Feature specification
+- `specs/488-scoring-delta-rules/tasks.md` — Task breakdown (99 tasks)
+- `specs/488-scoring-delta-rules/test-results/gates.md` — W3′ "TW-CI's cause", W4′ step 0
+- `specs/488-scoring-delta-rules/delivery.md` — Delivery document
+- `tests/conftest.py` — the test-ID limit (`MAX_TEST_ID`)
+
+**Related**: Entry 28 (the last live run is a test, not the close-out), Entry 22 (gate on the compiled artifact).
+
+---

@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-22T14:45:23Z.
+> Auto-generated from GitHub Issues on 2026-12-26T20:37:13Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -8,11 +8,28 @@
 
 | # | Title | ICE | Evidence | Updated |
 |---|-------|-----|----------|---------|
+| #509 | enhancement(threat-model): decide whether model-theft's runaway-cost severity floor should follow the likelihood and impact matrix | — | — | 2026-12-26 |
+| #508 | defect(risk-scorer): trust-zone name keywords match inside other words, which can move a reachability score | — | — | 2026-12-26 |
+| #507 | defect(threat-model): text written as JSON \u escapes can push a run file over its size cap | — | — | 2026-12-26 |
+| #506 | defect(threat-model): a damaged rating or cell in the baseline threats.md can fail the whole run when its finding is carried or resolved | — | — | 2026-12-26 |
+| #505 | enhancement(threat-model): measure the likelihood rubric's shift on more inputs | — | — | 2026-12-26 |
+| #504 | test(threat-model): give the arch-change fixture a line that is only reworded, and measure SC-4(b) live | — | — | 2026-12-26 |
+| #503 | defect(threat-model): the orchestrator's wave watch can be held behind its Agent calls and never run, so no wave deadline is armed | — | — | 2026-12-26 |
+| #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | — | — | 2026-12-26 |
+| #498 | idea: move the rules the orchestrator computes in its prompt into scripts (risk matrix, coverage gate, matrix arithmetic, dedup), and record the architecture-graph idea | — | — | 2026-12-23 |
+| #497 | enhancement: bound the architecture comparison's name matching, which grows with component names times changed lines | — | — | 2026-12-23 |
+| #496 | defect(risk-scorer): a trust zone name with an encoded newline can add lines to a finding's Section 3 block | — | — | 2026-12-23 |
+| #495 | defect(risk-scorer): a component's move to a zone whose name is over 120 characters breaks the next run's reachability | — | — | 2026-12-23 |
+| #494 | defect(risk-scorer): a component's move to another trust zone is never picked up later if the first run misses it | — | — | 2026-12-23 |
+| #493 | enhancement: keep one component-name folding function: name_key repeats tachi_parts._folded | — | — | 2026-12-23 |
+| #492 | defect(threat-model, risk-scorer): a baseline threats.md with no Section 1 tables prints a warning that names neither the baseline nor the stage | — | — | 2026-12-26 |
+| #491 | defect(risk-scorer): a borrowed score can name the wrong primary when the true primary's baseline row is unreadable | — | — | 2026-12-23 |
+| #490 | defect(risk-scorer): a comma in a component's name splits it in the trust-zone table, so an outside-input raise can be added or missed | — | — | 2026-12-23 |
 | #482 | [POST-MERGE] F-374 PR 2 (Track O): merge-time items | — | — | 2026-12-21 |
 | #480 | enhancement: decide whether tachi-stage.py fail should refuse a plan.json that doesn't name itself | — | — | 2026-12-20 |
 | #479 | defect(threat-model): threats.md's Section 6 can omit its Total row, because the orchestrator's Phase 4 text never asks for it | — | — | 2026-12-20 |
 | #478 | enhancement: the threat-agent specs say to load the finding format at detection start, but load it only when constructing a finding | — | — | 2026-12-20 |
-| #477 | enhancement: decide whether the threat model re-derives MAESTRO layers on carried findings, which drift from the baseline's at max effort | — | — | 2026-12-20 |
+| #477 | enhancement: decide whether the threat model re-derives MAESTRO layers on carried findings, which drift from the baseline's at max effort | — | — | 2026-12-26 |
 | #476 | enhancement: make Phase 2's re-dispatch cheaper than one dispatch per component when a threat agent's hand-back fails | — | — | 2026-12-20 |
 | #475 | enhancement: script Phase 3a's near-duplicate check, which the orchestrator now skips on large baselines, and record the skip in the Delta Summary line | — | — | 2026-12-20 |
 | #474 | enhancement: some report batch inputs are larger than one Read, so report agents write summary sections from part of their input | — | — | 2026-12-20 |
@@ -59,11 +76,10 @@
 | #429 | enhancement: deny the general-purpose agent type in the isolated-operation session profile | — | — | 2026-11-24 |
 | #428 | defect(threat-model): the architecture snapshot keeps the source file's name, while the populator and the later stages look for architecture.md | — | — | 2026-12-20 |
 | #427 | enhancement: retire or regenerate the Claude Code adapter's superseded agent copies and its stale install sections | — | — | 2026-11-24 |
-| #424 | defect bundle: v4.48.4 pipeline fidelity on a graded real-world agentic run (dispatch enforcement, agentic risk scoring, finding-set consistency, chains, controls) | Impact: 9, Confidence: 8, Effort: 3 = **20** | — | 2026-11-24 |
+| #424 | defect bundle: v4.48.4 pipeline fidelity on a graded real-world agentic run (dispatch enforcement, agentic risk scoring, finding-set consistency, chains, controls) | Impact: 9, Confidence: 8, Effort: 3 = **20** | — | 2026-12-26 |
 | #417 | enhancement: trim F-391's test modules: reuse the guard's checks, one install harness, pin the §8 anchor, one script loader | — | — | 2026-11-21 |
 | #416 | enhancement: extract-report-data.py build mode refuses a symlinked report-config.typ and symlinks under the output directory | — | — | 2026-11-21 |
 | #415 | enhancement: run the zsh manual-install-loop cases in CI (the manifest-completeness runner has no zsh) | — | — | 2026-11-21 |
-| #414 | defect(risk-scorer): a fresh re-run of the same input moves findings across a severity band, and an entry-point component scores at the reachability floor | — | — | 2026-11-21 |
 | #413 | defect(examples): two tracked threats.sarif twins carry a semanticVersion that disagrees with their input's schema_version | — | — | 2026-11-21 |
 | #411 | enhancement: run the privilege guard and the installed-script test modules under Python 3.9 in CI | — | — | 2026-11-21 |
 | #410 | defect(extractors): a bad TACHI_MMDC_PUPPETEER_CONFIG ends extract-report-data.py with a traceback and exit 1, and is checked only when a diagram renders | — | — | 2026-11-21 |
@@ -78,19 +94,11 @@
 | #401 | enhancement: check the Gemini infographic request against its documented field list before sending | — | — | 2026-11-21 |
 | #400 | F-391 Part B landing: ship #396 (B2) after #364 merges | — | — | 2026-11-23 |
 | #399 | Run archive and provenance manifest: denial detection on Claude Code 2.1.330 transcripts (F-391 B1 follow-up) | — | — | 2026-11-21 |
-| #397 | Tracking: defects found in a large real-world adopter run on v4.48.1 | — | — | 2026-12-22 |
+| #397 | Tracking: defects found in a large real-world adopter run on v4.48.1 | — | — | 2026-12-26 |
 | #388 | enhancement: parse scores and section facts once at the parser boundary (incl. an uncaught ValueError on a malformed Section 1 total) | — | — | 2026-10-12 |
 | #387 | defect(extractors): threats.md Section 7 read through several paths gives a spurious tier-3 ID warning, an inconsistent empty delta_status key and repeated row warnings | — | — | 2026-10-12 |
 | #385 | defect(security-log): scan-log.jsonl chain hash breaks at entry 34 after a behind-main branch merge | — | — | 2026-10-10 |
 | #384 | defect(install.sh): a project directory whose name ends in a newline installs into a same-named sibling | — | — | 2026-10-10 |
-| #383 | defect(adapters): Copilot, Cursor and generic infographic instructions still send the rejected Gemini request to shut-down models | — | — | 2026-10-10 |
-| #382 | defect(infographics): baseball-card heat-map cell grid has no deterministic extractor source | — | — | 2026-10-10 |
-| #381 | defect(infographics): baseball-card and maestro-stack typography tables specify dark text on their dark background | — | — | 2026-10-10 |
-| #380 | defect(extractors): project-name parser misses em-dash H1 forms and falls back to Unknown Project | — | — | 2026-11-21 |
-| #379 | defect(extractors): a stateless run with a free-text baseline.source is treated as a baseline run | — | — | 2026-10-10 |
-| #378 | defect(extractors): headings in the Section N: Title form are not recognized, silently dropping section data | — | — | 2026-10-10 |
-| #377 | defect(install.sh): --version passes a dash-leading value to git checkout instead of refusing it | — | — | 2026-10-10 |
-| #364 | F-362b: re-key examples/** and sample-report baselines to the OWASP LLM 2026 σ (BLOCKING before next minor release) | — | — | 2026-11-25 |
 
 ## Define
 
@@ -128,12 +136,5 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
-| #488 | defect bundle: scoring and delta rules that leave a run to guess (likelihood, UNCHANGED/UPDATED, patterns and layers, trust labels, the ±1.0 bound, cross-category peers) | OPEN | 2026-12-22 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |
-| #370 | Covering test for the FR-012b form-drift guard in extract-report-data.py | CLOSED | 2026-10-10 |
-| #369 | CI manifest-integrity check for adapter VERSION attestations (+ copilot-aware generator) | OPEN | 2026-11-21 |
-| #368 | check-catalog-drift: _canonical() widening — decided DEFER with rationale; plus false-docstring defect (docstring :95 vs fail-closed fallback :105) | OPEN | 2026-08-12 |
-| #367 | State the LLM10:2026 generated-code scope boundary explicitly in OWASP_COVERAGE.md | OPEN | 2026-08-11 |
-| #366 | Persona↔catalog pattern-category enumeration parity for tachi threat agents | OPEN | 2026-08-11 |
-| #365 | defect(test_backward_compatibility): 6 pre-existing byte-identity reds — measured typst font-subset tag divergence + untested self-perturbing PNG-input candidate | OPEN | 2026-11-21 |

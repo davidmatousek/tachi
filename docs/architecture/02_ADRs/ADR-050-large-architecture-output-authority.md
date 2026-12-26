@@ -1,6 +1,6 @@
 # ADR-050: Output Authority at Scale: Rendered Files, Batched Dispatch and Stable Alert Identity
 
-**Status**: Accepted. PR 1 (Tracks S and R) merged as `d03ee9a` (#423, 2026-11-24) and released in v4.48.5; PR 2 (Track O, with revisions 3 and 4) merged as `491b291b` (#425, 2026-12-21) and released in v4.48.6. Amended 2026-12-22 by Feature 488, PR 1 (D2, D3, D5, D9 and D10; Accepted). Amended 2026-12-23 by Feature 488, PR 2 (D1, D2, D3, D4, D6, D11, D12, D13 and D15; Accepted). Feature 488's amendments: PR 1 merged as `dd9b0df4` (#489, 2026-12-22) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500, 2026-12-26), release PR #501 (v4.48.9)
+**Status**: Accepted. PR 1 (Tracks S and R) merged as `d03ee9a` (#423, 2026-11-24) and released in v4.48.5; PR 2 (Track O, with revisions 3 and 4) merged as `491b291b` (#425, 2026-12-21) and released in v4.48.6. Amended 2026-12-22 by Feature 488, PR 1 (D2, D3, D5, D9 and D10; Accepted). Amended 2026-12-23 by Feature 488, PR 2 (D1, D2, D3, D4, D6, D11, D12, D13 and D15; Accepted). Feature 488's amendments: PR 1 merged as `dd9b0df4` (#489, 2026-12-22) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500, 2026-12-26) and released in v4.48.9 (#501)
 **Date**: 2026-11-22
 **Deciders**: Architect (owner), Product Manager, Team-Lead
 **Feature**: [374-large-architecture-pipeline-resilience](../../../specs/374-large-architecture-pipeline-resilience/spec.md) (PRD-374 §13, items 1–16; spec plan input P-1)

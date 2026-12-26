@@ -4148,7 +4148,7 @@ No new dependency. PyYAML stays optional and test-only, and `pytest-cov`, alread
 
 ### Feature 488: scoring-delta-rules
 
-**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md) · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings.
+**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026, ADR-031 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), and a note on ADR-047 · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings. **Status**: delivered 2026-12-26, 99 of 99 tasks. PR 1 merged as `dd9b0df4` (#489) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500), v4.48.9 (#501). Known limits: SC-4(b) is not claimed; the ID map can file a NEW finding under a carried ID (#502); the wave watch, which also bounds the pass, did not start in the live run (#503).
 
 #### Tech Stack
 

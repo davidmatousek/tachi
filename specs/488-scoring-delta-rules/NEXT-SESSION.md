@@ -1,16 +1,13 @@
-# Session continuation: Feature 488, from W5′ to delivery
+# Session continuation: Feature 488, from delivery to document
 
-**Generated:** 2026-12-26, at the close of W5′ (T081 to T084).
-**State:** all 98 tasks are done. PR 2 (#500) is squash-merged as `b9769ec5`, and #488 is closed. Release PR #501 (`chore(main): release 4.48.9`) is open. PR 1 was merged as `dd9b0df4` and released in v4.48.8.
-**This docs commit** is on branch `488-deliver-docs`, in the worktree `~/.tachi/wt/488-deliver`, on `b9769ec5`. It is not pushed. It holds T082's ADR statuses, `release-notes-pr2.md` and the W5′ records. It is the deliver-stage docs commit: `/aod.deliver` adds its closure to this branch and lands it on `main` after H10.
+**Generated:** 2026-12-26, at the close of W5′ (T081 to T084); updated at `/aod.deliver 488` the same day.
+**State:** delivered. PR 1 (#489) merged as `dd9b0df4`, released in v4.48.8. PR 2 (#500) merged as `b9769ec5`, released in v4.48.9 (#501 → `f1b8c414`, whose release page carries `release-notes-pr2.md` in full). CI passed on `b9769ec5`, all five workflows. #488 is closed at `stage:done`.
+**The closure** (DoD block, `delivery.md`, KB Entry 29, the doc updates and the regenerated init baseline) landed on `main` with T082's ADR statuses and the W5′ records, from branch `488-deliver-docs` in `~/.tachi/wt/488-deliver`.
 
-## Next Actions (deliver)
+## Next Actions
 
-1. **H10:** `main` equals `origin/main` by a full-tree diff, and `488-deliver-docs` is current with `origin/main`. Rebase it if `main` moved (#501's merge moves it).
-2. **CI on `b9769ec5`:** all five workflows passed (install fidelity on a re-run of one timed-out job).
-3. **Release #501** is for the maintainer to merge. Confirm that v4.48.9 is published, and that its notes agree with `release-notes-pr2.md`.
-4. **`/aod.deliver 488`** on this branch: DoD, the retrospective, a KB entry, #488's stage to done, and the closure. CLAUDE.md's Recent Changes stays a one-line pointer.
-5. **Then `/aod.document 488`.**
+1. **`/aod.document 488`.**
+2. **Clean-up** (below): David runs the commands.
 
 ## What delivery needs to know
 
