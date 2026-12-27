@@ -1,6 +1,6 @@
 # PRD Index
 
-**Last Updated**: 2026-12-27 (PRD-502 No New Finding Is Filed Under an Old One APPROVED, v1.2: MEDIUM, one `fix(502)` patch PR, folds in #475 by withdrawing the similarity step, leaves out #503. The matching rule itself is the fault, so the PRD departs from #502's second acceptance criterion; the maintainer still has to confirm M-1 to M-4. The merge waits for the repeats follow-up, NG-2.)
+**Last Updated**: 2026-12-27 (PRD-502 No New Finding Is Filed Under an Old One APPROVED, v1.3: MEDIUM, one `fix(502)` patch PR, folds in #475 by withdrawing the similarity step, leaves out #503. The matching rule itself is the fault, so the PRD departs from #502's second acceptance criterion; the maintainer confirmed M-1 to M-4. The merge waits for the repeats follow-up, #511.)
 **Legend**: ✓=APPROVED, ⚠=APPROVED_WITH_CONCERNS, 🔄=CHANGES_REQUESTED, ⛔=BLOCKED, ⚠⚡=OVERRIDDEN
 
 

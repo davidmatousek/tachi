@@ -4,14 +4,14 @@ prd:
   topic: baseline-match-by-code
   created: 2026-12-27
   status: Approved
-  approved: 2026-12-27   # v1.2; all three Triad roles APPROVED_WITH_CONCERNS. M-1 to M-4 await the maintainer
+  approved: 2026-12-27   # all three Triad roles APPROVED_WITH_CONCERNS; the maintainer confirmed M-1 to M-4 the same day
   type: feature
 triad:
   pm_signoff:
     agent: product-manager
     date: 2026-12-27
     status: APPROVED_WITH_CONCERNS
-    notes: "Three rounds and one confirmation. Severity MEDIUM: the wrong matches reproduce, and no threat was missing from a report. M-1 to M-4 endorsed; the maintainer hasn't confirmed them yet. The merge and the release wait for NG-2's follow-up, and both come before a clean re-run that uses a baseline. #475 closes by withdrawal, #503 is out."
+    notes: "Three rounds and one confirmation. Severity MEDIUM: the wrong matches reproduce, and no threat was missing from a report. M-1 to M-4 endorsed; the maintainer confirmed them on 2026-12-27, after this sign-off. The merge and the release wait for NG-2's follow-up, and both come before a clean re-run that uses a baseline. #475 closes by withdrawal, #503 is out."
   architect_signoff:
     agent: architect
     date: 2026-12-27
@@ -28,13 +28,13 @@ source:
 bundle:
   lead: 502
   members: [475]
-  coordinate: [503, 469, 364, 396]
-  release: "one fix(502) patch PR; merges and releases together with NG-2's repeats follow-up (M-3, OQ-6)"
+  coordinate: [511, 503, 469, 364, 396]
+  release: "one fix(502) patch PR; merges and releases together with #511, NG-2's repeats follow-up (M-3, OQ-6)"
 ---
 
 # PRD-502 — No New Finding Is Filed Under an Old One
 
-**Status**: Approved by the Triad (v1.2, 2026-12-27), each role with concerns that this version folds in. The maintainer still has to confirm M-1 to M-4. Lead issue: [#502](https://github.com/davidmatousek/tachi/issues/502). Folds in [#475](https://github.com/davidmatousek/tachi/issues/475). One `fix(502):` patch PR.
+**Status**: Approved (v1.3, 2026-12-27). The PM, the Architect and the Team-Lead each approved it with concerns, which are folded in, and the maintainer confirmed M-1 to M-4. Lead issue: [#502](https://github.com/davidmatousek/tachi/issues/502). Folds in [#475](https://github.com/davidmatousek/tachi/issues/475). One `fix(502):` patch PR.
 
 > Pointers are to `main` at `3fb2b1b6` (v4.48.9). The evidence is in [`reproduction.md`](../../../specs/502-baseline-match-by-code/test-results/reproduction.md). v1.1 folds in the PM, Architect and Team-Lead reviews of v1.0, and corrects v1.0's claim that threats were missing from the reports. v1.2 folds in their second reviews.
 
@@ -100,9 +100,9 @@ No threshold separates a repeat from a new threat. A high score isn't proof eith
 
 **Every finding that an agent returns is reported as its own row, under its own ID.** None is filed under a finding from the last run, and none is merged into another. Shipped code refuses a run's ID map that does either, while the text can still be recovered.
 
-### Points for the maintainer to confirm
+### Points confirmed by the maintainer (2026-12-27)
 
-The maintainer opened this work with the scope "code (not the model) decides the match: an identical location key or similarity above 0.80, otherwise NEW, with a test", and asked define to settle it with the PM and the Architect and to record the result. **This PRD departs from both halves of that rule, because the evidence contradicts them.** Code still decides, and a finding that matches nothing is still NEW. The PM and the Architect both rule for the column "Written here". The maintainer hasn't confirmed these points yet, and can overrule any of them by its ID.
+The maintainer opened this work with the scope "code (not the model) decides the match: an identical location key or similarity above 0.80, otherwise NEW, with a test", and asked define to settle it with the PM and the Architect and to record the result. **This PRD departs from both halves of that rule, because the evidence contradicts them.** Code still decides, and a finding that matches nothing is still NEW. The PM and the Architect both ruled for the column "Written here", and the maintainer confirmed all four points on 2026-12-27. The alternatives are kept as a record.
 
 | ID | Written here | What users see | Alternative |
 |---|---|---|---|
@@ -186,7 +186,7 @@ The maintainer opened this work with the scope "code (not the model) decides the
 
 **Out:**
 - **NG-1. #503, the wave watch.** It stays a separate patch. Its acceptance needs a timed live run on a large architecture, and it arms a deadline that has never fired live, which could turn a slow run into a failed one. It shares no script with #502. The reproduction adds evidence to it: the Phase 2 watch was refused in every run, on Claude Code 2.1.358.
-- **NG-2. Linking repeats.** A follow-up issue is filed when the maintainer answers M-3, whatever the answer, because every option there relies on it. The answer sets its order. Its likely direction is an agent that proposes "may repeat S-2" links after the join. The links are shown and never remove a finding. Its acceptance needs at least:
+- **NG-2. Linking repeats.** Filed as [#511](https://github.com/davidmatousek/tachi/issues/511). It merges back to back with this patch (M-3). Its likely direction is an agent that proposes "may repeat S-2" links after the join. The links are shown and never remove a finding. Its acceptance needs at least:
   1. the links measured against the judged pairs of B1, B2 and C, with missed repeats and wrong links both published, and targets set before the measurement;
   2. the Delta Summary splits the NEW count into findings with a link and without one;
   3. no finding, status or rating changes because of a link.
@@ -218,7 +218,7 @@ The maintainer opened this work with the scope "code (not the model) decides the
 | W4 | One fix wave and re-run | 0.20 |
 | W5 | Release notes, then the merge, release and closure once NG-2 is ready | 0.20 |
 
-M-1 to M-4 are confirmed before the first build wave starts. If it runs long, FR-9's note goes first, and nothing else of any size can go. FR-1 to FR-6 are never cut. The trip-wires are in the [feasibility check](../../../specs/502-baseline-match-by-code/feasibility-check.md).
+M-1 to M-4 were confirmed on 2026-12-27, before the first build wave. If it runs long, FR-9's note goes first, and nothing else of any size can go. FR-1 to FR-6 are never cut. The trip-wires are in the [feasibility check](../../../specs/502-baseline-match-by-code/feasibility-check.md).
 
 ## 9. Risks
 
@@ -240,7 +240,7 @@ M-1 to M-4 are confirmed before the first build wave starts. If it runs long, FR
 | OQ-3 | Where does the check run? | On the map, before the join. Putting every finding's text on disk earlier would cost the orchestrator 60,000 to 80,000 tokens on a large system, to reach the same result (Architect) |
 | OQ-4 | Fold in #475? | Yes, closed by withdrawing the step |
 | OQ-5 | Fold in #503? | No |
-| OQ-6 | Must the repeats follow-up (NG-2) ship before the clean re-run? | Yes, if that run uses a baseline: as a separate PR, and the two are merged and released together (PM). A run without a baseline can't hit the fault, and waits for neither. This patch is built, reviewed and live-tested without waiting, and its PR then stays ready and unmerged. The README's install takes `main`, so a merge would reach users before the release. When the follow-up is ready, this patch merges, the follow-up merges next, and one release holds both. The follow-up's measurement (NG-2) starts beside this patch's build. If it misses its measure, its estimate exceeds 3 eng-days, or 7 calendar days pass after this PR is ready, the maintainer decides whether to merge this patch alone and whether the re-run goes ahead |
+| OQ-6 | Must the repeats follow-up (NG-2) ship before the clean re-run? | Yes, if that run uses a baseline: as a separate PR, and the two are merged and released together (PM). A run without a baseline can't hit the fault, and waits for neither. The clean re-run is planned without one. This patch is built, reviewed and live-tested without waiting, and its PR then stays ready and unmerged. The README's install takes `main`, so a merge would reach users before the release. When the follow-up is ready, this patch merges, the follow-up merges next, and one release holds both. The follow-up's measurement (NG-2) starts beside this patch's build. If it misses its measure, its estimate exceeds 3 eng-days, or 7 calendar days pass after this PR is ready, the maintainer decides whether to merge this patch alone and whether the re-run goes ahead |
 
 ## 11. Definition of Done
 
@@ -248,7 +248,7 @@ M-1 to M-4 are confirmed before the first build wave starts. If it runs long, FR
 - Four live runs on the release candidate: the reproduction's input, a second generation, a forced repair, and a run without a baseline, which finishes with no repair. Each records its Claude Code version.
 - A fix to a shipped file after a live run repeats the runs that it affects, with at most two attempts for each. One fix wave is in the estimate.
 - The ADR amendments are accepted, and the release notes meet FR-13.
-- #502's second acceptance criterion is replaced on the issue with M-1 and M-2, with a link to this PRD, before the issue is closed. #475 is closed, #503 has the new evidence, and the follow-ups for NG-2 and NG-3 are filed.
+- #502's second acceptance criterion is replaced on the issue with M-1 and M-2, with a link to this PRD, before the issue is closed. #475 is closed, #503 has the new evidence, and NG-3's follow-up is filed (NG-2's is #511).
 - This patch and NG-2's follow-up merge back to back and share one release, unless the maintainer decides otherwise (M-3, OQ-6). Before the first merge, the two branches are tested together, and any live run of this patch that exercised a file the follow-up changes is repeated on the combined branch.
 
 ## 12. References
@@ -264,3 +264,4 @@ M-1 to M-4 are confirmed before the first build wave starts. If it runs long, FR
 | v1.0 | 2026-12-27 | First draft |
 | v1.1 | 2026-12-27 | Folds in the three reviews. Corrects the harm: no threat was missing from a report, so the severity is MEDIUM. Corrects the counts and adds two runs on a changed architecture (D1, D2). The release waits for NG-2 (M-3). Refuses every merge (M-4), withdraws the similarity step (M-2), and corrects the printed definition of NEW (FR-8) |
 | v1.2 | 2026-12-27 | Folds in the second reviews: a repair for each kind of map problem (FR-5), the merge waits as well as the release (M-3, OQ-6), and the 25 is a lower bound |
+| v1.3 | 2026-12-27 | Records the maintainer's confirmation of M-1 to M-4. NG-2 is filed as #511. The clean re-run is planned without a baseline, so it waits for neither PR |
