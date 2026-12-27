@@ -9,6 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Feature 488 — Scoring and Delta Rules (#488) — fix(488)
+
+Makes scoring and detection follow written rules that shipped code applies, instead of rules the
+model restates on each run. Shipped in two releases: PR 1 (#489, v4.48.8) for
+`/tachi.risk-score`, and PR 2 (#500, v4.48.9) for `/tachi.threat-model`. Covers #397's N9, N10,
+N11, N13's bound and N17 (b) and (c), and #414.
+
+**Added**
+- One likelihood rubric for all 14 threat agents (`severity-bands-shared.md`); the risk level
+  comes from likelihood and impact through the 3×3 matrix alone. On a baseline run, a
+  calibration note compares the HIGH-likelihood share of new and carried findings once both
+  groups hold at least 30.
+- A re-assessment pass: carried findings that a change in the architecture file touches are
+  re-assessed by an agent and can come back UPDATED or RESOLVED (`tachi-stage.py`, up to 200
+  findings a run).
+- Code-assigned labels: MAESTRO layers and agentic patterns come from fixed rules
+  (`tachi_maestro_rules.py`); generated `AGP-` findings follow the architecture, up to three a run.
+- `/tachi.risk-score --rescore <IDs>` scores a kept finding again, and new flags record each
+  one-time correction and its cause (`corrected:…:rule-change`, `…:trust-or-flows-differ`,
+  `…:bound-removed`).
+
+**Fixed**
+- A CVSS score is its own vector's: the ±1.0 limit around the category default is removed.
+- A Trusted component that receives data straight from an Untrusted source is scored as
+  Semi-Trusted, with the reason; trust labels are read strictly.
+- A grouped finding no longer takes its score from a peer in another category.
+- The trust-exploitation and misinformation agents no longer rate a high-stakes use High or
+  Critical whatever the likelihood; high stakes set the impact instead.
+
+**Changed**: expect more findings rated HIGH likelihood. On tachi's agentic example the share
+rose from about 15–17% to 47–55% (#505 measures more inputs). Carried findings keep their
+ratings until re-assessed. The flags `unchecked:reachability:compound-trust-label` and
+`unchecked:cvss_base:bound-n17c` are retired; a baseline that holds them is still read.
+
+**Known limitations**: on a baseline run the model can file a new finding under a carried ID,
+so it isn't reported as NEW (#502; earlier releases too). The wave watch didn't start in the
+live test, so no deadline applied (#503). A line that is only reworded can still mark findings
+UPDATED (SC-4(b) not claimed, #504). The example reports lag until #364 regenerates them.
+
+**Upgrading**: keep your last run folder whole, update your tachi clone and re-run
+`install.sh`, use the standard trust labels, then make a new run with the last one as the
+baseline and check gates and due dates. Full notes are in the v4.48.8 and v4.48.9 releases.
+
+Closes #488.
+
 ### Feature 374 — Large-Architecture Pipeline Resilience (#374) — fix(374)
 
 Makes the threat-model, risk-scoring and compensating-controls stages finish on large
