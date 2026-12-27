@@ -42,7 +42,7 @@ Every ID is compared in its canonical form (`canonical_finding_id`). The functio
 - **The set that rule 4 expects** is the map's plain IDs, the carried IDs that aren't resolved, and `planned`.
 - **One mistake gives one problem where it can.** An entry gives at most one problem: `not-plain`, then `repeated-id`, then `carried-id`. An entry that rule 3 refuses adds nothing to the expected set, and its ID is never reported as `only-in-open`. A carried ID that should be open and isn't is still reported, because that is a second mistake. A `not-plain` entry adds nothing to the expected set. A repeated ID counts once in it.
 - **An extra list's entries aren't checked further,** and they add nothing to the expected set.
-- **Positions count from 1.** Dispatches are walked in ID order, so "the first finding keeps a repeated ID" means the first in that order.
+- **Positions count from 1.** Dispatches are walked in the numeric order of their IDs (`dsp-999` before `dsp-1000`), so "the first finding keeps a repeated ID" means the first in that order.
 - **Order of the list:** by dispatch, then position, then the problems without a dispatch in ID order.
 - **Safe to print.** Each value is an entry or an ID that matched the loader's closed pattern, a number, a length pair, or the loader's reason. The reason is made printable and cut at 120 characters, as `check-threat-model.py` does with it today (`_safe`).
 
@@ -67,7 +67,7 @@ Every ID is compared in its canonical form (`canonical_finding_id`). The functio
 ```
 
 - Every problem is listed. There is no cap: a run holds at most a few hundred findings.
-- Stderr is one line: `TACHI THREATS-MD: the ID map was refused (N problems). Repair it and plan again.` One problem reads `(1 problem)`. It isn't the failure banner, because the run goes on.
+- The refusal adds exactly one line to stderr: `TACHI THREATS-MD: the ID map was refused (N problems). Repair it and plan again.` One problem reads `(1 problem)`. Any warning that the planner already prints, such as an unusable baseline's, comes before it. It isn't the failure banner, because the run goes on.
 - No plan directory, no pointer and no batch input is written, and an earlier plan's files don't change.
 - A plan's own object has no `status` key, so the two can't be confused. The orchestrator tests the exit code before it looks for `plan_id`.
 
@@ -81,7 +81,7 @@ The orchestrator repairs from the findings that it still holds, and never by rea
 
 | `rule` | Repair |
 |---|---|
-| `not-plain`, `repeated-id`, `carried-id` | Give the finding its own next unused ID (below), and give it a row of its own under that ID. The first finding keeps a repeated ID. An ID in `planned` stays with the `AGP-` finding |
+| `not-plain`, `repeated-id`, `carried-id` | Give the finding its own next unused ID (below), and give it a row of its own under that ID. The first finding keeps a repeated ID. An ID in `planned` stays with the `AGP-` finding. A carried ID stays in `open` only when `reassess-check` didn't resolve it |
 | `missing-list` | Write that list from the agent's reply, one ID for each finding, and add each missing row |
 | `list-length` | Count the findings in the agent's reply. If the list is wrong, write it again, one ID for each finding. **If the record's `count` is wrong, never change the list to fit it.** A record can't be rewritten, so don't plan again: reply at once with the error below |
 | `extra-list` | If the dispatch's record is `superseded` or `unrecovered`, remove the list, and its findings' rows and `open` IDs. If the dispatch returned and you never wrote its record, write the record now and keep the list |
@@ -114,7 +114,7 @@ The orchestrator repairs from the findings that it still holds, and never by rea
 
 ## 5. The check after the join
 
-`check-threat-model.py` calls the same function with the reference set's open IDs as `opened`. Any problem is a `provenance` error, exit 4, in the place in the error order where the map's keys and lengths are checked today. The message is `the ID map breaks <rule>, <rule>` (each rule once, in section 2's order), then in brackets the dispatches of the problems that have one, and then the findings of the problems that have none, each list in today's form (a count, and the first 20). The hand-off's `finding_ids` holds the first 20 finding IDs that the problems name, canonical, without `=`, `~` or `>`, and in S-2 order. It is empty when only lists are wrong.
+`check-threat-model.py` calls the same function with the reference set's open IDs as `opened`. Any problem is a `provenance` error, exit 4, in the place in the error order where the map's keys and lengths are checked today. The message is `the ID map breaks <rule>, <rule>` (each rule once, in section 2's order), then in brackets the dispatches of the problems that have one, and then the findings of the problems that have none, each list in today's form (a count, and the first 20), joined as `(<n> involved: <dispatches>; <m> involved: <findings>)`, and a list with no entry is left out. The hand-off's `finding_ids` holds the first 20 finding IDs that the problems name, canonical, without `=`, `~` or `>`, and in S-2 order. It is empty when only lists are wrong.
 
 - A missing or invalid map stays an `envelope` error, exit 4, as today.
 - **A pinned file that can't be taken** stays ahead of the map's rules, as today, because rules 3 and 4 read it.
