@@ -276,7 +276,7 @@ Code writes Section 5, including the delta annotations, so neither the report ag
 
 ### Regenerated Trees
 
-When a tree was freshly generated, because the architecture changed or because Rule 3 reconciliation found the fresh version materially different from the baseline, code adds the following annotation immediately after the Mermaid block:
+When a tree was freshly generated, because the findings changed since the baseline (Rule 2) or because Rule 3 reconciliation found the fresh version materially different from the baseline, code adds the following annotation immediately after the Mermaid block:
 
 > _Context changed since baseline — attack tree regenerated._
 
@@ -315,4 +315,4 @@ flowchart TD
 
 Delta annotations do not affect ordering. Trees follow the merged manifest's order: Critical findings before High findings, alphabetical by finding ID within each severity tier. Carried-forward and regenerated trees are interleaved by severity and alphabetical order, not grouped by provenance.
 
-<!-- tachi-reference-check: 496bcf5a -->
+<!-- tachi-reference-check: 109f9279 -->

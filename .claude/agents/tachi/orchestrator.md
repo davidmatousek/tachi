@@ -801,7 +801,7 @@ On exit 3, stdout holds one JSON object, `{"status": "refused", "problems": [...
 
 | `rule` | Repair |
 |--------|--------|
-| `not-plain`, `repeated-id`, `carried-id` | Give the finding its own next unused ID (below), and give it a row of its own under that ID. The first finding keeps a repeated ID. An ID in `planned` (`agp.json`'s `new`) stays with the `AGP-` finding |
+| `not-plain`, `repeated-id`, `carried-id` | Give the finding its own next unused ID (below), and give it a row of its own under that ID. The first finding keeps a repeated ID. An ID in `planned` (`agp.json`'s `new`) stays with the `AGP-` finding. A carried ID stays in `open` only when `reassess-check` didn't resolve it. |
 | `missing-list` | Write that list from the agent's reply, one ID for each finding, and add each missing row |
 | `list-length` | Count the findings in the agent's reply. If the list is wrong, write it again, one ID for each finding. **If the record's `count` is wrong, never change the list to fit it.** A record can't be rewritten, so don't plan again: reply at once with the error below |
 | `extra-list` | If the dispatch's record is `superseded` or `unrecovered`, remove the list, and its findings' rows and `open` IDs. If the dispatch returned and you never wrote its record, write the record now and keep the list |

@@ -4750,8 +4750,14 @@ def test_a_list_is_never_changed_to_fit_a_wrong_count_and_that_run_fails_at_once
     assert len(errors) == 1 and errors[0][0] == "TACHI THREAT MODEL FAILED: check-failed", errors
 
 
+DETAIL_RULE = ("Pass those words only when they hold nothing but letters, digits, spaces, commas, colons and hyphens; "
+               "otherwise pass `--detail 'The ID map was refused'`.")
+
+
 def test_step_f_passes_the_refused_rules_on_with_detail():
     quoted = [line.strip()[2:] for line in text_of(IDMAP_CONTRACT).splitlines() if line.strip().startswith("> When the orchestrator's error says")]
     assert len(quoted) == 1
     step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step F:", THREAT_MODEL_COMMAND)
     assert "add `--detail` with the agent type that Step 2 read from the error. %s" % quoted[0] in step
+    # The words are an agent's and go into a shell command, so only a closed set of characters passes.
+    assert DETAIL_RULE in step and step.index(DETAIL_RULE) > step.index(quoted[0][:60])

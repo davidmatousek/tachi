@@ -577,7 +577,6 @@ ATTACK_TREES = "the attack trees' own similarity rule, which compares two trees 
 FORBIDS = "the text forbids the three forms, or the code refuses them"
 GROUPS = "a correlation group: its counts, or how it is formed; no finding is removed (S-2)"
 FIELDS = "it joins fields onto a finding, not one finding into another"
-NEVER_FORMS = r"\b(no|never|not|isn't|plain|refus\w*)\b"
 
 # One pattern for each thing that FR-2 names. Each is matched without regard to case, one line at a time.
 OLD_MATCH = {
@@ -602,7 +601,8 @@ OLD_MATCH = {
 # Numbering from 1 is refused only where the line gives no baseline case.
 BASELINE_CASE = re.compile(r"baseline|high-water", re.IGNORECASE)
 
-# (patterns, file glob, what the excused line holds, why). A line that matches a pattern is excused only when all of the first three fit.
+# (patterns, file glob, what the excused line holds, why). A line that matches a pattern is excused only when all of the first three fit;
+# for the forms, only the matching phrase is excused.
 EXCEPTIONS = (
     ("similarity", ".claude/skills/tachi-threat-reporting/references/*.md", r"tree|rule 3", ATTACK_TREES),
     ("similarity", ".claude/agents/tachi/attack-tree-delta.md", r"attack-tree", ATTACK_TREES),
@@ -623,11 +623,14 @@ EXCEPTIONS = (
     ("merge", "scripts/extract-report-data.py", r"this merge|merge applies", FIELDS),
     ("merge", "templates/tachi/security-report/coverage-attestation.typ", r"merge applies", FIELDS),
     ("merge", ".claude/skills/tachi-output-integrity/references/detection-patterns.md", r"pre/post merge", "a git merge"),
-    ("forms", "scripts/tachi_parts.py", r'_DISPOSITION|in "=~>"|rule 1|' + NEVER_FORMS, "the loader reads the three forms so that rule 1 refuses them"),
-    ("forms", "scripts/tachi-stage.py", NEVER_FORMS, FORBIDS),
-    ("forms", "scripts/check-threat-model.py", NEVER_FORMS, FORBIDS),
-    ("forms", ".claude/agents/tachi/orchestrator.md", NEVER_FORMS, FORBIDS),
-    ("forms", ".claude/skills/tachi-shared/references/dispatch-record-brief-shared.md", NEVER_FORMS, FORBIDS),
+    # For the forms, the pattern is the excused phrase itself: it is cut out, and the rest of the line is still searched.
+    ("forms", "scripts/tachi_parts.py", r'_DISPOSITION = re\.compile\(r"\[=~>\]', "the loader's pattern reads the three forms"),
+    ("forms", "scripts/tachi_parts.py", r"still reads an entry led by ``=``, ``~`` or ``>``, so that", FORBIDS),
+    ("forms", "scripts/tachi_parts.py", r'if entry\[0\] in "=~>":', "rule 1 refuses them"),
+    ("forms", "scripts/check-threat-model.py", r"An entry led by ``=``, ``~`` or ``>`` is not a plain ID", FORBIDS),
+    ("forms", "scripts/check-threat-model.py", r'value\[0\] not in "=~>"|lstrip\("=~>"\)', "the code leaves a refused entry out, or names its ID"),
+    ("forms", ".claude/agents/tachi/orchestrator.md", r"with no `=`, `~` or `>` and no other text|A repair never uses `=`, `~` or `>`", FORBIDS),
+    ("forms", DISPATCH_RECORD_BRIEF, r"with no `=`, `~` or `>` and no other text", FORBIDS),
     ("numbering", ".claude/skills/tachi-shared/references/finding-format-shared.md", r"per invocation", "an agent's own numbering"),
     ("numbering", ".claude/skills/tachi-orchestration/references/dispatch-rules.md", r"CG-1", "correlation groups, not findings"),
     ("new-absent", "scripts/tachi_scoring_rules.py", r"filled silently", "a kept input that the baseline lacks, not a NEW finding"),
@@ -661,8 +664,13 @@ def old_match_lines(kind: str, path: str, text: str) -> list:
     for number, line in enumerate(text.split("\n"), 1):
         heading = ENTRY_HEADING.match(line)
         entry = int(heading.group(1)) if heading else entry
+        if kind == "forms":
+            for excuse in excuses:
+                line = excuse.sub("", line)
         match = pattern.search(line)
-        if not match or (path == SYSTEM_DESIGN and kind in DATED_ENTRIES.get(entry, ())) or any(excuse.search(line) for excuse in excuses):
+        if not match or (path == SYSTEM_DESIGN and kind in DATED_ENTRIES.get(entry, ())):
+            continue
+        if kind != "forms" and any(excuse.search(line) for excuse in excuses):
             continue
         if kind == "numbering" and BASELINE_CASE.search(line):
             continue
@@ -685,6 +693,10 @@ OLD_WORDING = (
     ("merge", "2. **Merge and deduplicate** Phase 2 discoveries"), ("forms", "| `>T-4` | merged into the surviving `T-4` |"),
     ("forms", '    "dsp-001": ["S-1", "=S-2"],'), ("numbering", "assign sequential IDs (`{PREFIX}-{N}`, starting at 1)"),
     ("new-absent", "discovers genuinely new threats in isolation"), ("new-absent", "NEW: matches no finding carried from the baseline."),
+    # A "no" or "not" elsewhere on the line excuses no form, and neither does an allowed sentence beside it.
+    ("forms", "A finding that is not a row of its own is written `~S-2` in the map."),
+    ("forms", "A repair never uses `=`, `~` or `>`, and never leaves a finding out. Write `=S-2` for a repeat."),
+    ("forms", "An entry is no plain ID when it is led by ``>``."),
 )
 ALLOWED_WORDING = (
     ("forms", "A repair never uses `=`, `~` or `>`, and never leaves a finding out."),

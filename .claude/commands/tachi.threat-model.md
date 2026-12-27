@@ -446,7 +446,7 @@ python3 scripts/tachi-stage.py fail --stage report --out '{output_dir}' --plan {
 python3 scripts/tachi-stage.py fail --stage threat-model --out '{output_dir}' --plan {plan_id} --plan-digest {plan_digest} --reason {reason}
 ```
 
-   - `{reason}` is the one the step named: `agent-not-spawned`, `unrecoverable-batch`, `check-failed` or `render-failed`. For `agent-not-spawned`, add `--detail` with the agent type that Step 2 read from the error. When the orchestrator's error says that the ID map was refused, add `--detail` with the words after `exit 3.` on its `Script:` line, in single quotes, such as `--detail 'The ID map was refused three times: not-plain 2, carried-id 1'`.
+   - `{reason}` is the one the step named: `agent-not-spawned`, `unrecoverable-batch`, `check-failed` or `render-failed`. For `agent-not-spawned`, add `--detail` with the agent type that Step 2 read from the error. When the orchestrator's error says that the ID map was refused, add `--detail` with the words after `exit 3.` on its `Script:` line, in single quotes, such as `--detail 'The ID map was refused three times: not-plain 2, carried-id 1'`. Pass those words only when they hold nothing but letters, digits, spaces, commas, colons and hyphens; otherwise pass `--detail 'The ID map was refused'`.
    - It records the failure, moves any output this run changed into the plan's `failed/` directory, and puts the earlier run's outputs back, so the output directory never holds a failed file under a canonical name.
    - Only this call's exit 2 means stop with the error. Neither `fail` runs a second time.
 
