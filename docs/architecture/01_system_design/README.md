@@ -1646,11 +1646,11 @@ AI subtype detection takes precedence over standard type when keywords match.
 **Purpose**: Transform the stateless OWASP pipeline into a baseline-aware pipeline with finding stability, delta annotations, and coverage assurance.
 
 New/modified phases:
-- **Phase 0 (new)**: Baseline Detection -- detect baseline from `--baseline` flag or auto-detect existing `threats.md` in output directory. Parse finding registry with fingerprint extraction. Graceful degradation to stateless mode on invalid baseline.
+- **Phase 0 (new)**: Baseline Detection -- detect baseline from `--baseline` flag or auto-detect existing `threats.md` in output directory. Parse the finding registry. Graceful degradation to stateless mode on invalid baseline.
 - **Phase 1 (modified)**: Carry-Forward -- verify each baseline finding against current architecture, classify as UNCHANGED/UPDATED/RESOLVED. Build coverage summary (component -> covered categories).
 - **Phase 2 (modified)**: Isolated Discovery -- spawn discovery context with architecture + coverage summary only (no full finding text, preventing anchoring bias). Discover uncovered component-category pairs.
-- **Phase 3 (new)**: Merge + Dedup -- match Phase 2 findings against baseline by (component, threat_category, primaryLocationLineHash). Duplicate findings discarded (baseline version wins). New findings assigned sequential IDs continuing from highest existing per category.
-- **Phase 4 (new)**: Coverage Gate -- load `schemas/coverage-checklists.yaml`, check merged findings against required categories per component type. Flag gaps as warnings, trigger targeted re-analysis for missing categories (single pass, no retry loop).
+- **Phase 3 (new)**: Numbering -- every Phase 2 finding is a row of its own, NEW, with a sequential ID above the baseline's high-water mark for its prefix. The comparison with baseline findings that this entry first described was withdrawn by Feature 502.
+- **Phase 4 (new)**: Coverage Gate -- load `schemas/coverage-checklists.yaml`, check the findings against required categories per component type. Flag gaps as warnings, trigger targeted re-analysis for missing categories (single pass, no retry loop).
 
 ### Component 4: Risk Scorer Agent Enhancement
 
@@ -1684,7 +1684,7 @@ Carry-forward rules:
 
 | Skill | Updates | New Reference |
 |-------|---------|---------------|
-| `tachi-orchestration` | Baseline detection rules, finding registry format, coverage gate specification in SKILL.md | `references/baseline-correlation.md` -- file detection priority, finding registry extraction, fingerprint computation, matching algorithm with tie-breaking, delta classification rules, sequential ID assignment, baseline metadata extraction |
+| `tachi-orchestration` | Baseline detection rules, finding registry format, coverage gate specification in SKILL.md | `references/baseline-correlation.md` -- file detection priority, finding registry extraction, carried finding identity, delta classification rules, sequential ID assignment, baseline metadata extraction |
 | `tachi-risk-scoring` | Score inheritance rules, category-default flag (no bound, Feature 488), score_source field derivation | None (rules added to SKILL.md) |
 | `tachi-control-analysis` | Carry-forward rules, incremental re-scan specification, rescan_scope derivation | None (rules added to SKILL.md) |
 
@@ -1712,7 +1712,7 @@ flowchart TD
     B -->|Yes| D[Phase 0: Baseline Detection]
     
     D --> D1[Parse baseline threats.md]
-    D1 --> D2[Extract finding registry<br>with fingerprints]
+    D1 --> D2[Extract finding registry]
     
     D2 --> E[Phase 1: Carry-Forward]
     E --> E1[Verify each finding<br>against current architecture]
@@ -1723,13 +1723,9 @@ flowchart TD
     F --> F1[Architecture + coverage<br>summary ONLY]
     F1 --> F2[Discover uncovered<br>component-category pairs]
     
-    F2 --> G[Phase 3: Merge + Dedup]
-    G --> G1[Match by fingerprint]
-    G1 --> G2{Duplicate?}
-    G2 -->|Yes| G3[Discard — baseline wins]
-    G2 -->|No| G4[Assign sequential ID<br>Mark as NEW]
-    G3 --> G5[Merged Finding Set]
-    G4 --> G5
+    F2 --> G[Phase 3: Numbering]
+    G --> G4[Assign sequential ID<br>above the high-water mark<br>Mark as NEW]
+    G4 --> G5[Finding Set]
     E2 --> G5
     
     G5 --> H[Phase 4: Coverage Gate]
@@ -1753,7 +1749,7 @@ flowchart TD
 | Technology | Purpose |
 |-----------|---------|
 | Markdown + YAML | Agent definitions, skill domain knowledge, schema contracts, output templates -- no compiled code |
-| SARIF 2.1.0 `partialFingerprints` | Cross-run finding correlation via deterministic SHA-256 fingerprints |
+| SARIF 2.1.0 `partialFingerprints` | Identity of a carried finding and its alert across runs, by deterministic SHA-256 fingerprints |
 | YAML schema (`coverage-checklists.yaml`) | Static coverage gate configuration -- required categories per component type |
 
 ---
@@ -4077,7 +4073,7 @@ PR 2 moves `/tachi.threat-model`'s whole files to shipped code. The orchestrator
 |---|---|---|---|
 | `scripts/join-threats-md.py` | entry, new | O | Joins the `threats-md` parts into `threats.md` around the section manifest (`.tachi-build/sections.json`): it writes every heading, fixed table and note, re-validates each part against its batch input, stages, reads back and moves the file into place, and writes the stage record (D3, D4, D6 item O-β, D15) |
 | Carried rows by reference (C-1) | contract and code, new | O | An UNCHANGED row of the eight category tables or Section 7 may name its baseline row instead of restating it. `plan --stage threats-md` pins the baseline `threats.md` and its digest, `reconcile` rejects a reference with no usable row or a full-form row that differs from it, and the joiner copies the carried cells exactly and stamps the baseline's digest. Section 4c keeps the full form (D1, D6 item O-β; rev. 4, S1P-A147) |
-| `tachi-stage.py baseline-index` | entry mode, new | O | Read-only: one JSON line per baseline finding (ID, table, component, likelihood, impact, risk level, layer, OWASP reference, pattern, location key) and no threat or mitigation text. Phases 0, 1a and 3 read the registry from it; a non-zero exit means a stateless run (D6 item O-β; rev. 4) |
+| `tachi-stage.py baseline-index` | entry mode, new | O | Read-only: one JSON line per baseline finding (ID, table, component, likelihood, impact, risk level, layer, OWASP reference, pattern) and no threat or mitigation text. Phases 0, 1a and 3 read the registry from it; a non-zero exit means a stateless run (D6 item O-β; rev. 4) |
 | `tachi-stage.py`'s PR 2 modes | entry, extended | O | The run-level `threat-model` plan (Step 1.5); the `threats-md`, `trees` and `report` batch stages in `plan` and `reconcile`; `close`, which folds in the checks' hand-off files, runs the declared-paths check and writes the run's record; `id-mark`, the ID high-water mark, so an ID is never reissued; and `fail`'s PR 2 fold (D4, D6, D11, RR3) |
 | The run-level `fail` sweep | entry behavior, new | O | `fail --stage threat-model` first closes each of `threats-md`, `trees` and `report` that has a plan and no record, with the run's reason and the plan's own counts, so a lost orchestrator context leaves no stage open; no output is written and the baseline is untouched (D6, RR3; rev. 4, S1P-A150) |
 | `tachi-stage.py watch` | entry mode, new | O | Waits until every dispatch of a Phase 2 wave has its record, or `WATCH_SECONDS` (5,400) passes, then exits 3 so the orchestrator writes a `timed_out` record for each missing one. It writes nothing. Phase 2 is the one bounded stage (D4 row 3, D6 item O-α; T156, T160) |
@@ -4148,7 +4144,7 @@ No new dependency. PyYAML stays optional and test-only, and `pytest-cov`, alread
 
 ### Feature 488: scoring-delta-rules
 
-**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026, ADR-031 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), and a note on ADR-047 · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings. **Status**: delivered 2026-12-26, 99 of 99 tasks. PR 1 merged as `dd9b0df4` (#489) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500), v4.48.9 (#501). Known limits: SC-4(b) is not claimed; the ID map can file a NEW finding under a carried ID (#502); the wave watch, which also bounds the pass, did not start in the live run (#503).
+**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026, ADR-031 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), and a note on ADR-047 · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings. **Status**: delivered 2026-12-26, 99 of 99 tasks. PR 1 merged as `dd9b0df4` (#489) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500), v4.48.9 (#501). Known limits: SC-4(b) is not claimed; the ID map could put a NEW finding under a carried ID (#502, fixed by Feature 502); the wave watch, which also bounds the pass, did not start in the live run (#503).
 
 #### Tech Stack
 

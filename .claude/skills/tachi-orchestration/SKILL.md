@@ -63,7 +63,7 @@ It prints one compact JSON line per baseline finding, in the form below, and no 
 
 ```yaml
 registry_entry:
-  finding_id: "S-3"             # Finding ID (primary correlation key)
+  finding_id: "S-3"             # Finding ID, which identifies a carried finding
   table: "spoofing"             # The category table the row is in
   component: "API Gateway"      # Target component
   likelihood: "HIGH"            # Assessed likelihood
@@ -72,66 +72,13 @@ registry_entry:
   maestro_layer: "L3"           # MAESTRO layer
   owasp_reference: null         # AI tables only
   pattern: null                 # Section 7's agentic pattern, when present
-  location_key: "a1b2c3d4e5f6a1b2" # SHA-256(ruleId|component_name) truncated to 16 hex
 ```
 
-The registry's `finding_id` is the `findingId/v1` key, and `location_key` is the validation signal that the next section calls `primaryLocationLineHash`.
+The registry's `finding_id` is the `findingId/v1` key.
 
-### Fingerprint Correlation Algorithm
+### Carried Finding Identity
 
-Finding correlation across runs uses a two-tier matching strategy:
-
-**Primary key**: `partialFingerprints.findingId/v1` — the stable finding ID (e.g., "S-3"). This is the authoritative correlation mechanism. Two findings with the same `findingId/v1` are the same finding across runs.
-
-**Validation signal**: `partialFingerprints.primaryLocationLineHash` — SHA-256 hash of `ruleId|component_name` truncated to 16 hex characters. This confirms the match is correct but does **not** discriminate between findings. It is a secondary signal, not a primary key.
-
-**Matching rules**:
-1. Match findings by `findingId/v1` first (exact string match).
-2. If `findingId/v1` matches, check `primaryLocationLineHash`:
-   - If both match: high-confidence correlation → `UNCHANGED` or `UPDATED`.
-   - If `findingId/v1` matches but `primaryLocationLineHash` differs: flag for review but still correlate (component may have been renamed).
-3. Baseline findings with no matching current finding: candidates for `RESOLVED`.
-4. Current findings with no matching baseline finding: candidates for `NEW`.
-
-**Tie-breaking**: When multiple current findings could match a single baseline finding (e.g., after component rename), prefer the match with:
-1. Exact `primaryLocationLineHash` match (highest confidence).
-2. Same component name (next highest).
-3. Highest description similarity (lowest confidence — use only as tiebreaker).
-
-### Deterministic Similarity Algorithm
-
-Phase 3a merge/dedup uses normalized Levenshtein distance on preprocessed description tokens to determine whether a Phase 2 discovery duplicates a carry-forward finding. This algorithm is deterministic — identical inputs always produce identical similarity scores.
-
-#### Preprocessing Pipeline
-
-1. **Lowercase**: Convert the entire description string to lowercase.
-2. **Remove stopwords**: Remove the following English stopwords: `a`, `an`, `the`, `is`, `are`, `was`, `were`, `be`, `been`, `by`, `for`, `of`, `to`, `in`, `on`, `at`, `with`, `from`, `that`, `this`, `which`, `through`, `via`.
-3. **Tokenize**: Split on whitespace and punctuation (`,`, `.`, `;`, `:`, `(`, `)`, `-`, `/`). Discard empty tokens.
-4. **Sort tokens**: Sort the token list alphabetically. This ensures word order does not affect similarity (a reworded description with the same vocabulary produces the same token set).
-
-#### Similarity Computation
-
-Given two preprocessed, sorted token lists `A` and `B`:
-
-1. Join each token list into a single space-separated string: `str_A = join(A, " ")`, `str_B = join(B, " ")`.
-2. Compute Levenshtein edit distance: `dist = levenshtein(str_A, str_B)`.
-3. Compute similarity: `sim = 1.0 - (dist / max(len(str_A), len(str_B)))`.
-4. If both strings are empty: `sim = 1.0`.
-
-#### Threshold and Policy
-
-- **Duplicate threshold**: `sim > 0.80` (strictly greater than 80%).
-- **Baseline wins**: When a duplicate is detected, the carry-forward (baseline) version is kept. The Phase 2 discovery version is discarded.
-- **Rationale**: The 80% threshold accommodates minor wording variations from LLM non-determinism while filtering out genuinely different threats. The baseline-wins policy preserves finding stability per the core design goal.
-
-#### Tie-Breaking
-
-When multiple Phase 2 findings match the same carry-forward finding above the 0.80 threshold:
-1. **Highest similarity score wins** (most likely duplicate).
-2. If tied: **exact component name match** wins.
-3. If still tied: **first in Phase 2 output order** wins (stable ordering).
-
-Each carry-forward finding can be matched at most once. Once matched, it is removed from the candidate pool for subsequent Phase 2 findings.
+A carried finding keeps its ID, `findingId/v1`, across runs, and its SARIF alert with it. No finding of the current run is compared with a carried one: every finding that an agent returns is `NEW`, a row of its own under its own ID above the baseline's high-water mark, so it may repeat a carried finding. Which carried findings are `UNCHANGED`, `UPDATED` or `RESOLVED` is `reassess-check`'s decision (`references/baseline-correlation.md`, "Delta Classification").
 
 ### Coverage Gate Orchestration Rules
 
@@ -202,7 +149,7 @@ For each gap, dispatch the agent(s) mapped to the missing category (see table ab
 - **Single component scope**: Each re-analysis targets exactly one component for one category. The agent receives the full architecture context but is instructed to analyze only the specified component.
 - **One attempt per gap**: No retry loops. If the agent returns no findings, the gap is `"analyzed_clean"`. If dispatch fails, the gap is `"dispatch_failure"`.
 - **Isolated context in baseline mode**: Re-analysis agents follow the same isolation rules as Phase 2 — no baseline finding descriptions in the payload. Only the coverage summary is provided.
-- **ID assignment**: New findings from re-analysis get sequential IDs after the highest existing ID in the category, consistent with Phase 3a rules.
+- **ID assignment**: Each finding from re-analysis takes its own ID, as Phase 3 numbers the others: above the baseline's high-water mark for its prefix in a baseline run.
 
 #### Non-Blocking Warning Semantics
 

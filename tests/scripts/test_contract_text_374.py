@@ -1949,14 +1949,15 @@ def test_the_threats_sarif_template_names_the_real_repository_and_the_shared_res
     assert "github.com/owner" not in template and "baselineRunId" not in template
 
 
-def test_baseline_correlation_names_its_secondary_key_the_location_key_and_numbers_above_the_mark():
-    # T101 (ADR-050 D7, S-7, FR-E.13, ruling B): the secondary key stays today's formula and is local; the NEW-ID rule reads the mark.
+def test_baseline_correlation_matches_no_finding_of_this_run_and_numbers_above_the_mark():
+    # T101 (ADR-050 D7, FR-E.13, ruling B) as Feature 502 leaves it: the ID names a carried finding, nothing is matched to it, and a
+    # NEW ID goes above the mark.
     text = text_of(ORCHESTRATION + "/references/baseline-correlation.md")
-    assert "**Location key**: SHA-256 of `{ruleId}|{component_name}`" in text
-    assert "it is computed from `threats.md`, never written to a SARIF file" in text
-    assert text.count("primaryLocationLineHash") == 1, "the one mention says the location key is not that hash"
-    assert "ruleId` = category prefix + sequential number (matches finding ID)" in text, ":79's ambiguity stays as it is (FR-E.13)"
-    assert "IF match.location_key == current_finding.location_key:" in text
+    identity = section_text(text, "## Carried Finding Identity", "baseline-correlation.md")
+    assert "identifies a carried finding across runs" in identity
+    assert "No finding of the current run is compared with a carried one, by ID, component or text." in identity
+    assert "a `NEW` finding may repeat a carried one" in identity
+    assert "location key" not in text.lower() and "primaryLocationLineHash" not in text
     section = section_text(text, "### Sequential ID Assignment for NEW Findings", "baseline-correlation.md", keep_fences=True)
     assert "ID high-water mark" in section and "highest of its live IDs and its Section 4c IDs" in section
     assert "highest_existing = max(baseline_ids_for_category)" not in text
@@ -4585,14 +4586,14 @@ def test_phase_0_reads_the_registry_from_the_baseline_index_and_never_reads_the_
     assert len([f for f in fences(spec_text("orchestrator")) if "baseline-index" in f.body]) == 1, "one fence runs the projection"
 
 
-def test_phase_1a_works_from_the_projection_and_phase_3a_matches_on_the_location_key_and_records_a_skipped_similarity_step():
+def test_phase_1a_works_from_the_projection_and_phase_3a_only_numbers():
     text = spec_text("orchestrator")
     phase_1a = section_text(text, "#### Carry-Forward Algorithm", ORCHESTRATOR_SPEC)
     assert "never Read the baseline whole" in phase_1a and "`baseline-index`" in phase_1a
-    phase_3a = section_text(text, "### Phase 3a: Merge and Deduplication (Baseline Mode Only)", ORCHESTRATOR_SPEC)
-    assert "with an identical location key" in phase_3a and "primaryLocationLineHash" not in phase_3a
-    assert "record it as skipped with one line in the delta summary: `similarity step skipped`" in phase_3a, "S1P-A154"
-    assert "The registry holds none" in phase_3a
+    phase_3a = section_text(text, "### Phase 3a: Numbering (Baseline Mode Only)", ORCHESTRATOR_SPEC)
+    assert "every finding that a dispatch returned is `NEW`" in phase_3a
+    assert "Never leave one out, file one under a carried ID, or fold one into another finding." in phase_3a
+    assert "above the baseline's high-water mark" in phase_3a and "only `reassess-check` decides their statuses" in phase_3a
 
 
 def test_code_assigns_the_layers_before_any_brief_and_the_orchestrator_copies_the_planned_agp_findings():
@@ -4721,4 +4722,36 @@ def test_the_orchestration_skills_registry_format_comes_from_the_projection_and_
     assert "no `threat` or `mitigation` text" in section
     assert "Exit 1 or 2 means the baseline is unparseable" in section
     yaml = next(f.body for f in fences(section) if f.label.lower() == "yaml")
-    assert "threat:" not in yaml and "mitigation:" not in yaml and "location_key:" in yaml
+    assert "threat:" not in yaml and "mitigation:" not in yaml and "location_key" not in yaml
+
+
+# =============================================================================
+# 16. Feature 502: the ID map refusal's repair (T014; contracts/idmap-check.md, sections 2 and 4)
+# =============================================================================
+
+IDMAP_CONTRACT = "specs/502-baseline-match-by-code/contracts/idmap-check.md"
+REPAIR_SECTION = "#### Repair a Refused ID Map"
+WRONG_COUNT_RULE = "If the record's `count` is wrong, never change the list to fit it."
+
+
+def test_the_repair_table_has_a_row_for_each_rule_the_planner_can_report():
+    rows = table_after(spec_text("orchestrator"), REPAIR_SECTION, where=ORCHESTRATOR_SPEC).rows
+    assert sorted(token for row in rows for token in ticks(row[0])) == sorted(tachi_parts.IDMAP_RULES)
+
+
+def test_a_list_is_never_changed_to_fit_a_wrong_count_and_that_run_fails_at_once():
+    section = section_text(spec_text("orchestrator"), REPAIR_SECTION, ORCHESTRATOR_SPEC, keep_fences=True)
+    row = [line for line in section.splitlines() if line.startswith("| `list-length` |")]
+    assert len(row) == 1 and WRONG_COUNT_RULE in row[0]
+    assert "don't plan again: reply at once" in row[0]
+    assert "When a record's `count` is wrong, the `Script` line ends instead with" in section
+    assert "and a record has the wrong count`" in section
+    errors = [fence.body.splitlines() for fence in fences(section) if fence.label == "text"]
+    assert len(errors) == 1 and errors[0][0] == "TACHI THREAT MODEL FAILED: check-failed", errors
+
+
+def test_step_f_passes_the_refused_rules_on_with_detail():
+    quoted = [line.strip()[2:] for line in text_of(IDMAP_CONTRACT).splitlines() if line.strip().startswith("> When the orchestrator's error says")]
+    assert len(quoted) == 1
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step F:", THREAT_MODEL_COMMAND)
+    assert "add `--detail` with the agent type that Step 2 read from the error. %s" % quoted[0] in step

@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 
 from ..conftest import _load_hyphenated_script
-from .test_contract_text_374 import (PART_FILES_CONTRACT, PR2_DETECTION, _orchestrator_section_table, feature_488_key_sets, fences, section_text,
+from .test_contract_text_374 import (IDMAP_CONTRACT, PART_FILES_CONTRACT, PR2_DETECTION, _orchestrator_section_table, feature_488_key_sets, fences, section_text,
                                      spec_text, table_after, text_of, ticks)
 from .test_install_manifest_completeness import read_manifest
 
@@ -501,6 +501,19 @@ def test_the_lifecycle_descriptions_are_the_contract_s_in_the_joiner_the_assembl
         assert lifecycle_rows(section, path) == wanted * tables, path  # threats.md's template holds its table and an example
     for line in ("**Carried, not re-assessed**:", "**Updated in this run**:"):
         assert line in text_of(THREATS_TEMPLATE)
+
+
+def test_every_other_copy_of_new_s_definition_is_feature_502_s_words():
+    # FR-8: the contract that the test above reads, and the finding schema, say what Feature 502's contract says.
+    words = [ticks(line)[0] for line in text_of(IDMAP_CONTRACT).splitlines() if line.startswith("**NEW**, in every copy: ")]
+    assert len(words) == 1
+    assert dict(contract_lifecycle())["NEW"] == words[0]
+    assert "NEW: %s." % words[0] in " ".join(text_of(FINDING_SCHEMA).split())
+
+
+def test_the_command_names_the_unchanged_architecture_note():
+    step = section_text(text_of(THREAT_MODEL_COMMAND), "## Step 2.8:", THREAT_MODEL_COMMAND, keep_fences=True)
+    assert "the likelihood calibration, an architecture file that is unchanged since the baseline, and" in step
 
 
 # =============================================================================

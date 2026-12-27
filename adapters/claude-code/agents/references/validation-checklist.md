@@ -32,7 +32,7 @@ Before finalizing the output document, run the following validation checklist ag
 
 - [ ] Every finding ID in the STRIDE tables matches the pattern `{S|T|R|I|D|E}-{N}` where N is a positive integer.
 - [ ] Every finding ID in the AI tables matches the pattern `{AG|LLM}-{N}` where N is a positive integer.
-- [ ] IDs are sequentially numbered within each category starting at 1, with no gaps.
+- [ ] IDs are sequentially numbered within each category: starting at 1 with no gaps, or, in a baseline run, carried IDs unchanged and new ones above the baseline's high-water mark.
 - [ ] No duplicate IDs exist within any table or across tables of the same category.
 
 #### Field Completeness

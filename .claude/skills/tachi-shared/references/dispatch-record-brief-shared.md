@@ -23,9 +23,9 @@ Every path sits under the run's output directory, written `{out}` below, and is 
 | Phase 1 dispatch table | `{out}/.tachi-build/phase1/dispatch.json` | once, before any dispatch | 256 KiB |
 | Brief | `{out}/.tachi-build/briefs/{dispatch_id}.json` | once, before its dispatch | 32 KiB |
 | Dispatch record | `{out}/.tachi-build/records/{dispatch_id}.json` | once, when the return arrives or the watch times it out | 64 KiB |
-| ID map | `{out}/.tachi-build/idmap.json` | once, at the end of Phase 3 | 256 KiB |
+| ID map | `{out}/.tachi-build/idmap.json` | at the end of Phase 3, and again after a refused plan | 256 KiB |
 
-The orchestrator writes all five files itself, each in one Write call, and never rewrites one or reads one back. They are working files, not output. The threat agents are read-only: they write no brief and no record.
+The orchestrator writes all five files itself, each in one Write call, and never rewrites one or reads one back. The one exception is the ID map: when `plan --stage threats-md` refuses it, the orchestrator writes it again, in one Write call (`orchestrator.md`, Repair a Refused ID Map). They are working files, not output. The threat agents are read-only: they write no brief and no record.
 
 ---
 
@@ -176,14 +176,14 @@ The agent reads its brief, then the files `inputs` names, and analyzes the `targ
 
 ## ID Map
 
-What became of each finding that a dispatch returned, written once at the end of Phase 3 and never read back. It is the audit copy: Phase 3 compiles from the returns already in the orchestrator's context.
+The ID that each finding returned by a dispatch got, written at the end of Phase 3 and never read back. `plan --stage threats-md` checks it before it writes any part, and a refused map is written again. It is the audit copy: Phase 3 compiles from the returns already in the orchestrator's context.
 
 ```json
 {
   "schema": "tachi.idmap/1",
   "records": {
-    "dsp-001": ["S-1", "=S-2"],
-    "dsp-002": ["~T-3", ">T-4"]
+    "dsp-001": ["S-1", "S-2"],
+    "dsp-002": ["T-3", "T-4"]
   }
 }
 ```
@@ -191,18 +191,11 @@ What became of each finding that a dispatch returned, written once at the end of
 | Key | Value |
 |-----|-------|
 | `schema` | `"tachi.idmap/1"` |
-| `records` | One key for each `"complete"` record, of any origin, and no other key. Each value is a list of dispositions, one for each finding the return held, in the order the return listed them, so its length equals the record's `count` |
+| `records` | One key for each `"complete"` record, of any origin, and no other key. Each value is a list of IDs, one for each finding the return held, in the order the return listed them, so its length equals the record's `count` |
 
-A disposition is one of these:
+Each entry is the finding's plain `ID`, such as `S-7`, with no `=`, `~` or `>` and no other text.
 
-| Disposition | Meaning |
-|-------------|---------|
-| an `ID`, such as `S-7` | kept, as the final `S-7` |
-| `=` and an `ID`, such as `=S-2` | matched exactly to carried `S-2` in Phase 3a |
-| `~` and an `ID`, such as `~S-2` | matched by similarity to carried `S-2` in Phase 3a |
-| `>` and an `ID`, such as `>T-4` | merged into the surviving `T-4` |
-
-A kept ID is the one the finding has in the tables, and so in `threats.md`. When it differs from the ID the agent gave the finding, the entry records the renumbering. That includes today's folds, where Phase 3 gives an `OI-`, `MI-` or `TE-` finding an `LLM-` or `AG-` ID. Carried-forward findings, `AGP-` findings and the findings of a `"superseded"` or `"unrecovered"` record have no entry. No kept ID appears twice.
+An entry is the ID that the finding has in the tables, and so in `threats.md`. When it differs from the ID the agent gave the finding, the entry records the renumbering. That includes today's folds, where Phase 3 gives an `OI-`, `MI-` or `TE-` finding an `LLM-` or `AG-` ID. Carried-forward findings, `AGP-` findings and the findings of a `"superseded"` or `"unrecovered"` record have no entry. No ID appears twice.
 
 ---
 

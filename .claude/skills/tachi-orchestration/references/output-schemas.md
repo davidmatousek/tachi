@@ -102,7 +102,7 @@ When baseline-aware, an additional Status column is included after ID:
 | ID | Status | Component | MAESTRO Layer | Agentic Pattern | Threat | Likelihood | Impact | Risk Level | Mitigation |
 |----|--------|-----------|---------------|-----------------|--------|------------|--------|------------|------------|
 
-- **ID**: Pattern `{S|T|R|I|D|E}-{N}` where N is a sequential integer starting at 1 within each category.
+- **ID**: Pattern `{S|T|R|I|D|E}-{N}` where N is a sequential integer starting at 1 within each category, or above the baseline's high-water mark in a baseline run.
 - **Component**: The target component name from the architecture input.
 - **MAESTRO Layer**: The CSA MAESTRO architectural layer of the finding's component (e.g., "L3 — Agent Framework"), or "Unclassified" if the component matched no layer keywords. Code assigns it (`tachi-stage.py layers`) and the joiner writes it; no part holds it.
 - **Agentic Pattern**: The canonical CSA MAESTRO cross-cutting agentic threat pattern (Feature 142), which the joiner assigns by the rules in `scripts/tachi_maestro_rules.py`; no part holds it. One of eight enum values: `agent_collusion`, `emergent_behavior`, `temporal_attack`, `trust_exploitation`, `communication_vulnerability`, `resource_competition`, `none` (sentinel — finding does not map to any canonical pattern), or `multiple` (finding exemplifies two or more patterns equally; rare). Default: `none`. Introduced in schema version 1.4 (Feature 142). See [ADR-026](../../../../docs/architecture/02_ADRs/ADR-026-pattern-classification-mechanism.md) for the classification mechanism and [`maestro-agentic-patterns-shared.md`](../../tachi-shared/references/maestro-agentic-patterns-shared.md) for the canonical definitions and classification rule table. The column always renders for consistent table shape across architectures; `none` values display as `—` (em dash) per FR-009.
@@ -295,7 +295,7 @@ Before finalizing the output document, run the following validation checklist ag
 
 - [ ] Every finding ID in the STRIDE tables matches the pattern `{S|T|R|I|D|E}-{N}` where N is a positive integer.
 - [ ] Every finding ID in the AI tables matches the pattern `{AG|LLM}-{N}` where N is a positive integer.
-- [ ] IDs are sequentially numbered within each category starting at 1, with no gaps.
+- [ ] IDs are sequentially numbered within each category: starting at 1 with no gaps, or, in a baseline run, carried IDs unchanged and new ones above the baseline's high-water mark.
 - [ ] No duplicate IDs exist within any table or across tables of the same category.
 
 ### Field Completeness

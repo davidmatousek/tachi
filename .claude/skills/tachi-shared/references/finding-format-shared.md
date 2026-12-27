@@ -66,13 +66,13 @@ These fields are present in specific pipeline contexts but not required for ever
 | `baseline_run_id` | string (nullable) | Baseline-aware runs | Run ID of the baseline that first discovered this finding. Null for first-run findings. |
 | `maestro_layer` | string (enum) | Code, in Phase 1 (`tachi-stage.py layers`) | CSA MAESTRO architectural layer classification for the finding's target component. One of: `L1 — Foundation Model`, `L2 — Data Operations`, `L3 — Agent Framework`, `L4 — Deployment Infrastructure`, `L5 — Evaluation and Observability`, `L6 — Security and Compliance`, `L7 — Agent Ecosystem`, `Unclassified`. Defaults to `"Unclassified"` when not present or when the component matched no layer keywords. Code assigns it to each component in Phase 1, and the joiner writes it into every finding row on that component. An agent doesn't set it. |
 | `correlation_group` | string | Correlated findings | Correlation group ID (e.g., `CG-1`). Present when the finding belongs to a cross-category correlation group. |
-| `fingerprints` | object | SARIF output | Partial fingerprints for cross-run correlation: `findingId/v1` (primary key) and `primaryLocationLineHash` (validation signal). |
+| `fingerprints` | object | SARIF output | Partial fingerprints for cross-run correlation: `findingId/v1` (the finding ID) and `primaryLocationLineHash` (the hash that identifies the SARIF alert). |
 
 ---
 
 ## ID Format Conventions
 
-Finding IDs follow the pattern `{PREFIX}-{N}` where PREFIX indicates the threat category and N is a sequential integer starting at 1 within each category.
+Finding IDs follow the pattern `{PREFIX}-{N}` where PREFIX indicates the threat category and N is a sequential integer starting at 1 within each category, or above the baseline's high-water mark in a baseline run.
 
 ### ID Prefix Table
 
@@ -91,7 +91,7 @@ The agent names above are a projection of the canonical roster in `.claude/skill
 
 ### ID Rules
 
-1. IDs are sequentially numbered within each category starting at 1, with no gaps.
+1. IDs are sequentially numbered within each category: starting at 1 with no gaps, or, in a baseline run, carried IDs unchanged and new ones above the baseline's high-water mark.
 2. No duplicate IDs within any table or across tables of the same category.
 3. The ID prefix must match the category: `S-*` -> spoofing, `T-*` -> tampering, `R-*` -> repudiation, `I-*` -> info-disclosure, `D-*` -> denial-of-service, `E-*` -> privilege-escalation, `AG-*` -> agentic, `LLM-*` -> llm.
 4. ID pattern regex: `^(S|T|R|I|D|E|AG|LLM)-\d+$`

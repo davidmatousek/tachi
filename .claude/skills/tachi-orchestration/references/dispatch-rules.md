@@ -308,7 +308,7 @@ Phase 3.5 runs after the `threats.md` join, not after Phase 3's correlation dete
 ```
 Phase 3: Determine Countermeasures
   ├── Collect findings from agents
-  ├── Merge/deduplicate
+  ├── Number every returned finding
   └── Correlation detection (Section 4a)
 Phase 3.6: Pattern Synthesis Engine (before any part is written)
 Phase 4: Assess (Sections 5-7 composed, no SARIF)

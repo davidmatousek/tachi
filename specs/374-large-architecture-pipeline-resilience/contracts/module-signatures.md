@@ -668,7 +668,7 @@ def forbidden_character(text: str) -> Optional[str]: ...
   `STAGE_COUNT_KEYS["compensating-controls"]` keeps the 16 and gains none, and `COUNT_KEYS` stays the union. The counts per flag kind stay as they are, except that `divergent` no longer counts `divergent:cvss_base:category-default`. One commit lands the split in `tachi_parts`, `test_tachi_parts.py`'s key sets, the shared reference's §5 `counts` row (one set per stage) and `test_contract_text_374.py`, whose test that the two stages hold one set becomes one comparison per stage (T012, T085).
 - **The `threat-model` stage's counts and the `advisories` key (Feature 488 PR 2, 2026-12-23; pr2 §8, §11). Accepted.**
   - `THREAT_MODEL_COUNTS` keeps its eight keys and gains six, for 14: `likelihood_new_high`, `likelihood_new_medium`, `likelihood_new_low`, `likelihood_carried_high`, `likelihood_carried_medium` and `likelihood_carried_low`. They count the category tables' Likelihood cells, without `AGP-`. Carried means UNCHANGED or UPDATED. All 14 are in every `provenance` hand-off, and the carried three are 0 with no baseline. `STAGE_COUNT_KEYS["threat-model"]` and `COUNT_KEYS` follow from it.
-  - `advisories` is the one optional key of a hand-off and of a stage record: at most 10 entries, each exactly `{code, detail}`, with a code from `ADVISORY_CODES = ("likelihood-calibration", "reassess:lowered", "reassess:resolved")`, none twice, and a detail of 0 to 2,000 characters. A writer leaves the key out when it has no entry. Only the `provenance` hand-off and a `threat-model` record may hold it. The check is its own, not `_warning_entry`, whose detail stops at 500.
+  - `advisories` is the one optional key of a hand-off and of a stage record: at most 10 entries, each exactly `{code, detail}`, with a code from `ADVISORY_CODES = ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved")` (`architecture:unchanged` added by Feature 502, 2026-12-27), none twice, and a detail of 0 to 2,000 characters. A writer leaves the key out when it has no entry. Only the `provenance` hand-off and a `threat-model` record may hold it. The check is its own, not `_warning_entry`, whose detail stops at 500.
   - The status rules of `validate_check_handoff` and `close_stage` don't read it. `close_stage` copies it from the hand-off to the record and prints it; `fail_stage` doesn't.
 - **Who calls it (P0-4, ADR-050 D3).** Step 10 itself, on every string of a part. A renderer, at the point it takes a value from an input that isn't a part, refusing the value with exit 2. `_check_staged`'s whole-file backstop, on the staged markdown and every decoded SARIF string, with exit 4. The controls renderer and PR 2's writers call it too, so the set has one definition.
 
@@ -691,6 +691,10 @@ def matrix_row_cells(row: str) -> List[str]: ...
     - no line that starts, after any whitespace, with `#` or `|`.
   - A detail names the finding and, for the keys, the key names that it found. It never echoes the row's or the body's text.
 - **The renderer reads §4 back with the same names.** It takes each block's Effort word after `**Effort Estimate**:` through `EFFORT_LEVELS`, and SARIF's `effort-estimate` is that word (ADR-050 D2). So the part check, the render and the from-disk check agree.
+
+## `scripts/tachi_parts.py`: a Feature 502 addition
+
+**Amended (Feature 502, 2026-12-27).** One function applies the ID map's rules, and the planner and the check both call it: `idmap_problems(records, counts, carried, planned, opened) -> [problem]`. It reads no file and never raises on a loaded map. `specs/502-baseline-match-by-code/contracts/idmap-check.md` §2 holds its arguments, the rules, the problem's keys and their order.
 
 ## `scripts/tachi_parts.py`: the shared stage-entry path (ruled at W2′'s entry, #443, items 1–4; S1′, 2026-11-24)
 

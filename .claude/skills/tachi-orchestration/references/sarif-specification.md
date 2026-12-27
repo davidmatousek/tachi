@@ -281,7 +281,7 @@ Each result's `properties` carries a `baselineState`:
 
 | `baselineState` Value | Maps From | SARIF Convention | Description |
 |----------------------|-----------|------------------|-------------|
-| `new` | `delta_status: NEW` | New finding | Discovered this run, not present in baseline |
+| `new` | `delta_status: NEW` | New finding | Discovered this run. It may repeat a finding carried from the baseline |
 | `unchanged` | `delta_status: UNCHANGED` | Unchanged | Carried from the baseline, and not `UPDATED` by the delta rule (`baseline-correlation.md`) |
 | `updated` | `delta_status: UPDATED` | Updated | Carried from the baseline, and changed as the delta rule in `baseline-correlation.md` says (re-scored) |
 
@@ -489,14 +489,14 @@ A finding keeps its alert from one run to the next when its identity keys stay p
 
 | Fingerprint Field | Path | Role | Stability Requirement |
 |-------------------|------|------|----------------------|
-| `findingId/v1` | `result.partialFingerprints["findingId/v1"]` | **Primary correlation key** for matching findings across runs | Preserved exactly as `threats.md` assigns it (e.g., "S-1", "AG-2"). The generator copies it and never renumbers or reformats it. |
+| `findingId/v1` | `result.partialFingerprints["findingId/v1"]` | **Primary correlation key**: it identifies a carried finding, and its alert, across runs | Preserved exactly as `threats.md` assigns it (e.g., "S-1", "AG-2"). The generator copies it and never renumbers or reformats it. |
 | `primaryLocationLineHash` | `result.partialFingerprints["primaryLocationLineHash"]` | **GitHub's alert key** | A function of the tool and the finding ID alone, so it is stable across runs. |
 | `correlation-group` | `result.properties["correlation-group"]` | **Correlation group identifier** linking related findings | Not identity: a regroup changes the property and never a key. Present on group members only. |
 | `baseline-run-id` | `result.properties["baseline-run-id"]` | **Provenance** of a baseline-aware run | Not identity. Written only when the threat model names a baseline run. |
 
 ### Preservation Rules
 
-1. **`findingId/v1` is authoritative**: It is the primary key the baseline pipeline uses to match findings between runs. If a finding's ID changed between runs, the baseline pipeline would classify the old ID as RESOLVED and the new ID as NEW, losing correlation history. IDs are assigned once and carried forward, and the high-water mark that Step 2.7 writes keeps a later run from issuing one again. The generator copies the ID exactly.
+1. **`findingId/v1` is authoritative**: It identifies a carried finding between runs. A carried finding that took a new ID would lose its history and its alert. IDs are assigned once and carried forward, and the high-water mark that Step 2.7 writes keeps a later run from issuing one again. The generator copies the ID exactly.
 
 2. **The hash can't drift from the ID.** `primaryLocationLineHash` is recomputed on every run from the tool and the canonical ID, and never read from an earlier file. A component rename changes no key. The baseline pipeline detects the rename through the rule in `baseline-correlation.md`, not through the hash.
 

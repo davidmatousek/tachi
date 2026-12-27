@@ -341,7 +341,7 @@ python3 scripts/check-threat-model.py --run-dir '{output_dir}' --plan {plan_id} 
    | 2 | A guard or a usage check failed. Go to Step F with `--reason check-failed` |
    | anything else | Go to Step F with `--reason check-failed` |
 
-   On a run with a baseline, the check can also print `NOTE` lines: the likelihood calibration, and the carried findings that the pass rated lower or resolved. A note changes neither the exit code nor the run's status. `close` (Step 2.10) records the notes, and Step 3 prints them.
+   On a run with a baseline, the check can also print `NOTE` lines: the likelihood calibration, an architecture file that is unchanged since the baseline, and the carried findings that the pass rated lower or resolved. A note changes neither the exit code nor the run's status. `close` (Step 2.10) records the notes, and Step 3 prints them.
 
 ## Step 2.9: Assemble the Report
 
@@ -446,7 +446,7 @@ python3 scripts/tachi-stage.py fail --stage report --out '{output_dir}' --plan {
 python3 scripts/tachi-stage.py fail --stage threat-model --out '{output_dir}' --plan {plan_id} --plan-digest {plan_digest} --reason {reason}
 ```
 
-   - `{reason}` is the one the step named: `agent-not-spawned`, `unrecoverable-batch`, `check-failed` or `render-failed`. For `agent-not-spawned`, add `--detail` with the agent type that Step 2 read from the error.
+   - `{reason}` is the one the step named: `agent-not-spawned`, `unrecoverable-batch`, `check-failed` or `render-failed`. For `agent-not-spawned`, add `--detail` with the agent type that Step 2 read from the error. When the orchestrator's error says that the ID map was refused, add `--detail` with the words after `exit 3.` on its `Script:` line, in single quotes, such as `--detail 'The ID map was refused three times: not-plain 2, carried-id 1'`.
    - It records the failure, moves any output this run changed into the plan's `failed/` directory, and puts the earlier run's outputs back, so the output directory never holds a failed file under a canonical name.
    - Only this call's exit 2 means stop with the error. Neither `fail` runs a second time.
 
