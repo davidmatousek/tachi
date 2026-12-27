@@ -23,10 +23,12 @@ dispatch records and briefs, the ID map and the two persisted Phase 1 tables; an
    three attempts.
 5. ``completeness``: a planned (agent, component) pair that isn't in exactly one ``complete`` record of its lineage, a lineage that ends ``unrecovered``,
    or a run with no live record.
-6. ``provenance``, FR-N4.6: the ID map's keys aren't exactly the live records, an array isn't as long as its record's ``count``, a disposition's target is
-   missing (a kept or merged one from the reference set, a matched one from the carried findings); then FR-N4.5: a finding without exactly one provenance
-   entry (a dispatch record that keeps it, with status NEW and an allowed prefix; a baseline carry-forward, with status UNCHANGED or UPDATED, in the
-   baseline's open set and kept by no record; or Phase 3.6's ``AGP`` rule, NEW, claimed by no disposition and planned in ``agp.json``'s ``new``).
+6. ``provenance``, FR-N4.6: the ID map breaks a rule of ``contracts/idmap-check.md`` §2 (``tachi_parts.idmap_problems``, which the ``threats-md``
+   planner applies too: each entry a plain finding ID, one list for each live record and as long as its ``count``, no ID twice or already carried, and
+   the reference set's open IDs exactly the map's, the carried ones that aren't resolved and ``agp.json``'s ``new``), or a record keeps a prefix that
+   its agent is not allowed; then FR-N4.5: a finding without exactly one provenance entry (a dispatch record that keeps it, with status NEW and an
+   allowed prefix; a baseline carry-forward, with status UNCHANGED or UPDATED, in the baseline's open set and kept by no record; or Phase 3.6's ``AGP``
+   rule, NEW, kept by no record and planned in ``agp.json``'s ``new``).
    A pinned file that changed, is missing or fails its loader, and a ``threats-md`` plan that doesn't pin one, is a ``provenance`` error too. So is a
    ``--baseline`` other than the one that ``checked.json`` was made over, or ``--no-baseline`` after a run that had one (ruling 55).
 
@@ -468,67 +470,55 @@ def _pair_problems(records: Dict[str, Dict[str, Any]], roots: Dict[str, Dict[str
 
 
 # =============================================================================
-# The provenance of each finding (FR-N4.5) and the dispositions (FR-N4.6)
+# The provenance of each finding (FR-N4.5) and the ID map (FR-N4.6; idmap-check §5)
 # =============================================================================
 
-def _dispositions(records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any]) -> List[Tuple[str, int, str, str]]:
-    """Every disposition of a live record, in order: ``(dispatch ID, position, kind, canonical target)``, ``kind`` one of ``kept``, ``=``, ``~`` and ``>``."""
-    found = []
-    for dsp in sorted(idmap["records"]):
-        if dsp not in records or records[dsp]["status"] != "complete":
-            continue
-        for position, value in enumerate(idmap["records"][dsp]):
-            kind = value[0] if value[0] in "=~>" else "kept"
-            found.append((dsp, position, kind, tp.canonical_finding_id(value[1:] if kind != "kept" else value)))
-    return found
+def _kept(records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any]) -> List[Tuple[str, int, str]]:
+    """Every plain ID of a live record's list, in order: ``(dispatch ID, position, canonical ID)``.
+    An entry led by ``=``, ``~`` or ``>`` is not a plain ID: it keeps nothing, and the map's rules refuse it."""
+    return [(dsp, position, tp.canonical_finding_id(value))
+            for dsp in sorted(idmap["records"]) if dsp in records and records[dsp]["status"] == "complete"
+            for position, value in enumerate(idmap["records"][dsp]) if value[0] not in "=~>"]
 
 
 class Provenance(object):
-    """FR-N4.5 and FR-N4.6 over a run: the three classes' counts, renumbered and folded, and the first failure's IDs."""
+    """FR-N4.5 and FR-N4.6 over a run: the three classes' counts, renumbered and folded, and the problems that fail it. ``checked`` says of each ID in
+    ``checked.json``'s outcomes whether it is resolved."""
 
     def __init__(self, reference: Dict[str, Any], baseline: Optional[Baseline], records: Dict[str, Dict[str, Any]], idmap: Dict[str, Any],
-                 planned_agp: Set[str]) -> None:
+                 planned_agp: Set[str], checked: Dict[str, bool]) -> None:
         self.reference, self.baseline, self.records, self.idmap, self.planned_agp = reference, baseline, records, idmap, planned_agp
+        self.checked = checked
         self.counts = {"recorded": 0, "carried": 0, "rule": 0, "renumbered": 0, "folded": 0}
         self.statuses: Dict[str, str] = {}
-        self.map_problems: List[str] = []       # dispatch IDs: the map's keys, or an array's length
-        self.target_problems: List[str] = []    # finding IDs: a disposition whose target isn't where it should be
+        self.map_problems: List[Dict[str, Any]] = []   # idmap_problems' own
+        self.prefix_problems: List[str] = []    # finding IDs: a record kept a prefix that its agent is not allowed
         self.entry_problems: List[str] = []     # finding IDs: not exactly one provenance entry
         self.run()
 
     def run(self) -> None:
         open_rows = self.reference["open"]
         open_ids = {tp.canonical_finding_id(row["id"]) for row in open_rows}
-        live = {dsp for dsp, record in self.records.items() if record["status"] == "complete"}
-        keys = set(self.idmap["records"])
-        self.map_problems = sorted(keys ^ live)
-        self.map_problems += sorted(dsp for dsp in keys & live if len(self.idmap["records"][dsp]) != self.records[dsp]["count"])
-        dispositions = _dispositions(self.records, {"records": {k: v for k, v in self.idmap["records"].items() if k in live}})
+        counts = {dsp: record["count"] for dsp, record in self.records.items() if record["status"] == "complete"}
+        self.map_problems = tp.idmap_problems(self.idmap["records"], counts, self.checked, self.planned_agp, open_ids)
+        kept_ids = _kept(self.records, self.idmap)
         kept_by: Dict[str, List[str]] = {}
-        claimed: Set[str] = set()
-        for dsp, _, kind, target in dispositions:
-            claimed.add(target)
-            if kind == "kept":
-                kept_by.setdefault(target, []).append(dsp)
+        for dsp, _, found in kept_ids:
+            kept_by.setdefault(found, []).append(dsp)
         for row in open_rows:
             canonical = tp.canonical_finding_id(row["id"])
             status = row.get("delta_status") or ("NEW" if kept_by.get(canonical) or self.baseline is None or canonical not in self.baseline.open else "UNCHANGED")
             self.statuses[canonical] = status
         carried = {c for c, s in self.statuses.items() if s in CARRIED_STATUSES and self.baseline is not None and c in self.baseline.open}
-        targets: List[str] = []
-        for dsp, _, kind, target in dispositions:
-            if target not in open_ids or (kind in ("=", "~") and target not in carried):
-                targets.append(target)
-            elif kind == "kept" and tp.canonical_finding_id(target).partition("-")[0] not in ALLOWED_PREFIXES[self.records[dsp]["agent_type"]]:
-                targets.append(target)
-        self.target_problems = sorted(set(targets), key=tp.finding_sort_key)
+        self.prefix_problems = sorted({found for dsp, _, found in kept_ids
+                                       if found.partition("-")[0] not in ALLOWED_PREFIXES[self.records[dsp]["agent_type"]]}, key=tp.finding_sort_key)
         for canonical in sorted(open_ids, key=tp.finding_sort_key):
             prefix, status = canonical.partition("-")[0], self.statuses[canonical]
             kept = kept_by.get(canonical, [])
             entries = [("record", dsp) for dsp in kept]
             if status in CARRIED_STATUSES and canonical in carried and not kept:
                 entries.append(("baseline", ""))
-            if prefix == "AGP" and status == "NEW" and canonical not in claimed and canonical in self.planned_agp:
+            if prefix == "AGP" and status == "NEW" and not kept and canonical in self.planned_agp:
                 entries.append(("rule", ""))
             valid = len(entries) == 1 and status in tp.DELTA_STATUSES and (
                 entries[0][0] != "record" or (status == "NEW" and prefix in ALLOWED_PREFIXES[self.records[entries[0][1]]["agent_type"]]))
@@ -540,9 +530,9 @@ class Provenance(object):
                 self.counts["carried"] += 1
             else:
                 self.counts["rule"] += 1
-        for dsp, position, kind, target in dispositions:
+        for dsp, position, target in kept_ids:
             local = self.records[dsp]["local_ids"][position] if position < len(self.records[dsp]["local_ids"]) else None
-            if kind != "kept" or local is None:
+            if local is None:
                 continue
             (local_prefix, local_number), (prefix, number) = tp.canonical_finding_id(local).split("-"), target.split("-")
             if local_prefix != prefix:
@@ -928,6 +918,17 @@ def _error(code: str, what: str, ids: Sequence[str], finding_ids: bool, remedy: 
     return {"code": code, "message": message, "finding_ids": ordered[:MAX_LISTED] if finding_ids else [], "remedy": remedy}
 
 
+def _map_error(problems: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """idmap-check §5: the rules broken, in §2's order, then the problems' dispatches and the findings of the problems that have none. ``finding_ids`` holds
+    the findings that the problems name. A list's own problem, with a dispatch and no position, names none."""
+    broken = sorted({p["rule"] for p in problems}, key=tp.IDMAP_RULES.index)
+    dispatches = sorted({p["dispatch"] for p in problems if p["dispatch"] is not None})
+    loose = sorted({p["value"] for p in problems if p["dispatch"] is None}, key=tp.finding_sort_key)
+    named = {tp.canonical_finding_id(p["value"].lstrip("=~>")) for p in problems if p["dispatch"] is None or p["position"] is not None}
+    what = "the ID map breaks %s (%s)" % (", ".join(broken), "; ".join(_ids(ids) for ids in (dispatches, loose) if ids))
+    return {"code": "provenance", "message": tp.shorten(what, 1900), "finding_ids": sorted(named, key=tp.finding_sort_key)[:MAX_LISTED], "remedy": REMEDY}
+
+
 def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[Provenance], planned: Optional[Dict[str, List[str]]],
                  unpinned: Optional[Tuple[str, str]]) -> Optional[Dict[str, Any]]:
     """The first failed rule, in D12's order, or ``None``."""
@@ -959,10 +960,9 @@ def _first_error(data: Records, reference: Dict[str, Any], provenance: Optional[
     if unpinned is not None:   # ahead of the findings' own rules, which read ``agp.json``
         return _error("provenance", "a file that the threats-md plan pins can't be taken: %s" % unpinned[1], [unpinned[0]], False)
     if provenance.map_problems:
-        return _error("provenance", "the ID map's keys are not exactly the live records, or an array is not as long as its record's count", provenance.map_problems, False)
-    if provenance.target_problems:
-        return _error("provenance", "a disposition's target is missing from the reference set or is not a carried finding, or a record kept a prefix its agent is not allowed",
-                      provenance.target_problems, True)
+        return _map_error(provenance.map_problems)
+    if provenance.prefix_problems:
+        return _error("provenance", "a dispatch record keeps a finding in a prefix that its agent is not allowed", provenance.prefix_problems, True)
     if provenance.entry_problems:
         return _error("provenance", "a finding does not have exactly one provenance entry (a dispatch record, a baseline carry-forward or a named rule)",
                       provenance.entry_problems, True)
@@ -984,7 +984,9 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
     if unpinned is None:
         pinned, unpinned = _on_the_passes_baseline(pinned, baseline_path)
     planned_agp = {entry["id"] for entry in pinned["agp_plan"]["new"]} if "agp_plan" in pinned else set()
-    provenance = Provenance(reference, baseline, data.records, data.idmap, planned_agp) if data.idmap is not None else None
+    outcomes = pinned["reassess_checked"]["outcomes"] if "reassess_checked" in pinned else {}
+    checked = {found: entry["outcome"].startswith("resolved:") for found, entry in outcomes.items()}
+    provenance = Provenance(reference, baseline, data.records, data.idmap, planned_agp, checked) if data.idmap is not None else None
     counts = {name: 0 for name in tp.THREAT_MODEL_COUNTS}
     counts["open"], counts["resolved"] = len(reference["open"]), len(reference["resolved"])
     if provenance is not None:

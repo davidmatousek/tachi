@@ -2881,6 +2881,19 @@ def test_488_7a_section_8_lists_every_finding_that_was_carried_and_not_re_assess
 CARRIED_AND_RESOLVED = ("R-1", "S-1", "AG-1", "T-2", "LLM-2", "T-5", "I-7")
 
 
+def write_records_and_map(run):
+    """Phase 2's one record and the ID map for ``run``'s NEW findings, which the planner holds to the manifest (``contracts/idmap-check.md`` §3). The
+    planned ``AGP-`` findings come from ``agp.json``, not from a record."""
+    planned = {entry["id"] for entry in agp_of(run.world)["new"]}
+    new = [found for found in (tp.canonical_finding_id(r["id"]) for r in run.world["findings"] if r["status"] == "NEW") if found not in planned]
+    brief = str(run.build / "briefs" / "dsp-001.json")
+    record = {"schema": tp.DISPATCH_RECORD_SCHEMA, "dispatch_id": "dsp-001", "agent_type": "tachi-spoofing", "origin": "planned",
+              "scope": {"components": ["API Gateway"]}, "brief": brief, "prompt": tp.FIXED_PROMPT % brief, "end_marker": True, "status": "complete",
+              "supersedes": None, "superseded_by": [], "reason": None, "count": len(new), "local_ids": new}
+    _write_json(run.build / "records" / "dsp-001.json", record)
+    _write_json(run.build / "idmap.json", {"schema": tp.IDMAP_SCHEMA, "records": {"dsp-001": new}})
+
+
 def planned_by_the_planner(tmp_path, joiner, stage, **changes):
     """A baseline run on disk as Phases 1 to 4 leave it, planned by ``tachi-stage.py``, with each carried and resolved item written by reference and the
     parts reconciled. Returns ``(the Run, the plan command's result, the baseline's text)``."""
@@ -2895,6 +2908,7 @@ def planned_by_the_planner(tmp_path, joiner, stage, **changes):
     for _name, path, data in run.run_files():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+    write_records_and_map(run)
     planned = invoke(stage, ["plan", "--stage", STAGE, "--out", run.out, "--date", DATE], tmp_path)
     if planned.code != 0:
         return run, planned, raw.decode("utf-8")
@@ -3008,6 +3022,8 @@ def test_the_arch_change_pass_joins_and_checks(joiner, tmp_path):
                 "open": sorted(carried, key=tp.finding_sort_key), "resolved": resolved,
                 "rows": {section.key: 0 for section in tp.THREATS_MD_SECTIONS if section.keyed == "row"}}
     _write_json(build / "sections.json", manifest)
+    records = {path.stem: [] for path in sorted((build / "records").glob("*.json"))}  # no agent returned a finding
+    _write_json(build / "idmap.json", {"schema": tp.IDMAP_SCHEMA, "records": records})
 
     def item(unit):
         """A carried or resolved row in the reference form, as the orchestrator writes it."""
@@ -3027,8 +3043,6 @@ def test_the_arch_change_pass_joins_and_checks(joiner, tmp_path):
     reconciled = _ran(stage, root, ["reconcile", "--stage", "threats-md", "--out", out, "--plan", plan_id, "--plan-digest", planned["plan_digest"]])
     _ran(joiner, root, ["--out", out, "--plan", plan_id, "--plan-digest", reconciled["plan_digest"]])
 
-    records = {path.stem: [] for path in sorted((build / "records").glob("*.json"))}
-    _write_json(build / "idmap.json", {"schema": tp.IDMAP_SCHEMA, "records": records})
     printed = _ran(check, root, ["--run-dir", out, "--plan", run_plan, "--baseline", baseline], expected=5)
 
     assert printed["error"] is None
