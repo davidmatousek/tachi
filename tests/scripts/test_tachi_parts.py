@@ -8968,7 +8968,7 @@ def test_feature_488s_closed_values_are_the_contracts():
     assert tuple(_api("AGP_CAUSES")) == ("rule-change", "architecture-change")
     assert tuple(_api("AGP_CONDITIONS")) == ("multi-agent-test", "inter-agent-flow", "persistent-state", "two-agents", "inter-agent-channel")
     assert tuple(_api("CHANGE_STATES")) == ("unchanged", "changed", "unknown")
-    assert tuple(_api("ADVISORY_CODES")) == ("likelihood-calibration", "reassess:lowered", "reassess:resolved")
+    assert tuple(_api("ADVISORY_CODES")) == ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved")
     assert tuple(_api("THREAT_MODEL_COUNTS"))[-6:] == tuple(LIKELIHOOD_COUNTS), "last, and in this order"
 
 
@@ -9194,7 +9194,7 @@ def advisory(code="likelihood-calibration", detail="a detail"):
     return {"code": code, "detail": detail}
 
 
-ALL_ADVISORIES = [advisory(), advisory("reassess:lowered", "d" * 2000), advisory("reassess:resolved", "")]
+ALL_ADVISORIES = [advisory(), advisory("architecture:unchanged"), advisory("reassess:lowered", "d" * 2000), advisory("reassess:resolved", "")]
 ADVISORY_VIOLATIONS = {
     "not a list": {},
     "an entry that isn't an object": ["likelihood-calibration"],
@@ -9985,9 +9985,8 @@ def test_the_id_map_s_rules(label):
     assert _idmap_problems(records, counts, carried, planned, opened) == expected
 
 
-def test_a_list_of_the_wrong_length_still_has_its_entries_checked():
-    found = _idmap_problems({"dsp-001": ["=S-1"]}, {"dsp-001": 2}, {}, set(), [])
-    assert sorted(found, key=lambda problem: problem["rule"]) == [
+def test_a_list_of_the_wrong_length_still_has_its_entries_checked_after_its_own_problem():
+    assert _idmap_problems({"dsp-001": ["=S-1"]}, {"dsp-001": 2}, {}, set(), []) == [
         _problem("list-length", "1 of 2", "dsp-001"), _problem("not-plain", "=S-1", "dsp-001", 1)]
 
 
@@ -10011,12 +10010,29 @@ IDMAP_ZERO_CASES = {
     "a repeat": ({"dsp-001": ["S-1", "S-01"]}, {"dsp-001": 2}, {}, set(), ["S-1"], [_problem("repeated-id", "S-1", "dsp-001", 2)]),
     "a planned ID": ({"dsp-001": ["AGP-001"]}, {"dsp-001": 1}, {}, {"AGP-1"}, ["AGP-1"], [_problem("repeated-id", "AGP-1", "dsp-001", 1)]),
     "a carried ID": ({"dsp-001": ["S-001"]}, {"dsp-001": 1}, {"S-1": False}, set(), ["S-1"], [_problem("carried-id", "S-1", "dsp-001", 1)]),
+    "missing from open, from the map": (
+        {"dsp-001": ["S-02"]}, {"dsp-001": 1}, {}, set(), [], [_problem("missing-from-open", "S-2", "dsp-001", 1)]),
+    "missing from open, planned": ({}, {}, {}, {"AGP-01"}, [], [_problem("missing-from-open", "AGP-1")]),
+    "only in open": ({}, {}, {}, set(), ["S-041"], [_problem("only-in-open", "S-41")]),
 }
 
 
 @pytest.mark.parametrize("label", sorted(IDMAP_ZERO_CASES))
 def test_an_id_with_a_leading_zero_is_the_same_id(label):
     records, counts, carried, planned, opened, expected = IDMAP_ZERO_CASES[label]
-    found = _idmap_problems(records, counts, carried, planned, opened)
-    # The contract fixes how IDs compare, not how a refused one is spelled in ``value``.
-    assert [dict(problem, value=tachi_parts.canonical_finding_id(problem["value"])) for problem in found] == expected
+    assert _idmap_problems(records, counts, carried, planned, opened) == expected
+
+
+def test_the_rule_names_are_the_contracts_in_its_tables_order():
+    assert _api("IDMAP_RULES") == ("not-plain", "missing-list", "extra-list", "list-length", "repeated-id", "carried-id", "missing-from-open",
+                                   "only-in-open", "map-missing", "map-invalid")
+
+
+@pytest.mark.parametrize("text,printed", [
+    ("records is not an object", "records is not an object"),
+    ("a\nb\tc" + chr(0x1B) + "d" + chr(0x202E) + "e" + chr(0x200B), "a?b?c?d?e?"),
+    ("x" * 120, "x" * 120),
+    ("x" * 121, "x" * 117 + "..."),
+])
+def test_the_loaders_reason_is_made_printable_and_cut_at_120(text, printed):
+    assert _api("printable_reason")(text) == printed
