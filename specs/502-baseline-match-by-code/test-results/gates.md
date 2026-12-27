@@ -1,0 +1,27 @@
+# Feature 502: offline gates
+
+Runner: `gate.py` re-homed from Feature 488's tools to this feature's run directory (T001), Python 3.11.13 and 3.9.6 environments made with `uv` (pytest, pytest-timeout, pyyaml, pytest-cov, as the workflows install). Each list runs in its own scratch clone, all four side by side, `GATE_SLOTS=6`. Module lists derived from the workflows on the branch and unchanged from Feature 488's: `f374-offline` 26 modules, the 3.9 floor 25, `tachi-pytest.yml`'s gated list 23, the other workflows' list 14.
+
+## Pre-state (T001): branch tip `f8519a4d`, 2026-12-27
+
+| List | Passed | Failed | Skipped | Errors | Collected | Wall time |
+|---|---|---|---|---|---|---|
+| `f374-offline` (3.11, with coverage) | 12975 | 0 | 1 | 0 | 12976 | 696 s |
+| 3.9 floor | 12945 | 0 | 1 | 0 | 12946 | 708 s |
+| `tachi-pytest.yml` gated (23) | 878 | 0 | 1 | 0 | 879 | 898 s |
+| Other workflows (14) | 476 | 0 | 2 | 0 | 478 | 693 s |
+
+Coverage gate (`coverage-f374.ini`): 98.37% in total, rc 0. Per script: `tachi-stage.py` 99.62%, `tachi_parts.py` 99.42%, `check-threat-model.py` 96.54%, `join-threats-md.py` 99.01%, `assemble-report.py` 99.61%.
+
+Every selected test ran once: each list's sum over shards equals its collect-only count. No image test of `test_extract_report_data.py` timed out.
+
+## FR-3, the SARIF hash is unchanged (T009)
+
+`generate-threats-sarif.py` of v4.48.9 (a scratch clone at the tag) and of this branch (lane A's tree, with T009) on `examples/agentic-app/threats.md` of v4.48.9, both exit 0:
+
+| Generator | SHA-256 of `threats.sarif` |
+|---|---|
+| v4.48.9 | `743a9ed55c3dcdc6289ea251f6d7b84ebe7fa424823e360b6313d35f1e501f3c` |
+| This branch | `743a9ed55c3dcdc6289ea251f6d7b84ebe7fa424823e360b6313d35f1e501f3c` |
+
+All 12 `examples/**/threats.md` files of the tag give byte-identical pairs. The goldens of `test_threats_sarif.py` have no diff from v4.48.9, and the module passes on 3.11 and 3.9.
