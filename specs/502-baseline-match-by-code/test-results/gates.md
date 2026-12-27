@@ -42,3 +42,14 @@ Eleven touched modules (`tachi_parts`, `tachi_stage`, `reassessment_pass`, `thre
 Coverage gate: 98.40% in total, rc 0. `tachi-stage.py` 99.68%, `tachi_parts.py` 99.52%, `check-threat-model.py` 96.51%, `join-threats-md.py` 99.01%, `assemble-report.py` 99.61%.
 
 The two errors were the image tests of `test_extract_report_data.py` (`test_existing_image_flags_unchanged`, funnel and MAESTRO heat map): attack-path rendering timed out under load. The module alone: 56 passed, 0 failed.
+
+## After the review fixes (T026a): `0e24e3d6`, 2026-12-27
+
+The fixes to SR-1, SR-2, CP-1 to CP-5 and CR-1 to CR-7, each made in the lane that owns the file and read by the reviewer who raised it (all RESOLVED; the architect's checkpoint is APPROVED after them).
+
+| Run | Passed | Failed | Skipped | Collected |
+|---|---|---|---|---|
+| The eleven touched modules | 8394 | 0 | 1 | 8395 |
+| `f374-offline` (3.11, with coverage) | 13127 | 0 | 1 | 13128 |
+
+Coverage gate: 98.39% in total, rc 0. `tachi-stage.py` 99.68%, `tachi_parts.py` 99.52%, `check-threat-model.py` 96.38%.

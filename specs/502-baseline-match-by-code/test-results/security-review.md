@@ -37,3 +37,11 @@
 
 ## Method note
 The first probe attempts imported `test_tachi_stage` with `*`, which also collected that module: 1,223 tests ran serially from the session scratchpad against the clone, against the "no serial pytest" instruction's spirit. Cache and bytecode were off, and `git status` in the clone stayed clean. Nothing was run or changed in the review tree.
+
+## Fix review (T026a): f0319570..0e24e3d6
+
+- **SR-1: RESOLVED.** `load_json_text` now catches `ArithmeticError` (`scripts/tachi_parts.py:999`). Cases added for the map, a record and a part.
+- **SR-2: RESOLVED** (by instruction, as proposed). The command and contract section 4 allow only letters, digits, spaces, commas, colons and hyphens, else the fixed `'The ID map was refused'`. Both error forms fit the set, and a test pins the sentence. The main session applies the rule; no code enforces it.
+- **SR-3: unchanged, accepted.** The contract keeps "no cap".
+- **New surface: none found.** `dispatch_sort_key` calls `int()` only on keys that already passed the dispatch pattern (map keys in the loader; record stems in both scripts). `_safe` now delegates to `printable_reason` with the same behaviour. The remaining edits are wording and tests.
+- Run: 47 targeted tests passed (`-n auto`) on a `git archive` of 0e24e3d6 in the session scratchpad. The clone and the review tree are unchanged.

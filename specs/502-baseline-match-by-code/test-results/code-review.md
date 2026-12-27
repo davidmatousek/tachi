@@ -100,3 +100,25 @@ No correctness bug found in `idmap_problems`, the planner's refusal path or the 
 - In `check-threat-model.py`, `_dispositions`, `claimed` and `target_problems` are gone. The module docstring's item 6, the `Provenance` docstring and the §2 comment match the new behaviour.
 - The planner docstrings (`plan_stage`, `_plan_threats_md`, `_run_pins`, the module header's exit-3 line) are accurate.
 - The only stale wording left is CR-3's.
+
+## Fix review (T026a)
+
+- Range: `f0319570..0e24e3d6`, read only.
+- Tests: `gate.py mods` on `clones/fix1-mods` (HEAD 0e24e3d6, still clean afterwards), output in `lanes/rev/g2`. Modules tachi_parts, tachi_stage, threat_model_checks, contract_text_374 and contract_text_488: **6938 passed, 0 failed, 1 skipped, 6939 of 6939 collected**.
+
+| Finding | Verdict | What I checked |
+|---|---|---|
+| CR-1 | RESOLVED | §3 now says the refusal adds exactly one line, after any earlier warning. `test_a_refusal_over_a_baseline_that_cannot_be_used_...` pins both lines of a full-form refusal, byte for byte. |
+| CR-2 | RESOLVED | `_safe(text, limit)` now returns `tp.printable_reason(text, limit=limit)`, with the same character rule and cut, so its behaviour is unchanged. `limit` is keyword-only, and a test pins that. |
+| CR-3 | RESOLVED | The message is now "a record's list is not up to 2000 finding IDs", and a test pins it through `map-invalid`. The internal names `dispositions` and `_DISPOSITION` and the comment at `:615` are left as they were, which is acceptable. |
+| CR-4 | RESOLVED | `dispatch_sort_key` is used for the walk, the problems' order and `_map_error`'s list. Tests cover dsp-999 against dsp-1000 in the function and in the check, and §2's text was amended. Two spellings of one number (`dsp-0999` and `dsp-999`) are still ordered by their text, deterministically. |
+| CR-5 | RESOLVED | The test now asserts the prefix message, so it fails if the prefix check is deleted. |
+| CR-6 | RESOLVED | The world is now consistent: the agents' NEW rows and the map lists are removed, and the files are re-pinned. The test asserts `error is None` and `rule == 1` before it asserts that there is no note. |
+| CR-7 | RESOLVED | The excuses for the forms are now exact phrases, removed from the line before the rest of it is searched. Three new `OLD_WORDING` cases show that a "no" or "not" elsewhere on the line, or an allowed sentence beside the old form, no longer excuses it. |
+| CR-8, CR-9 | Left as suggestions | Agreed. |
+
+**What the fixes added.** I found no new defect. These changes came from other reviewers, not from my findings, and I checked each one:
+- `load_json_text` now also catches `ArithmeticError`, because a Decimal exponent past its limit is unparseable and no longer a traceback. It is tested in tachi_parts, in the planner's `map-invalid` cases and in the record fault `_records_huge_exponent` (exit 2).
+- Step F's `--detail` now allows only a closed set of characters, with a fallback to fixed words. The contract and the command agree, and a test pins the order.
+- The carried-ID sentence in the repair row is the same in the contract and in `orchestrator.md`.
+- `narrative-templates.md` gives a regenerated tree's reason as Rule 2 or Rule 3, and the reference-check hash was updated with it. That wording is outside my findings, so I did not check it against the tree agent's rules.

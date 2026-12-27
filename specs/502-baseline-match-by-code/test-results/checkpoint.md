@@ -78,3 +78,21 @@ Sections 1 to 8 of the contract are in the code and the texts as written. `idmap
 Rule 1 of the tree delta ("all UNCHANGED") will fire even less often, because agents' repeats now stay NEW. The saved v4.48.9 baseline runs already had 123 to 130 NEW findings each, so in practice Rule 2 already fired on every baseline run. No cost changes that R1 to R4 wouldn't show.
 
 **Sign-off:** architect, APPROVED_WITH_CONCERNS, 2026-12-27
+
+## Fix review (T026a)
+
+**Subject:** `git diff f0319570..0e24e3d6`, five commits (`938c0312`, `b9d71340`, `f44be696`, `45d93569`, `0e24e3d6`). I read the diff only. The check line was recomputed from the committed blob.
+
+| Finding | Result | Reading |
+|---|---|---|
+| CP-1 | RESOLVED | The sentence is in both repair tables (`orchestrator.md:804`, `idmap-check.md:84`), as ruled. The only difference is a final period in the agent's copy. No test pins the cell |
+| CP-2 | RESOLVED | `narrative-templates.md:279` reads "because the findings changed since the baseline (Rule 2)". The annotation text is unchanged. The check line `109f9279` equals the first 8 hex digits of the SHA-256 of the file without that line |
+| CP-3 | RESOLVED | The `validate_sections` docstring now names the refused-map exception |
+| CP-4 | RESOLVED | §5 records the joint form, and `_map_error` matches it |
+| CP-5 | RESOLVED | ADR-050:1630 now says "the problems' dispatches and the findings of the problems that have none", as §5 and the code do |
+| CR-1 | RESOLVED, no drift | §3 now says that the refusal adds exactly one line and that an earlier warning may come before it. That matches `_run_plan`, which writes one line after anything `plan_stage` has already printed. The rest of §3 is unchanged |
+| CR-4 | RESOLVED, no drift | `dispatch_sort_key` orders by number, then by text. It is used for the walk and the sort in `idmap_problems` and for `_map_error`'s dispatch list. §2 now says "numeric order". It can't raise on a loaded map: every dispatch key passed the `dsp-[0-9]{3,4}` pattern (the map's loader, the planner's file-name test, and the check's record loader). `_kept`'s string order is left as it was, and nothing depends on it: it only builds `kept_by` lists and sets |
+| SR-2 | RESOLVED, no drift | The allowed words and the fallback `--detail 'The ID map was refused'` are the same in the command and in the contract's quoted sentence, so `test_step_f_passes_the_refused_rules_on_with_detail` still compares like with like. The words still pass `closed_string` (500 characters), and §4's note that they hold no quote mark still holds |
+| Extras | Accepted | `load_json_text` now turns a Decimal `ArithmeticError` into `unparseable`, which hardens an input and changes no contract. The loader's wording ("finding IDs", not "dispositions") is better. `_safe` now delegates to `printable_reason(limit=)`, with the same behavior |
+
+**Status after the fixes: APPROVED.** All five CP findings are resolved, and none of the eight fixes drifts from the contract. No finding is open.
