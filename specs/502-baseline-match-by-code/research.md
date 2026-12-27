@@ -95,7 +95,7 @@ These modules run in `tachi-install-fidelity.yml` (the coverage job and the Pyth
 | `test_threat_model_checks.py` | 92 of 99 tests plan `threats-md` in their setup with a manifest whose `open` is only `S-1`, which rule 4 refuses. Six edits use `=` or `>` |
 | `test_tachi_stage.py` | About 57 tests reach a `threats-md` plan with no map and no records |
 | `test_reassessment_pass.py` | 4 tests, the same way |
-| `test_threats_md_join.py` | 1 test writes the map only after the join |
+| `test_threats_md_join.py` | 3 tests plan without a map (Architect, AR-14) |
 | `test_fixture_374.py`, the generator | `forms` (10 of 18 entries) and `truncation` (2 of 43) use the old forms. `threats-md` and `threats-md-legacy` have no map and no records |
 | `test_tachi_parts.py` | The map's grammar (5945, 5961) and the note codes (8971) |
 | `test_runtime_floor_374.py`, `test_write_confinement.py` | They run the check on `forms` and expect a pass |

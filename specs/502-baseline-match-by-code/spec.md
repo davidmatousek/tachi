@@ -6,8 +6,8 @@ triad:
     date: 2026-12-27
     status: APPROVED_WITH_CONCERNS
     notes: "PRD-502 v1.3 carried in full. S-2, S-4, S-5 and S-6 accepted; S-1, S-3 and S-7 accepted with amendments. The four map rules stand. One id:reissued warning in a live run comes back to the PM before the merge. PM-1 to PM-6 folded in as worded, and the INFO findings PM-7 to PM-9 too. Full review: .aod/results/pm-502-spec.md"
-  architect_signoff: null  # Added by /aod.project-plan
-  techlead_signoff: null   # Added by /aod.tasks
+  architect_signoff: null  # required sign-off for spec.md is the PM's
+  techlead_signoff: null
 ---
 
 # Feature Specification: No New Finding Is Filed Under an Old One
@@ -126,7 +126,7 @@ FR-1 to FR-13 carry the PRD's numbers and meaning. Each acceptance is testable w
   | An ID that is only in the map, or only in `open` | Correct the file that is wrong |
   | A missing or invalid map | Write it again |
 
-  A repair MUST NOT use `=`, `~` or `>`, and MUST NOT leave a finding out. The orchestrator then updates Sections 4a to 7, rewrites the map and the manifest, and plans again. Those two files are exceptions to the write-once rule, for this case only. After a third refusal it replies with the failure, and the command ends the run with `check-failed`.
+  A repair MUST NOT use `=`, `~` or `>`, and MUST NOT leave a finding out. The orchestrator then updates Sections 4a to 7, rewrites the map and the manifest, and plans again. Those two files are exceptions to the write-once rule, for this case only. After a third refusal, or at once when a record's `count` is wrong, it replies with the failure, and the command ends the run with `check-failed`.
   - *Acceptance*: **Given** a map with several problems of different kinds, **When** the stage plans, **Then** all are listed at once, and the run directory holds no new plan. The repair itself is shown live (SC-5).
 - **FR-6. The check after the join applies the same rules.** `check-threat-model.py` MUST fail the run when the map breaks one of them. A warning would be wrong, because by then the dropped text is gone.
   - *Acceptance*: **Given** a joined run whose map breaks a rule, **When** the check runs, **Then** it exits 4 and the run doesn't close as finished. S-6 says what rule 4 compares here.

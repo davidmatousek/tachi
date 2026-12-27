@@ -40,7 +40,7 @@ Every ID is compared in its canonical form (`canonical_finding_id`). The functio
 | - | `map-invalid` | the map's loader refuses it | the loader's reason | null | null |
 
 - **The set that rule 4 expects** is the map's plain IDs, the carried IDs that aren't resolved, and `planned`.
-- **One mistake gives one problem where it can.** An entry that rule 3 refuses adds nothing to the expected set, and its ID is never reported as `only-in-open`. A carried ID that should be open and isn't is still reported, because that is a second mistake. A `not-plain` entry adds nothing to the expected set. A repeated ID counts once in it.
+- **One mistake gives one problem where it can.** An entry gives at most one problem: `not-plain`, then `repeated-id`, then `carried-id`. An entry that rule 3 refuses adds nothing to the expected set, and its ID is never reported as `only-in-open`. A carried ID that should be open and isn't is still reported, because that is a second mistake. A `not-plain` entry adds nothing to the expected set. A repeated ID counts once in it.
 - **An extra list's entries aren't checked further,** and they add nothing to the expected set.
 - **Positions count from 1.** Dispatches are walked in ID order, so "the first finding keeps a repeated ID" means the first in that order.
 - **Order of the list:** by dispatch, then position, then the problems without a dispatch in ID order.
@@ -104,7 +104,7 @@ The orchestrator repairs from the findings that it still holds, and never by rea
   Kept for diagnosis: {out}/.tachi-build
   ```
 
-  When a record's `count` is wrong, the `Script` line ends instead with `The ID map was refused: list-length <count>, a record has the wrong count`.
+  When a record's `count` is wrong, the `Script` line ends instead with `The ID map was refused: <each rule in this refusal, with its count>, and a record has the wrong count`.
 
 - **The user must see the rules.** The command already routes this first line to Step F with `check-failed`. Step F prints only the run-level `fail`'s own message, so it must pass the rules on. Its item 2 gains this sentence, after the one on `agent-not-spawned`:
 
@@ -135,7 +135,7 @@ The orchestrator repairs from the findings that it still holds, and never by rea
 
 - It is given when `reassess/plan.json`'s `facts.state` is `unchanged` and at least one open finding is NEW without the prefix `AGP-`.
 - It comes after `likelihood-calibration` and before the pass's notes.
-- It joins the closed list `ADVISORY_CODES`. It changes no count, status or exit code.
+- It joins the closed list `ADVISORY_CODES`, whose order is now `likelihood-calibration`, `architecture:unchanged`, `reassess:lowered`, `reassess:resolved`. It changes no count, status or exit code.
 - `tachi.threat-model.md`'s sentence on the notes gains, after "the likelihood calibration,": "an architecture file that is unchanged since the baseline,".
 
 ## 8. Contracts and ADRs amended in place
@@ -143,9 +143,9 @@ The orchestrator repairs from the findings that it still holds, and never by rea
 | File | What changes |
 |---|---|
 | F-374 `cli.md` | The exit table's row 3, `plan`'s codes for `threats-md`, `baseline-index`'s keys, the check |
-| F-374 `threat-model-records.md` | The map's grammar line, and the protocol's write-once step |
-| F-374 `part-files.md` | The planner's reads, and the note codes |
+| F-374 `threat-model-records.md` | The map's grammar line, the protocol's write-once step, and the section manifest's |
+| F-374 `part-files.md` | The planner's reads, the write-once step for `sections.json`, and the note codes |
 | F-374 `module-signatures.md` | `idmap_problems`, and the note codes |
 | F-488 `pr2-detection.md` | The definition of NEW, the note codes, the NEW row of the delta rule, and §7a item 2's two sentences on `=`, `~` and `>` (lines 468 and 474) |
 | ADR-018 | Phase 3's match and its tie-breaking are withdrawn for new findings |
-| ADR-050 | D4 row 3, D6's projection, D7's Phase 3 bullets, D11's dispositions and write-once rule, D12's targets and notes, the Known limitations, which gain FR-10's sentence word for word |
+| ADR-050 | D4's exit row 3 and its step 5 ("deduplication"), D6's projection, its section manifest's "once" and its reason that names the similarity step (item O-β), D7's Phase 3 bullets, D11's dispositions and write-once rule, D12's targets and notes, the ADR-018 line of the Back-pointer notes, the Known limitations, which gain FR-10's sentence word for word |

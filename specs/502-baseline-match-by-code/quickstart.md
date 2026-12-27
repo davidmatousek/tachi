@@ -7,10 +7,10 @@ Run nothing in a shared checkout: some suites rewrite tracked images (#365). Use
 The affected modules run in `tachi-install-fidelity.yml`, not in `tachi-pytest.yml`. The gate script splits a suite into shards that run side by side:
 
 ```bash
-python3 ~/.tachi/tools/488/gate.py mods <tree> <new outdir>
+python3 ~/.tachi/runs/502/gate.py mods <tree> <new outdir> <module> ...
 ```
 
-The runner's Python environments lived in Feature 488's run directory, which is gone. W0 creates new ones for this feature and points the runner at them. Without the runner, start the independent modules in parallel, for example one process each for `test_tachi_stage.py`, `test_threat_model_checks.py`, `test_tachi_parts.py` and `test_contract_text_374.py`.
+T001 makes this runner and its Python environments, because Feature 488's run directory is gone. The kind `mods` needs the module names. Without the runner, start the independent modules in parallel, for example one process each for `test_tachi_stage.py`, `test_threat_model_checks.py`, `test_tachi_parts.py` and `test_contract_text_374.py`.
 
 ## See a refusal by hand
 
