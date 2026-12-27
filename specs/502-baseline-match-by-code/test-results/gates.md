@@ -25,3 +25,20 @@ Every selected test ran once: each list's sum over shards equals its collect-onl
 | This branch | `743a9ed55c3dcdc6289ea251f6d7b84ebe7fa424823e360b6313d35f1e501f3c` |
 
 All 12 `examples/**/threats.md` files of the tag give byte-identical pairs. The goldens of `test_threats_sarif.py` have no diff from v4.48.9, and the module passes on 3.11 and 3.9.
+
+## Integrated tree (T022): `932b3f9b`, 2026-12-27
+
+The lanes were taken in with T003 first, each lane's commits as they were; every file that a lane owns equals that lane's version. The tree was committed before the gates ran.
+
+Eleven touched modules (`tachi_parts`, `tachi_stage`, `reassessment_pass`, `threat_model_checks`, `threats_md_join`, `report_assembly`, `contract_text_374`, `contract_text_488`, `fixture_374`, `runtime_floor_374`, `write_confinement`): 8382 passed, 0 failed, 1 skipped, 8383 collected. FR-2's search test and the drift tests between lanes pass here.
+
+| List | Passed | Failed | Skipped | Errors | Collected | Wall time |
+|---|---|---|---|---|---|---|
+| `f374-offline` (3.11, with coverage) | 13115 | 0 | 1 | 0 | 13116 | 689 s |
+| 3.9 floor | 13085 | 0 | 1 | 0 | 13086 | 685 s |
+| `tachi-pytest.yml` gated (23) | 878 | 0 | 1 | 0 | 879 | 913 s |
+| Other workflows (14) | 474 | 0 | 2 | 2 | 478 | 305 s |
+
+Coverage gate: 98.40% in total, rc 0. `tachi-stage.py` 99.68%, `tachi_parts.py` 99.52%, `check-threat-model.py` 96.51%, `join-threats-md.py` 99.01%, `assemble-report.py` 99.61%.
+
+The two errors were the image tests of `test_extract_report_data.py` (`test_existing_image_flags_unchanged`, funnel and MAESTRO heat map): attack-path rendering timed out under load. The module alone: 56 passed, 0 failed.
