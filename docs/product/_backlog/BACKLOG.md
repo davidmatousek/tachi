@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-26T20:37:13Z.
+> Auto-generated from GitHub Issues on 2026-12-27T17:24:38Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -15,7 +15,6 @@
 | #505 | enhancement(threat-model): measure the likelihood rubric's shift on more inputs | — | — | 2026-12-26 |
 | #504 | test(threat-model): give the arch-change fixture a line that is only reworded, and measure SC-4(b) live | — | — | 2026-12-26 |
 | #503 | defect(threat-model): the orchestrator's wave watch can be held behind its Agent calls and never run, so no wave deadline is armed | — | — | 2026-12-26 |
-| #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | — | — | 2026-12-26 |
 | #498 | idea: move the rules the orchestrator computes in its prompt into scripts (risk matrix, coverage gate, matrix arithmetic, dedup), and record the architecture-graph idea | — | — | 2026-12-23 |
 | #497 | enhancement: bound the architecture comparison's name matching, which grows with component names times changed lines | — | — | 2026-12-23 |
 | #496 | defect(risk-scorer): a trust zone name with an encoded newline can add lines to a finding's Section 3 block | — | — | 2026-12-23 |
@@ -104,6 +103,7 @@
 
 | # | Title | PRD | Updated |
 |---|-------|-----|---------|
+| #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | — | 2026-12-27 |
 | #426 | Ship tachi as a Claude Code plugin: self-hosted marketplace, then Anthropic's plugin directory | — | 2026-11-24 |
 
 ## Plan
