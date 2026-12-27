@@ -326,6 +326,7 @@ def test_a_kept_id_in_a_prefix_its_agent_may_not_emit_fails(world):
     w.give("dsp-002", "S-5")
     result = w.check()
     assert result.code == 4 and result.error["code"] == "provenance" and "T-4" in result.error["finding_ids"]
+    assert "a prefix that its agent is not allowed" in result.error["message"]
 
 
 # =============================================================================
@@ -652,6 +653,12 @@ def test_each_rule_of_the_id_map_is_refused_after_the_join(world, case):
         assert -1 < message.find(lists[0]) < message.find(lists[1]), message
     assert result.error["finding_ids"] == finding_ids
     assert result.handoff["status"] == "fail" and result.handoff["error"]["remedy"] == result.error["remedy"]
+
+
+def test_the_id_maps_refusal_lists_dispatches_in_numeric_order(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-1000": [], "dsp-999": []}))
+    assert "(2 involved: dsp-999, dsp-1000)" in w.check().error["message"]
 
 
 @pytest.mark.parametrize("damage", [lambda path: path.unlink(), lambda path: path.write_text("{}", encoding="utf-8")], ids=["map-missing", "map-invalid"])
@@ -1548,11 +1555,16 @@ def test_a_changed_or_unknown_architecture_gives_no_note(world, facts):
 def test_a_run_whose_only_new_findings_are_agp_gives_no_note(world):
     w = world("forms")
     path = w.run / "threats.md"
-    text = path.read_text(encoding="utf-8")
-    for found, item in w.expected["provenance"]["findings"].items():
-        if item["status"] == "NEW" and not found.startswith("AGP-"):
-            text = text.replace("| %s | NEW |" % found, "| %s | UNCHANGED |" % found)
+    agents = {found for found, item in w.expected["provenance"]["findings"].items() if item["status"] == "NEW" and not found.startswith("AGP-")}
+    lines = path.read_text(encoding="utf-8").split("\n")   # the agents' NEW findings leave the file and the map, so the check still passes
+    text = "\n".join(line for line in lines if not (line.startswith("|") and line.split("|")[1].strip() in agents))
     path.write_text(text, encoding="utf-8")
+    for dsp, entries in json.loads((w.build / "idmap.json").read_text(encoding="utf-8"))["records"].items():
+        if entries:
+            w.give(dsp)
+    w.pin()
     rows = tachi_parsers.parse_reference_set(text, "threats.md")["open"]
     assert [row["id"] for row in rows if row["delta_status"] == "NEW"] == ["AGP-01"], "premise"
-    assert w.check().printed["advisories"] == []
+    result = w.check()
+    assert result.error is None and result.printed["counts"]["rule"] == 1, result.err
+    assert result.printed["advisories"] == []

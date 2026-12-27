@@ -136,8 +136,7 @@ def _fold(name: str) -> str:
 
 def _safe(text: Any, limit: int = 80) -> str:
     """Text from an input, made fit for a warning's detail and a message: printable, with no forbidden character, cut at ``limit``."""
-    text = str(text)
-    return tp.shorten("".join(c if c.isprintable() and tp.forbidden_character(c) is None else "?" for c in text), limit)
+    return tp.printable_reason(text, limit=limit)
 
 
 def _stop(code: int, reason: str, remedy: str) -> tp.StageFailure:
@@ -925,7 +924,7 @@ def _map_error(problems: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     """idmap-check §5: the rules broken, in §2's order, then the problems' dispatches and the findings of the problems that have none. ``finding_ids`` holds
     the findings that the problems name. A list's own problem, with a dispatch and no position, names none."""
     broken = sorted({p["rule"] for p in problems}, key=tp.IDMAP_RULES.index)
-    dispatches = sorted({p["dispatch"] for p in problems if p["dispatch"] is not None})
+    dispatches = sorted({p["dispatch"] for p in problems if p["dispatch"] is not None}, key=tp.dispatch_sort_key)
     loose = sorted({p["value"] for p in problems if p["dispatch"] is None}, key=tp.finding_sort_key)
     named = {tp.canonical_finding_id(p["value"].lstrip("=~>")) for p in problems if p["dispatch"] is None or p["position"] is not None}
     what = "the ID map breaks %s (%s)" % (", ".join(broken), "; ".join(_ids(ids) for ids in (dispatches, loose) if ids))
