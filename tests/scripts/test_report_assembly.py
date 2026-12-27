@@ -3834,7 +3834,7 @@ def test_section_9_has_the_lifecycle_breakdown_the_progress_paragraph_and_the_ba
     assert (counts["NEW"], counts["UNCHANGED"], counts["UPDATED"], len(world.resolved)) == (4, 4, 1, 1)
     assert nonblank(subsection_lines(section, 3, "Finding Lifecycle Breakdown")) == [
         "| Status | Count | Description |", "|---|---|---|",
-        "| NEW | 4 | Findings discovered in this run that match no finding carried from the baseline |",
+        "| NEW | 4 | Findings discovered in this run. Some may repeat findings carried from the baseline |",
         "| UNCHANGED | 4 | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |",
         "| UPDATED | 1 | Findings whose threat, likelihood, impact or mitigation changed since the baseline |",
         "| RESOLVED | 1 | Baseline findings that no longer apply (see Section 4c for details) |",

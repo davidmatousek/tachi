@@ -188,7 +188,7 @@ BASE_CODE_ROWS = {
     "patterns": [("emergent_behavior", "1", "AG-1"), ("temporal_attack", "1", "AGP-01")],
     "risk_by_layer": [("L%d %s %s" % (n, EM, name), "15" if n == 4 else "0", "Critical" if n == 4 else NOT_APPLICABLE)
                       for n, name in enumerate(LAYER_NAMES, 1)],
-    "lifecycle": [("NEW", "11", "Findings discovered in this run that match no finding carried from the baseline"),
+    "lifecycle": [("NEW", "11", "Findings discovered in this run. Some may repeat findings carried from the baseline"),
                   ("UNCHANGED", "3", "Findings carried from the baseline with the same threat, likelihood, impact and mitigation"),
                   ("UPDATED", "2", "Findings whose threat, likelihood, impact or mitigation changed since the baseline"),
                   ("RESOLVED", "2", "Baseline findings that no longer apply (see Section 4c for details)"),

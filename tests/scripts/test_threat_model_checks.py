@@ -962,6 +962,11 @@ def likelihood_counts(w, level_of):
     return counts
 
 
+UNCHANGED_NOTE = ("The architecture file is unchanged since the baseline, so no NEW finding comes from a change to it. The agents' NEW findings come from "
+                  "a fresh reading, and many may repeat carried findings.")
+CHANGED = {"state": "changed", "changed_lines": [3], "unnamed_lines": []}   # a world's facts that give no architecture:unchanged note
+
+
 def skewed(finding, status):
     return "HIGH" if status == "NEW" else "LOW"
 
@@ -987,7 +992,7 @@ def test_a_skewed_baseline_run_gives_the_advisory_and_changes_no_rating_status_o
     result = w.check()
     assert result.code == 0 and result.printed["status"] == "pass" and result.printed["warnings"] == [], result.err
     advisories = result.printed["advisories"]
-    assert [a["code"] for a in advisories] == ["likelihood-calibration"]
+    assert [a["code"] for a in advisories] == ["likelihood-calibration", "architecture:unchanged"]
     detail = advisories[0]["detail"]
     assert detail.startswith("8 of 8 new findings are rated HIGH for likelihood (100.0%), against 0 of 33 carried findings (0.0%).")
     assert "The difference may be legitimate" in detail
@@ -1006,12 +1011,13 @@ def test_an_advisory_beside_a_warning_leaves_the_warnings_status_and_exit_code(w
     w.replace("| High | 6 (10 raw) | 18.2% |", "| High | 7 (10 raw) | 18.2% |")
     result = w.check()
     assert result.code == 5 and result.printed["status"] == "warn" and result.codes == ["section6:mismatch"]
-    assert [a["code"] for a in result.printed["advisories"]] == ["likelihood-calibration"]
+    assert [a["code"] for a in result.printed["advisories"]] == ["likelihood-calibration", "architecture:unchanged"]
 
 
 def test_a_run_whose_new_group_is_under_the_minimum_gives_no_advisory_and_no_key(world):
     w = world("forms")
     rate(w, skewed)
+    w.pin(facts=CHANGED)
     result = w.check()
     assert result.code == 0 and result.printed["advisories"] == [] and "advisories" not in result.handoff and "NOTE" not in result.err
 
@@ -1453,7 +1459,7 @@ def test_one_lowered_finding_reads_in_the_singular_and_none_gives_no_note_and_no
     with_tables(w)
     w.pin(outcomes={"AG-2": updated("planner-agent", likelihood="MEDIUM")})
     assert noted(w.check(), "reassess:lowered") == ["1 finding was rated lower: AG-2 likelihood HIGH to MEDIUM, risk Critical to High"]
-    w.pin(outcomes={"S-1": updated("edge-gateway", likelihood="HIGH")})
+    w.pin(outcomes={"S-1": updated("edge-gateway", likelihood="HIGH")}, facts=CHANGED)
     result = w.check()
     assert result.printed["advisories"] == [] and "advisories" not in result.handoff
 
@@ -1505,4 +1511,48 @@ def test_a_long_note_keeps_whole_entries_within_2000_characters_and_says_where_t
 
 def test_the_notes_follow_the_calibration_advisory_and_a_run_with_no_baseline_has_none(world):
     w = world("truncation")
+    assert w.check().printed["advisories"] == []
+
+
+def test_the_architecture_note_comes_between_the_calibration_advisory_and_the_passes_notes(world, chk, monkeypatch):
+    monkeypatch.setattr(chk, "CALIBRATION_MIN_FINDINGS", 5)
+    w = world("forms")
+    rate(w, skewed)
+    with_tables(w)
+    w.pin(outcomes={"AG-2": updated("planner-agent", impact="MEDIUM"), "S-2": {"outcome": "resolved:component-removed", "component": "legacy-batch-1"}})
+    assert [entry["code"] for entry in w.check().printed["advisories"]] == [
+        "likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved"]
+
+
+# =============================================================================
+# 12. The unchanged-architecture note (idmap-check §7; FR-9)
+# =============================================================================
+
+def test_an_unchanged_architecture_gives_the_note_and_changes_no_status_or_exit_code(world):
+    w = world("forms")
+    result = w.check()
+    assert result.code == 0 and result.printed["status"] == "pass" and result.printed["warnings"] == [], result.err
+    assert result.printed["advisories"] == [{"code": "architecture:unchanged", "detail": UNCHANGED_NOTE}]
+    assert "NOTE architecture:unchanged: %s\n" % UNCHANGED_NOTE in result.err
+    assert result.handoff["advisories"] == result.printed["advisories"] and result.handoff["status"] == "pass"
+    tp.validate_check_handoff(result.handoff)
+
+
+@pytest.mark.parametrize("facts", [CHANGED, {"state": "unknown", "changed_lines": [], "unnamed_lines": []}], ids=["changed", "unknown"])
+def test_a_changed_or_unknown_architecture_gives_no_note(world, facts):
+    w = world("forms")
+    w.pin(facts=facts)
+    assert w.check().printed["advisories"] == []
+
+
+def test_a_run_whose_only_new_findings_are_agp_gives_no_note(world):
+    w = world("forms")
+    path = w.run / "threats.md"
+    text = path.read_text(encoding="utf-8")
+    for found, item in w.expected["provenance"]["findings"].items():
+        if item["status"] == "NEW" and not found.startswith("AGP-"):
+            text = text.replace("| %s | NEW |" % found, "| %s | UNCHANGED |" % found)
+    path.write_text(text, encoding="utf-8")
+    rows = tachi_parsers.parse_reference_set(text, "threats.md")["open"]
+    assert [row["id"] for row in rows if row["delta_status"] == "NEW"] == ["AGP-01"], "premise"
     assert w.check().printed["advisories"] == []

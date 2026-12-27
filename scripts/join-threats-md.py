@@ -119,7 +119,7 @@ UNCLASSIFIED = "Unclassified"
 CLEAN_LAYER = "Analyzed \u2014 no findings this scan"
 NA_LAYER = "Not applicable \u2014 no components map to this layer"
 # Section 8's Finding Lifecycle (pr2 §7): each status with its description, in the table's order, then the total's.
-LIFECYCLE = (("NEW", "Findings discovered in this run that match no finding carried from the baseline"),
+LIFECYCLE = (("NEW", "Findings discovered in this run. Some may repeat findings carried from the baseline"),
              ("UNCHANGED", "Findings carried from the baseline with the same threat, likelihood, impact and mitigation"),
              ("UPDATED", "Findings whose threat, likelihood, impact or mitigation changed since the baseline"),
              ("RESOLVED", "Baseline findings that no longer apply (see Section 4c for details)"))

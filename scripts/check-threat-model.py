@@ -42,8 +42,9 @@ Trust Level cell that isn't the inventory's label for the zone).
 
 **What it notes** (FR-11; pr2 §8). The counts hold the likelihoods of the NEW and the carried findings, ``AGP-`` left out. On a run with a baseline, two
 large groups whose HIGH shares are far apart give the ``likelihood-calibration`` advisory: a ``NOTE`` line, the hand-off's optional ``advisories`` and the
-printed object's. ``reassess:lowered`` and ``reassess:resolved`` say on the same channel what the pass decided. No note changes a rating, status or
-exit code.
+printed object's. On the same channel, ``architecture:unchanged`` says that no NEW finding comes from a change to the architecture, when the pass found
+the file unchanged and an agent's finding is NEW (``contracts/idmap-check.md`` §7), and ``reassess:lowered`` and ``reassess:resolved`` say what the pass
+decided. No note changes a rating, status or exit code.
 
 **Exit 2** is a usage or guard failure and writes nothing: a directory option that isn't one, a plan ID off the allow-list, a hand-off place that is missing
 or a link, a ``threats.md`` or baseline that can't be read or whose Section 7 the reference-set reader refuses, and a forbidden character in a value that
@@ -114,6 +115,8 @@ PINNED_FILES = {"agp_plan": ("phase1/agp.json", tp.AGP_PLAN_SCHEMA), "reassess_p
                 "reassess_checked": ("reassess/checked.json", tp.REASSESS_CHECKED_SCHEMA)}
 REASON_WORDS = {"cap": "over the limit of 200 findings a run or 40 an agent", "failed": "the agent failed", "timed_out": "the agent timed out",
                 "invalid": "no usable answer or baseline row"}
+UNCHANGED_NOTE = ("The architecture file is unchanged since the baseline, so no NEW finding comes from a change to it. The agents' NEW findings come from "
+                  "a fresh reading, and many may repeat carried findings.")
 UNUSABLE_COPIES = {"run": "this run's copy can't be read", "baseline": "the baseline's copy can't be read", "both": "neither copy can be read"}
 MARK_LABEL = "**ID high-water mark**: "
 _H2 = re.compile(r" {0,3}## ")
@@ -1015,6 +1018,8 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
             len(repeated), "" if len(repeated) == 1 else "s", ", ".join(repeated[:MAX_LISTED]) + ("" if len(repeated) <= MAX_LISTED else ", and %d more" % (len(repeated) - MAX_LISTED)))))
     if "reassess_checked" in pinned:
         warnings += pass_warnings(run_dir, os.path.dirname(baseline_path), pinned["reassess_plan"], pinned["reassess_checked"])
+        if pinned["reassess_plan"]["facts"]["state"] == "unchanged" and any(s == "NEW" and not f.startswith("AGP-") for f, s in statuses.items()):
+            advisories.append({"code": "architecture:unchanged", "detail": UNCHANGED_NOTE})
         advisories += pass_notes(text, baseline_text, pinned["reassess_checked"])
     if data.inventory is not None:
         warnings += label_warnings(text, data.inventory)

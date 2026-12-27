@@ -223,7 +223,7 @@ flowchart TD
 >
 > **Rule 1 — All UNCHANGED (no architecture change):** When `delta_counts` shows zero NEW, zero UPDATED, and zero RESOLVED findings, the architecture has not changed. For each UNCHANGED Critical/High finding with a baseline tree, `assemble-report.py trees` copies the baseline's `attack-trees/{finding-id}-attack-tree.md` file byte for byte, and no agent writes that tree. The baseline directory comes from the `baseline.source` frontmatter field by dropping the `threats.md` filename. If the baseline file is missing, the planner plans a fresh tree for that finding as fallback.
 >
-> **Rule 2 — Any NEW/UPDATED/RESOLVED (architecture changed):** When `delta_counts` shows any non-zero value for `new`, `updated`, or `resolved`, the architecture has shifted and attack paths to all threats may have changed. The tree agents generate fresh attack trees for ALL Critical/High findings — including UNCHANGED ones — following all standard conventions above. A tree that Section 5 shows as regenerated carries the note: _"Context changed since baseline — attack tree regenerated."_
+> **Rule 2 — Any NEW/UPDATED/RESOLVED (findings changed):** When `delta_counts` shows any non-zero value for `new`, `updated`, or `resolved`, the findings differ from the baseline's and attack paths to all threats may have changed. This doesn't show that the architecture changed: on an unchanged one, NEW findings come from a fresh reading and may repeat carried findings. The tree agents generate fresh attack trees for ALL Critical/High findings — including UNCHANGED ones — following all standard conventions above. A tree that Section 5 shows as regenerated carries the note: _"Context changed since baseline — attack tree regenerated."_
 >
 > **Rule 3 — Post-generation reconciliation (applies only when Rule 2 fires):** After the tree agent writes its fresh tree for an UNCHANGED finding that has a baseline tree, it compares that tree against the baseline counterpart from `attack-trees/{finding-id}-attack-tree.md` and records its decision in its manifest part. If they are structurally similar (same nodes, same paths, minor wording differences only), the baseline version stands (`carried_forward`, and the assembler copies the baseline's file) — this avoids noisy churn on trees that didn't actually change. If they are materially different (new attack paths, removed nodes, structural changes), the fresh version stands (`regenerated`). This ensures diffs between runs only show meaningful changes.
 >
@@ -315,7 +315,7 @@ _Table summarizing finding counts by lifecycle status._
 
 | Status | Count | Description |
 |--------|-------|-------------|
-| NEW | _{count}_ | Findings discovered in this run that match no finding carried from the baseline |
+| NEW | _{count}_ | Findings discovered in this run. Some may repeat findings carried from the baseline |
 | UNCHANGED | _{count}_ | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |
 | UPDATED | _{count}_ | Findings whose threat, likelihood, impact or mitigation changed since the baseline |
 | RESOLVED | _{count}_ | Baseline findings that no longer apply (see Section 4c for details) |
