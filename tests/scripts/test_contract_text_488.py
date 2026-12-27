@@ -7,12 +7,15 @@ holds for the layer and ``AGP-`` plan files, the re-assessment pass's files, the
 against PR 2's contract, and keep the pass's texts in step: the one delta rule, the surfaces that the joiner writes, the data marking, the
 notes, the pass's prompt and the Finding Lifecycle descriptions (T069).
 
+The last section is Feature 502's FR-2 search: no installed file or architecture page teaches the withdrawn match (T013).
+
 Inputs (read-only; repository-relative): the files of ``SWEPT_DOCS`` and ``SWEPT_SCRIPTS`` below; the pass's references, command and
 templates named below; every Markdown file under ``rule_homes``' folders, ADR-018 and ``schemas/finding.yaml``; ``scripts/join-threats-md.py`` and
 ``scripts/assemble-report.py`` (loaded for their constants);
 ``specs/488-scoring-delta-rules/contracts/pr1-scoring.md``, ``contracts/pr2-detection.md`` in the same folder,
 ``specs/374-large-architecture-pipeline-resilience/contracts/part-files.md`` and ``tests/scripts/generate_large_arch_fixture.py`` (its
-renderer-form methodology only: the generator's other methodology text reproduces what an older release wrote).
+renderer-form methodology only: the generator's other methodology text reproduces what an older release wrote). Section 13 also reads
+every file that ``INSTALL_MANIFEST.md`` lists, and every Markdown page under ``docs/architecture/`` outside the ADRs.
 
 ``docs/guides/CONSUMER_GUIDE_TACHI.md`` is outside the sweep: the maintainer keeps it unchanged. The ADRs are outside it too, because
 they keep their history under dated notes.
@@ -24,6 +27,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from fnmatch import fnmatch
 from pathlib import Path
 
 import pytest
@@ -31,6 +35,7 @@ import pytest
 from ..conftest import _load_hyphenated_script
 from .test_contract_text_374 import (PART_FILES_CONTRACT, PR2_DETECTION, _orchestrator_section_table, feature_488_key_sets, fences, section_text,
                                      spec_text, table_after, text_of, ticks)
+from .test_install_manifest_completeness import read_manifest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -548,3 +553,140 @@ def test_ruling_60_s_refusal_is_the_contract_s_words(monkeypatch):
         stage._hold_to_derivation("threats-md", "out", None, {}, documents)
     said = message.replace("<dir>/<file>", "phase1/layers.json").replace("<command>", "layers")
     assert (refused.value.code, refused.value.reason, refused.value.remedy) == (2, said, remedy)
+
+
+# =============================================================================
+# 13. Feature 502: no shipped text teaches the old match (FR-2, S-1, S-2, FR-7, FR-8)
+# =============================================================================
+
+SYSTEM_DESIGN = "docs/architecture/01_system_design/README.md"
+ATTACK_TREES = "the attack trees' own similarity rule, which compares two trees and no findings"
+FORBIDS = "the text forbids the three forms, or the code refuses them"
+GROUPS = "a correlation group: its counts, or how it is formed; no finding is removed (S-2)"
+FIELDS = "it joins fields onto a finding, not one finding into another"
+NEVER_FORMS = r"\b(no|never|not|isn't|plain|refus\w*)\b"
+
+# One pattern for each thing that FR-2 names. Each is matched without regard to case, one line at a time.
+OLD_MATCH = {
+    "match": r"location[ _-]key|validation signal|matching (algorithm|strategy)|fingerprint (correlation|matching)|registry (fields|extraction), fingerprint computation"
+             r"|matched (against the carried|exactly to|by similarity to)|match only against|matches only a |exact match\*{0,2} by `\("
+             r"|(to match|for matching|match) findings (between|across|by)|multiple (current|phase 2) findings (could )?match"
+             r"|\ba matched one\b|kept or merged one|(baseline|carry-forward)( version)?[ *]+wins|discard (the )?phase 2"
+             r"|duplicate findings discarded|duplicates a carry-forward|file a new finding under",
+    "similarity": r"similarity[ -](step|match|algorithm|computation|score|threshold)|by similarity|(description|structural) similarity"
+                  r"|duplicate threshold|0\.80 (threshold|similarity)|\btree similarity",
+    "merge": r"merg\w*\s*(and|\+|/|&|,)\s*de-?dup|\bde-?dup\w*[^.|]{0,60}(phase 2|double-count)"
+             r"|\bmerg(e|es|ed|ing)\b[^.|]{0,50}\b(findings?|phase 2|discover\w*|carry-forward)\b"
+             r"|\b(findings?|phase 2|discover\w*|carry-forward set)\b[^.|]{0,50}\bmerg(e|es|ed|ing)\b",
+    # The three entry forms: an entry, the form's own description, the three marks listed together, and the loader's class.
+    "forms": r"`[=~>](<ID>|[A-Z]{1,4}-[0-9N]+)`|\"[=~>](<ID>|[A-Z]{1,4}-[0-9]+)\"|`[=~>]` and an `ID`|led by ``?[=~>]``?"
+             r"|`{1,2}=`{1,2}, `{1,2}~`{1,2},? (or|and) `{1,2}>`{1,2}|=~>",
+    "numbering": r"(start(s|ing)?|begin(s|ning)?|restart\w*) (at|from|with) `?(1|one)\b(?! of)|assign(s|ing)? (a )?(new )?sequential IDs?"
+                 r"|(after|from) the highest existing",
+    "new-absent": r"genuinely new|(not (present|found|seen)|absent) (in|from) (the )?baseline|match(es|ing)? no (carried |baseline )?finding"
+                  r"|no matching (current |baseline )?(baseline )?finding",
+}
+# Numbering from 1 is refused only where the line gives no baseline case.
+BASELINE_CASE = re.compile(r"baseline|high-water", re.IGNORECASE)
+
+# (patterns, file glob, what the excused line holds, why). A line that matches a pattern is excused only when all of the first three fit.
+EXCEPTIONS = (
+    ("similarity", ".claude/skills/tachi-threat-reporting/references/*.md", r"tree|rule 3", ATTACK_TREES),
+    ("similarity", ".claude/agents/tachi/attack-tree-delta.md", r"attack-tree", ATTACK_TREES),
+    ("similarity", "docs/architecture/00_Tech_Stack/README.md", r"rule 3", ATTACK_TREES),
+    ("merge", "*coverage-matrix-model.md", r"correlation groups? merged", GROUPS),
+    ("merge", "*output-schemas.md", r"correlation groups? merg", GROUPS),
+    ("merge", "templates/tachi/output-schemas/threats.md", r"findings (into )?merged into (1|a single) group|group merg", GROUPS),
+    ("merge", "adapters/claude-code/agents/references/validation-checklist.md", r"correlation groups merged", GROUPS),
+    ("merge", "schemas/output.yaml", r"groups merged", GROUPS),
+    ("merge", ".claude/skills/tachi-orchestration/references/dispatch-rules.md", r"correlation group", GROUPS),
+    ("merge", "templates/tachi/output-schemas/threats.md", r"into the finding set", "a union with the finding set: no finding is matched"),
+    ("merge", ".claude/agents/tachi/*.md", r"not one merged finding|split, merge or retry a batch", "it forbids a merge"),
+    ("merge", ".claude/skills/tachi-*/references/detection-patterns.md", r"MUST NOT be merged", "it forbids a merge"),
+    ("merge", ".claude/skills/tachi-threat-reporting/references/*.md", r"merged (tree )?manifest", "the attack-tree manifests are merged"),
+    ("merge", "adapters/claude-code/agents/references/infographic-error-handling.md", r"correlation groups", GROUPS),
+    ("merge", "docs/guides/ISOLATED_OPERATION_TACHI.md", r"merged manifest", "the attack-tree manifests are merged"),
+    ("merge", "scripts/tachi_parsers.py", r"into findings", "Section 4's recommendations are joined into their findings"),
+    ("merge", "scripts/extract-report-data.py", r"this merge|merge applies", FIELDS),
+    ("merge", "templates/tachi/security-report/coverage-attestation.typ", r"merge applies", FIELDS),
+    ("merge", ".claude/skills/tachi-output-integrity/references/detection-patterns.md", r"pre/post merge", "a git merge"),
+    ("forms", "scripts/tachi_parts.py", r'_DISPOSITION|in "=~>"|rule 1|' + NEVER_FORMS, "the loader reads the three forms so that rule 1 refuses them"),
+    ("forms", "scripts/tachi-stage.py", NEVER_FORMS, FORBIDS),
+    ("forms", "scripts/check-threat-model.py", NEVER_FORMS, FORBIDS),
+    ("forms", ".claude/agents/tachi/orchestrator.md", NEVER_FORMS, FORBIDS),
+    ("forms", ".claude/skills/tachi-shared/references/dispatch-record-brief-shared.md", NEVER_FORMS, FORBIDS),
+    ("numbering", ".claude/skills/tachi-shared/references/finding-format-shared.md", r"per invocation", "an agent's own numbering"),
+    ("numbering", ".claude/skills/tachi-orchestration/references/dispatch-rules.md", r"CG-1", "correlation groups, not findings"),
+    ("new-absent", "scripts/tachi_scoring_rules.py", r"filled silently", "a kept input that the baseline lacks, not a NEW finding"),
+)
+# The system design page's dated feature entries, by feature number, and the patterns each is excused from: the page records what
+# each feature did at the time, and 502's own entry names what it withdraws. A later entry, or another pattern, is still searched.
+DATED_ENTRIES = {
+    12: ("match",), 74: ("match", "merge", "numbering"), 82: ("merge",), 180: ("merge",), 194: ("merge",), 201: ("merge",),
+    281: ("new-absent",), 374: ("match",), 488: ("match",), 502: ("match", "similarity", "merge", "new-absent"),
+}
+ENTRY_HEADING = re.compile(r"^##+ Feature (\d+)\b")
+
+
+def searched_files() -> list:
+    """Every text file that the installer copies, as its manifest lists them, and the maintained architecture pages."""
+    found = set()
+    for entry in read_manifest((REPO_ROOT / "INSTALL_MANIFEST.md").read_text(encoding="utf-8")):
+        paths = [path for path in (REPO_ROOT / entry).rglob("*") if path.is_file()] if entry.endswith("/") else [REPO_ROOT / entry]
+        assert paths, entry
+        found.update(paths)
+    found.update(path for path in (REPO_ROOT / "docs/architecture").rglob("*.md") if "02_ADRs" not in path.parts)
+    skipped = (".png", ".jpg", ".pyc")
+    return sorted(path.relative_to(REPO_ROOT).as_posix() for path in found if path.suffix not in skipped and path.name != ".DS_Store")
+
+
+def old_match_lines(kind: str, path: str, text: str) -> list:
+    """The numbers and text of the lines of one file that match ``kind``'s pattern and that nothing excuses."""
+    pattern = re.compile(OLD_MATCH[kind], re.IGNORECASE)
+    excuses = [re.compile(held, re.IGNORECASE) for which, glob, held, _why in EXCEPTIONS if which == kind and fnmatch(path, glob)]
+    found, entry = [], None
+    for number, line in enumerate(text.split("\n"), 1):
+        heading = ENTRY_HEADING.match(line)
+        entry = int(heading.group(1)) if heading else entry
+        match = pattern.search(line)
+        if not match or (path == SYSTEM_DESIGN and kind in DATED_ENTRIES.get(entry, ())) or any(excuse.search(line) for excuse in excuses):
+            continue
+        if kind == "numbering" and BASELINE_CASE.search(line):
+            continue
+        found.append("%s:%d: %s" % (path, number, line[max(match.start() - 60, 0):match.end() + 60].strip()))
+    return found
+
+
+@pytest.mark.parametrize("kind", sorted(OLD_MATCH))
+def test_no_shipped_text_teaches_the_old_match(kind):
+    paths = searched_files()
+    assert {ORCHESTRATOR, SYSTEM_DESIGN, "scripts/tachi_parts.py"} <= set(paths)
+    found = [line for path in paths for line in old_match_lines(kind, path, (REPO_ROOT / path).read_text(encoding="utf-8"))]
+    assert not found, "%d lines:\n%s" % (len(found), "\n".join(found))
+
+
+# The search goes green once the texts are rewritten, so these keep its patterns honest: each still finds the wording it was
+# written against, and passes the wording that the exceptions and the baseline case are there for.
+OLD_WORDING = (
+    ("match", "and location key. The ID is `findingId/v1`"), ("similarity", "record it as skipped: `similarity step skipped`"),
+    ("merge", "2. **Merge and deduplicate** Phase 2 discoveries"), ("forms", "| `>T-4` | merged into the surviving `T-4` |"),
+    ("forms", '    "dsp-001": ["S-1", "=S-2"],'), ("numbering", "assign sequential IDs (`{PREFIX}-{N}`, starting at 1)"),
+    ("new-absent", "discovers genuinely new threats in isolation"), ("new-absent", "NEW: matches no finding carried from the baseline."),
+)
+ALLOWED_WORDING = (
+    ("forms", "A repair never uses `=`, `~` or `>`, and never leaves a finding out."),
+    ("numbering", "starting at 1, or above the baseline's high-water mark"),
+    ("new-absent", "Findings discovered in this run. Some may repeat findings carried from the baseline"),
+    ("merge", "Counts reflect deduplicated findings: each correlation group counts once."),
+)
+
+
+@pytest.mark.parametrize("kind, line", OLD_WORDING, ids=["%s-%d" % (kind, number) for number, (kind, _) in enumerate(OLD_WORDING)])
+def test_the_old_match_search_finds_the_old_wording(kind, line):
+    assert old_match_lines(kind, ORCHESTRATOR, line)
+
+
+@pytest.mark.parametrize("kind, line", ALLOWED_WORDING, ids=[kind for kind, _ in ALLOWED_WORDING])
+def test_the_old_match_search_passes_the_new_wording(kind, line):
+    assert not old_match_lines(kind, ORCHESTRATOR, line)
+
