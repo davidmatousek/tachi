@@ -31,6 +31,16 @@
 > - **Isolation (Phase 2) is stronger.** Carried text is written to disk only after Phase 2's records are complete. A Phase 2 finding never changes a carried finding's status.
 > - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D1, D3, D4 and D6, and [`pr2-detection.md`](../../../specs/488-scoring-delta-rules/contracts/pr2-detection.md) §5 and §7a.
 
+> **Note (2026-12-27). Proposed (Feature 502).** Phase 3's match and its tie-breaking are withdrawn for new findings. The four phases stand, and so does the re-assessment pass.
+>
+> - **What goes.** Phase 3 no longer matches a Phase 2 finding against a carried one, by the location key or by similarity, and no longer merges one finding into another. The tie-breaking goes with the match. Each finding of a `complete` record is a row of its own. In a baseline run it is NEW, with the next ID above the baseline's high-water mark for its prefix. `tachi-stage.py baseline-index` no longer prints the location key, and nothing else computes it. The hash in `threats.sarif` is another value, and it doesn't change.
+> - **What stands.** The primary key, `findingId/v1`, stays the identity of a carried finding and of its alert. A carried finding's status is still decided by the re-assessment pass and the delta rule in `baseline-correlation.md`, never by a Phase 2 finding.
+> - **NEW** now reads: "Findings discovered in this run. Some may repeat findings carried from the baseline".
+> - **Enforced in code.** `tachi-stage.py plan --stage threats-md` checks the ID map against four rules before any part is written: every entry is a plain ID, one list per `complete` record of its `count`, no carried ID, and the open set is exactly the map's IDs, the carried findings that stay open and the planned `AGP-` findings. A map that breaks one is refused with exit 3 and repaired. `check-threat-model.py` applies the same rules after the join and fails the run (exit 4).
+> - **Why:** the written matching rule compared a counter that restarts in every run, so it filed new findings under carried IDs and dropped their text, and the report didn't say so.
+> - **The cost:** a baseline run lists more NEW findings, and some repeat carried ones. Nothing detects the repeats yet (ADR-050, Known limitations).
+> - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D4, D6, D7, D11 and D12, and [`idmap-check.md`](../../../specs/502-baseline-match-by-code/contracts/idmap-check.md) §2 to §5.
+
 ---
 
 ## Context
@@ -56,7 +66,7 @@ We will implement an **Enhanced Hybrid 4-phase baseline-aware pipeline** that co
 
 2. **Isolated Discovery (Phase 2)**: Spawn a fresh discovery context with architecture input and a coverage summary only (component names + covered categories). Discovery agents receive NO full finding text from the baseline, preventing anchoring bias.
 
-3. **Merge + Dedup (Phase 3)**: Match Phase 2 findings against baseline by (component, threat_category, `primaryLocationLineHash`). Duplicates discarded with baseline version winning. New findings assigned sequential IDs continuing from highest existing per category.
+3. **Merge + Dedup (Phase 3)**: Match Phase 2 findings against baseline by (component, threat_category, `primaryLocationLineHash`). Duplicates discarded with baseline version winning. New findings assigned sequential IDs continuing from highest existing per category. (Amended 2026-12-27, Proposed (Feature 502): the match and the discard are withdrawn. Every Phase 2 finding of a `complete` record is NEW, with the next ID above the baseline's high-water mark for its prefix, and nothing is merged.)
 
 4. **Coverage Gate (Phase 4)**: Load `schemas/coverage-checklists.yaml`, check merged findings against required threat categories per component type (6 types including 2 AI subtypes). Flag gaps, trigger single-pass targeted re-analysis for missing categories.
 
@@ -64,9 +74,10 @@ We will implement an **Enhanced Hybrid 4-phase baseline-aware pipeline** that co
 - Primary key: `findingId/v1` (the finding ID itself, e.g., "S-3")
 - Secondary key: `primaryLocationLineHash` (SHA-256 of `ruleId|component_name`, truncated to 16 hex characters)
 - Deterministic tie-breaking: exact hash match > same component name > description similarity
+- (Amended 2026-12-27, Proposed (Feature 502): the secondary key and the tie-breaking are withdrawn with Phase 3's match. The primary key stands.)
 
 **Delta Classification**:
-- `NEW`: No baseline match. Score fresh. A CVSS base score more than 1.0 from the category default is flagged, not clamped (amended 2026-12-22, Feature 488; originally "bounded within +/-1.0 of category defaults").
+- `NEW`: Findings discovered in this run. Some may repeat findings carried from the baseline (amended 2026-12-27, Proposed (Feature 502); originally "No baseline match"). Score fresh. A CVSS base score more than 1.0 from the category default is flagged, not clamped (amended 2026-12-22, Feature 488; originally "bounded within +/-1.0 of category defaults").
 - `UNCHANGED`: Carried, and the delta rule doesn't make it UPDATED. Inherit all scores and control status (amended 2026-12-23, Feature 488; originally "Baseline match with same assessment").
 - `UPDATED`: As the delta rule in `baseline-correlation.md` says. Re-score fresh (amended 2026-12-23, Feature 488; originally "Baseline match with changed description or context").
 - `RESOLVED`: A carried finding that ended, for one of the three causes in the 2026-12-23 note. Retain last-known scores for audit (originally "Baseline finding with no current match").
