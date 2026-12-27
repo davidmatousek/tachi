@@ -8682,7 +8682,7 @@ def index_lines(res):
     return [json.loads(line) for line in res.out.splitlines()]
 
 
-INDEX_KEYS = ["finding_id", "table", "component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference", "pattern", "location_key"]
+INDEX_KEYS = ["finding_id", "table", "component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference", "pattern"]
 
 
 def test_baseline_index_prints_one_ascii_compact_line_per_finding_and_no_prose(stage, cli, tmp_path, monkeypatch):
@@ -8698,11 +8698,9 @@ def test_baseline_index_prints_one_ascii_compact_line_per_finding_and_no_prose(s
         assert prose not in res.out, prose
     by_id = {line["finding_id"]: line for line in lines}
     assert by_id["S-1"] == {"finding_id": "S-1", "table": "spoofing", "component": "Gateway", "likelihood": "HIGH", "impact": "HIGH", "risk_level": "High",
-                            "maestro_layer": "L4 %s Deployment" % _DASH, "owasp_reference": None, "pattern": "none",
-                            "location_key": hashlib.sha256(b"S-1|Gateway").hexdigest()[:16]}
+                            "maestro_layer": "L4 %s Deployment" % _DASH, "owasp_reference": None, "pattern": "none"}
     ag = by_id["AG-01"]
     assert (ag["table"], ag["owasp_reference"], ag["pattern"], ag["risk_level"]) == ("agentic", "ASI01:2026", "emergent_behavior", "Critical")
-    assert ag["location_key"] == hashlib.sha256(b"AG-01|Planner").hexdigest()[:16], "the ID as the baseline spells it"
     assert path.read_bytes() == before, "read-only"
 
 

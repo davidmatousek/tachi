@@ -2522,11 +2522,10 @@ def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
 
     One object for the first row of each ID in the eight category tables, in template order and then row order, read by ``tachi_parts.baseline_rows``, the one
     reader of a baseline's rows. The keys, in this order: ``finding_id`` (as the baseline spells it), ``table``, ``component``, ``likelihood``, ``impact``,
-    ``risk_level``, ``maestro_layer``, ``owasp_reference`` (``None`` in a STRIDE table), ``pattern`` (the ID's Section 7 cell, or ``None``) and
-    ``location_key`` (``baseline-correlation.md``'s: the first 16 hex digits of the SHA-256 of ``<finding_id>|<component>``). A cell that the baseline's table
-    lacks is ``None``. The path passes the resolver's checks for a baseline (exit 2, and exit 1 when it names nothing), the file is read as every input is
-    (exit 1 if it can't be, 2 over the cap or not UTF-8), and a file with none of the eight tables' headings is exit 2: an empty extraction is never a pass
-    (KB 22). A baseline whose tables have no row gives no line.
+    ``risk_level``, ``maestro_layer``, ``owasp_reference`` (``None`` in a STRIDE table) and ``pattern`` (the ID's Section 7 cell, or ``None``). A cell that
+    the baseline's table lacks is ``None``. The path passes the resolver's checks for a baseline (exit 2, and exit 1 when it names nothing), the file is
+    read as every input is (exit 1 if it can't be, 2 over the cap or not UTF-8), and a file with none of the eight tables' headings is exit 2: an empty
+    extraction is never a pass (KB 22). A baseline whose tables have no row gives no line.
     """
     stage = THREAT_MODEL
     path = _baseline_file(stage, baseline)
@@ -2541,7 +2540,6 @@ def baseline_index(baseline: Any) -> List[Dict[str, Any]]:
             line: Dict[str, Any] = {"finding_id": row["finding_id"], "table": section.key}
             line.update({key: row.get(key) for key in ("component", "likelihood", "impact", "risk_level", "maestro_layer", "owasp_reference")})
             line["pattern"] = rows["actions"].get(canonical, {}).get("pattern")
-            line["location_key"] = tp.sha256_hex(("%s|%s" % (row["finding_id"], row.get("component") or "")).encode("utf-8"))[:16]
             lines.append(line)
     return lines
 
