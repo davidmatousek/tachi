@@ -4204,3 +4204,57 @@ flowchart TB
 
 - **PR 1's flow stands alone.** The scorer stage reads `threats.md`, and, as plan-pinned inputs, the baseline run folder's `risk-scores.md` and `threats.md` and both architecture copies.
 - **PR 2's flow** runs the pass between Phase 2 and Phase 3. `reassess-plan` runs only after Phase 2's records are complete, so no carried text is on disk while Phase 2 runs (D-4). No Phase 2 brief or record can hold carried text. A Phase 2 agent still running after its watch timed out could read `reassess/inputs/`, but its late result stays out (D6), so no Phase 2 finding depends on it.
+
+### Feature 502: baseline-match-by-code
+
+**Added**: 2026-12-27 (plan stage) · **Plan**: `specs/502-baseline-match-by-code/plan.md` · **ADRs**: amendments to ADR-018 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR. It merges back to back with #511.
+
+#### Tech Stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Shipped scripts | Python 3.9+, standard library | No new file, so `INSTALL_MANIFEST.md` doesn't change |
+| Instructions | Markdown | Agents keep their tools |
+| Run files | JSON with closed, versioned keys | `tachi.idmap/1` keeps its version |
+| Tests and CI | pytest, GitHub Actions | Existing jobs. No new module, so no change to the module lists |
+
+#### Components
+
+| Component | Change |
+|---|---|
+| `scripts/tachi_parts.py` | `idmap_problems`, the one function that holds the rules (contract §2); `architecture:unchanged` joins `ADVISORY_CODES`; the docstring of `validate_idmap` |
+| `scripts/tachi-stage.py` | `plan --stage threats-md` reads the records and the map, and refuses with exit 3 (§3); `baseline-index` drops `location_key` (§6) |
+| `scripts/check-threat-model.py` | The same rules after the join (§5); FR-9's note (§7) |
+| `scripts/join-threats-md.py`, `scripts/assemble-report.py` | The definition of NEW |
+| `.claude/agents/tachi/orchestrator.md` | Phase 3a becomes numbering only; the ID map; the numbering rules; plan's exit 3 with the repair and the reply after a third refusal; the write-once exception; Phase 0's projection line |
+| `baseline-correlation.md`, `tachi-orchestration/SKILL.md`, `dispatch-record-brief-shared.md` | The match, the similarity step, the location key and the old entry forms go |
+| `coverage-requirements.md`, `sarif-specification.md`, `dispatch-rules.md`, `finding-format-shared.md`, `output-schemas.md`, `validation-checklist.md` | A few lines each: merging, numbering from 1 (`finding-format-shared.md` 75 and 94, `output-schemas.md` 105 and 298, `validation-checklist.md` 35), and NEW as "not present in baseline" |
+| `.claude/commands/tachi.threat-model.md` | The new note, and the refused rules in Step F's `--detail` |
+| `README.md` | Two sentences: findings aren't deduplicated, and a NEW finding may repeat a carried one |
+| `templates/tachi/output-schemas/threats.md` and `threat-report.md`, `schemas/finding.yaml` | The definition of NEW |
+| Architecture pages: system design (with its mirror), tech stack, the index | The old match, and #502 as a known limit |
+| ADR-018, ADR-050, and five contracts of F-374 and F-488 | Dated amendments (contract §8) |
+
+#### Data Flow
+
+```mermaid
+flowchart TB
+  P2["Phase 2: typed agents return findings"] --> REC["records/: one per dispatch, with its count"]
+  P2 --> P3["Phase 3: every returned finding gets its own ID"]
+  RC["reassess/checked.json: each carried finding's outcome"] --> P3
+  P3 --> MAP["idmap.json"]
+  P3 --> SEC["sections.json: the open list"]
+  MAP --> PLAN{"plan --stage threats-md: four rules"}
+  REC --> PLAN
+  SEC --> PLAN
+  RC --> PLAN
+  AGP["phase1/agp.json: planned AGP- findings"] --> PLAN
+  PLAN -->|"exit 3: every problem listed"| FIX["Repair, at most twice"]
+  FIX --> MAP
+  FIX --> SEC
+  PLAN -->|"exit 0"| PARTS["Parts, then the join: threats.md"]
+  PARTS --> CHK{"check-threat-model.py: the same rules"}
+  MAP --> CHK
+  CHK -->|"exit 4"| FAIL["The run fails"]
+  CHK -->|"exit 0 or 5, with FR-9's note"| DONE["Report and SARIF"]
+```

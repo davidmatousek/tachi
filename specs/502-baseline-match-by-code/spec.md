@@ -122,7 +122,7 @@ FR-1 to FR-13 carry the PRD's numbers and meaning. Each acceptance is testable w
   | Problem | Repair |
   |---|---|
   | An entry that isn't a plain ID, a repeated ID, or a carried ID | Give the finding its own next unused ID, with a prefix that its agent may use and, in a baseline run, above the baseline's high-water mark. Add its row. The first finding keeps a repeated ID |
-  | A missing or extra list, or a list of the wrong length | Write the list again from the agent's reply, with one ID for each finding |
+  | A missing or extra list, or a list of the wrong length | Write the list again from the agent's reply, with one ID for each finding. If the record's `count` is what is wrong, the run fails at once: a list is never cut to fit it (Architect, AR-1) |
   | An ID that is only in the map, or only in `open` | Correct the file that is wrong |
   | A missing or invalid map | Write it again |
 

@@ -58,14 +58,16 @@ From a read-only sweep of the tree. No tests were run, so "breaks" means that th
 
 | File | Lines |
 |---|---|
-| ORCH | 68, 140, 148, 507, 514, 518-526 (Phase 3a), 558 and 571 (numbering that "starts at 1"), 599-610 (ID map), 750 (exit codes) |
+| ORCH | 68, 140, 148, 507, 514, 518-526 (Phase 3a), 558 and 571 (numbering that "starts at 1"), 599-610 (ID map), 750 (exit codes); 217, 601, 663, 731 (the write-once rule) |
 | BC | 39, 78-119, 132 |
 | SK | 66, 75-134, 205 |
-| DRB | 177-205 |
+| DRB | 177-205, 179 being the write-once rule |
 | `coverage-requirements.md` | 65, 176 |
 | `sarif-specification.md` | 284, 492, 499 |
 | `dispatch-rules.md` | 311 |
-| `finding-format-shared.md` | 69 |
+| `finding-format-shared.md` | 69, 75, 94 (192 is about an agent's own counter, and stays) |
+| `adapters/claude-code/agents/references/validation-checklist.md`, which is installed | 35 |
+| `README.md` | 325, 364 |
 | `output-schemas.md` | 105, 298 ("starting at 1 ... with no gaps") |
 | System design README (mirrored in the test tree) | 1652, 1687, 1726-1733, 1756, 4080 |
 | Tech stack README, architecture README | 168 and 293; 74 (#502 as a known limit) |
