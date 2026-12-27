@@ -108,7 +108,7 @@ The orchestrator repairs from the findings that it still holds, and never by rea
 
 - **The user must see the rules.** The command already routes this first line to Step F with `check-failed`. Step F prints only the run-level `fail`'s own message, so it must pass the rules on. Its item 2 gains this sentence, after the one on `agent-not-spawned`:
 
-  > When the orchestrator's error says that the ID map was refused, add `--detail` with the words after `exit 3.` on its `Script:` line, in single quotes, such as `--detail 'The ID map was refused three times: not-plain 2, carried-id 1'`.
+  > When the orchestrator's error says that the ID map was refused, add `--detail` with the words after `exit 3.` on its `Script:` line, in single quotes, such as `--detail 'The ID map was refused three times: not-plain 2, carried-id 1'`. Pass those words only when they hold nothing but letters, digits, spaces, commas, colons and hyphens; otherwise pass `--detail 'The ID map was refused'`.
 
   The words are rule names, counts and fixed text, and hold no quote mark. The user then reads `TACHI THREAT-MODEL FAILED: a completeness or parity check failed: The ID map was refused three times: not-plain 2, carried-id 1`, and the failed record keeps it. A test pins the sentence.
 
