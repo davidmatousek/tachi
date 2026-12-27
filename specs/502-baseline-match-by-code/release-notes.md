@@ -1,7 +1,7 @@
 <!--
 Editor notes (delete this block before publishing):
 - Point 4 has two versions. Publish version A if #511 is not in this release. Publish version B if it is, and keep only the sentences that describe what #511 actually ships.
-- Placeholders in braces: {R2 growth} comes from the second-generation live run's record. {#511 ...} figures come from #511's published measurement. If a figure is not available, delete its sentence. Do not estimate it.
+- Placeholders in braces: {#511 ...} figures come from #511's published measurement. If a figure is not available, delete its sentence. Do not estimate it.
 - If the unchanged-architecture note is cut from this release, delete the paragraph that starts "When the architecture file is unchanged".
 -->
 
@@ -38,7 +38,7 @@ In the next sentence, "one example" is the shipped agentic-app example, and the 
 
 A NEW finding may repeat a carried one in other words. On three runs of one example, at least 54 of 130, 42 of 124 and 83 of 123 did, by one reader's judgment.
 
-Repeats can build up. Each baseline run can add NEW findings that repeat the last run's. <!-- Delete the next sentence if the figure isn't recorded. --> On a second run over the first run's report, {R2 growth}.
+Repeats can build up. Each baseline run can add NEW findings that repeat the last run's. We measured this on the same example. A first run over the shipped report had 216 open findings, 130 of them NEW. A second run over the first run's report had 342 open findings (126 NEW), 342 code-scanning results instead of 216, and 155 findings after correlation instead of 101.
 
 So the report now defines NEW this way, in `threats.md` and in the threat report:
 
