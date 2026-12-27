@@ -79,7 +79,7 @@ These block US1 and US2.
 - [ ] T004 [P] Write the table tests for the rules in `tests/scripts/test_tachi_parts.py`, one row for each `rule` of contract section 2, one for each edge case in the spec, an entry that uses a planned `AGP-` ID, a carried ID whose own row is also missing, a valid map in each mode, the order of the list, and an ID with a leading zero. See them fail (A)
 - [ ] T005 Add `idmap_problems` to `scripts/tachi_parts.py`, correct `validate_idmap`'s docstring, and add `architecture:unchanged` to `ADVISORY_CODES` and its pin in `tests/scripts/test_tachi_parts.py`. Commit it as soon as T004 passes, because lane B needs it (A, after T004)
 
-**Checkpoint**: T005 is given to lane B, and T003 to lane B.
+**Checkpoint**: T005 is given to lane B, and T003 to lane B. T008 goes to lane B too, as soon as it lands.
 
 ---
 
@@ -99,7 +99,7 @@ These block US1 and US2.
 ### The check after the join (lane B, W1)
 
 - [ ] T010 [US1] Give the test worlds that plan `threats-md` a map and files that agree. In `tests/scripts/test_threat_model_checks.py`, `World.pin` takes the manifest's `open` from its own `threats.md`, and gives `checked.json` an `unchanged` outcome for each carried row, under the case's own outcomes. When a case gives an outcome or a planned `AGP-` ID that the file lacks, `pin` adds that ID to `open`, so that the plan is accepted. Those cases assert the warning or the note, not the exit code. Correct the five tests on T003's list. In `tests/scripts/test_threats_md_join.py`, `planned_by_the_planner` writes records and a map for its NEW findings, and the arch-change test writes its map before the plan. Both suites stay green on the old scripts (B, after T003)
-- [ ] T011 [US1] Rewrite the six edits in `tests/scripts/test_threat_model_checks.py` that use `=` or `>` as refusals, and add one case for each rule after the join: exit 4, code `provenance`, the message and the `finding_ids` of contract section 5, with one map that breaks a dispatch rule and a finding rule together. `test_a_new_agp_finding_passes_only_when_agp_json_plans_its_id` becomes a refusal by the planner (`only-in-open`). See them fail (B, after T010)
+- [ ] T011 [US1] Rewrite the six edits in `tests/scripts/test_threat_model_checks.py` that use `=` or `>` as refusals, and add one case for each rule after the join: exit 4, code `provenance`, the message and the `finding_ids` of contract section 5, with one map that breaks a dispatch rule and a finding rule together. `test_a_new_agp_finding_passes_only_when_agp_json_plans_its_id` becomes a refusal by the planner (`only-in-open`), so it stays red in lane B until T008's commit is taken in. See them fail (B, after T010)
 - [ ] T012 [US1] Take the map's problems in `scripts/check-threat-model.py` from `idmap_problems`, as contract section 5 says. Remove the old key, length and target tests, keep the prefix test, the entry test, the counts and the `id:reissued` warning, and correct the docstrings and the error text (B, after T005 and T011)
 
 ### The instructions (lane C, W1)
@@ -140,7 +140,7 @@ These block US1 and US2.
 
 ## Phase 6: Integration, reviews and live runs (W2 to W4)
 
-- [ ] T022 Integrate the lanes, T003 first, each lane's commits as they are. The drift tests compare one lane's contracts with another's code, so they count only here, and nothing is pushed between lanes. Commit the integrated tree first, because `test_init_sh_substitution.py` clones the committed HEAD. Run the eleven touched modules, then all four lists side by side with `GATE_SLOTS=6`: `f374-offline` with its coverage gate, the 3.9 list, `tachi-pytest.yml`'s gated list (23 modules, `test_baseline_owasp_rekey.py` and `test_init_sh_substitution.py` included) and `other.list` (14 modules, `test_write_confinement.py` included). Record them in `specs/502-baseline-match-by-code/test-results/gates.md` (G, after T001 to T020)
+- [ ] T022 Integrate the lanes, T003 first, each lane's commits as they are. The drift tests compare one lane's contracts with another's code, so they count only here, and nothing is pushed between lanes. Commit the integrated tree first, because `test_init_sh_substitution.py` clones the committed HEAD. Run the eleven touched modules, then all four lists side by side with `GATE_SLOTS=6`: `f374-offline` with its coverage gate, the 3.9 list, `tachi-pytest.yml`'s gated list (23 modules, `test_baseline_owasp_rekey.py` and `test_init_sh_substitution.py` included) and `other.list` (14 modules, `test_write_confinement.py` included). If an image test of `test_extract_report_data.py` times out, run that module alone first. Record them in `specs/502-baseline-match-by-code/test-results/gates.md` (G, after T001 to T021)
 - [ ] T023 Push once and watch CI on that commit. A red job with no clear cause goes to `debugger` before the next push (X, after T022)
 - [ ] T024 [P] Architect checkpoint on the integrated diff against the contract, AR-1 to AR-22 included, in `specs/502-baseline-match-by-code/test-results/checkpoint.md` (ADR, after T022)
 - [ ] T025 [P] Code review of the integrated diff, the fixture commit included, in `specs/502-baseline-match-by-code/test-results/code-review.md` (REV, after T022)
@@ -157,7 +157,7 @@ These block US1 and US2.
 - [ ] T030 [P] [MANUAL] [US1] R4, beside R1: the same architecture without a baseline. Record SC-3's valid map in `specs/502-baseline-match-by-code/test-results/live-R4.md` (L, after T026a and T027)
 - [ ] T031 [P] [MANUAL] [US1] R2: a second generation over R1's report. Starts when R1's run has closed, and doesn't wait for T028's record. Record SC-4 and the growth in `specs/502-baseline-match-by-code/test-results/live-R2.md` (L, after R1's run)
 - [ ] T032 [P] [US1] SC-2b: a reader that has seen no hypothesis compares R1's agents' replies with their rows, and records each row that lost a detail or no longer states its agent's threat, in `specs/502-baseline-match-by-code/test-results/reading-R1.md`. Starts when R1's run has closed, and doesn't wait for T028's record (RD, after R1's run)
-- [ ] T033 Rule on the live results and on the reviews' open findings: any SC that was missed, any repair that wasn't forced, any run that failed on a record's `count`, any `id:reissued` warning, SC-2b's losses, and what goes into the fix wave, in `specs/502-baseline-match-by-code/test-results/rulings.md` (PM, with the architect for a repair; after T029 to T032)
+- [ ] T033 Rule on the live results and on the reviews' open findings: any SC that was missed, any repair that wasn't forced, any run that failed on a record's `count`, any `id:reissued` warning, SC-2b's losses, and what goes into the fix wave, in `specs/502-baseline-match-by-code/test-results/rulings.md` (PM, with the architect for a repair; after T028 to T032)
 - [ ] T034 The fix wave (W4): the fixes that T033 names, in the lane that owns the file, a review of the fix's own diff, the gates of T022, one push with green CI, and the live runs that a changed shipped file affects, at most two attempts for each. A repeated R1 also repeats R2 and T032's reading, and T033 rules on each repeated run. Skipped if T033 names none (G)
 
 **Checkpoint**: SC-1, SC-2a, SC-3, SC-4 and SC-5 are met, or the product manager has ruled on the miss. SC-2b is recorded. The PR is complete and waits.
@@ -181,8 +181,8 @@ These block US1 and US2.
 
 ```
 T001, T002, T003, T004, T013 start together
-T004 → T005 → T006 → T007 → T008 → T009          (lane A)
-T003 → T010 → T011 → T012 → T018 → T019; T005 → T012   (lane B)
+T002, T004 → T005 → T006 → T007 → T008 → T009    (lane A)
+T002, T003 → T010 → T011 → T012 → T018 → T019; T005, T008 → T012   (lane B)
 T002, T013 → T014 → T015 → T016 → T017 → T020     (lane C)
 all of W1 → T022 → T023, T024, T025, T026; T024..T026 → T026a
 T026a, T027 → T028, T029, T030; R1's run → T031, T032; T028..T032 → T033 → T034
@@ -204,7 +204,7 @@ T023, T034 → T035 → T036 → T037 → T038
 - **MVP**: US1 (T001 to T017). It removes the defect.
 - **Then** US2 and US3, which make the longer list readable. All three ship in one PR.
 - **If it runs long**: T019 goes first, by the product manager's decision at the end of W1, before T022. With it go the code `architecture:unchanged` and its pin (T005), its lines in the contracts and the command (T016, T020), and the note in R1's pass conditions (T028). US-2's scenario 2 is recorded as dropped. Nothing else goes without the product manager.
-- **Pushes**: the plan stage's, T023's and T034's, plus one if `main` moves during the hold.
+- **Pushes**: the plan stage's, T023's, T034's if it runs, T035's (the records, and T026a's fixes if T034 is skipped) and T036's.
 
 ## Estimate
 

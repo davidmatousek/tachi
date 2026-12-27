@@ -82,6 +82,7 @@ Most of the work is in the tests. About 150 tests plan a `threats.md` with no ma
 | `README.md` | Two sentences: findings aren't deduplicated, and a NEW finding may repeat a carried one |
 | `templates/tachi/output-schemas/threats.md` and `threat-report.md`, `schemas/finding.yaml` | The definition of NEW |
 | Architecture pages: system design (with its mirror), tech stack, the index | The old match, and #502 as a known limit |
+| `docs/guides/ISOLATED_OPERATION_TACHI.md`, `docs/standards/CLAUDE_PERMISSIONS.md` | One line each: `sections.json` is no longer "written once" (AR-17) |
 | ADR-018, ADR-050, and five contracts of F-374 and F-488 | Dated amendments (contract §8) |
 
 ## Data Flow
@@ -193,8 +194,8 @@ One writer edits all of these. #502 came from three texts that taught one rule i
 The order matters, because most failures would otherwise hide the few that count:
 
 1. **Fixtures first.** The generator writes plain IDs for `forms` and `truncation`, and adds records and a map to `threats-md` and `threats-md-legacy`. The returns that were filed or merged leave their records, so no `threats.md` changes and the diff stays readable.
-2. **One helper in each harness** builds the records and the map from the manifest's `open`, so the roughly 60 planning tests in `test_tachi_stage.py` and `test_reassessment_pass.py` get valid ones from one place. `test_threat_model_checks.py`'s `World` takes its manifest's `open` and its carried outcomes from its own `threats.md`.
-3. **New tests for the rules,** which fail until the code exists. One test lists and plans over the baselines that the suite already holds (FR-12), and one compares a SARIF's bytes before and after (FR-3).
+2. **One helper in each harness** builds the records and the map for the manifest's `open` IDs, less the carried and the planned ones (AR-16), so the roughly 60 planning tests in `test_tachi_stage.py` and `test_reassessment_pass.py` get valid ones from one place. `test_threat_model_checks.py`'s `World` takes its manifest's `open` and its carried outcomes from its own `threats.md`.
+3. **New tests for the rules,** which fail until the code exists. One test lists and plans over the baselines that the suite already holds (FR-12). FR-3's unchanged SARIF is proved once, in a scratch clone, against v4.48.9's generator (AR-21).
 4. **Pins.** The contract-text pins move with the texts. A new search test holds FR-2 over every file that `install.sh` installs and the maintained architecture pages. It looks for the match, the three entry forms, the similarity step, numbering from 1 without the baseline case, and any description of NEW that says or implies "not in the baseline". It lists its exceptions by file and reason, such as the attack trees' own similarity rule.
 
 ### 7. Live runs
@@ -225,11 +226,11 @@ Refusals are counted from the session's transcript. R1, R3 and R4 run side by si
 | Wave | Work | Gate |
 |---|---|---|
 | W0 | Pre-state; the gate runner's environments, which went with F-488's run directory; the ADR amendments; the fixture lane starts | The architect accepts the amendments |
-| W1 | Lane A: the rules, the planner, their tests. Lane B: the check, the note, the definition of NEW. Lane C: the instructions, pages, contracts and text pins. Lane F: fixtures | Each lane's own tests pass in its tree, except the drift tests that need another lane, which the lane lists. All eleven modules pass on the integrated tree, before the push |
+| W1 | Lane A: the rules, the planner, their tests. Lane B: the check, the note, the definition of NEW. Lane C: the instructions, pages, contracts and text pins. Lane F: fixtures. Beside them, the release notes and the analysis scripts | Each lane's own tests pass in its tree, except the drift tests that need another lane, which the lane lists. All eleven modules pass on the integrated tree, before the push |
 | W2 | The four offline lists side by side, one push, three reviews side by side, and the fixes that they need | No open HIGH finding; CI green |
 | W3 | R1 to R4, and SC-2b's reading | The PM rules on what is found |
 | W4 | One fix wave and the runs that it affects | As W2 and W3 |
-| W5 | Release notes. Then the wait for #511, `main` taken in, the combined test, merge, release, closure | The hold ends (M-3) |
+| W5 | The maintainer's confirmation, then the wait for #511, `main` taken in, the combined test, merge, release, closure | The hold ends (M-3) |
 
 Lane B needs lane A's function, so A commits it first. Lane B's tests need lane F's maps.
 
