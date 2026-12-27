@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from . import generate_large_arch_fixture as gen
+from .test_tachi_stage import write_map
 from ..conftest import _load_hyphenated_script
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -938,6 +939,11 @@ def test_reassess_plan_with_45000_neighbours_writes_its_inputs(case):
 
 
 def _manifest(case, source="baseline/threats.md"):
+    """The section manifest, with its records and ID map: ``open`` is the carried findings that the pass didn't resolve, the new ``AGP-`` ones and one new
+    finding of an agent."""
+    outcomes = case.read("reassess/checked.json")["outcomes"] if source is not None else {}
+    opened = [found for found, entry in outcomes.items() if not entry["outcome"].startswith("resolved:")]
+    opened += [entry["id"] for entry in case.read("phase1/agp.json")["new"]] + ["S-99"]
     baseline = {"source": source, "date": None, "finding_count": None, "run_id": None}
     if source is not None:
         baseline.update(date="2026-12-01", finding_count=1, run_id="2026-12-01T09-00-00")
@@ -945,9 +951,10 @@ def _manifest(case, source="baseline/threats.md"):
         "schema": case.stage.tp.SECTIONS_SCHEMA,
         "frontmatter": {"date": DATE, "input_format": "mermaid", "classification": "confidential", "run_id": "2026-12-23T10-00-00", "baseline": baseline,
                         "coverage_gate": {"status": "pass", "gaps": []}},
-        "open": ["S-1"], "resolved": None if source is None else [],
+        "open": opened, "resolved": None if source is None else [],
         "rows": {section.key: 0 for section in case.stage.tp.THREATS_MD_SECTIONS if section.keyed == "row"}}
     (case.build / "sections.json").write_text(json.dumps(manifest), encoding="utf-8")
+    write_map(case.stage.tp, case.out)
 
 
 def _plan_threats_md(case):
@@ -1016,6 +1023,7 @@ def test_a_baseline_that_is_not_pinned_still_has_its_layers_and_agp_files_made_a
     case.edit("baseline/threats.md", "| Finding ID |", "| Item |")
     _passed(case)
     case.edit_json("reassess/checked.json", _outcome_dropped)
+    write_map(case.stage.tp, case.out)   # the dropped finding is no longer carried, so the map files it
     assert _plan_threats_md(case) == 0, case.err
     assert "is not used (" in case.err
     case.edit_json("phase1/agp.json", lambda d: d["facts"].update(changed_lines=[]))

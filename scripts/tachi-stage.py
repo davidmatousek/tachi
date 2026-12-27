@@ -27,7 +27,7 @@ Each command prints one JSON object on stdout and errors on stderr, in D4's four
 FAILED``, the batch or agent, ``Remedy:``, ``Kept for diagnosis:``). The exit codes are D4's:
 
     0 done           1 an input is missing or unreadable      2 a validation, usage or guard failure
-    3 batches pending (``reconcile``), or a wave's deadline passed (``watch``)
+    3 batches pending (``reconcile``), the ID map was refused (``plan --stage threats-md``), or a wave's deadline passed (``watch``)
     4 a cap or the retry budget is exhausted                  5 done, with a warning (``architecture-source`` and ``close``)
 
 The scorer's plan sends the agent only the findings that need judgment (ADR-050 D2): every finding that is neither
@@ -71,7 +71,10 @@ PR 2 adds four stages and two modes (``contracts/cli.md``; ``contracts/part-file
   the ``{out}`` snapshot, so that ``fail`` can move and restore those four and ``close`` can check the whole run against the snapshot (D4).
 * ``threats-md`` plans the template's tables, all but the three that the joiner writes whole, as parts from the section manifest that the
   orchestrator wrote at ``{out}/.tachi-build/sections.json`` (item O-beta). The orchestrator writes each part itself, so ``plan`` and
-  ``reconcile`` also print each batch's part path, table, rows and last problem.
+  ``reconcile`` also print each batch's part path, table, rows and last problem. Before it writes anything, ``plan`` holds the run's ID map,
+  ``.tachi-build/idmap.json``, to the rules of ``tp.idmap_problems`` against the dispatch records, the checked outcomes, the planned ``AGP-`` IDs and
+  the manifest's ``open``. A map that breaks one, or is missing or invalid, is exit 3 and one JSON object that lists every problem
+  (``specs/502-baseline-match-by-code/contracts/idmap-check.md``).
 * ``trees`` plans the open Critical and High findings whose tree an agent generates, by the tree agent's own Step 1 table (Rule 1, Rule 2 with Rule 3's
   units, no baseline, no-op), from the joined ``threats.md`` and the baseline's ``attack-trees/``. ``reconcile`` also holds each tree file to
   ``tachi_parsers.attack_tree_source`` (D14).
@@ -1142,6 +1145,9 @@ def plan_stage(stage: str, out: Any, date: str, threats: Any = None, risk_scores
     ``architecture_warning``: the warning the shared resolver raised when it refused the ``--architecture`` candidate, or
     ``None`` (``_architecture_ref``; ruled at W2).
 
+    For ``threats-md``, an ID map that breaks a rule gives ``{problems, status: "refused"}`` in place of the plan, with nothing written. A plan has no
+    ``status`` key.
+
     PR 2's four stages are planned by ``_plan_pr2`` (the run-level plan, ``threats-md``, ``trees`` and ``report``), each from its own pointers alone
     (``_refuse_other_pointers``, S1P-A63). ``batch_size``, in the function interface only, sets the size of every part of a stage whose sizes are per
     section (``threats-md``, ``report``'s findings parts) as it sets ``trees``'s.
@@ -1325,9 +1331,10 @@ def _hold_to_derivation(stage: str, out: str, source: Optional[str], baseline: D
     hold("reassess_checked", _derive_checked(stage, out, made["reassess_plan"], made["agp_plan"], inventory, raw, text)[0])
 
 
-def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """The run's files as digest-checked inputs of a ``threats-md`` plan: exit 1 when one is missing, 2 when it fails its loader, or when one that code
-    decided isn't what its command makes from this run's files (``_hold_to_derivation``).
+def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, Dict[str, Any]]) -> tuple:
+    """The run's files as digest-checked inputs of a ``threats-md`` plan, and as loaded documents under the same names, ``(inputs, documents)``: exit 1
+    when one is missing, 2 when it fails its loader, or when one that code decided isn't what its command makes from this run's files
+    (``_hold_to_derivation``).
 
     A run has a baseline when the manifest names a ``source``, whether or not that file can be used. A file that holds a ``baseline_sha256`` must have
     been made over the baseline that ``baseline`` pins (``baseline_threats``), and ``agp.json`` over none when there is no ``source`` (pr2 §7a). A
@@ -1347,7 +1354,43 @@ def _run_pins(stage: str, out: str, source: Optional[str], baseline: Dict[str, D
             raise StageError(2, stage, "%s/%s was not made over this run's baseline" % (directory, filename),
                              "run tachi-stage.py %s again with this run's baseline, then plan" % command)
     _hold_to_derivation(stage, out, source, baseline, documents)
-    return inputs
+    return inputs, documents
+
+
+def _dispatch_records(stage: str, out: str) -> Dict[str, Dict[str, Any]]:
+    """Each dispatch's record by its ID, for the ID map's rules. Exit 2 for a ``records/`` that is a link, a file or holds no record, a name that isn't a
+    dispatch ID, and a record that fails its loader or names another dispatch: a repair of the map can mend none of these."""
+    directory = os.path.join(out, tp.BUILD_DIR, "records")
+    remedy = "re-run the command in a fresh output directory"
+    records: Dict[str, Dict[str, Any]] = {}
+    for name in _listing(stage, directory):
+        if not name.endswith(".json"):
+            continue
+        dispatch_id = name[:-len(".json")]
+        if not tp.id_matches("dispatch", dispatch_id):
+            raise StageError(2, stage, "records/ holds a file whose name is not a dispatch ID", remedy)
+        record = _read_document(stage, os.path.join(directory, name), out, tp.DISPATCH_RECORD_SCHEMA, "the record %s" % name)
+        if record["dispatch_id"] != dispatch_id:
+            raise StageError(2, stage, "the record %s names another dispatch" % name, remedy)
+        records[dispatch_id] = record
+    if not records:
+        raise StageError(2, stage, "%s holds no dispatch record" % directory, remedy)
+    return records
+
+
+def _map_problems(out: str, records: Dict[str, Dict[str, Any]], documents: Dict[str, Dict[str, Any]], opened: List[str]) -> List[Dict[str, Any]]:
+    """What the run's ID map breaks (idmap-check §2), or the one problem of a map that is missing or that its loader refuses. ``documents`` are
+    ``_run_pins``'s, which hold ``checked.json`` on a run with a baseline alone."""
+    try:
+        idmap = tp.read_document(os.path.join(out, tp.BUILD_DIR, "idmap.json"), out, tp.IDMAP_SCHEMA)
+    except tp.PartError as exc:
+        missing = exc.kind == "missing"
+        return [{"dispatch": None, "position": None, "rule": "map-missing" if missing else "map-invalid",
+                 "value": None if missing else tp.printable_reason(exc.detail)}]
+    counts = {dispatch_id: record["count"] for dispatch_id, record in records.items() if record["status"] == "complete"}
+    outcomes = documents.get("reassess_checked", {}).get("outcomes", {})
+    carried = {finding: entry["outcome"].startswith("resolved:") for finding, entry in outcomes.items()}
+    return tp.idmap_problems(idmap["records"], counts, carried, [entry["id"] for entry in documents["agp_plan"]["new"]], opened)
 
 
 def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optional[int]) -> Dict[str, Any]:
@@ -1367,6 +1410,9 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
 
     ``phase1/layers.json``, ``phase1/inventory.json`` and ``phase1/agp.json`` are inputs too, and with a baseline ``reassess/plan.json`` and
     ``reassess/checked.json`` (``_run_pins``, pr2 §7a).
+
+    Last, and before anything is written, the dispatch records (``_dispatch_records``, exit 2) and the ID map (``_map_problems``): a map that breaks a
+    rule returns ``{problems, status: "refused"}`` (idmap-check §3).
     """
     path = os.path.join(out, tp.BUILD_DIR, "sections.json")
     manifest = _read_document(stage, path, out, tp.SECTIONS_SCHEMA, "the section manifest")
@@ -1386,7 +1432,11 @@ def _plan_threats_md(stage: str, out: str, params: Dict[str, Any], size: Optiona
     sections = _input_entry(stage, path)
     source = manifest["frontmatter"]["baseline"]["source"]
     pinned, refs, full_form = _threats_md_baseline(stage, source)
-    inputs = dict(pinned, sections=sections, **_run_pins(stage, out, source, pinned))
+    run_files, documents = _run_pins(stage, out, source, pinned)
+    problems = _map_problems(out, _dispatch_records(stage, out), documents, opened)
+    if problems:
+        return {"problems": problems, "status": "refused"}
+    inputs = dict(pinned, sections=sections, **run_files)
     return _write_plan(stage, out, inputs, refs, None, dict(params, full_form=full_form), None, batches, snapshot=False)
 
 
@@ -3107,10 +3157,15 @@ def _emit(obj: Dict[str, Any]) -> None:
 
 
 def _run_plan(args: argparse.Namespace) -> int:
-    _emit(plan_stage(args.stage, args.out, args.date, threats=args.threats, risk_scores=args.risk_scores,
-                     baseline_dir=args.baseline_dir, architecture=args.architecture, target=args.target,
-                     trees_plan=args.trees_plan, trees_plan_digest=args.trees_plan_digest, rescore=args.rescore))
-    return 0
+    printed = plan_stage(args.stage, args.out, args.date, threats=args.threats, risk_scores=args.risk_scores,
+                         baseline_dir=args.baseline_dir, architecture=args.architecture, target=args.target,
+                         trees_plan=args.trees_plan, trees_plan_digest=args.trees_plan_digest, rescore=args.rescore)
+    _emit(printed)
+    if printed.get("status") != "refused":  # a plan's own object has no status key
+        return 0
+    count = len(printed["problems"])  # not the failure banner: the run goes on, after a repair (idmap-check §3)
+    sys.stderr.write("TACHI THREATS-MD: the ID map was refused (%d problem%s). Repair it and plan again.\n" % (count, "" if count == 1 else "s"))
+    return 3
 
 
 def _run_reconcile(args: argparse.Namespace) -> int:

@@ -2800,7 +2800,8 @@ EXIT_CASES = [
 @pytest.mark.parametrize("command,code,scenario", EXIT_CASES, ids=["%s-%d" % (c, n) for c, n, _ in EXIT_CASES])
 def test_one_case_per_exit_code(stage, cli, tmp_path, monkeypatch, command, code, scenario):
     """contracts/cli.md's table: each (invocation, code) pair has one case here. The code 3 belongs to
-    ``reconcile`` alone, so no other invocation may return it. (``--version`` exiting 2 below 3.9 is
+    ``reconcile`` and to ``plan --stage threats-md`` (the table of PR 2's invocations), so no invocation here
+    but ``reconcile`` may return it. (``--version`` exiting 2 below 3.9 is
     ``test_python_below_39_exits_2_naming_the_version_found``.)"""
     h = Harness(stage, cli, tmp_path, "risk-score", ids=MIXED_IDS[:8])
     (tmp_path / "docs" / "security").mkdir(parents=True)
@@ -5949,6 +5950,46 @@ def _derivation_restored(stage, monkeypatch):
     monkeypatch.setattr(stage, "_hold_to_derivation", stage._hold_to_derivation)
 
 
+def write_record(tp, out, dispatch_id, count, status="complete"):
+    """A Phase 2 dispatch's record under ``out``, as the orchestrator writes it: ``count`` findings, and ``status``."""
+    build = Path(out) / tp.BUILD_DIR
+    brief = str(build / "briefs" / (dispatch_id + ".json"))
+    record = {"schema": tp.DISPATCH_RECORD_SCHEMA, "dispatch_id": dispatch_id, "agent_type": tp.ROSTER[0], "origin": "planned",
+              "scope": {"components": ["Gateway"]}, "brief": brief, "prompt": tp.fixed_prompt(brief), "end_marker": status == "complete",
+              "status": status, "supersedes": None, "superseded_by": ["dsp-999"] if status == "superseded" else [],
+              "reason": None if status == "complete" else "no_end_marker", "count": count, "local_ids": [None] * count}
+    path = build / "records" / (dispatch_id + ".json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(tp.validate_dispatch_record(record)), encoding="utf-8")
+    return path
+
+
+def write_map(tp, out):
+    """``records/`` and ``idmap.json`` for the run at ``out``: one new finding under each ID of the manifest's ``open`` that is neither an unresolved key
+    of ``checked.json``'s outcomes (read on a run with a baseline alone) nor a new ID of ``agp.json``. One complete record holds them all, in place of
+    whatever records the run had. With no valid manifest there is nothing to map, and nothing is written."""
+    build = Path(out) / tp.BUILD_DIR
+
+    def read(relative):
+        path = build / relative
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+    try:
+        manifest = tp.validate_sections(read("sections.json"))
+    except (ValueError, tp.PartError):
+        return
+    taken = set()
+    if manifest["frontmatter"]["baseline"]["source"] is not None:
+        outcomes = (read("reassess/checked.json") or {}).get("outcomes", {})
+        taken |= {found for found, entry in outcomes.items() if not entry["outcome"].startswith("resolved:")}
+    taken |= {entry["id"] for entry in (read("phase1/agp.json") or {}).get("new", [])}
+    ids = [found for found in manifest["open"] if tp.canonical_finding_id(found) not in taken]
+    for path in (build / "records").glob("*.json"):
+        path.unlink()
+    write_record(tp, out, "dsp-001", len(ids))
+    (build / "idmap.json").write_text(json.dumps({"schema": tp.IDMAP_SCHEMA, "records": {"dsp-001": ids}}), encoding="utf-8")
+
+
 def write_phase1(h, digest=None):
     """The three Phase 1 files that a ``threats-md`` plan pins, as hand-written documents whose ``agp.json`` was planned over ``digest``.
 
@@ -5964,6 +6005,7 @@ def write_phase1(h, digest=None):
                          "new": [], "cells": {}, "kept": [], "resolved": []}}
     for name, document in documents.items():
         (phase1 / ("%s.json" % name)).write_text(json.dumps(document), encoding="utf-8")
+    write_map(h.stage.tp, h.out)
     return phase1
 
 
@@ -5979,15 +6021,18 @@ def write_reassess(h, digest=None, outcomes=None):
                  "checked": {"schema": "tachi.reassess-checked/1", "baseline_sha256": stamp, "ignored": 0, "outcomes": outcomes or {}, "unassessed": []}}
     for name, document in documents.items():
         (reassess / ("%s.json" % name)).write_text(json.dumps(document), encoding="utf-8")
+    write_map(h.stage.tp, h.out)
     return reassess
 
 
 def write_sections(h, manifest, raw=None):
-    """The section manifest, and the Phase 1 files of a run with no pinned baseline (``write_phase1`` and ``write_reassess`` for one with)."""
+    """The section manifest, the Phase 1 files of a run with no pinned baseline (``write_phase1`` and ``write_reassess`` for one with), and the records
+    and the ID map that file the manifest's findings (``write_map``, which each of those two calls again)."""
     write_phase1(h)
     path = h.out / ".tachi-build" / "sections.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(raw if raw is not None else json.dumps(manifest, indent=2).encode("utf-8"))
+    write_map(h.stage.tp, h.out)
     return path
 
 
@@ -7156,6 +7201,13 @@ def _x_md_plan_2(stage, cli, root, monkeypatch):
     return h.plan_cli()
 
 
+def _x_md_plan_3(stage, cli, root, monkeypatch):
+    h = RunDir(stage, cli, root, "threats-md")
+    write_sections(h, sections_manifest())
+    (h.out / ".tachi-build" / "idmap.json").unlink()
+    return h.plan_cli()
+
+
 def _x_md_reconcile_0(stage, cli, root, monkeypatch):
     h = threats_md_run(stage, cli, root)
     write_valid_parts(h)
@@ -7232,6 +7284,7 @@ def _x_mark_2(stage, cli, root, monkeypatch):
 PR2_EXIT_CASES = [
     ("plan threat-model", 0, _x_tm_plan_0), ("plan threat-model", 1, _x_tm_plan_1), ("plan threat-model", 2, _x_tm_plan_2),
     ("plan threats-md", 0, _x_md_plan_0), ("plan threats-md", 1, _x_md_plan_1), ("plan threats-md", 2, _x_md_plan_2),
+    ("plan threats-md", 3, _x_md_plan_3),
     ("reconcile threats-md", 0, _x_md_reconcile_0), ("reconcile threats-md", 1, _x_md_reconcile_1), ("reconcile threats-md", 2, _x_md_reconcile_2),
     ("reconcile threats-md", 3, _x_md_reconcile_3), ("reconcile threats-md", 4, _x_md_reconcile_4),
     ("fail threat-model", 0, _x_tm_fail_0), ("fail threat-model", 2, _x_tm_fail_2),
@@ -7242,10 +7295,11 @@ PR2_EXIT_CASES = [
 
 @pytest.mark.parametrize("command,code,scenario", PR2_EXIT_CASES, ids=["%s-%d" % (command.replace(" ", "-"), code) for command, code, _ in PR2_EXIT_CASES])
 def test_one_case_per_exit_code_for_the_pr2_invocations(stage, cli, tmp_path, monkeypatch, command, code, scenario):
-    """contracts/cli.md's table, for what PR 2 adds: each (invocation, code) pair has one case, and the code 3 belongs to ``reconcile`` alone."""
+    """contracts/cli.md's table, for what PR 2 adds: each (invocation, code) pair has one case, and the code 3 belongs to ``reconcile`` and to
+    ``plan --stage threats-md``, where it says that the ID map was refused (idmap-check §3)."""
     res = scenario(stage, cli, tmp_path, monkeypatch)
     assert res.code == code, "T092, %s exiting %d\n%s" % (command, code, res.describe())
-    if command.split()[0] != "reconcile":
+    if command.split()[0] != "reconcile" and (command, code) != ("plan threats-md", 3):
         assert res.code != 3
     if code in (1, 2) and (command, code) != ("id-mark", 2):  # id-mark's 2 is a usage error, which argparse prints
         assert re.search(r"^TACHI [A-Z-]+ FAILED: ", res.err, re.M), "T092, %s exiting %d, with D4's message\n%s" % (command, code, res.describe())
@@ -9311,7 +9365,9 @@ def test_the_threats_md_plan_pins_what_layers_wrote_and_reconcile_holds_it_to_th
     h = layers_run(stage, cli, tmp_path, monkeypatch)
     needs(plan_layers(h), 0, "layers")
     manifest_path = h.out / ".tachi-build" / "sections.json"
-    manifest_path.write_text(json.dumps(sections_manifest()), encoding="utf-8")
+    planned = [entry["id"] for entry in phase1_json(h, "agp")["new"]]
+    manifest_path.write_text(json.dumps(sections_manifest(open_ids=OPEN_DEFAULT + planned)), encoding="utf-8")
+    write_map(h.stage.tp, h.out)
     needs(h.plan_cli(), 0, "plan --stage threats-md")
     inputs = h.plan_json()["inputs"]
     for name, filename in (("layers", "layers.json"), ("inventory", "inventory.json"), ("agp_plan", "agp.json")):
@@ -9402,3 +9458,254 @@ def test_the_threats_md_plan_refuses_a_file_of_the_pass_that_was_made_over_anoth
     path.write_text(path.read_text(encoding="utf-8").replace(digest, ANOTHER_DIGEST), encoding="utf-8")
     res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s.json of another baseline" % name)
     assert "reassess/%s.json" % name in res.err and not (h.build / "current.json").exists()
+
+
+# =========================================================================== the planner checks the ID map (Feature 502; idmap-check §2 and §3)
+
+REFUSED_LINE = "TACHI THREATS-MD: the ID map was refused (%s). Repair it and plan again.\n"
+
+
+def problem(rule, value, dispatch=None, position=None):
+    return {"dispatch": dispatch, "position": position, "rule": rule, "value": value}
+
+
+def carried(**outcomes):
+    """``checked.json``'s outcomes: ``S_1="unchanged"`` for each carried finding ``S-1``."""
+    return {name.replace("_", "-"): {"outcome": outcome, "component": "Gateway"} for name, outcome in outcomes.items()}
+
+
+def put_map(h, records, raw=None):
+    """``{out}/.tachi-build/idmap.json``: ``records``, or ``raw`` bytes in its place."""
+    path = h.out / ".tachi-build" / "idmap.json"
+    path.write_bytes(raw if raw is not None else json.dumps({"schema": "tachi.idmap/1", "records": records}).encode("utf-8"))
+    return path
+
+
+def map_run(stage, cli, root, monkeypatch, records, opened, outcomes=None):
+    """A ``threats-md`` run, not yet planned, whose manifest holds ``opened`` and whose records and map are ``records``: ``{dispatch ID: (count, list)}``,
+    with a record's status third when it isn't complete, and a list of ``None`` for no list. With ``outcomes``, the run is over ``baseline_with_tables``."""
+    monkeypatch.chdir(root)
+    h = RunDir(stage, cli, root, "threats-md")
+    manifest = sections_manifest(open_ids=opened, resolved=None if outcomes is None else [])
+    if outcomes is None:
+        write_sections(h, manifest)
+    else:
+        path = put_baseline(root, baseline_with_tables())
+        manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
+        write_sections(h, manifest)
+        write_phase1(h, sha256_of(path))
+        write_reassess(h, sha256_of(path), outcomes)
+    for path in (h.out / ".tachi-build" / "records").glob("*.json"):
+        path.unlink()
+    for dispatch_id, (count, _, *status) in records.items():
+        write_record(h.stage.tp, h.out, dispatch_id, count, *status)
+    put_map(h, {dispatch_id: entry[1] for dispatch_id, entry in records.items() if entry[1] is not None})
+    return h
+
+
+def files_of(directory):
+    return {str(path.relative_to(directory)): path.read_bytes() for path in Path(directory).rglob("*") if path.is_file()}
+
+
+def map_refused(h, problems):
+    """``plan`` exits 3 with the contract's object, its one stderr line and no new or changed file in the run."""
+    before = files_of(h.out)
+    res = needs(h.plan_cli(), 3, "plan --stage threats-md over a map that breaks a rule")
+    assert res.json == {"problems": problems, "status": "refused"}
+    assert res.out == h.stage.tp.dump_json(res.json), "stable JSON, as every other object"
+    assert res.err == REFUSED_LINE % ("1 problem" if len(problems) == 1 else "%d problems" % len(problems))
+    assert files_of(h.out) == before
+    return res
+
+
+# (records, open, checked outcomes or None for no baseline, the problems)
+MAP_RULE_CASES = {
+    "not-plain": ({"dsp-001": (2, ["=S-2", "S-3"])}, ["S-2", "S-3"], carried(S_2="unchanged"), [problem("not-plain", "=S-2", "dsp-001", 1)]),
+    "missing-list": ({"dsp-001": (1, ["S-1"]), "dsp-002": (2, None)}, ["S-1"], None, [problem("missing-list", 2, "dsp-002")]),
+    "extra-list": ({"dsp-001": (1, ["S-1"]), "dsp-002": (1, ["S-2"], "superseded")}, ["S-1"], None, [problem("extra-list", 1, "dsp-002")]),
+    "list-length": ({"dsp-001": (2, ["S-1"])}, ["S-1"], None, [problem("list-length", "1 of 2", "dsp-001")]),
+    "repeated-id": ({"dsp-001": (1, ["S-1"]), "dsp-002": (1, ["S-1"])}, ["S-1"], None, [problem("repeated-id", "S-1", "dsp-002", 1)]),
+    "carried-id": ({"dsp-001": (1, ["S-1"])}, ["S-1"], carried(S_1="unchanged"), [problem("carried-id", "S-1", "dsp-001", 1)]),
+    "carried-id-resolved": (
+        {"dsp-001": (2, ["S-2", "S-3"])}, ["S-3"], carried(S_2="resolved:component-removed"), [problem("carried-id", "S-2", "dsp-001", 1)]),
+    "missing-from-open": ({"dsp-001": (2, ["S-1", "S-2"])}, ["S-1"], None, [problem("missing-from-open", "S-2", "dsp-001", 2)]),
+    "missing-from-open-carried": ({"dsp-001": (1, ["S-3"])}, ["S-3"], carried(S_1="unchanged"), [problem("missing-from-open", "S-1")]),
+    "only-in-open": ({"dsp-001": (1, ["S-1"])}, ["S-1", "S-41"], None, [problem("only-in-open", "S-41")]),
+}
+
+
+@pytest.mark.parametrize("label", sorted(MAP_RULE_CASES))
+def test_the_threats_md_plan_refuses_a_map_that_breaks_a_rule(stage, cli, tmp_path, monkeypatch, label):
+    records, opened, outcomes, problems = MAP_RULE_CASES[label]
+    h = map_run(stage, cli, tmp_path, monkeypatch, records, opened, outcomes)
+    map_refused(h, problems)
+    assert not h.build.exists(), "no plan directory, no pointer and no batch input"
+
+
+def test_the_threats_md_plan_lists_every_problem_at_once(stage, cli, tmp_path, monkeypatch):
+    records = {"dsp-002": (2, ["=T-1", "T-2"]), "dsp-001": (3, ["R-1", "R-1", "I-7"]), "dsp-003": (1, None)}
+    h = map_run(stage, cli, tmp_path, monkeypatch, records, ["R-1", "S-3", "T-2"])
+    map_refused(h, [problem("repeated-id", "R-1", "dsp-001", 2), problem("missing-from-open", "I-7", "dsp-001", 3),
+                    problem("not-plain", "=T-1", "dsp-002", 1), problem("missing-list", 1, "dsp-003"), problem("only-in-open", "S-3")])
+
+
+def test_a_refused_plan_leaves_an_earlier_plan_and_its_pointer_as_they_were(stage, cli, tmp_path, monkeypatch):
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["S-1"])}, ["S-1"])
+    needs(h.plan_cli(), 0, "plan --stage threats-md, a valid map")
+    pointer = (h.build / "current.json").read_bytes()
+    put_map(h, {"dsp-001": [">S-1"]})
+    map_refused(h, [problem("not-plain", ">S-1", "dsp-001", 1), problem("only-in-open", "S-1")])
+    assert (h.build / "current.json").read_bytes() == pointer and [p.name for p in h.build.iterdir() if p.is_dir()] == [h.plan_id]
+
+
+def test_the_planner_reads_the_new_agp_ids_from_the_agp_plan(stage, cli, tmp_path, monkeypatch):
+    h = layers_run(stage, cli, tmp_path, monkeypatch)
+    needs(plan_layers(h), 0, "layers")
+    planned = [entry["id"] for entry in phase1_json(h, "agp")["new"]]
+    assert planned, "the two agents and their flow plan at least one AGP- finding"
+    path = h.out / ".tachi-build" / "sections.json"
+    path.write_text(json.dumps(sections_manifest(open_ids=["S-1"])), encoding="utf-8")
+    write_record(h.stage.tp, h.out, "dsp-001", 1)
+    put_map(h, {"dsp-001": ["S-1"]})
+    map_refused(h, [problem("missing-from-open", found) for found in planned])
+    path.write_text(json.dumps(sections_manifest(open_ids=["S-1"] + planned)), encoding="utf-8")
+    write_record(h.stage.tp, h.out, "dsp-001", 2)
+    put_map(h, {"dsp-001": ["S-1", planned[0]]})
+    map_refused(h, [problem("repeated-id", planned[0], "dsp-001", 2)])
+    write_record(h.stage.tp, h.out, "dsp-001", 1)
+    put_map(h, {"dsp-001": ["S-1"]})
+    needs(h.plan_cli(), 0, "plan --stage threats-md, with the planned AGP- findings open")
+
+
+def test_the_threats_md_plan_refuses_a_missing_map(stage, cli, tmp_path, monkeypatch):
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["S-1"])}, ["S-1"])
+    (h.out / ".tachi-build" / "idmap.json").unlink()
+    map_refused(h, [problem("map-missing", None)])
+
+
+INVALID_MAPS = {
+    "not-json": b"{nope",
+    "another-schema": b'{"schema": "tachi.idmap/2", "records": {}}',
+    "records-not-an-object": b'{"schema": "tachi.idmap/1", "records": []}',
+    "an-entry-with-a-space": b'{"schema": "tachi.idmap/1", "records": {"dsp-001": ["S-1 "]}}',
+    "a-hostile-key": json.dumps({"schema": "tachi.idmap/1", "records": {}, "x\x1b[31m" + chr(0x202E) + "y" * 200: 1}).encode("ascii"),
+}
+
+
+@pytest.mark.parametrize("label", sorted(INVALID_MAPS))
+def test_the_threats_md_plan_refuses_an_invalid_map_with_the_loaders_reason(stage, cli, tmp_path, monkeypatch, label):
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["S-1"])}, ["S-1"])
+    path = put_map(h, None, raw=INVALID_MAPS[label])
+    with pytest.raises(h.stage.tp.PartError) as refused_by_loader:
+        h.stage.tp.read_document(path, str(h.out), h.stage.tp.IDMAP_SCHEMA)
+    value = h.stage.tp.printable_reason(refused_by_loader.value.detail)
+    assert value and value.isprintable() and len(value) <= 120
+    if label == "records-not-an-object":
+        assert value == "records is not an object"
+    map_refused(h, [problem("map-invalid", value)])
+
+
+def _records_absent(h, records):
+    for path in records.iterdir():
+        path.unlink()
+    records.rmdir()
+
+
+def _records_linked(h, records):
+    elsewhere = h.root / "other-records"
+    records.rename(elsewhere)
+    records.symlink_to(elsewhere)
+
+
+def _records_a_file(h, records):
+    _records_absent(h, records)
+    records.write_bytes(b"{}")
+
+
+def _records_empty(h, records):
+    (records / "dsp-001.json").unlink()
+
+
+def _records_without_a_record(h, records):
+    (records / "dsp-001.json").rename(records / "dsp-001.txt")
+
+
+def _records_bad_name(h, records):
+    (records / "notes.json").write_bytes((records / "dsp-001.json").read_bytes())
+
+
+def _records_bad_record(h, records):
+    (records / "dsp-002.json").write_bytes(b"{}")
+
+
+def _records_linked_record(h, records):
+    (records / "dsp-001.json").rename(h.root / "record.json")
+    (records / "dsp-001.json").symlink_to(h.root / "record.json")
+
+
+def _records_another_id(h, records):
+    (records / "dsp-002.json").write_bytes((records / "dsp-001.json").read_bytes())
+
+
+RECORD_FAULTS = [_records_absent, _records_linked, _records_a_file, _records_empty, _records_without_a_record, _records_bad_name,
+                 _records_bad_record, _records_linked_record, _records_another_id]
+
+
+@pytest.mark.parametrize("bad_map", [False, True], ids=["a-good-map", "a-bad-map"])
+@pytest.mark.parametrize("fault", RECORD_FAULTS, ids=[fault.__name__[len("_records_"):] for fault in RECORD_FAULTS])
+def test_the_threats_md_plan_exits_2_for_records_that_a_repair_of_the_map_cannot_mend(stage, cli, tmp_path, monkeypatch, fault, bad_map):
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["S-1"])}, ["S-1"])
+    if bad_map:
+        put_map(h, {"dsp-001": ["=S-1"]})
+    fault(h, h.out / ".tachi-build" / "records")
+    res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, %s" % fault.__name__)
+    assert res.out == "" and not h.build.exists()
+
+
+def test_the_pinned_files_are_checked_before_the_map(stage, cli, tmp_path, monkeypatch):
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["=S-1"])}, ["S-1"])
+    (h.out / ".tachi-build" / "phase1" / "agp.json").unlink()
+    res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, no agp.json and a bad map", code=1)
+    assert res.out == ""
+
+
+def test_a_valid_map_with_no_baseline_is_planned(stage, cli, tmp_path, monkeypatch):
+    records = {"dsp-001": (2, ["S-1", "LLM-1"]), "dsp-002": (0, []), "dsp-003": (3, None, "superseded"), "dsp-004": (1, None, "unrecovered")}
+    h = map_run(stage, cli, tmp_path, monkeypatch, records, ["S-1", "LLM-1"])
+    printed = needs(h.plan_cli(), 0, "plan --stage threats-md, a valid map").json
+    assert set(printed) == {"plan_id", "plan_digest", "waves"} and "idmap" not in h.plan_json()["inputs"], "the map isn't pinned"
+
+
+def test_a_valid_map_over_a_baseline_lists_an_agents_reused_number_under_a_new_id(stage, cli, tmp_path, monkeypatch):
+    """The agent gave its new finding on the Gateway the carried finding's number, S-1. It is filed under S-3, above the baseline's S-2."""
+    outcomes = carried(S_1="unchanged", S_2="unchanged", T_1="unchanged", AG_1="unchanged")
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["S-3"])}, ["S-1", "S-2", "S-3", "T-1", "AG-1"], outcomes)
+    record = h.out / ".tachi-build" / "records" / "dsp-001.json"
+    record.write_text(json.dumps(dict(json.loads(record.read_text(encoding="utf-8")), local_ids=["S-1"])), encoding="utf-8")
+    needs(h.plan_cli(), 0, "plan --stage threats-md, a new finding under a new ID")
+
+
+# FR-12: the threat models of earlier releases that the suite holds and that have category tables.
+OLDER_BASELINES = ["examples/%s/threats.md" % name for name in (
+    "agentic-app", "agentic-app/sample-report", "agentic-app/test-output/2026-03-25T12-53-57", "ascii-web-api", "free-text-microservice",
+    "maestro-reference", "mermaid-agentic-app", "microservices", "mobile-banking-app/sample-report", "predictive-ml-app/sample-report", "web-app")]
+
+
+@pytest.mark.parametrize("relative", OLDER_BASELINES)
+def test_an_older_baseline_is_listed_and_planned_over(stage, cli, tmp_path, monkeypatch, relative):
+    monkeypatch.chdir(tmp_path)
+    path = put_baseline(tmp_path, raw=(REPO_ROOT / relative).read_bytes())
+    rows = stage.tp.baseline_rows(stage.tpar, path.read_bytes())
+    known = sorted({found for table, held in rows.items() if table != "actions" for found in held}, key=stage.tp.finding_sort_key)
+    lines = index_lines(needs(cli("baseline-index", "--baseline", path), 0, "baseline-index over %s" % relative))
+    listed = {stage.tp.canonical_finding_id(line["finding_id"]) for line in lines}
+    assert listed and listed <= set(known), "a split table's rows aren't all listed, and rule 3 reads the checked outcomes, which hold every one"
+    assert all(list(line) == INDEX_KEYS for line in lines)
+    h = RunDir(stage, cli, tmp_path, "threats-md")
+    manifest = sections_manifest(open_ids=known + ["S-999"], resolved=[])
+    manifest["frontmatter"]["baseline"]["source"] = BASELINE_REL + "/threats.md"
+    write_sections(h, manifest)
+    write_phase1(h, sha256_of(path))
+    write_reassess(h, sha256_of(path), {found: {"outcome": "unchanged", "component": "Gateway"} for found in known})
+    needs(h.plan_cli(), 0, "plan --stage threats-md, over %s" % relative)
+    assert json.loads((h.out / ".tachi-build" / "idmap.json").read_text(encoding="utf-8"))["records"] == {"dsp-001": ["S-999"]}
