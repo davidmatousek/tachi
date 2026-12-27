@@ -586,9 +586,9 @@ def test_an_oversized_part_is_unparseable(tmp_path):
 @pytest.mark.parametrize("raw", [
     b"", b"   ", b"{", b'{"schema": ', b"[]", b'"x"', b"1", b"null", b"true",
     b"\xef\xbb\xbf" + json.dumps(make_part()).encode("utf-8"),
-    b'{"a": "\xff"}', b'{"a": "\xed\xa0\x80"}', b'{"a": "\\ud800"}', b'{"a": "\\udfff"}',
+    b'{"a": "\xff"}', b'{"a": "\xed\xa0\x80"}', b'{"a": "\\ud800"}', b'{"a": "\\udfff"}', b'{"a": 1e9999999999999999999}',
 ], ids=["empty", "blank", "truncated", "cut-mid-key", "array-top", "string-top", "number-top", "null-top",
-        "true-top", "bom", "invalid-utf8", "encoded-surrogate", "escaped-high-surrogate", "escaped-low-surrogate"])
+        "true-top", "bom", "invalid-utf8", "encoded-surrogate", "escaped-high-surrogate", "escaped-low-surrogate", "exponent-past-decimal"])
 def test_text_that_is_not_one_strict_utf8_json_object_is_unparseable(tmp_path, raw):
     assert read(tmp_path, raw).state == "unparseable"
 
@@ -10036,3 +10036,23 @@ def test_the_rule_names_are_the_contracts_in_its_tables_order():
 ])
 def test_the_loaders_reason_is_made_printable_and_cut_at_120(text, printed):
     assert _api("printable_reason")(text) == printed
+
+
+def test_dispatches_are_walked_by_their_number_and_not_as_text():
+    """ID order (idmap-check §2): ``dsp-999`` comes before ``dsp-1000``, so it keeps a repeated ID."""
+    assert _idmap_problems({"dsp-1000": ["S-1"], "dsp-999": ["S-1"]}, {"dsp-1000": 1, "dsp-999": 1}, {}, set(), ["S-1"]) == [
+        _problem("repeated-id", "S-1", "dsp-1000", 1)]
+    assert _idmap_problems({}, {"dsp-1000": 1, "dsp-999": 1}, {}, set(), []) == [
+        _problem("missing-list", 1, "dsp-999"), _problem("missing-list", 1, "dsp-1000")]
+
+
+def test_the_dispatch_sort_key_is_the_checks_too():
+    """One key for both scripts, so that their lists of dispatches can't differ."""
+    assert sorted(["dsp-1000", "dsp-999", "dsp-002"], key=_api("dispatch_sort_key")) == ["dsp-002", "dsp-999", "dsp-1000"]
+
+
+def test_printable_reason_takes_another_limit_by_keyword():
+    """For the check's ``_safe``, whose limits differ."""
+    assert _api("printable_reason")("a\nb" + "x" * 10, limit=8) == "a?bxx..."
+    with pytest.raises(TypeError):
+        _api("printable_reason")("a", 8)

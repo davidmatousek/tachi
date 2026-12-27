@@ -205,8 +205,8 @@ message, exit code, reason string and cap it had (S1P-A11):
 
 **Added for Feature 502 (``specs/502-baseline-match-by-code/contracts/idmap-check.md``):**
 
-* ``idmap_problems(records, counts, carried, planned, opened)``, the one place that holds the ID map's rules, their names (``IDMAP_RULES``) and
-  ``printable_reason(text)``, for the loader's reason in a ``map-invalid`` problem.
+* ``idmap_problems(records, counts, carried, planned, opened)``, the one place that holds the ID map's rules, their names (``IDMAP_RULES``),
+  ``dispatch_sort_key(dispatch_id)``, ID order for dispatches, and ``printable_reason(text)``, for the loader's reason in a ``map-invalid`` problem.
 * ``ADVISORY_CODES`` gains ``architecture:unchanged``.
 """
 from __future__ import annotations
@@ -996,7 +996,7 @@ def load_json_text(text: str) -> Dict[str, Any]:
     try:
         obj = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_refuse_constant,
                          parse_float=Decimal, parse_int=_bounded_int)
-    except (ValueError, RecursionError) as exc:
+    except (ValueError, ArithmeticError, RecursionError) as exc:  # ArithmeticError: an exponent that Decimal refuses
         _fail("the file is not strict JSON (%s)" % str(exc)[:80].replace("\n", " "), "unparseable")
     if not isinstance(obj, dict):
         _fail("the top level is not an object", "unparseable")
@@ -2771,13 +2771,18 @@ def validate_idmap(obj: Any) -> Dict[str, Any]:
         _id("dispatch", dispatch_id, "records key")
         if not isinstance(dispositions, list) or len(dispositions) > 2000 or not all(
                 isinstance(d, str) and _DISPOSITION.fullmatch(d) is not None for d in dispositions):
-            _fail("a record's dispositions are not up to 2000 dispositions")
+            _fail("a record's list is not up to 2000 finding IDs")
     return obj
 
 
 # The rules of the ID map, in the order of idmap-check §2's table.
 IDMAP_RULES = ("not-plain", "missing-list", "extra-list", "list-length", "repeated-id", "carried-id", "missing-from-open", "only-in-open",
                "map-missing", "map-invalid")
+
+
+def dispatch_sort_key(dispatch_id: str) -> Tuple[int, str]:
+    """ID order for dispatches: by number, so that ``dsp-999`` comes before ``dsp-1000``. Two spellings of one number keep their text's order."""
+    return (int(dispatch_id[len("dsp-"):]), dispatch_id)
 
 
 def idmap_problems(records: Mapping[str, Sequence[str]], counts: Mapping[str, int], carried: Mapping[str, bool], planned: Iterable[str],
@@ -2799,7 +2804,7 @@ def idmap_problems(records: Mapping[str, Sequence[str]], counts: Mapping[str, in
     seen: Set[str] = set()                        # every plain ID of a checked list
     refused: Set[str] = set()                     # those that rule 3 refused: never only-in-open
     mapped: Dict[str, Tuple[str, int]] = {}       # each ID that the map gives -> its dispatch and position
-    for dispatch_id in sorted(set(records) | set(counts)):
+    for dispatch_id in sorted(set(records) | set(counts), key=dispatch_sort_key):
         if dispatch_id not in records:
             problem("missing-list", counts[dispatch_id], dispatch_id)
             continue
@@ -2827,12 +2832,14 @@ def idmap_problems(records: Mapping[str, Sequence[str]], counts: Mapping[str, in
         problem("missing-from-open", finding, *mapped.get(finding, (None, None)))
     for finding in opened - expected - refused:
         problem("only-in-open", finding)
-    return sorted(problems, key=lambda p: (1, finding_sort_key(p["value"])) if p["dispatch"] is None else (0, p["dispatch"], p["position"] or 0))
+    return sorted(problems, key=lambda p: (1, finding_sort_key(p["value"])) if p["dispatch"] is None
+                  else (0, dispatch_sort_key(p["dispatch"]), p["position"] or 0))
 
 
-def printable_reason(text: object) -> str:
-    """The loader's reason as a ``map-invalid`` problem's value: printable, with no forbidden character, cut at 120 (idmap-check §2)."""
-    return shorten("".join(c if c.isprintable() and forbidden_character(c) is None else "?" for c in str(text)), 120)
+def printable_reason(text: object, *, limit: int = 120) -> str:
+    """Text from an input, printable, with no forbidden character and cut at ``limit``: the loader's reason as a ``map-invalid`` problem's value, at 120
+    (idmap-check §2)."""
+    return shorten("".join(c if c.isprintable() and forbidden_character(c) is None else "?" for c in str(text)), limit)
 
 
 def validate_phase1_inventory(obj: Any) -> Dict[str, Any]:
@@ -3079,7 +3086,8 @@ def _manifest_ids(value: Any, what: str, minimum: int) -> List[str]:
 
 
 def validate_sections(obj: Any) -> Dict[str, Any]:
-    """``tachi.sections/2``: the section manifest, written once after Phase 4 (item O-beta; threat-model-records.md, "The section manifest").
+    """``tachi.sections/2``: the section manifest, written after Phase 4, and again only after a refused ID map (item O-beta; threat-model-records.md,
+    "The section manifest").
 
     The frontmatter's values are what the joiner writes, double-quoted, so no string among them holds a quote, a backslash or a control character (``_text``),
     and the date, the run ID and the two tokens are in their exact forms. ``open`` is Section 7's set, at least one ID, and ``resolved`` is Section 4c's, null

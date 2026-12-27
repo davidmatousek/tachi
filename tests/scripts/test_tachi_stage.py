@@ -9586,6 +9586,7 @@ INVALID_MAPS = {
     "another-schema": b'{"schema": "tachi.idmap/2", "records": {}}',
     "records-not-an-object": b'{"schema": "tachi.idmap/1", "records": []}',
     "an-entry-with-a-space": b'{"schema": "tachi.idmap/1", "records": {"dsp-001": ["S-1 "]}}',
+    "a-huge-exponent": b'{"schema": "tachi.idmap/1", "records": 1e9999999999999999999}',
     "a-hostile-key": json.dumps({"schema": "tachi.idmap/1", "records": {}, "x\x1b[31m" + chr(0x202E) + "y" * 200: 1}).encode("ascii"),
 }
 
@@ -9600,6 +9601,8 @@ def test_the_threats_md_plan_refuses_an_invalid_map_with_the_loaders_reason(stag
     assert value and value.isprintable() and len(value) <= 120
     if label == "records-not-an-object":
         assert value == "records is not an object"
+    if label == "an-entry-with-a-space":
+        assert value == "a record's list is not up to 2000 finding IDs"
     map_refused(h, [problem("map-invalid", value)])
 
 
@@ -9645,8 +9648,12 @@ def _records_another_id(h, records):
     (records / "dsp-002.json").write_bytes((records / "dsp-001.json").read_bytes())
 
 
+def _records_huge_exponent(h, records):
+    (records / "dsp-001.json").write_bytes(b'{"count": 1e9999999999999999999}')
+
+
 RECORD_FAULTS = [_records_absent, _records_linked, _records_a_file, _records_empty, _records_without_a_record, _records_bad_name,
-                 _records_bad_record, _records_linked_record, _records_another_id]
+                 _records_bad_record, _records_linked_record, _records_another_id, _records_huge_exponent]
 
 
 @pytest.mark.parametrize("bad_map", [False, True], ids=["a-good-map", "a-bad-map"])
@@ -9665,6 +9672,17 @@ def test_the_pinned_files_are_checked_before_the_map(stage, cli, tmp_path, monke
     (h.out / ".tachi-build" / "phase1" / "agp.json").unlink()
     res = refused(h.plan_cli(), "THREATS-MD", "plan --stage threats-md, no agp.json and a bad map", code=1)
     assert res.out == ""
+
+
+def test_a_refusal_over_a_baseline_that_cannot_be_used_adds_its_line_to_the_baselines_warning(stage, cli, tmp_path, monkeypatch):
+    h = map_run(stage, cli, tmp_path, monkeypatch, {"dsp-001": (1, ["S-1"])}, ["S-1"], carried(S_1="unchanged"))
+    put_baseline(tmp_path, baseline_with_tables().replace("| Finding ID |", "| Item |"))  # no finding table in Section 7: the full form
+    res = needs(h.plan_cli(), 3, "plan --stage threats-md over an unusable baseline and a map that breaks a rule")
+    assert res.json == {"problems": [problem("carried-id", "S-1", "dsp-001", 1)], "status": "refused"}
+    path = (tmp_path / BASELINE_REL / "threats.md").resolve()
+    warning = ("WARNING: the baseline %s/threats.md is not used (%s: Section 7 (Recommended Actions) has no 'Finding ID' column), so every carried row "
+               "is written in the full form\n" % (BASELINE_REL, path))
+    assert res.err == warning + REFUSED_LINE % "1 problem"
 
 
 def test_a_valid_map_with_no_baseline_is_planned(stage, cli, tmp_path, monkeypatch):
