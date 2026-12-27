@@ -76,6 +76,10 @@ variants is run through one: T041 writes SC-4's goldens on them.
 * ``regroup-pair``: peers of another category than their primary are neither copied nor compared (FR-3, S-7): D-1 and E-1
   go to the agent (``agent_inputs`` in run2) and I-1 and LLM-1 lose ``divergent``. Carried rows as above.
 
+**Feature 502** (T003): ``pr2-runs/{forms,truncation}`` lose the 12 ID map entries that filed or merged a return (records, map and
+outcomes), ``pr2-runs/{threats-md,threats-md-legacy}`` gain the forms records and map, and the two reissue scenarios' outcomes drop
+the empty ``side_dispositions``. No ``threats.md`` byte moves.
+
 How they run (H15): the generator is imported and driven through ``main(argv)``, in-process. Standard library
 and pytest only, and Python 3.9 syntax.
 """
@@ -1083,17 +1087,14 @@ def pr2r_lineage_problems(records: dict, planned: list) -> list:
 
 
 def pr2r_classify(ns: types.SimpleNamespace, roster: list) -> dict:
-    """FR-N4.5 for every open finding: the classes that hold (D12: 1 a kept disposition in a live record of an agent allowed the prefix, 2 a baseline
-    carry-forward, 3 a pattern finding that no disposition names), and what FR-N4.6 needs: where each disposition points."""
+    """FR-N4.5 for every open finding: the classes that hold (D12: 1 an ID map entry in a live record of an agent allowed the prefix, 2 a baseline
+    carry-forward, 3 a pattern finding that no entry names), and what FR-N4.6 needs: which records name it."""
     canon = tachi_parts.canonical_finding_id
     allowed = {agent: {emits, files} for agent, _, emits, files in roster}
-    kept, named = {}, {}
-    for record_id, dispositions in ns.idmap.items():
-        for local, disposition in zip(ns.records[record_id]["local_ids"], dispositions):
-            target = canon(disposition.lstrip("=~>"))
-            named.setdefault(target, []).append((record_id, local, disposition))
-            if disposition[0] not in "=~>":
-                kept.setdefault(target, []).append((record_id, local))
+    kept = {}
+    for record_id, entries in ns.idmap.items():
+        for local, target in zip(ns.records[record_id]["local_ids"], entries):
+            kept.setdefault(canon(target), []).append((record_id, local))
     out = {}
     for finding_id, row in ns.open.items():
         prefix, classes = finding_id.partition("-")[0], []
@@ -1101,7 +1102,7 @@ def pr2r_classify(ns: types.SimpleNamespace, roster: list) -> dict:
             classes.append(1)
         if row["delta_status"] in ("UNCHANGED", "UPDATED") and ns.base_open is not None and finding_id in ns.base_open and finding_id not in kept:
             classes.append(2)
-        if prefix == "AGP" and row["delta_status"] == "NEW" and finding_id not in named:
+        if prefix == "AGP" and row["delta_status"] == "NEW" and finding_id not in kept:
             classes.append(3)
         out[finding_id] = {"classes": classes, "kept": kept.get(finding_id)}
     return out
@@ -1235,7 +1236,7 @@ def test_pr2r_the_planned_set_and_the_lineages_follow_the_rules_of_item_o_alpha(
 
 
 @pytest.mark.parametrize("name", PR2R_PROVENANCE)
-def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_disposition_has_a_target(committed, pr2_parsers, pr2r_runs, pr2r_docs, name):
+def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_id_map_entry_has_a_target(committed, pr2_parsers, pr2r_runs, pr2r_docs, name):
     ns, expected = pr2r_runs[name], pr2r_docs[name]["provenance"]
     roster = pr2r_roster()
     verdict = pr2r_classify(ns, roster)
@@ -1246,13 +1247,8 @@ def test_pr2r_every_finding_has_exactly_one_provenance_entry_and_every_dispositi
     assert sorted(canon(fid) for fid in expected["findings"]) == sorted(ns.open), "an object's keys come out sorted, so its order says nothing"
     assert [canon(fid) for fid in expected["open_ids"]] == list(ns.open), "S-2 order, as the reference-set reader gives it"
     assert [canon(fid) for fid in expected["resolved_ids"]] == ns.resolved
-    carried = {fid for fid, row in ns.open.items() if row["delta_status"] != "NEW"}
-    for record_id, dispositions in ns.idmap.items():
-        for disposition in dispositions:
-            target = tachi_parts.canonical_finding_id(disposition.lstrip("=~>"))
-            assert target in ns.open, "a kept or merged target is in the reference set, and so is a matched one"
-            if disposition[0] in "=~":
-                assert target in carried, "a matched target is a carried finding"
+    entries = [canon(entry) for listed in ns.idmap.values() for entry in listed]  # a plain ID only: canon() leaves a led one unmatched
+    assert len(entries) == len(set(entries)) and all(ns.open[entry]["delta_status"] == "NEW" for entry in entries), "no ID twice, none carried"
     counts = {"open": len(ns.open), "resolved": len(ns.resolved), "recorded": 0, "carried": 0, "rule": 0, "renumbered": 0, "folded": 0}
     emits = {agent: e for agent, _, e, _ in roster}
     for finding_id, v in verdict.items():
@@ -1285,14 +1281,12 @@ def test_pr2r_forms_holds_each_form_of_provenance_once_or_more(committed, pr2r_r
         if v["classes"] == [1]:
             (record_id, local), agent = v["kept"][0], ns.records[v["kept"][0][0]]["agent_type"]
             (folded if emits[agent] != finding_id.partition("-")[0] else kept_as_is if local == finding_id else renumbered).append((finding_id, agent))
-    assert kept_as_is and renumbered, "a finding that its agent numbered as it is final, and ones that it did not"
+    assert renumbered, "a finding that its agent numbered otherwise than the final ID (truncation proves the one kept as is)"
     assert {agent for _, agent in folded} == {"tachi-output-integrity", "tachi-misinformation", "tachi-human-trust-exploitation"}, "each fold of #356's table"
     assert {fid.partition("-")[0] for fid, _ in folded} == {"LLM", "AG"}
-    forms = {d[0] for dispositions in ns.idmap.values() for d in dispositions if d[0] in "=~>"}
-    assert forms == {"=", "~", ">"}, "matched exactly, matched by similarity and merged"
     carried_status = {row["delta_status"] for fid, row in ns.open.items() if verdict[fid]["classes"] == [2]}
     assert carried_status == {"UNCHANGED", "UPDATED"}
-    assert [fid for fid, v in verdict.items() if v["classes"] == [3]] == ["AGP-1"], "the pattern finding (AGP-01 in the file) is named by no disposition"
+    assert [fid for fid, v in verdict.items() if v["classes"] == [3]] == ["AGP-1"], "the pattern finding (AGP-01 in the file) is named by no ID map entry"
     # a local ID that is another finding's final ID is the case a check must not confuse
     assert any(local in ns.open and verdict[local]["classes"] == [2] for r in ns.records.values() for local in r["local_ids"])
     covered = {}
@@ -1322,6 +1316,7 @@ def test_pr2r_truncation_is_a_stateless_run_with_a_split_a_repeat_and_all_four_r
         assert record["dispatch_id"] not in ns.idmap
     verdict = pr2r_classify(ns, pr2r_roster())
     assert {v["classes"][0] for v in verdict.values()} == {1, 3}
+    assert any(v["classes"] == [1] and v["kept"][0][1] == finding_id for finding_id, v in verdict.items()), "kept as its agent numbered it"
     lost = {a: [c for r in ns.records.values() if r["agent_type"] == a and r["status"] == "complete" for c in r["scope"]["components"]]
             for a in ("tachi-agent-autonomy", "tachi-human-trust-exploitation")}
     assert all(len(set(v)) == len(v) == 4 for v in lost.values()), "the four components of each cut-short agent are covered, once"
@@ -1375,10 +1370,10 @@ def test_pr2r_the_lineage_rules_catch_each_way_that_a_set_of_records_can_break(p
 
 
 @pytest.mark.parametrize("label,mutate", [
-    ("a NEW finding that no disposition keeps", lambda ns: ns.idmap["dsp-001"].remove("S-5")),
+    ("a NEW finding that no entry keeps", lambda ns: ns.idmap["dsp-001"].remove("S-5")),
     ("a NEW finding that two records keep", lambda ns: ns.idmap["dsp-003"].append("S-5") or ns.records["dsp-003"].update(count=1, local_ids=["R-1"])),
     ("a kept finding in a record of an agent that is not allowed its prefix", lambda ns: ns.records["dsp-001"].update(agent_type="tachi-tampering")),
-    ("a pattern finding that a disposition names", lambda ns: ns.idmap["dsp-003"].append("=AGP-01") or ns.records["dsp-003"].update(count=1, local_ids=["R-1"])),
+    ("a pattern finding that an entry names", lambda ns: ns.idmap["dsp-003"].append("AGP-01") or ns.records["dsp-003"].update(count=1, local_ids=["R-1"])),
 ])
 def test_pr2r_the_classification_catches_each_way_that_a_finding_can_lose_or_double_its_provenance(pr2r_runs, label, mutate):
     ns = pr2r_copy(pr2r_runs["forms"])
@@ -1703,6 +1698,24 @@ def pr2r_baseline_row(parsers, baseline: str, section: str, finding_id: str):
         if row.get("ID", row.get("Finding ID")) == finding_id:
             return row
     return None
+
+
+@pytest.mark.parametrize("name", PR2R_THREATS_MD)
+def test_pr2r_the_threats_md_scenarios_hold_the_forms_records_and_map_and_the_map_fills_the_manifests_open_set(committed, name):
+    """idmap-check section 2, rule 4: the manifest's open IDs are the map's IDs, the carried IDs that aren't resolved and the planned AGP- IDs."""
+    forms, held = (pr2r_files_under(committed, n, PR2R_BUILD + "records/") for n in ("forms", name))
+    assert held == forms and pr2r_json(committed, name, PR2R_BUILD + "idmap.json") == pr2r_json(committed, "forms", PR2R_BUILD + "idmap.json")
+    canon = tachi_parts.canonical_finding_id
+    records = {r["dispatch_id"]: r for r in held.values()}
+    idmap = pr2r_json(committed, name, PR2R_BUILD + "idmap.json")["records"]
+    assert {d: len(v) for d, v in idmap.items()} == {d: r["count"] for d, r in records.items() if r["status"] == "complete"}
+    mapped = [canon(entry) for listed in idmap.values() for entry in listed]
+    outcomes = pr2r_json(committed, name, PR2R_BUILD + "reassess/checked.json")["outcomes"]
+    carried = {canon(i) for i, o in outcomes.items() if not o["outcome"].startswith("resolved:")}
+    planned = {canon(n["id"]) for n in pr2r_json(committed, name, PR2R_BUILD + "phase1/agp.json")["new"]}
+    assert len(mapped) == len(set(mapped)) and not set(mapped) & (planned | {canon(i) for i in outcomes})
+    opened = {canon(i) for i in pr2r_json(committed, name, PR2R_BUILD + "sections.json")["open"]}
+    assert set(mapped) | carried | planned == opened
 
 
 @pytest.mark.parametrize("name", PR2R_THREATS_MD)

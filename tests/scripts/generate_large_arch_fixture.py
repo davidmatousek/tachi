@@ -5459,7 +5459,7 @@ def part_id_reuse_pr1_pr2(rng: Rng) -> dict:
 # back through the shipped validators.
 #   forms             a baseline run in which the findings take every provenance form (FR-N4.5): a dispatch record that keeps the ID, one that
 #                     renumbers it, one whose agent folds into another prefix (OI and MI into LLM, TE into AG: #356's table), a baseline
-#                     carry-forward, a Phase 3.6 pattern finding, and the dispositions that match a carried finding or merge into one
+#                     carry-forward, and a Phase 3.6 pattern finding
 #   truncation        a run with no baseline in which two planned dispatches are cut short and re-dispatched: a split into one record for each
 #                     component, then a repeat for two of the pieces, with each of the four reasons a record can carry (FR-N4.7, item O-alpha)
 #   reissue-mark      T148's id-reuse/pr2 run (its threats.md, byte for byte) with the records that make its provenance whole, so that the
@@ -5504,15 +5504,9 @@ PR2R_CATEGORY_KEYS = ("spoofing", "tampering", "repudiation", "information_discl
 PR2R_PATTERNS = ("agent_collusion", "emergent_behavior", "temporal_attack", "trust_exploitation", "communication_vulnerability",
                  "resource_competition")
 # What each scenario does to the gated world. forms: three findings of the folding agents become NEW findings that Phase 3 files under another
-# prefix, and the pattern finding is NEW (the world has them all carried). Matched and merged dispositions name an ID and the symbol that Phase 3's
-# ID map gives it: = matched exactly, ~ matched by similarity, > merged into. The agent that returned the duplicate is the one that owns the target.
+# prefix, and the pattern finding is NEW (the world has them all carried). Every ID map entry is a plain final ID (idmap-check section 1): a
+# record lists the NEW findings that its agent keeps, and nothing that was filed under a carried finding or merged into another.
 PR2R_FORMS_RELABEL = (("OI-3", "LLM"), ("MI-2", "LLM"), ("TE-2", "AG"))
-PR2R_FORMS_EXTRAS = (("S-1", "="), ("T-2", "~"), ("AG-3", "~"), ("LLM-6", "="), ("T-4", ">"), ("E-2", ">"),
-                     ("I-1", "="), ("I-3", "="), ("I-4", "="), ("I-4", ">"))  # the last four put the one new I finding at its own number: kept as is
-PR2R_TRUNCATION_EXTRAS = (("T-3", ">"), ("S-2", ">"))
-# A planned dispatch that was cut short: (agent, why, findings it had listed, {component of a replacement: (why, findings listed)} for the
-# replacements that were cut short too). The agent's planned dispatch is split into one replacement for each component of its scope, and a
-# replacement that is cut short is repeated once (item O-alpha, "Lineage").
 PR2R_TRUNCATIONS = (
     ("tachi-agent-autonomy", "no_end_marker", 2, {"planner-agent": ("timed_out", 0)}),
     ("tachi-human-trust-exploitation", "agent_failed", 0, {"worker-2": ("overflow_error", 1)}),
@@ -5683,28 +5677,21 @@ def pr2r_dispatches(world: dict, truncations: Sequence = ()) -> list:
     return records
 
 
-def pr2r_returns(world: dict, dispatches: list, extras: Sequence) -> dict:
-    """What each live record's agent listed, as {dispatch ID: [(target ID, kind)]}: kind is kept, =, ~ or >. A finding goes to the one live record of
-    its agent whose scope holds its component (the lineage rule makes that one), and a record lists its findings component by component."""
+def pr2r_returns(world: dict, dispatches: list) -> dict:
+    """What each live record's agent listed, as {dispatch ID: [final ID]}. A finding goes to the one live record of its agent whose scope holds its
+    component (the lineage rule makes that one), and a record lists its findings component by component."""
     by_id = {f["id"]: f for f in world["findings"]}
-    wanted = [(f["id"], "kept") for f in world["findings"] if pr2r_origin(f) == "record"] + list(extras)
     out = {d["id"]: [] for d in dispatches if d["status"] == "complete"}
-    for target, kind in wanted:
+    for target in (f["id"] for f in world["findings"] if pr2r_origin(f) == "record"):
         finding = by_id[target]
         homes = [d for d in dispatches if d["status"] == "complete" and d["agent"] == pr2r_agent_of(finding) and finding["comp"] in d["scope"]]
         if len(homes) != 1:
             raise ValueError("%s has %d live records of its agent that cover %s" % (target, len(homes), finding["comp"]))
-        out[homes[0]["id"]].append((target, kind))
-    listed_first = {"kept": 0, "=": 1, "~": 2, ">": 3}  # on one finding, the surviving one comes before the duplicate that merges into it
+        out[homes[0]["id"]].append(target)
     for d in dispatches:
         if d["id"] in out:
-            out[d["id"]].sort(key=lambda item: (d["scope"].index(by_id[item[0]]["comp"]), prefix_rank(item[0]), listed_first[item[1]]))
+            out[d["id"]].sort(key=lambda target: (d["scope"].index(by_id[target]["comp"]), prefix_rank(target)))
     return out
-
-
-def pr2r_disposition(item: tuple) -> str:
-    target, kind = item
-    return target if kind == "kept" else kind + target
 
 
 def pr2r_local_ids(agent: str, count: int) -> list:
@@ -5714,17 +5701,13 @@ def pr2r_local_ids(agent: str, count: int) -> list:
 
 def pr2r_provenance(world: dict, dispatches: list, returns: dict) -> dict:
     """FR-N4.5's entry for every open finding and FR-N4.6's, worked out from the declaration: the class, and for a dispatch record the record, the local
-    ID, the disposition and its form (kept, renumbered or folded). Also the ID map's matched and merged entries, and the check's counts."""
-    kept, side = {}, []
+    ID and the form of the finding's number (kept, renumbered or folded). Also the check's counts."""
+    kept = {}
     for d in dispatches:
         if d["id"] not in returns:
             continue
-        for local, item in zip(pr2r_local_ids(d["agent"], len(returns[d["id"]])), returns[d["id"]]):
-            if item[1] == "kept":
-                kept[item[0]] = (d["id"], d["agent"], local)
-            else:
-                side.append({"record": d["id"], "agent": d["agent"], "local_id": local, "disposition": pr2r_disposition(item), "kind": item[1],
-                             "target": item[0]})
+        for local, target in zip(pr2r_local_ids(d["agent"], len(returns[d["id"]])), returns[d["id"]]):
+            kept[target] = (d["id"], d["agent"], local)
     findings, counts = {}, {"recorded": 0, "carried": 0, "rule": 0, "renumbered": 0, "folded": 0}
     for f in world["findings"]:
         origin = pr2r_origin(f)
@@ -5747,7 +5730,7 @@ def pr2r_provenance(world: dict, dispatches: list, returns: dict) -> dict:
         else:
             counts["carried" if origin == "carried" else "rule"] += 1
         findings[f["id"]] = entry
-    return {"findings": findings, "side": side, "counts": counts}
+    return {"findings": findings, "counts": counts}
 
 
 def pr2r_batches_summary(dispatches: list) -> dict:
@@ -5769,21 +5752,21 @@ def pr2r_case(name: str) -> dict:
     if cached is not None:
         return cached
     if name == "forms":
-        world, extras, truncations = pr2r_forms_world(), PR2R_FORMS_EXTRAS, ()
+        world, truncations = pr2r_forms_world(), ()
         threats, baseline = render_threats_md(world), pr2r_baseline_text(world)
     elif name == "truncation":
-        world, extras, truncations = pr2r_stateless_world(), PR2R_TRUNCATION_EXTRAS, PR2R_TRUNCATIONS
+        world, truncations = pr2r_stateless_world(), PR2R_TRUNCATIONS
         threats, baseline = pr2r_stateless_text(world), None
     elif name in PR2R_REISSUE:  # T148's runs: the same threats.md and baseline, byte for byte, so that "S-4's PR 2 case" is the case itself
         scenario, remap = PR2R_REISSUE[name]
         files = id_reuse_pr2_files()
-        world, extras, truncations = ir2_run_world(remap), (), ()
+        world, truncations = ir2_run_world(remap), ()
         threats, baseline = files["id-reuse/%s/run/threats.md" % scenario], files["id-reuse/%s/baseline/threats.md" % scenario]
     else:
         raise ValueError("not a provenance scenario: %r" % name)
     dispatches = pr2r_dispatches(world, truncations)
-    returns = pr2r_returns(world, dispatches, extras)
-    case = {"name": name, "world": world, "stateless": baseline is None, "threats": threats, "baseline": baseline, "extras": extras,
+    returns = pr2r_returns(world, dispatches)
+    case = {"name": name, "world": world, "stateless": baseline is None, "threats": threats, "baseline": baseline,
             "dispatches": dispatches, "returns": returns, "provenance": pr2r_provenance(world, dispatches, returns)}
     _PR2R_CACHE[name] = case
     return case
@@ -5866,7 +5849,7 @@ def pr2r_provenance_files(name: str, root: str) -> dict:
             "baseline_focus": None if case["stateless"] else [
                 {"component": c, "covered": [k for k in PR2R_KEY_ORDER if k in covered.get(c, ())]} for c in d["scope"]]})
         if live:
-            idmap[d["id"]] = [pr2r_disposition(item) for item in items]
+            idmap[d["id"]] = items
     files["run/tachi-build/idmap.json"] = dumps({"schema": "tachi.idmap/1", "records": idmap})
     files.update(pr2r_provenance_pins(case, root))
     files["expected-outcomes.json"] = pr2r_provenance_expected(case)
@@ -5882,9 +5865,6 @@ def pr2r_case_notes(case: dict) -> list:
         for finding_id, entry in prov["findings"].items():
             if entry["form"]:
                 by_form.setdefault(entry["form"], []).append(finding_id)
-        by_kind: dict = {}
-        for item in prov["side"]:
-            by_kind.setdefault(item["kind"], []).append(item["target"])
         carried = {f["id"] for f in world["findings"] if f["status"] != STATUS_NEW}
         fold_text = "; ".join("%s, kept by %s as its local %s%s" % (
             f, prov["findings"][f]["agent"], prov["findings"][f]["local_id"],
@@ -5902,12 +5882,10 @@ def pr2r_case_notes(case: dict) -> list:
             "scenario's last repeat, set to unrecovered, ends a lineage." % (empty, new, empty, new, home))
         return [
             "Forms in this run. Kept as its agent numbered it: %s. Renumbered, a local number that differs from the final one: %s. Folded, where Phase "
-            "3 files an agent's own prefix under another (#356's table): %s. NEW with no disposition that names it, Phase 3.6's rule: %s. Every other "
+            "3 files an agent's own prefix under another (#356's table): %s. NEW with no ID map entry that names it, Phase 3.6's rule: %s. Every other "
             "finding is carried, UNCHANGED or UPDATED and in the baseline." % (
-                ", ".join(by_form["kept"]), ", ".join(by_form["renumbered"]), fold_text, ", ".join(rule)),
-            "Dispositions that are not kept ones. Matched exactly: %s. Matched by similarity: %s. Merged into: %s. Such a disposition gives no finding "
-            "a provenance of its own, and a matched target must be a carried finding." % (
-                ", ".join(by_kind["="]), ", ".join(by_kind["~"]), ", ".join(by_kind[">"])),
+                ", ".join(by_form.get("kept", ["none"])), ", ".join(by_form["renumbered"]), fold_text, ", ".join(rule)),
+            "Every ID map entry is a plain final ID: no return is filed under a carried finding or merged into another (idmap-check section 1).",
             "baseline_focus: every brief lists each target component with the categories that the baseline's carried findings cover. No mark line "
             "is in the baseline, and no NEW ID is at or under what a seed from its live IDs and Section 4c would give, so the run has no reissued ID.",
             "baseline/ also holds the baseline's attack-trees/, the same files as the trees scenario's, so that this one run can start a whole offline "
@@ -5967,7 +5945,7 @@ def pr2r_provenance_expected(case: dict) -> str:
         "roster's order (dsp-001 to dsp-%03d). A planned record's scope is that agent's components, in the inventory's order." % (len(planned), len(planned)),
         "Every finding's provenance is in provenance.findings: class 1 (a dispatch record keeps it), 2 (a baseline carry-forward) or 3 (Phase 3.6's "
         "rule). A record's local IDs are its agent's own: its emitted prefix and a number from 1 in its report's order, so they can equal another "
-        "finding's final ID. The ID map holds one disposition for each local ID, in order. These values are worked out here from the contracts and "
+        "finding's final ID. The ID map holds one final ID for each local ID, in order. These values are worked out here from the contracts and "
         "are not read from any script: no check script exists yet, and T095 and T096 are the first to run one on them.",
         "run/ holds no run-level plan, no hand-off and no sections.json: tachi-stage.py plan --stage threat-model writes the plan, the check writes its "
         "hand-off under that plan's checks/ directory, and a test that needs the manifest or the threats-md parts builds them itself. Section 6 and the "
@@ -5992,8 +5970,8 @@ def pr2r_provenance_expected(case: dict) -> str:
             "records": [{"dispatch_id": d["id"], "agent_type": d["agent"], "origin": d["origin"], "status": d["status"], "reason": d["reason"],
                          "supersedes": d["supersedes"], "superseded_by": d["superseded_by"], "attempt": d["attempt"],
                          "count": len(case["returns"][d["id"]]) if d["status"] == "complete" else d["partial"]} for d in dispatches],
-            "idmap": {d["id"]: [pr2r_disposition(item) for item in case["returns"][d["id"]]] for d in dispatches if d["status"] == "complete"},
-            "findings": prov["findings"], "side_dispositions": prov["side"],
+            "idmap": {d["id"]: case["returns"][d["id"]] for d in dispatches if d["status"] == "complete"},
+            "findings": prov["findings"],
             "counts": counts, "batches": pr2r_batches_summary(dispatches),
             "check": {"exit_code": 5 if flagged else 0, "status": "warn" if flagged else "pass",
                       "warnings": ["id:reissued"] if flagged else [], "error": None, "reissued": flagged},
@@ -6592,6 +6570,8 @@ def pr2r_threats_md_stage(name: str, root: str) -> dict:
     files[rel + "plan.json"] = plan
     files["run/tachi-build/threats-md/current.json"] = dumps({"schema": "tachi.plan-pointer/1", "plan_id": plan_id})
     files["run/tachi-build/sections.json"] = manifest
+    files.update({path: text for path, text in pr2r_provenance_files("forms", root).items()  # the planner checks the records against the ID map
+                  if path.startswith("run/tachi-build/records/") or path == "run/tachi-build/idmap.json"})
     files.update({"run/tachi-build/phase1/" + filename: text for filename, text in phase1.items()})
     files.update({"run/tachi-build/reassess/" + filename: text for filename, text in passed.items()})
     files["baseline/threats.md"] = baseline
@@ -6609,6 +6589,7 @@ def pr2r_threats_md_expected(name: str, root: str) -> str:
         "holds the eight category tables, Section 4c and Section 7 only. There is no threats.md here: the joiner writes it.",
         "The plan's refs hold the baseline pointer and its inputs hold the baseline's threats.md by digest as baseline_threats (S1P-A147), beside the "
         "sections manifest. A test runs the shipped planner on a materialized copy and compares its plan with this one.",
+        "run/tachi-build/records/ and idmap.json are the forms scenario's own, so that the planner's ID map check has the run it judges.",
         "run/tachi-build/reassess/ holds the re-assessment pass's plan and checked outcomes, which the plan pins as reassess_plan and reassess_checked. "
         "The joiner writes the UPDATED findings' new mitigation and each Section 4c reason from them.",
     ]
