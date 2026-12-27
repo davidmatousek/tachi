@@ -9883,3 +9883,140 @@ def test_load_json_text_refuses_a_byte_order_mark_and_a_raw_surrogate():
         with pytest.raises(_api("PartError")) as excinfo:
             _api("load_json_text")(text)
         assert excinfo.value.kind == "unparseable"
+
+
+# =============================================================================
+# The ID map's rules (Feature 502; idmap-check §2). ``map-missing`` and ``map-invalid`` need a file, which the function never reads.
+# =============================================================================
+
+def _problem(rule, value, dispatch=None, position=None):
+    return {"dispatch": dispatch, "position": position, "rule": rule, "value": value}
+
+
+def _idmap_problems(records, counts, carried, planned, opened):
+    """``idmap_problems`` over a map that the loader accepts."""
+    _api("validate_idmap")({"schema": "tachi.idmap/1", "records": records})
+    return _api("idmap_problems")(records, counts, carried, planned, opened)
+
+
+# Each row: (records, counts, carried {ID: resolved?}, planned, opened, the problems in their order).
+IDMAP_CASES = {
+    # valid maps
+    "valid without a baseline, one record with no findings": (
+        {"dsp-001": ["S-1", "T-1"], "dsp-002": ["LLM-1", "AG-1"], "dsp-003": []}, {"dsp-001": 2, "dsp-002": 2, "dsp-003": 0},
+        {}, set(), ["S-1", "T-1", "LLM-1", "AG-1"], []),
+    "valid with a baseline": (
+        {"dsp-001": ["S-5"], "dsp-002": ["LLM-3"]}, {"dsp-001": 1, "dsp-002": 1},
+        {"S-1": False, "T-2": True, "AGP-1": False, "LLM-1": True}, {"AGP-2"}, ["S-1", "S-5", "LLM-3", "AGP-1", "AGP-2"], []),
+    "valid with a planned AGP- finding and no baseline": ({"dsp-001": ["S-1"]}, {"dsp-001": 1}, {}, {"AGP-1"}, ["S-1", "AGP-1"], []),
+    "valid and empty": ({}, {}, {}, set(), [], []),
+    "an ID that the baseline had already resolved is not rule 3's": (
+        {"dsp-001": ["S-2"]}, {"dsp-001": 1}, {"S-1": False}, set(), ["S-1", "S-2"], []),
+    # rule 1
+    "not-plain =": (
+        {"dsp-001": ["S-1", "=S-2"]}, {"dsp-001": 2}, {"S-2": False}, set(), ["S-1", "S-2"],
+        [_problem("not-plain", "=S-2", "dsp-001", 2)]),
+    "not-plain ~": (
+        {"dsp-001": ["~R-2"]}, {"dsp-001": 1}, {"R-2": False}, set(), ["R-2"], [_problem("not-plain", "~R-2", "dsp-001", 1)]),
+    "not-plain >": (
+        {"dsp-001": ["I-1", ">I-1"]}, {"dsp-001": 2}, {}, set(), ["I-1"], [_problem("not-plain", ">I-1", "dsp-001", 2)]),
+    "not-plain is reported as written": (
+        {"dsp-001": ["=S-02"]}, {"dsp-001": 1}, {"S-2": False}, set(), ["S-2"], [_problem("not-plain", "=S-02", "dsp-001", 1)]),
+    "not-plain adds nothing to the expected set": (
+        {"dsp-001": ["~T-4"]}, {"dsp-001": 1}, {}, set(), ["T-4"],
+        [_problem("not-plain", "~T-4", "dsp-001", 1), _problem("only-in-open", "T-4")]),
+    "a plain ID after a not-plain entry is not repeated": (
+        {"dsp-001": ["=S-5", "S-5"]}, {"dsp-001": 2}, {}, set(), ["S-5"], [_problem("not-plain", "=S-5", "dsp-001", 1)]),
+    # rule 2
+    "missing-list": ({}, {"dsp-001": 2}, {}, set(), [], [_problem("missing-list", 2, "dsp-001")]),
+    "missing-list for a record with no findings": ({}, {"dsp-001": 0}, {}, set(), [], [_problem("missing-list", 0, "dsp-001")]),
+    "a missing list leaves its open IDs without a source": (
+        {}, {"dsp-001": 1}, {}, set(), ["S-1"], [_problem("missing-list", 1, "dsp-001"), _problem("only-in-open", "S-1")]),
+    "extra-list for a superseded or unrecovered record": (
+        {"dsp-001": ["S-1"], "dsp-002": ["S-2", "S-3"]}, {"dsp-001": 1}, {}, set(), ["S-1"],
+        [_problem("extra-list", 2, "dsp-002")]),
+    "extra-list with no entries": ({"dsp-001": []}, {}, {}, set(), [], [_problem("extra-list", 0, "dsp-001")]),
+    "an extra list's entries are not checked": (
+        {"dsp-001": [], "dsp-002": ["=S-1", "T-1", "T-1"]}, {"dsp-001": 0}, {"T-1": True}, set(), [],
+        [_problem("extra-list", 3, "dsp-002")]),
+    "an extra list's entries are no source": (
+        {"dsp-002": ["S-2"]}, {}, {}, set(), ["S-2"], [_problem("extra-list", 1, "dsp-002"), _problem("only-in-open", "S-2")]),
+    "list-length, a short list": (
+        {"dsp-001": ["S-1"]}, {"dsp-001": 2}, {}, set(), ["S-1"], [_problem("list-length", "1 of 2", "dsp-001")]),
+    "list-length, a long list": (
+        {"dsp-001": ["S-1", "S-2"]}, {"dsp-001": 1}, {}, set(), ["S-1", "S-2"], [_problem("list-length", "2 of 1", "dsp-001")]),
+    "list-length, an empty list": ({"dsp-001": []}, {"dsp-001": 3}, {}, set(), [], [_problem("list-length", "0 of 3", "dsp-001")]),
+    "repeated-id in one list": (
+        {"dsp-001": ["S-1", "S-1"]}, {"dsp-001": 2}, {}, set(), ["S-1"], [_problem("repeated-id", "S-1", "dsp-001", 2)]),
+    "repeated-id: the first dispatch in ID order keeps the ID": (
+        {"dsp-002": ["S-1"], "dsp-001": ["S-1"]}, {"dsp-001": 1, "dsp-002": 1}, {}, set(), ["S-1"],
+        [_problem("repeated-id", "S-1", "dsp-002", 1)]),
+    "repeated-id: a planned AGP- ID": (
+        {"dsp-001": ["AGP-1"]}, {"dsp-001": 1}, {}, {"AGP-1"}, ["AGP-1"], [_problem("repeated-id", "AGP-1", "dsp-001", 1)]),
+    "a repeated ID counts once in the expected set": (
+        {"dsp-001": ["S-1", "S-1"]}, {"dsp-001": 2}, {}, set(), [],
+        [_problem("missing-from-open", "S-1", "dsp-001", 1), _problem("repeated-id", "S-1", "dsp-001", 2)]),
+    # rule 3
+    "carried-id": (
+        {"dsp-001": ["S-1"]}, {"dsp-001": 1}, {"S-1": False}, set(), ["S-1"], [_problem("carried-id", "S-1", "dsp-001", 1)]),
+    "carried-id: resolved by this run and not in open": (
+        {"dsp-001": ["S-3"]}, {"dsp-001": 1}, {"S-3": True}, set(), [], [_problem("carried-id", "S-3", "dsp-001", 1)]),
+    "carried-id: a refused ID is never only-in-open": (
+        {"dsp-001": ["S-3"]}, {"dsp-001": 1}, {"S-3": True}, set(), ["S-3"], [_problem("carried-id", "S-3", "dsp-001", 1)]),
+    "carried-id, and the carried finding's own row is missing too": (
+        {"dsp-001": ["S-1"]}, {"dsp-001": 1}, {"S-1": False}, set(), [],
+        [_problem("carried-id", "S-1", "dsp-001", 1), _problem("missing-from-open", "S-1")]),
+    "a carried ID that is repeated gives one problem an entry": (
+        {"dsp-001": ["S-1", "S-1"]}, {"dsp-001": 2}, {"S-1": False}, set(), ["S-1"],
+        [_problem("carried-id", "S-1", "dsp-001", 1), _problem("repeated-id", "S-1", "dsp-001", 2)]),
+    # rule 4
+    "missing-from-open: an ID of the map": (
+        {"dsp-001": ["S-1", "S-2"]}, {"dsp-001": 2}, {}, set(), ["S-1"], [_problem("missing-from-open", "S-2", "dsp-001", 2)]),
+    "missing-from-open: a carried finding that is not resolved": ({}, {}, {"S-1": False}, set(), [], [_problem("missing-from-open", "S-1")]),
+    "missing-from-open: a planned AGP- finding": ({}, {}, {}, {"AGP-1"}, [], [_problem("missing-from-open", "AGP-1")]),
+    "only-in-open": ({}, {}, {}, set(), ["S-41"], [_problem("only-in-open", "S-41")]),
+    "only-in-open: a resolved carried finding": ({}, {}, {"S-1": True}, set(), ["S-1"], [_problem("only-in-open", "S-1")]),
+}
+
+
+@pytest.mark.parametrize("label", list(IDMAP_CASES))
+def test_the_id_map_s_rules(label):
+    records, counts, carried, planned, opened, expected = IDMAP_CASES[label]
+    assert _idmap_problems(records, counts, carried, planned, opened) == expected
+
+
+def test_a_list_of_the_wrong_length_still_has_its_entries_checked():
+    found = _idmap_problems({"dsp-001": ["=S-1"]}, {"dsp-001": 2}, {}, set(), [])
+    assert sorted(found, key=lambda problem: problem["rule"]) == [
+        _problem("list-length", "1 of 2", "dsp-001"), _problem("not-plain", "=S-1", "dsp-001", 1)]
+
+
+def test_the_problems_come_by_dispatch_then_position_then_the_rest_in_id_order():
+    records = {"dsp-010": ["S-9"], "dsp-002": ["=T-1", "T-2"], "dsp-001": ["R-1", "R-1", "I-7"]}
+    counts = {"dsp-003": 1, "dsp-002": 2, "dsp-001": 3}
+    found = _idmap_problems(records, counts, {"D-10": False, "D-9": False}, {"AGP-1"}, ["E-2", "R-1", "S-3"])
+    assert found == [
+        _problem("repeated-id", "R-1", "dsp-001", 2), _problem("missing-from-open", "I-7", "dsp-001", 3),
+        _problem("not-plain", "=T-1", "dsp-002", 1), _problem("missing-from-open", "T-2", "dsp-002", 2),
+        _problem("missing-list", 1, "dsp-003"),
+        _problem("extra-list", 1, "dsp-010"),
+        _problem("only-in-open", "S-3"), _problem("missing-from-open", "D-9"), _problem("missing-from-open", "D-10"),
+        _problem("only-in-open", "E-2"), _problem("missing-from-open", "AGP-1")]
+
+
+# An ID written with a leading zero, on each side of each comparison: (records, counts, carried, planned, opened, the problems).
+IDMAP_ZERO_CASES = {
+    "in the map": ({"dsp-001": ["S-01"]}, {"dsp-001": 1}, {}, set(), ["S-1"], []),
+    "in open and in planned": ({"dsp-001": ["S-1"]}, {"dsp-001": 1}, {}, {"AGP-01"}, ["S-001", "AGP-1"], []),
+    "a repeat": ({"dsp-001": ["S-1", "S-01"]}, {"dsp-001": 2}, {}, set(), ["S-1"], [_problem("repeated-id", "S-1", "dsp-001", 2)]),
+    "a planned ID": ({"dsp-001": ["AGP-001"]}, {"dsp-001": 1}, {}, {"AGP-1"}, ["AGP-1"], [_problem("repeated-id", "AGP-1", "dsp-001", 1)]),
+    "a carried ID": ({"dsp-001": ["S-001"]}, {"dsp-001": 1}, {"S-1": False}, set(), ["S-1"], [_problem("carried-id", "S-1", "dsp-001", 1)]),
+}
+
+
+@pytest.mark.parametrize("label", sorted(IDMAP_ZERO_CASES))
+def test_an_id_with_a_leading_zero_is_the_same_id(label):
+    records, counts, carried, planned, opened, expected = IDMAP_ZERO_CASES[label]
+    found = _idmap_problems(records, counts, carried, planned, opened)
+    # The contract fixes how IDs compare, not how a refused one is spelled in ``value``.
+    assert [dict(problem, value=tachi_parts.canonical_finding_id(problem["value"])) for problem in found] == expected
