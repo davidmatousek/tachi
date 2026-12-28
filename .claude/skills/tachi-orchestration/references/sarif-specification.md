@@ -135,6 +135,7 @@ The generator makes one `result` for each open finding in Section 7 of `threats.
    - `baselineState`: `new`, `unchanged` or `updated`, from the finding's status (see Fingerprint Computation below). SARIF's own top-level `baselineState` stays forbidden: this key sits in `properties`.
    - `affected_assets`: always present. See the Affected Assets Property section below.
    - `baseline-run-id`: baseline-aware runs only (see Fingerprint Computation below).
+   - `may-repeat`: a linked NEW finding only, in a baseline-aware run: the ID of the carried finding that it may repeat, as Section 7 writes it. It comes from Section 8's `### Possible Repeats` table, and a row that breaks a link rule is ignored. It is a hint for a reader and not identity: it changes no key.
    - the three `correlation-*` keys, on group members only, as the shared reference defines them.
 
    The v4.48.x generator also wrote `likelihood`, `impact`, `owasp_id`, a `maestro-pattern` property, and AG-8's `asi07_emission`, `feature` and `pattern_category`. No contract names them, so they are dropped (PM W3 ruling 2, S1P-A28).

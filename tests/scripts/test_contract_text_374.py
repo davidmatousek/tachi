@@ -1908,7 +1908,7 @@ def test_all_three_files_are_live_and_threats_sarif_has_its_own_live_section():
     section = section_text(text, "## threats.sarif", SARIF_IDENTITY)
     assert "scripts/generate-threats-sarif.py" in section and "No agent authors it" in section
     keys = {strip_ticks(row[0]) for row in table_after(text, "## threats.sarif", where=SARIF_IDENTITY).rows}
-    assert keys == {"tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id"}, keys   # S1P-A28's set
+    assert keys == {"tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id", "may-repeat"}, keys   # S1P-A28's set, and links §9's key
     assert "`absent` no longer occurs" in section
 
 
@@ -1929,7 +1929,7 @@ def test_sarif_specification_points_identity_and_membership_at_the_shared_refere
     assert "relatedLocations` never appears in `threats.sarif`" in spec
     # its property set is the generator's, and S1P-A28's dropped keys are named
     section = section_text(spec, "## Finding IR to SARIF Result Mapping", "sarif-specification.md")
-    for key in ("tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id"):
+    for key in ("tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id", "may-repeat"):
         assert "`%s`" % key in section, key
     for dropped in ("likelihood", "impact", "owasp_id", "asi07_emission", "pattern_category"):
         assert "`%s`" % dropped in section, "the dropped key %s is not named" % dropped
@@ -1945,7 +1945,7 @@ def test_the_threats_sarif_template_names_the_real_repository_and_the_shared_res
         assert list(result["partialFingerprints"]) == list(sc.FINGERPRINT_KEYS), "two keys only (D7)"
         assert "relatedLocations" not in result and "absent" not in json.dumps(result)
         assert set(result["properties"]) <= {"tags", "maestro-layer", "severity", "baselineState", "affected_assets", "baseline-run-id",
-                                             *sc.CORRELATION_KEYS}
+                                             "may-repeat", *sc.CORRELATION_KEYS}
     assert "github.com/owner" not in template and "baselineRunId" not in template
 
 
