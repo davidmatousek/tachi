@@ -324,6 +324,37 @@ def test_a_planted_change_to_a_carried_row_shows_in_the_next_runs_join(worlds, t
 
 
 # =============================================================================
+# The next run's re-assessment pass over a linked baseline: reassess-plan and reassess-check
+# =============================================================================
+
+def reassessment(world, text):
+    """``(plan, inputs, checked)`` of a next run over the baseline ``text``, without ``baseline_sha256``. Its architecture file gained a line for each
+    component, so carried findings are candidates. No agent replied, which ``reassess-check`` records for each candidate."""
+    work = world.fresh(text, "baseline/threats.md")
+    out, baseline = work / "run", work / "baseline" / "threats.md"
+    phase1 = out / ".tachi-build" / "phase1"
+    inventory = json.loads((phase1 / "inventory.json").read_text(encoding="utf-8"))
+    lines = "".join("Since that run, %s logs each request itself.\n" % component["name"] for component in inventory["components"])
+    (out / "architecture.md").write_bytes((out / "architecture.md").read_bytes() + ("\n" + lines).encode("utf-8"))
+    for command in (["layers"], ["reassess-plan"], ["reassess-check"]):
+        call("tachi-stage", command + ["--out", out, "--baseline", baseline], work)
+    reassess = out / ".tachi-build" / "reassess"
+    plan, checked = (json.loads((reassess / name).read_text(encoding="utf-8")) for name in ("plan.json", "checked.json"))
+    del plan["baseline_sha256"], checked["baseline_sha256"]
+    inputs = {path.name: path.read_bytes() for path in sorted((reassess / "inputs").iterdir())}
+    assert plan["candidates"] and inputs and checked["outcomes"]
+    return plan, inputs, checked
+
+
+def test_the_reassessment_of_a_linked_baseline_is_the_same_and_a_planted_change_shows(worlds):
+    world = worlds("forms")  # the run with the Phase 2 records that the pass waits for
+    linked = linked_text(world.text)
+    plain = reassessment(world, world.text)
+    assert reassessment(world, linked) == plain
+    assert reassessment(world, planted(linked))[1] != plain[1]
+
+
+# =============================================================================
 # threats.sarif: may-repeat and the stamp's input digest are the only differences (the may-repeat half waits for T011)
 # =============================================================================
 
