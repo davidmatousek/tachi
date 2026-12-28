@@ -101,3 +101,5 @@ CI is green on the branch's last code commit, `ec2d1c75`: every workflow passed 
 - **Item 11, number 3 is replaced:** it is a confirmed defect of high priority, not an idea for the discover stage. T038 files it, next in order after #503.
 - **The release notes get a paragraph in section 1, in version A's case too.** If this patch is released alone, its T036 adds it. The text and the issue's wording are in Feature 511's [`rulings.md`](../../511-link-repeated-findings/test-results/rulings.md), "Item 4's reading".
 - **The maintainer is told by name** when asked to confirm the notes.
+
+**L2 passes as the repeat of R2 (PM, 2026-12-28).** All 129 returned findings have a row of their own under a new ID, with no refusal and no `id:reissued`. The report grew from 208 to 337 open findings ([`live-L2.md`](../../511-link-repeated-findings/test-results/live-L2.md)). It runs once more for a change to Feature 511's closing message, which touches nothing that this feature tests.

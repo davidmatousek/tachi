@@ -69,3 +69,20 @@ We skipped SC-2b's reading for L1 because `orchestrator.md` doesn't change. That
 - **Order:** next after #503, which edits the same file, in a PR of its own. It affects #469 (longer rows, more context). Links would then read longer texts, so its live run also reads the links blind.
 
 **T035:** this reading adds nothing to it. Only L2 is open.
+
+### T034, second part: L2 and the closing message (PM, 2026-12-28)
+
+**L2 passes,** on every condition of `quickstart.md`, and as Feature 502's R2. The step added 19,013 tokens for 129 findings, about 147 each, so the comment on #468 gives 80,000 to 95,000 for the cap of 640, as an estimate. TW-CTX doesn't fire.
+
+**The closing message is fixed now (T035), not in a follow-up.** L2's says that the 129 new findings "are mostly not new threats" and sends the user to the 16 unlinked ones before the Critical and High items. Nothing supports that: in L1's reading, 48% of the links pointed at a partial overlap and one was wrong. It takes a link for a verdict, which US-3 and M-3 rule out, in the one text that every user reads.
+
+**The words,** as a paragraph of their own in Step 3 of `tachi.threat-model.md`, after the one on the `Risk Summary` counts:
+
+> When Section 8 of `threats.md` has a line about links directly under its `Finding Lifecycle` table, print that line below the `Delta Summary` counts, as it stands. Copy it; don't work it out. When Section 8 also has a `### Possible Repeats` table, print this after it: `Section 8 of threats.md lists the links. A link is a suggestion, so read both findings.` Add nothing of your own about links or repeats, here or in the next steps: never that a linked finding isn't new, is a duplicate, inflates a count or can wait, and never that the findings without a link come first. Links don't change the next steps or their order. The scripts' warnings and notes are still printed as written.
+
+- **With it:** one pin of the whole paragraph in `test_contract_text_374.py`, a dated sentence in section 9 of `contracts/links.md` that names the closing message, and a reviewer on the diff. Sections 1 to 3, the agent, the prompt, the scripts and the inputs don't change, so TW-RESCORE doesn't fire.
+- **Then:** the gates of every module that reads the command file, CI run 2 of 3, and **L2 again, attempt 2 of 2**, beside CI. L1, L3 and both readings stand, because nothing before Step 3 changes.
+- **The repeat passes when** L2's conditions hold again, and its closing message has the line exactly as in Section 8, the fixed sentence, nothing else about links or repeats except the scripts' notes, and Step 3's next steps in their order. The PM reads the message. Both attempts stay on record.
+- **If it fails,** there is no third attempt (TW-L), and it comes back to the PM. The likely answer is then to have code print the line, as it does the notes.
+
+**T034 is complete.** T035 holds this one change. T036 adds to version B that the run's closing message shows the line too.
