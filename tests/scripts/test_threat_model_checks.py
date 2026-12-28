@@ -1636,9 +1636,12 @@ def left_by(w, how):
         path.write_text(tp.with_links(text, *tp.render_links(tp.link_findings(tachi_parsers, text.encode("utf-8")), 9)), encoding="utf-8")
     if how in ("skipped", "failed-in-none-too"):
         checked_path(w).unlink()
+    if how == "failed-and-edited":
+        w.replace("any of the 9 NEW", "any of the 999 NEW")
+        add_foreign_table(w, "before")
 
 
-@pytest.mark.parametrize("how", ["skipped", "crashed", "failed", "failed-in-none-too"])
+@pytest.mark.parametrize("how", ["skipped", "crashed", "failed", "failed-in-none-too", "failed-and-edited"])
 def test_a_link_step_that_left_no_links_gives_not_proposed_alone(world, how):
     w = world("forms")
     left_by(w, how)
@@ -1680,6 +1683,50 @@ def test_a_hand_edited_block_is_a_mismatch(world, old, new):
     w.replace(old, new)
     result = w.check()
     assert link_codes(result) == (["links:mismatch"], []) and result.code == 5 and result.error is None, result.printed
+
+
+@pytest.mark.parametrize("old, new", [("1 may repeat", "2 may repeat"), ("Of the 9 NEW", "Of the 999 NEW"), ("1 wasn't checked", "2 weren't checked")],
+                         ids=["linked", "new", "unchecked"])
+def test_an_edited_count_in_the_split_line_is_a_mismatch(world, old, new):
+    w = world("forms")
+    link_step(w.run, w.plan, links=[LINK], unchecked=["I-5"])
+    w.replace(old, new)
+    result = w.check()
+    assert link_codes(result) == (["links:mismatch"], ["links:unchecked"]) and result.code == 5 and result.error is None, result.printed
+
+
+FOREIGN = "### Possible Repeats\n\n| NEW finding | May repeat |\n|---|---|\n| S-5 | S-4 |\n"
+
+
+def add_foreign_table(w, where):
+    """A table that isn't the block's form, before or after the Baseline Reference of Section 8, or under a later section."""
+    path = w.run / "threats.md"
+    text = path.read_text(encoding="utf-8")
+    start = text.index("## 8. Delta Summary")
+    later = text.find("\n## ", start + 1)
+    end = len(text) if later < 0 else later + 1
+    if where == "before":
+        at = text.index("### Baseline Reference", start)
+        text = text[:at] + FOREIGN + "\n" + text[at:]
+    elif where == "after":
+        text = text[:end] + "\n" + FOREIGN + "\n" + text[end:]
+    else:
+        text = text + "\n## Appendix\n\n" + FOREIGN
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("where", ["before", "after"])
+def test_a_table_in_section_8_that_is_not_the_block_is_a_mismatch_when_no_link_was_checked(world, where):
+    w = world("forms")
+    add_foreign_table(w, where)
+    result = w.check()
+    assert link_codes(result) == (["links:mismatch"], []) and result.code == 5 and result.error is None, result.printed
+
+
+def test_the_heading_outside_section_8_is_no_link_event(world):
+    w = world("forms")
+    add_foreign_table(w, "outside")
+    assert link_codes(w.check()) == ([], [])
 
 
 def test_a_row_that_breaks_a_rule_is_a_mismatch_even_when_checked_json_holds_it(world):
