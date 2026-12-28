@@ -54,3 +54,18 @@ We skipped SC-2b's reading for L1 because `orchestrator.md` doesn't change. That
 | Stale counts in the developer guide and on the Tech Stack page | One docs issue for both. They are older than this feature |
 
 **6. For the maintainer at T036,** by name and not only in the report: the 48%, with item 3's ranges, and what item 4's reading found.
+
+### Item 4's reading (SC-2b on L1): ruled (PM, 2026-12-28)
+
+**It holds up neither feature.** SC-2b sends a row that states another threat to the PM before the merge: there is none, 0 of 120. It asks that lost detail be recorded, and it is: 76 of 120 rows (68 without the 8 borderline ones). v4.48.9's saved runs reworded nearly every row too, so neither patch causes it, and NG-6 keeps it out of scope. It isn't harmless: a sample of four lost details is nowhere in L1's run directory, so a user can't get them back. The maintainer hears this at T036 and can decide otherwise.
+
+**The release notes need it, in both versions.** Nothing in them is false, but "never drops a finding" reads as "nothing is lost". T036 adds this to section 1, at the end of "What it doesn't do", because it limits #502's promise and has nothing to do with links:
+
+> It also doesn't keep every detail of a finding. The agent that writes the report usually shortens what the other agents found, as in earlier releases. In one run, AI readers compared all 120 new rows with what the agents had returned. No row stated a different threat, but 76 left out a detail that could change the fix, most often part of the mitigation. So don't take a row's mitigation as the complete fix.
+
+**The follow-up is now a confirmed defect, not an idea,** and high priority: `defect(threat-model): the report's rows leave out details of the agents' findings, most often part of the mitigation`.
+- **Evidence:** `reading-rows-L1.md`, with its table of runs. The full replies aren't kept in the run directory.
+- **Done when:** each row carries its agent's threat and mitigation in full, code checks that, and a live run with a baseline and one without confirm it. How is the architect's to decide: having code copy the text, as it does for carried rows, looks better than another instruction, since the same instruction kept the text in two runs and not in the others.
+- **Order:** next after #503, which edits the same file, in a PR of its own. It affects #469 (longer rows, more context). Links would then read longer texts, so its live run also reads the links blind.
+
+**T035:** this reading adds nothing to it. Only L2 is open.
