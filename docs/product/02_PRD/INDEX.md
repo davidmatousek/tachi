@@ -1,11 +1,12 @@
 # PRD Index
 
-**Last Updated**: 2026-12-27 (PRD-502 No New Finding Is Filed Under an Old One APPROVED, v1.3: MEDIUM, one `fix(502)` patch PR, folds in #475 by withdrawing the similarity step, leaves out #503. The matching rule itself is the fault, so the PRD departs from #502's second acceptance criterion; the maintainer confirmed M-1 to M-4. The merge waits for the repeats follow-up, #511.)
+**Last Updated**: 2026-12-28 (PRD-511 Link a NEW Finding That May Repeat a Carried One APPROVED, v1.1: one `fix(511)` PR stacked on #502, released with it in one patch (M-1, pending the maintainer). A spike measures the links first as a go/no-go; the maintainer re-decides the hold if it misses, if the projection passes 3 eng-days, or on 2027-01-03.)
 **Legend**: ✓=APPROVED, ⚠=APPROVED_WITH_CONCERNS, 🔄=CHANGES_REQUESTED, ⛔=BLOCKED, ⚠⚡=OVERRIDDEN
 
 
 | # | Feature | PM | Architect | Team-Lead | Status | Date |
 |---|---------|----|-----------|-----------| -------|------|
+| 511 | [Link a NEW Finding That May Repeat a Carried One — repeats follow-up to #502 (patch, `fix(511)`)](511-link-repeated-findings-2026-12-28.md) ([Issue #511](https://github.com/davidmatousek/tachi/issues/511)) · [feasibility](../../../specs/511-link-repeated-findings/feasibility-check.md) | ⚠ | ⚠ | ⚠ | Approved | 2026-12-28 |
 | 502 | [No New Finding Is Filed Under an Old One — baseline matching, folds in #475 (patch, `fix(502)`)](502-baseline-match-by-code-2026-12-27.md) ([Issue #502](https://github.com/davidmatousek/tachi/issues/502)) · [feasibility](../../../specs/502-baseline-match-by-code/feasibility-check.md) · [reproduction](../../../specs/502-baseline-match-by-code/test-results/reproduction.md) | ⚠ | ⚠ | ⚠ | Approved | 2026-12-27 |
 | 488 | [Scoring and Delta Rules — #397 N9, N10, N11, N13's bound, N17(b)/(c), and #414 (patch, `fix(488)`, two PRs)](488-scoring-delta-rules-2026-12-21.md) ([PR #489](https://github.com/davidmatousek/tachi/pull/489), [PR #500](https://github.com/davidmatousek/tachi/pull/500)) · [spec](../../../specs/488-scoring-delta-rules/spec.md) · [feasibility](../../../specs/488-scoring-delta-rules/feasibility-check.md) | ⚠ | ⚠ | ⚠ | Delivered | 2026-12-26 |
 | 374 | [Large-Architecture Pipeline Resilience — K4–K8 + #397 N4, N12, N14, N15, N16 (patch, `fix(374)`)](374-large-architecture-pipeline-resilience-2026-11-21.md) ([PR #423](https://github.com/davidmatousek/tachi/pull/423), [PR #425](https://github.com/davidmatousek/tachi/pull/425)) · [spec](../../../specs/374-large-architecture-pipeline-resilience/spec.md) · [feasibility](../../../specs/374-large-architecture-pipeline-resilience/feasibility-check.md) | ⚠ | ⚠ | ⚠ | Delivered | 2026-12-21 |
