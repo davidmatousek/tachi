@@ -168,3 +168,9 @@ The two warnings go before F-488's four in their closed list, because a test pin
 - **ADR-050**, amended in place: D1 (the seventh surface, in the PM's wording, with surface 5's exception and every other "six surfaces" in the same commit), D3 (the layout), D4 (the step table, row 2's exceptions and the declared paths), D6 (the pass and its bounds), D7/D8 (the property), D12 (the events), D15 (the schemas), and the Known limitations (repeats are linked, not removed; the step has no time limit, in the entry on unbounded stages). **ADR-018** gets a note.
 - **Earlier contracts** that tests read: `specs/374-*/contracts/part-files.md` (the run grammar, the hand-off's codes) and `specs/488-*/contracts/pr2-detection.md` (the closed values), each with a dated note.
 - **The roster** (`agent-roster-shared.md`): 22 agents, the new helper's row, and rule 3's one exception, with no stand-in for the agent (spec S-9).
+
+**The PM's wording for D1's list** (2026-12-28):
+
+> 7. Section 8's links block: the split line under the Finding Lifecycle table and the `### Possible Repeats` table, from the run's checked links and its own rows (Feature 511). The link step writes it after the join, not the joiner. It is on baseline runs only. Of an agent's reply it holds nothing but finding IDs that passed the link rules.
+
+Surface 5 gains "except the links block's split line (7)".
