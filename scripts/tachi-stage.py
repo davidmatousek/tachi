@@ -22,6 +22,7 @@ isn't, never from an agent's reply (ADR-050 D3, D4, D6; ``contracts/cli.md``).
     python3 scripts/tachi-stage.py reassess-check --out DIR --baseline FILE
     python3 scripts/tachi-stage.py watch     --out DIR DSP [DSP ...]
     python3 scripts/tachi-stage.py watch     --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]
+    python3 scripts/tachi-stage.py link-plan --out DIR --plan ID
 
 Each command prints one JSON object on stdout and errors on stderr, in D4's four-line form (``TACHI <STAGE>
 FAILED``, the batch or agent, ``Remedy:``, ``Kept for diagnosis:``). The exit codes are D4's:
@@ -104,6 +105,10 @@ printing the IDs that have none, so a dispatch whose agent never returns can't h
 record: the orchestrator writes each timed-out dispatch's record from that exit. The deadline is a constant and not an adopter setting, and
 :func:`watch`'s ``seconds`` and ``poll`` arguments are the one way a test sets a smaller one. ``watch --pass reassess`` (pr2 section 5) waits the same way for
 the return file of each route it names, at ``WATCH_SECONDS_REASSESS``, and with ``--retry`` for each retry file.
+
+``link-plan`` (F-511; ``specs/511-link-repeated-findings/contracts/links.md``) runs once ``threats.md`` is joined, on a run with a baseline. It
+groups the NEW and the open carried findings of each component and category table and writes, under the run-level plan's ``links/``, ``plan.json``
+and one input for each batch, which a repeat-linker agent reads to name the carried finding that a NEW one may repeat.
 
 Everything the batch commands write sits under ``--out``, and every path under it is recomputed from ``--out``, the
 stage and allow-listed IDs by ``tachi_parts``' layout builders, never read from a file, except the plan's
@@ -247,6 +252,11 @@ def _out_dir(stage: str, out: Any, missing_code: int = 1) -> str:
         raise StageError(missing_code, stage, "--out %s is not a directory" % text, "create it or correct --out")
     return text
 
+
+# The link step (F-511; contracts/links.md §1): its agent, and what one batch holds at most.
+LINKER = "tachi-repeat-linker"
+MAX_BATCH_NEW = 40
+MAX_BATCH_CHARS = 60000  # of threat text
 
 # D3: IDs and digests pass their allow-lists, as ASCII full matches, before they become paths. These two checks are ``tachi_parts``' (#443), which the
 # renderers and the new entries share. ``_out_dir`` stays this entry's own: it vets the path (D7), names it in its message and takes its exit code.
@@ -3061,6 +3071,139 @@ def reassess_check(out: Any, baseline: Any) -> Dict[str, Any]:
 
 
 # =============================================================================
+# link-plan (F-511; contracts/links.md sections 1, 4 and 5)
+# =============================================================================
+
+def _link_arguments(out: Any, plan_id: str) -> str:
+    """``--out`` as an absolute path, and ``--plan``, the run-level plan's ID, checked before it becomes a path."""
+    out = _out_dir(THREAT_MODEL, out)
+    tp.plan_id_argument(THREAT_MODEL, plan_id)
+    return out
+
+
+def _link_path(out: str, plan_id: str, *names: str) -> str:
+    return os.path.join(tp.plan_dir(out, THREAT_MODEL, plan_id), "links", *names)
+
+
+def _link_directory(out: str, plan_id: str, *names: str) -> str:
+    """``links/`` under the run-level plan's directory, or ``names`` below it, made through no link (KB 24)."""
+    path = out
+    for name in (tp.BUILD_DIR, THREAT_MODEL, plan_id, "links") + names:
+        path = os.path.join(path, name)
+        if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
+            raise StageError(2, THREAT_MODEL, "%s is a symbolic link or not a directory" % path, "remove it and re-run")
+        os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _link_report(out: str) -> tuple:
+    """``(path, bytes, text, findings)`` of this run's ``threats.md``, ``findings`` as ``tp.link_findings`` gives them."""
+    path = os.path.join(out, "threats.md")
+    raw, text = _read_threats(THREAT_MODEL, path, regular=True)
+    return path, raw, text, tp.link_findings(tpar, raw)
+
+
+def _report_digest(text: str) -> str:
+    """The digest of ``threats.md`` without its links (links §7)."""
+    return tp.sha256_hex(tp.without_links(text).encode("utf-8"))
+
+
+def _new_ids(findings: Dict[str, Dict[str, str]]) -> List[str]:
+    return [finding_id for finding_id, finding in findings.items() if finding["status"] == "NEW"]
+
+
+def _input_order(finding_id: str) -> tuple:
+    """The order of an input's findings inside a table: the prefix by the alphabet, then the number, as the measurement had it. It isn't
+    ``tp.finding_sort_key``'s, which ranks ``OI`` before ``MI``."""
+    prefix, _, number = finding_id.partition("-")
+    return prefix, int(number)
+
+
+def _link_groups(findings: Dict[str, Dict[str, str]]) -> List[Dict[str, Any]]:
+    """The groups of links §1: one component and one category table, with a NEW finding that isn't ``AGP-`` and an open carried one. In the
+    template's table order, then by the group's first NEW finding."""
+    members: Dict[tuple, Dict[str, List[str]]] = {}
+    for finding_id in sorted(findings, key=_input_order):
+        finding = findings[finding_id]
+        if finding["status"] == "NEW" and not finding_id.startswith("AGP-"):
+            side = "new"
+        elif finding["status"] in tp.REFERENCE_STATUSES:
+            side = "carried"
+        else:
+            continue
+        members.setdefault((finding["table"], rules.name_key(finding["component"])), {"new": [], "carried": []})[side].append(finding_id)
+    tables = [section.key for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
+    both = sorted(((tables.index(table), _input_order(held["new"][0]), table, held) for (table, _), held in members.items()
+                   if held["new"] and held["carried"]), key=lambda entry: entry[:2])
+    return [dict([("component", findings[held["new"][0]]["component"]), ("category", table)]
+                 + [(side, [{"id": finding_id, "threat": findings[finding_id]["threat"]} for finding_id in held[side]])
+                    for side in ("new", "carried")])
+            for _, _, table, held in both]
+
+
+def _link_batches(groups: List[Dict[str, Any]]) -> tuple:
+    """``(batches, the NEW IDs past the last one)``: whole groups in their order, until the next would pass a limit (links §1). A group that
+    passes one alone is a batch of its own."""
+    batches: List[List[Dict[str, Any]]] = []
+    count = chars = 0
+    for group in groups:
+        new = len(group["new"])
+        size = sum(len(finding["threat"]) for finding in group["new"] + group["carried"])
+        if not batches or count + new > MAX_BATCH_NEW or chars + size > MAX_BATCH_CHARS:
+            batches.append([])
+            count = chars = 0
+        batches[-1].append(group)
+        count, chars = count + new, chars + size
+    over = [finding["id"] for batch in batches[tp.MAX_LINKS_BATCHES:] for group in batch for finding in group["new"]]
+    return batches[:tp.MAX_LINKS_BATCHES], over
+
+
+def _link_dispatch(out: str, plan_id: str, batch: str) -> Dict[str, str]:
+    return {"batch": batch, "agent_type": LINKER, "prompt": tp.links_prompt(_link_path(out, plan_id, "inputs", batch + ".json"))}
+
+
+def _input_bytes(document: Dict[str, Any]) -> bytes:
+    """A batch input exactly as the measurement wrote it (links §4): the contract's key order and the characters as they are, so never
+    ``_write_document``, which sorts the keys and escapes the text."""
+    try:
+        tp.validate_links_input(document)
+    except tp.PartError as exc:
+        raise StageError(2, THREAT_MODEL, "a link input fails its own contract (%s)" % exc.detail,
+                         "report this as a bug in tachi-stage.py") from None
+    data = json.dumps(document, indent=1, ensure_ascii=False).encode("utf-8")
+    if len(data) > tp.MAX_DOCUMENT_BYTES[tp.LINKS_INPUT_SCHEMA]:
+        raise StageError(2, THREAT_MODEL, "a link input would be over its cap of %d bytes" % tp.MAX_DOCUMENT_BYTES[tp.LINKS_INPUT_SCHEMA],
+                         "the report's threat cells are too long to link")
+    return data
+
+
+def link_plan(out: Any, plan_id: str) -> Dict[str, Any]:
+    """Write ``links/plan.json`` and then ``links/inputs/<batch>.json``, and return what ``link-plan`` prints (links §5).
+
+    There is no input on a run with no baseline, with no NEW finding, or with no group that holds both kinds.
+    """
+    out = _link_arguments(out, plan_id)
+    _, _, text, findings = _link_report(out)
+    new = _new_ids(findings)
+    baseline = parse_baseline_frontmatter(text)["has_baseline"]
+    batches, over = _link_batches(_link_groups(findings) if baseline else [])
+    state = "no-baseline" if not baseline else "no-new" if not new else "planned" if batches else "nothing-to-compare"
+    names = ["links-%03d" % number for number in range(1, len(batches) + 1)]
+    inputs = [_input_bytes({"schema": tp.LINKS_INPUT_SCHEMA, "batch": name, "groups": groups}) for name, groups in zip(names, batches)]
+    plan = {"schema": tp.LINKS_PLAN_SCHEMA, "threats_sha256": _report_digest(text), "new": len(new),
+            "batches": [{"batch": name, "new": [finding["id"] for group in groups for finding in group["new"]]}
+                        for name, groups in zip(names, batches)],
+            "over_cap": over}
+    directory = _link_directory(out, plan_id)
+    _write_document(THREAT_MODEL, os.path.join(directory, "plan.json"), plan, tp.LINKS_PLAN_SCHEMA, tp.validate_links_plan)
+    if inputs:
+        _link_directory(out, plan_id, "inputs")
+    for name, data in zip(names, inputs):
+        tp.atomic_write(os.path.join(directory, "inputs", name + ".json"), data)
+    return {"state": state, "dispatches": [_link_dispatch(out, plan_id, name) for name in names], "new": len(new), "over_cap": len(over)}
+
+
+# =============================================================================
 # watch (Phase 2's bound; ADR-050 D6, S1P-PM9; contracts/threat-model-records.md, "The watch")
 # =============================================================================
 
@@ -3221,6 +3364,11 @@ def _run_reassess_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_link_plan(args: argparse.Namespace) -> int:
+    _emit(link_plan(args.out, args.plan))
+    return 0
+
+
 def _run_baseline_index(args: argparse.Namespace) -> int:
     for line in baseline_index(args.baseline):
         sys.stdout.write(json.dumps(line, separators=(",", ":")) + "\n")
@@ -3313,6 +3461,13 @@ def _build_parser() -> argparse.ArgumentParser:
     index = commands.add_parser("baseline-index", help="print one JSON line for each finding of a baseline threats.md, with no threat or mitigation text")
     index.add_argument("--baseline", required=True, help="the baseline run's threats.md, which is only read")
     index.set_defaults(run=_run_baseline_index)
+
+    for name, run, text in (("link-plan", _run_link_plan, "group each NEW finding with the carried ones that it may repeat, and write the "
+                                                          "agents' inputs, once threats.md is joined"),):
+        link = commands.add_parser(name, help=text)
+        link.add_argument("--out", required=True, help="the run's output directory, which holds the joined threats.md")
+        link.add_argument("--plan", required=True, help="the run-level plan's ID; the step's files are under its links/")
+        link.set_defaults(run=run)
 
     waiting = commands.add_parser("watch", help="wait until every dispatch of a wave has its record or return, or the deadline passes")
     waiting.add_argument("--out", required=True, help="the run's output directory; the files are looked for under it, and nothing is written")

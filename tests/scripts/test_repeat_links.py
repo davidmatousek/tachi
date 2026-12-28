@@ -1,18 +1,21 @@
 """Tests for the link step (F-511; ``specs/511-link-repeated-findings/contracts/links.md``).
 
 The shared code of §6 and §7 first: ``link_findings``, ``link_problems``, the renderer, ``links_block``, ``without_links`` and ``links_prompt``, all
-in ``scripts/tachi_parts.py``. Standard library and pytest only, and Python 3.9 syntax.
+in ``scripts/tachi_parts.py``. Then the three subcommands of ``scripts/tachi-stage.py`` (§1, §4, §5 and §7), driven in-process through ``main(argv)``
+on reports that these tests write in the joiner's shape. Standard library and pytest only, and Python 3.9 syntax.
 """
 from __future__ import annotations
 
 import collections
 import functools
+import json
 import sys
 from pathlib import Path
 
 import pytest
 
 from ..conftest import _load_hyphenated_script
+from .test_render_risk_scores import invoke
 from .test_threats_md_join import Run
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -310,3 +313,227 @@ def test_removing_the_links_gives_back_a_freshly_joined_reports_bytes(tmp_path):
     result = run.join(joiner)
     assert result.code == 0, result.describe()
     assert_round_trip(run.text)
+
+
+# =============================================================================
+# A report in the joiner's shape, and a run of the link step on it
+# =============================================================================
+
+PLAN = "20261228T101500Z-0123456789ab"
+TABLES = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
+BASELINE_LINES = ('baseline:\n  source: "baseline/threats.md"\n  date: "2026-11-09"\n  finding_count: 3\n'
+                  '  run_id: "2026-11-09T10-00-00"\n')
+
+
+def markdown_table(header, rows):
+    lines = ["| %s |" % " | ".join(header), "|%s|" % "|".join("-" * (len(cell) + 2) for cell in header)]
+    return "\n".join(lines + ["| %s |" % " | ".join(tp.report_cell(cell) for cell in row) for row in rows])
+
+
+def report_text(findings, baseline=True):
+    """A ``threats.md`` for ``findings``, each ``(ID, component, status, threat)``: the category tables, Section 7 and, on a baseline, Section 8."""
+    blocks = ["---\nschema_version: \"1.4\"\n%s---" % (BASELINE_LINES if baseline else ""), "# Threat Model Report"]
+    for section in TABLES:
+        rows = []
+        for fid, component, status, threat in findings:
+            if fid.partition("-")[0] in section.prefixes:
+                values = {"finding_id": fid, "status": status, "component": component, "maestro_layer": "L1", "threat": threat,
+                          "owasp_reference": "ASI-01", "likelihood": "MEDIUM", "impact": "MEDIUM", "risk_level": "Medium", "mitigation": "Fix it"}
+                rows.append([values[key] for key in section.keys])
+        blocks += list(section.headings) + [markdown_table(section.header, rows)]
+    actions = tp.THREATS_MD_BY_KEY["actions"]
+    blocks += list(actions.headings) + [markdown_table(actions.header, [
+        [fid, status, "Spoofing", "\u2014", component, "L1", threat, "Medium", "Fix it"] for fid, component, status, threat in findings])]
+    if baseline:
+        new = sum(status == "NEW" for _, _, status, _ in findings)
+        blocks += ["## 8. Delta Summary", "### Finding Lifecycle",
+                   "| Status | Count | Description |\n|--------|-------|-------------|\n| NEW | %d | New |\n| **Total** | **%d** | Sum |"
+                   % (new, len(findings)),
+                   "### Baseline Reference", "| Field | Value |\n|-------|-------|\n| Source | baseline/threats.md |"]
+    return "\n\n".join(blocks) + "\n"
+
+
+@pytest.fixture(scope="module")
+def stage():
+    return _load_hyphenated_script("tachi_stage_for_the_link_tests", "tachi-stage.py")
+
+
+class LinkRun:
+    """One ``--out`` directory with a ``threats.md``, and the link step's calls on it."""
+
+    def __init__(self, stage, root, text):
+        self.stage, self.out = stage, Path(root) / "out"
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.report = self.out / "threats.md"
+        self.report.write_bytes(text.encode("utf-8"))
+        self.links = self.out / ".tachi-build" / "threat-model" / PLAN / "links"
+
+    def call(self, command, *flags, plan=PLAN):
+        return invoke(self.stage, [command, "--out", self.out, "--plan", plan] + list(flags), self.out.parent)
+
+    def ok(self, command, *flags, code=0):
+        result = self.call(command, *flags)
+        assert result.code == code, result.describe()
+        return json.loads(result.out)
+
+    def document(self, *names):
+        return json.loads(self.links.joinpath(*names).read_text(encoding="utf-8"))
+
+    def inputs(self):
+        folder = self.links / "inputs"
+        return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.iterdir())] if folder.exists() else []
+
+    def reply(self, name, answers, retry=False, raw=None, **override):
+        """The command's one Write of a reply's block; ``raw`` is a block that the command copied as it stood."""
+        document = dict({"schema": "tachi.links-return/1", "batch": name,
+                         "findings": [{"new": new, "may_repeat": target} for new, target in answers]}, **override)
+        path = self.links / "returns" / (name + (".retry" if retry else "") + ".json")
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(document) if raw is None else raw, encoding="utf-8")
+
+
+# =============================================================================
+# link-plan (links §1, §4 and §5)
+# =============================================================================
+
+# B2's shape as the harness grouped it: the NEW findings of each group, in order, by category table. The batches hold 40, 38 and 31.
+B2_SHAPE = (
+    ("spoofing", "S", [1] * 9), ("tampering", "T", [2, 1, 1, 1, 2, 1, 1, 2, 1]), ("repudiation", "R", [1, 2] + [1] * 7),
+    ("information_disclosure", "I", [1, 1, 1, 1, 2, 2, 1, 1, 1]), ("denial_of_service", "D", [2, 3, 1, 1, 2, 1, 1, 1, 1]),
+    ("elevation_of_privilege", "E", [1] * 7), ("agentic", "AG", [5, 3, 5, 2, 1]), ("llm", "LLM", [12, 5, 10, 4]))
+
+
+def shaped(shape, threat="A threat"):
+    """Findings in groups of ``shape``'s sizes, each with one carried finding: a table's carried IDs first, then its NEW ones in group order."""
+    findings = []
+    for table, prefix, sizes in shape:
+        number = len(sizes)
+        for group, size in enumerate(sizes, 1):
+            component = "%s part %d" % (table, group)
+            findings.append(("%s-%d" % (prefix, group), component, "UNCHANGED", threat))
+            for _ in range(size):
+                number += 1
+                findings.append(("%s-%d" % (prefix, number), component, "NEW", threat))
+    return findings
+
+
+def test_b2s_shape_gives_the_harness_s_three_batches_of_whole_groups(stage, tmp_path):
+    run = LinkRun(stage, tmp_path, report_text(shaped(B2_SHAPE, "A finding about SECRETTHREAT")))
+    result = run.call("link-plan")
+    assert result.code == 0, result.describe()
+    printed, inputs = json.loads(result.out), run.inputs()
+    assert [sum(len(group["new"]) for group in document["groups"]) for document in inputs] == [40, 38, 31]
+    assert [len(group["new"]) for document in inputs for group in document["groups"]] == [size for _, _, sizes in B2_SHAPE for size in sizes]
+    assert [group["category"] for document in inputs for group in document["groups"]] == [
+        table for table, _, sizes in B2_SHAPE for _ in sizes]
+    assert [document["batch"] for document in inputs] == ["links-001", "links-002", "links-003"]
+    assert printed == {"state": "planned", "new": 109, "over_cap": 0, "dispatches": [
+        {"batch": name, "agent_type": "tachi-repeat-linker", "prompt": tp.links_prompt(str(run.links / "inputs" / (name + ".json")))}
+        for name in ("links-001", "links-002", "links-003")]}
+    plan = run.document("plan.json")
+    assert plan["new"] == 109 and plan["over_cap"] == [] and plan["threats_sha256"] == tp.sha256_hex(run.report.read_bytes())
+    assert [(batch["batch"], batch["new"]) for batch in plan["batches"]] == [
+        (document["batch"], [finding["id"] for group in document["groups"] for finding in group["new"]]) for document in inputs]
+    assert "SECRETTHREAT" not in result.out + result.err and "SECRETTHREAT" not in (run.links / "plan.json").read_text(encoding="utf-8")
+
+
+def test_an_input_is_the_measured_form_byte_for_byte_with_a_table_ordered_by_prefix_and_then_number(stage, tmp_path):
+    """links \u00a74: the contract's key order, one space of indent, the characters as they are, no newline at the end. Prefixes go by the alphabet
+    (``LLM``, ``MI``, ``OI``), which isn't Section 7's order, and numbers by value."""
+    component, text = "Mod\u00e8le \u2014 \u00ab\u03b1\u00bb", "a | b & <c> \u201cq\u201d"
+    rows = [("OI-10", "NEW"), ("OI-2", "NEW"), ("LLM-3", "NEW"), ("OI-1", "UPDATED"), ("LLM-2", "UNCHANGED"), ("MI-1", "UNCHANGED"),
+            ("AGP-1", "NEW")]
+    run = LinkRun(stage, tmp_path, report_text([(fid, component, status, "%s %s" % (fid, text)) for fid, status in rows]))
+    run.ok("link-plan")
+    expected = {"schema": "tachi.links-input/1", "batch": "links-001", "groups": [{
+        "component": component, "category": "llm",
+        "new": [{"id": fid, "threat": "%s %s" % (fid, text)} for fid in ("LLM-3", "OI-2", "OI-10")],
+        "carried": [{"id": fid, "threat": "%s %s" % (fid, text)} for fid in ("LLM-2", "MI-1", "OI-1")]}]}
+    assert (run.links / "inputs" / "links-001.json").read_bytes() == json.dumps(expected, indent=1, ensure_ascii=False).encode("utf-8")
+
+
+def test_an_agp_finding_is_a_target_and_never_a_source_and_a_group_needs_both_kinds(stage, tmp_path):
+    findings = [("AG-1", "Agent", "NEW", "x"), ("AGP-2", "Agent", "NEW", "x"), ("AGP-1", "agent", "UNCHANGED", "x"),
+                ("S-1", "Alone", "NEW", "x"), ("S-2", "Carried only", "UNCHANGED", "x"), ("T-1", "Agent", "UNCHANGED", "x")]
+    run = LinkRun(stage, tmp_path, report_text(findings))
+    printed = run.ok("link-plan")
+    [document] = run.inputs()
+    assert [(group["component"], group["category"], [f["id"] for f in group["new"]], [f["id"] for f in group["carried"]])
+            for group in document["groups"]] == [("Agent", "agentic", ["AG-1"], ["AGP-1"])]
+    assert printed["new"] == 3
+
+
+def sized(*groups):
+    """Spoofing groups, each ``(NEW findings, characters of each threat)`` with one carried finding."""
+    findings, number = [], 1000
+    for index, (new, chars) in enumerate(groups, 1):
+        findings.append(("S-%d" % index, "c%d" % index, "UNCHANGED", "x" * chars))
+        for _ in range(new):
+            number += 1
+            findings.append(("S-%d" % number, "c%d" % index, "NEW", "x" * chars))
+    return findings
+
+
+@pytest.mark.parametrize("groups, batches", [
+    (((1, 15000), (1, 15000)), [2]),
+    (((1, 15000), (1, 15001)), [1, 1]),
+    (((20, 10), (20, 10)), [40]),
+    (((20, 10), (21, 10)), [20, 21]),
+    (((1, 10), (41, 10), (1, 10)), [1, 41, 1]),
+    (((3, 16000), (1, 10)), [3, 1]),
+], ids=["60,000 characters", "over 60,000 characters", "40 findings", "over 40 findings", "a group over 40 alone", "a group over 60,000 alone"])
+def test_a_batch_takes_whole_groups_up_to_both_limits(stage, tmp_path, groups, batches):
+    run = LinkRun(stage, tmp_path, report_text(sized(*groups)))
+    run.ok("link-plan")
+    assert [sum(len(group["new"]) for group in document["groups"]) for document in run.inputs()] == batches
+
+
+def test_the_groups_past_the_sixteenth_batch_are_not_checked(stage, tmp_path):
+    run = LinkRun(stage, tmp_path, report_text(sized(*[(40, 5)] * 17)))
+    printed = run.ok("link-plan")
+    plan = run.document("plan.json")
+    assert len(printed["dispatches"]) == len(run.inputs()) == len(plan["batches"]) == 16
+    assert plan["over_cap"] == ["S-%d" % number for number in range(1641, 1681)] and printed["over_cap"] == 40 and printed["new"] == 680
+
+
+@pytest.mark.parametrize("state, findings, baseline", [
+    ("no-baseline", [("S-1", "G", "NEW", "x"), ("S-2", "G", "UNCHANGED", "x")], False),
+    ("no-new", [("S-1", "G", "UNCHANGED", "x")], True),
+    ("nothing-to-compare", [("S-1", "G", "NEW", "x"), ("S-2", "Other", "UNCHANGED", "x")], True),
+    ("nothing-to-compare", [("AGP-1", "G", "NEW", "x"), ("AG-2", "G", "UNCHANGED", "x")], True),
+], ids=["no baseline", "no NEW finding", "no group of both kinds", "only an AGP source"])
+def test_link_plan_writes_no_input_when_there_is_nothing_to_ask(stage, tmp_path, state, findings, baseline):
+    run = LinkRun(stage, tmp_path, report_text(findings, baseline))
+    printed = run.ok("link-plan")
+    assert printed["state"] == state and printed["dispatches"] == [] and run.inputs() == []
+    assert run.document("plan.json")["batches"] == []
+
+
+def test_link_plan_reads_a_report_that_holds_links_as_the_report_without_them(stage, tmp_path):
+    findings = [("S-1", "G", "UNCHANGED", "x"), ("S-2", "G", "NEW", "x")]
+    text = report_text(findings)
+    run = LinkRun(stage, tmp_path, tp.with_links(text, "The one NEW finding has no link.", None))
+    run.ok("link-plan")
+    assert run.document("plan.json")["threats_sha256"] == tp.sha256_hex(text.encode("utf-8"))
+
+
+@pytest.mark.parametrize("damage, plan, code", [
+    (lambda run: run.report.unlink(), PLAN, 1),
+    (lambda run: run.report.write_bytes(b"\xff\xfe"), PLAN, 2),
+    (lambda run: None, "not-a-plan", 2),
+    (lambda run: (run.report.rename(run.out / "real.md"), run.report.symlink_to(run.out / "real.md")), PLAN, 2),
+    (lambda run: (run.out / ".tachi-build").symlink_to(run.out.parent), PLAN, 2),
+], ids=["no report", "a report that isn't UTF-8", "a bad plan ID", "a linked report", "a linked build directory"])
+def test_link_plan_refuses_a_missing_or_unacceptable_input(stage, tmp_path, damage, plan, code):
+    run = LinkRun(stage, tmp_path, report_text([("S-1", "G", "UNCHANGED", "x"), ("S-2", "G", "NEW", "x")]))
+    damage(run)
+    result = run.call("link-plan", plan=plan)
+    assert result.code == code and result.out == "" and result.err.startswith("TACHI THREAT-MODEL FAILED: "), result.describe()
+
+
+@pytest.mark.parametrize("threat, carried", [("a" + chr(0x202E) + "b", 1), ("x" * 16000, 70)], ids=["a forbidden character", "over the input's cap"])
+def test_link_plan_writes_nothing_when_an_input_would_break_its_contract(stage, tmp_path, threat, carried):
+    findings = [("S-%d" % number, "G", "UNCHANGED", threat) for number in range(1, carried + 1)] + [("S-99", "G", "NEW", "y")]
+    run = LinkRun(stage, tmp_path, report_text(findings))
+    result = run.call("link-plan")
+    assert result.code == 2 and result.out == "" and not run.links.exists(), result.describe()
