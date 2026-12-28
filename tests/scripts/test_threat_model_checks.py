@@ -77,6 +77,23 @@ def call(module, argv):
     return code, out.getvalue(), err.getvalue()
 
 
+def link_step(run_dir, plan_id, links=(), dropped=(), unchecked=()):
+    """What the link step leaves (F-511; links §4, §7): the split line and the block in ``threats.md``, and ``links/checked.json`` under the run-level
+    plan. With no argument it is a run with nothing to compare. A file with no NEW finding, where the step writes neither, is left alone."""
+    path = Path(run_dir) / "threats.md"
+    text = path.read_text(encoding="utf-8")
+    findings = tp.link_findings(tachi_parsers, text.encode("utf-8"))
+    new = sum(1 for row in findings.values() if row["status"] == "NEW")
+    if not new:
+        return
+    path.write_text(tp.with_links(text, *tp.render_links(findings, new, list(links), len(unchecked))), encoding="utf-8")
+    checked = {"schema": "tachi.links-checked/1", "threats_sha256": tp.sha256_hex(text.encode("utf-8")), "new": new, "links": list(links),
+               "dropped": list(dropped), "unchecked": list(unchecked)}
+    target = Path(run_dir) / ".tachi-build" / "threat-model" / plan_id / "links" / "checked.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(checked), encoding="utf-8")
+
+
 class World(object):
     """One materialized scenario with its run-level plan, and the means to edit it and run the check."""
 
@@ -93,6 +110,8 @@ class World(object):
         self.baseline = None if recorded is None else self.root / recorded
         self.stage = stage
         self.pin()
+        if self.baseline is not None:   # a baseline run has been through the link step
+            link_step(self.run, self.plan)
 
     def pin(self, new=None, candidates=(), unassessed=(), outcomes=None, facts=None, accepted=True):
         """The files that the check reads at pinned digests, and the ``threats-md`` plan that pins them.
@@ -1568,3 +1587,158 @@ def test_a_run_whose_only_new_findings_are_agp_gives_no_note(world):
     result = w.check()
     assert result.error is None and result.printed["counts"]["rule"] == 1, result.err
     assert result.printed["advisories"] == []
+
+
+# =============================================================================
+# The links (F-511; links §8). ``forms`` is a baseline run with 9 NEW findings, and ``link_step`` leaves what the link step leaves.
+# =============================================================================
+
+TAIL = "The findings themselves aren't affected."
+NOT_PROPOSED = ("Links were not proposed in this run, so any of the 9 NEW findings may repeat a carried one. Read each beside the carried findings "
+                "of its component. " + TAIL)
+MISMATCH = "The links in Section 8 don't match the links that were checked, so don't rely on them in this run. " + TAIL
+LINK = {"new": "S-5", "may_repeat": "S-4"}
+OTHER = {"new": "T-4", "may_repeat": "T-1"}
+
+
+def link_entry(rule, new):
+    return {"batch": "links-001", "rule": rule, "new": new}
+
+
+def link_codes(result):
+    return ([w["code"] for w in result.printed["warnings"] if w["code"].startswith("links:")],
+            [n["code"] for n in result.printed["advisories"] if n["code"].startswith("links:")])
+
+
+def checked_path(w):
+    return w.build / "threat-model" / w.plan / "links" / "checked.json"
+
+
+def report_without_links(w):
+    path = w.run / "threats.md"
+    path.write_text(tp.without_links(path.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+def test_links_that_match_what_was_checked_give_no_event(world):
+    w = world("forms")
+    link_step(w.run, w.plan, links=[LINK, OTHER])
+    result = w.check()
+    assert link_codes(result) == ([], []) and result.code == w.expected["provenance"]["check"]["exit_code"], result.err
+
+
+def left_by(w, how):
+    """``threats.md`` and ``links/`` as a step that didn't finish leaves them. ``checked.json`` holds events that must not be reported."""
+    link_step(w.run, w.plan, links=[LINK], dropped=[link_entry("target", "T-4")], unchecked=["I-5"])
+    report_without_links(w)
+    if how.startswith("failed"):
+        path = w.run / "threats.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(tp.with_links(text, *tp.render_links(tp.link_findings(tachi_parsers, text.encode("utf-8")), 9)), encoding="utf-8")
+    if how in ("skipped", "failed-in-none-too"):
+        checked_path(w).unlink()
+
+
+@pytest.mark.parametrize("how", ["skipped", "crashed", "failed", "failed-in-none-too"])
+def test_a_link_step_that_left_no_links_gives_not_proposed_alone(world, how):
+    w = world("forms")
+    left_by(w, how)
+    result = w.check()
+    assert link_codes(result) == (["links:not-proposed"], []), result.printed
+    assert [x["detail"] for x in result.printed["warnings"] if x["code"] == "links:not-proposed"] == [NOT_PROPOSED]
+    assert result.code == 5 and result.handoff["status"] == "warn" and result.error is None
+    assert "links:not-proposed" in [x["code"] for x in result.handoff["warnings"]]
+
+
+@pytest.mark.parametrize("damage", ["missing", "not-json", "another-schema", "a-rule-it-does-not-have", "links-is-a-link"])
+def test_a_checked_json_that_cannot_be_used_is_a_mismatch_and_never_an_error(world, tmp_path, damage):
+    w = world("forms")
+    link_step(w.run, w.plan, links=[LINK], unchecked=["I-5"])
+    path = checked_path(w)
+    if damage == "missing":
+        path.unlink()
+    elif damage == "not-json":
+        path.write_text("{", encoding="utf-8")
+    elif damage == "another-schema":
+        w.edit(str(path.relative_to(w.build)), lambda d: d.update(schema="tachi.links-plan/1"))
+    elif damage == "a-rule-it-does-not-have":
+        w.edit(str(path.relative_to(w.build)), lambda d: d.update(dropped=[link_entry("<script>", None)]))
+    else:
+        moved = tmp_path / "elsewhere"
+        path.parent.rename(moved)
+        path.parent.symlink_to(moved, target_is_directory=True)
+    result = w.check()
+    assert link_codes(result) == (["links:mismatch"], []), result.printed
+    assert [x["detail"] for x in result.printed["warnings"] if x["code"] == "links:mismatch"] == [MISMATCH]
+    assert result.code == 5 and result.handoff["status"] == "warn" and result.error is None
+
+
+@pytest.mark.parametrize("old, new", [("| S-5 | S-4 |", "| S-5 | S-3 |"), ("### Possible Repeats", "### Possible repeats"),
+                                      ("| Spoofing |\n", "| Tampering |\n")], ids=["another-target", "no-longer-the-block", "another-category"])
+def test_a_hand_edited_block_is_a_mismatch(world, old, new):
+    w = world("forms")
+    link_step(w.run, w.plan, links=[LINK])
+    w.replace(old, new)
+    result = w.check()
+    assert link_codes(result) == (["links:mismatch"], []) and result.code == 5 and result.error is None, result.printed
+
+
+def test_a_row_that_breaks_a_rule_is_a_mismatch_even_when_checked_json_holds_it(world):
+    w = world("forms")
+    link_step(w.run, w.plan, links=[{"new": "S-5", "may_repeat": "T-1"}])
+    assert link_codes(w.check()) == (["links:mismatch"], [])
+
+
+def test_dropped_answers_and_unchecked_findings_are_notes_that_change_no_status_or_exit_code(world):
+    w = world("forms")
+    link_step(w.run, w.plan, links=[LINK], unchecked=["LLM-7", "I-5"],
+              dropped=[link_entry("second-link", "T-4"), link_entry("bad-id", None), link_entry("second-link", "S-5")])
+    result = w.check()
+    assert link_codes(result) == ([], ["links:dropped", "links:unchecked"]), result.printed
+    assert noted(result, "links:dropped") == ["3 answers about links broke a rule and were left out: bad-id 1, second-link 2. " + TAIL]
+    assert noted(result, "links:unchecked") == [
+        "2 of the 9 NEW findings weren't checked for a carried finding that they may repeat: I-5, LLM-7. Read them beside the carried findings "
+        "of their component."]
+    assert result.code == w.expected["provenance"]["check"]["exit_code"] and result.handoff["status"] == w.expected["provenance"]["check"]["status"]
+    assert [n["code"] for n in result.handoff["advisories"]][-2:] == ["links:dropped", "links:unchecked"]
+
+
+def linked_run(tmp_path, new, **step):
+    """A run directory that holds only what ``link_events`` reads: one category table with ``new`` NEW findings and a carried one, and Section 8."""
+    rows = ["| S-%d | NEW | API | A threat. |" % number for number in range(1, new + 1)] + ["| S-900 | UNCHANGED | API | A threat. |"]
+    text = "\n".join(["### 3.1 Spoofing (S)", "", "| ID | Status | Component | Threat |", "|---|---|---|---|"] + rows + [
+        "", "## 8. Delta Summary", "", "### Finding Lifecycle", "", "| Status | Count | Description |", "|---|---|---|", "| **Total** | 1 | All |", "",
+        "### Baseline Reference", ""])
+    (tmp_path / "threats.md").write_text(text, encoding="utf-8")
+    link_step(tmp_path, "20261123T000000Z-aaaaaaaaaaaa", **step)
+    return str(tmp_path), "20261123T000000Z-aaaaaaaaaaaa", (tmp_path / "threats.md").read_text(encoding="utf-8")
+
+
+def test_the_events_of_a_run_with_one_new_finding_read_in_the_singular(chk, tmp_path):
+    run_dir, plan, text = linked_run(tmp_path, 1, dropped=[link_entry("source", None)], unchecked=["S-1"])
+    warnings, notes = chk.link_events(run_dir, plan, text)
+    assert warnings == [] and [n["detail"] for n in notes] == [
+        "1 answer about links broke a rule and was left out: source 1. " + TAIL,
+        "The one NEW finding wasn't checked for a carried finding that it may repeat: S-1. Read it beside the carried findings of its component."]
+    warnings, notes = chk.link_events(run_dir, plan, tp.without_links(text))
+    assert notes == [] and [w["detail"] for w in warnings] == [
+        "Links were not proposed in this run, so the one NEW finding may repeat a carried one. Read it beside the carried findings of its component. "
+        + TAIL]
+
+
+def test_one_unchecked_finding_of_several_reads_in_the_singular(chk, tmp_path):
+    notes = chk.link_events(*linked_run(tmp_path, 3, unchecked=["S-2"]))[1]
+    assert [n["detail"] for n in notes] == [
+        "1 of the 3 NEW findings wasn't checked for a carried finding that it may repeat: S-2. Read it beside the carried findings of its component."]
+
+
+def test_a_long_unchecked_list_keeps_whole_ids_within_2000_characters_and_counts_the_rest(chk, tmp_path):
+    ids = ["S-%d" % number for number in range(1, 601)]
+    detail = chk.link_events(*linked_run(tmp_path, 600, unchecked=list(reversed(ids))))[1][0]["detail"]
+    head, _, more = detail.partition(" and ")
+    kept = head.partition("may repeat: ")[2].split(", ")
+    assert len(detail) <= 2000 and kept == ids[:len(kept)] and more == "%d more" % (600 - len(kept)), detail[-80:]
+
+
+def test_a_run_with_no_new_finding_or_no_baseline_has_no_link_event(chk, tmp_path, world):
+    assert chk.link_events(*linked_run(tmp_path, 0)) == ([], [])
+    assert link_codes(world("truncation").check()) == ([], [])

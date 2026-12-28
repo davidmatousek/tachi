@@ -1128,6 +1128,7 @@ def _drive_attack_chains(interp, workdir):
 
 def _drive_check_threat_model(interp, workdir):
     from . import generate_large_arch_fixture as gen
+    from .test_threat_model_checks import link_step
 
     _fresh(workdir)
     gen.materialize("forms", str(workdir))   # one path for both runs: the records and briefs name it
@@ -1135,6 +1136,7 @@ def _drive_check_threat_model(interp, workdir):
     run = workdir / "run"
     step(script, ["--version"])
     planned = json.loads(step(stage, ["plan", "--stage", "threat-model", "--out", run, "--date", "2026-11-23"]).stdout)
+    link_step(run, planned["plan_id"])   # after the plan: checked.json sits under its directory (F-511)
     step(script, ["--run-dir", run, "--plan", planned["plan_id"], "--baseline", workdir / "baseline" / "threats.md"])
     return step.steps, _tree(workdir)
 
