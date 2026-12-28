@@ -487,6 +487,7 @@ HANDOFF_WARNING_CODES_BY_CHECK: Dict[str, Tuple[str, ...]] = {
     "attack-chains": ("chain-outcome:rewritten", "chain-outcome:earlier-file-moved"),
     "provenance": (("section6:mismatch", "id:reissued") + tuple("coverage-gap:unrecovered:" + reason for reason in DISPATCH_REASONS)
                    + ("correlation-member-repeated",)
+                   + ("links:not-proposed", "links:mismatch")  # the link step's (links §8), before the pass's four
                    + ("reassess:unassessed", "arch-change:unnamed-lines", "arch-change:not-checked", "trust-label:differs")),
 }
 HANDOFF_WARNING_CODES = HANDOFF_WARNING_CODES_BY_CHECK["attack-chains"] + HANDOFF_WARNING_CODES_BY_CHECK["provenance"]
@@ -515,7 +516,7 @@ AGP_CAUSES = ("rule-change", "architecture-change")
 AGP_CONDITIONS = ("multi-agent-test", "inter-agent-flow", "persistent-state", "two-agents", "inter-agent-channel")
 CHANGE_STATES = ("unchanged", "changed", "unknown")  # `agp-facts` also takes `none`, for a run with no baseline
 REASSESS_ROUTES = tuple(name[len("tachi-"):] for name in ROSTER)  # `tachi_maestro_rules.ROUTE_NAMES`, restated so that this module imports nothing new
-ADVISORY_CODES = ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved")
+ADVISORY_CODES = ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved", "links:dropped", "links:unchecked")
 CANDIDATE_REASONS = ("name-in-changed-line", "type", "trust-level", "flow-neighbours")  # a candidate's ``why``, the first that applies
 UNASSESSED_REASONS = ("cap", "failed", "timed_out", "invalid")
 LEFT_OUT_REASONS = ("cap", "invalid")  # those that ``reassess-plan`` knows before any dispatch
@@ -523,6 +524,13 @@ RETURN_OUTCOMES = ("returned", "failed", "timed_out")
 VERDICTS = ("unchanged", "changed", "no-longer-applies")
 REASSESS_OUTCOMES = ("unchanged", "updated", "resolved:verdict", "resolved:component-removed", "resolved:agp-conditions")
 MAX_RETURN_TEXT_CHARS = 131072  # a return's ``text``, which ``MAX_STRING_CHARS`` doesn't bound
+# The link step's (F-511; contracts/links.md).
+LINKS_INPUT_SCHEMA = "tachi.links-input/1"
+LINKS_PLAN_SCHEMA = "tachi.links-plan/1"
+LINKS_RETURN_SCHEMA = "tachi.links-return/1"
+LINKS_CHECKED_SCHEMA = "tachi.links-checked/1"
+MAX_LINKS_BATCHES = 16
+LINK_RULES = ("bad-id", "source", "target", "other-group", "second-link")  # §6's, in the order they are applied
 
 
 class ThreatsMdSection(NamedTuple):
@@ -741,6 +749,17 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "reassess-checked": (("schema", "baseline_sha256", "ignored", "outcomes", "unassessed"), ()),
     "reassess-outcome": (("outcome", "component"), ("fields", "reason", "cause")),
     "agp-cause": (("kind", "condition", "state", "lines"), ()),
+    # The link step's (links §4).
+    "links-input": (("schema", "batch", "groups"), ()),
+    "links-group": (("component", "category", "new", "carried"), ()),
+    "links-finding": (("id", "threat"), ()),
+    "links-return": (("schema", "batch", "findings"), ()),
+    "links-answer": (("new", "may_repeat"), ()),
+    "links-plan": (("schema", "threats_sha256", "new", "batches", "over_cap"), ()),
+    "links-plan-batch": (("batch", "new"), ()),
+    "links-checked": (("schema", "threats_sha256", "new", "links", "dropped", "unchecked"), ()),
+    "links-link": (("new", "may_repeat"), ()),
+    "links-dropped": (("batch", "rule", "new"), ()),
 }
 
 # The 24 flag fields: the `<field>` of `input:<field>:narrative-fallback` and `input:<field>:truncated`,
@@ -781,6 +800,11 @@ MAX_DOCUMENT_BYTES: Dict[str, int] = {
     REASSESS_INPUT_SCHEMA: 32 * 1024 * 1024,
     REASSESS_RETURN_SCHEMA: 2 * 1024 * 1024,
     REASSESS_CHECKED_SCHEMA: 4 * 1024 * 1024,
+    # The link step's (links §4).
+    LINKS_PLAN_SCHEMA: 4 * 1024 * 1024,
+    LINKS_INPUT_SCHEMA: 1024 * 1024,
+    LINKS_RETURN_SCHEMA: 256 * 1024,
+    LINKS_CHECKED_SCHEMA: 4 * 1024 * 1024,
 }
 MAX_NESTING = 8
 MAX_INT_DIGITS = 20
@@ -3498,6 +3522,108 @@ def validate_reassess_checked(obj: Any) -> Dict[str, Any]:
     return obj
 
 
+# =============================================================================
+# The link step's documents (F-511; contracts/links.md, sections 1, 3 and 4). Every ID that code writes there is canonical.
+# =============================================================================
+
+_LINKS_BATCH = re.compile(r"links-[0-9]{3}", re.ASCII)  # a batch's name, which is its input's and its return's file name
+
+
+def _links_batch(value: Any, what: str) -> str:
+    if not isinstance(value, str) or _LINKS_BATCH.fullmatch(value) is None:
+        _fail("%s is not a links batch name" % what)
+    return value
+
+
+def _link_ids(value: Any, what: str, low: int = 0) -> List[str]:
+    """A list of at least ``low`` canonical finding IDs, none twice."""
+    ids = _list(value, what, low)
+    for finding_id in ids:
+        _canonical_id(finding_id, what)
+    _no_repeats(ids, what)
+    return ids
+
+
+def validate_links_input(obj: Any) -> Dict[str, Any]:
+    """``tachi.links-input/1``: a batch's groups, each with a NEW finding that isn't ``AGP-`` and a carried one, and no finding twice (links §1)."""
+    _check_keys(obj, "links-input")
+    _schema(obj, LINKS_INPUT_SCHEMA)
+    _links_batch(obj["batch"], "batch")
+    new: List[str] = []
+    carried: List[str] = []
+    for group in _list(obj["groups"], "groups", 1):
+        _check_keys(group, "links-group")
+        closed_string(group["component"], "groups.component")
+        _enum(group["category"], tuple(CATEGORY_TITLES), "groups.category")
+        for side, held in (("new", new), ("carried", carried)):
+            for finding in _list(group[side], "groups." + side, 1):
+                _check_keys(finding, "links-finding")
+                held.append(_canonical_id(finding["id"], "groups.id"))
+                closed_string(finding["threat"], "groups.threat", 0)
+    _no_repeats(new + carried, "groups")
+    if any(finding_id.startswith("AGP-") for finding_id in new):
+        _fail("new holds an AGP- finding")
+    return obj
+
+
+def validate_links_return(obj: Any) -> Dict[str, Any]:
+    """``tachi.links-return/1``: an agent's reply as the command records it (links §3). Its keys are closed and its text holds no forbidden character.
+    A value that isn't a usable ID stays, because ``link_problems`` drops that entry alone. That ``batch`` is the file name's is the reader's."""
+    _check_keys(obj, "links-return")
+    _schema(obj, LINKS_RETURN_SCHEMA)
+    _links_batch(obj["batch"], "batch")
+    for answer in _list(obj["findings"], "findings"):
+        _check_keys(answer, "links-answer")
+        for value in answer.values():
+            if isinstance(value, str):
+                _check_characters(value, "findings")
+    return obj
+
+
+def validate_links_plan(obj: Any) -> Dict[str, Any]:
+    """``tachi.links-plan/1``: the NEW count, at most 16 batches and the findings past them, none in two places (links §4)."""
+    _check_keys(obj, "links-plan")
+    _schema(obj, LINKS_PLAN_SCHEMA)
+    _stamp(obj["threats_sha256"], _HEX64, "threats_sha256")
+    _int(obj["new"], 0, None, "new")
+    names: List[str] = []
+    ids: List[str] = []
+    for batch in _list(obj["batches"], "batches", 0, MAX_LINKS_BATCHES):
+        _check_keys(batch, "links-plan-batch")
+        names.append(_links_batch(batch["batch"], "batches.batch"))
+        ids += _link_ids(batch["new"], "batches.new", 1)
+    _no_repeats(names, "batches")
+    _no_repeats(ids + _link_ids(obj["over_cap"], "over_cap"), "batches and over_cap")
+    return obj
+
+
+def validate_links_checked(obj: Any) -> Dict[str, Any]:
+    """``tachi.links-checked/1``: the valid links, the dropped entries and the findings not checked (links §4). Each source is linked once and is
+    not unchecked as well, and the two together are no more than the NEW findings."""
+    _check_keys(obj, "links-checked")
+    _schema(obj, LINKS_CHECKED_SCHEMA)
+    _stamp(obj["threats_sha256"], _HEX64, "threats_sha256")
+    new = _int(obj["new"], 0, None, "new")
+    sources: List[str] = []
+    for link in _list(obj["links"], "links"):
+        _check_keys(link, "links-link")
+        sources.append(_canonical_id(link["new"], "links.new"))
+        _canonical_id(link["may_repeat"], "links.may_repeat")
+    _no_repeats(sources, "links")
+    for entry in _list(obj["dropped"], "dropped"):
+        _check_keys(entry, "links-dropped")
+        _links_batch(entry["batch"], "dropped.batch")
+        _enum(entry["rule"], LINK_RULES, "dropped.rule")
+        if entry["new"] is not None:
+            _canonical_id(entry["new"], "dropped.new")
+    unchecked = _link_ids(obj["unchecked"], "unchecked")
+    if set(sources) & set(unchecked):
+        _fail("a finding is both linked and unchecked")
+    if len(sources) + len(unchecked) > new:
+        _fail("links and unchecked name more findings than new counts")
+    return obj
+
+
 _DOCUMENTS = {PLAN_SCHEMA: validate_plan, POINTER_SCHEMA: validate_pointer,
               BATCH_INPUT_SCHEMA: validate_batch_input, STAGE_RECORD_SCHEMA: validate_stage_record,
               DISPATCH_RECORD_SCHEMA: validate_dispatch_record, BRIEF_SCHEMA: validate_brief, IDMAP_SCHEMA: validate_idmap,
@@ -3505,7 +3631,9 @@ _DOCUMENTS = {PLAN_SCHEMA: validate_plan, POINTER_SCHEMA: validate_pointer,
               CHAINS_SCHEMA: validate_chains, CHAIN_NARRATIVES_SCHEMA: validate_chain_narratives, HANDOFF_SCHEMA: validate_check_handoff,
               SECTIONS_SCHEMA: validate_sections, LAYERS_SCHEMA: validate_layers, AGP_PLAN_SCHEMA: validate_agp_plan,
               REASSESS_PLAN_SCHEMA: validate_reassess_plan, REASSESS_INPUT_SCHEMA: validate_reassess_input,
-              REASSESS_RETURN_SCHEMA: validate_reassess_return, REASSESS_CHECKED_SCHEMA: validate_reassess_checked}
+              REASSESS_RETURN_SCHEMA: validate_reassess_return, REASSESS_CHECKED_SCHEMA: validate_reassess_checked,
+              LINKS_INPUT_SCHEMA: validate_links_input, LINKS_RETURN_SCHEMA: validate_links_return,
+              LINKS_PLAN_SCHEMA: validate_links_plan, LINKS_CHECKED_SCHEMA: validate_links_checked}
 
 
 def read_document(path: object, out: object, schema: str) -> Dict[str, Any]:
@@ -3514,7 +3642,7 @@ def read_document(path: object, out: object, schema: str) -> Dict[str, Any]:
     ``schema`` is the document the caller expects, so a file that names another schema is ``invalid``: the
     key set is chosen by the caller's expectation and the file's own ``schema`` must agree (F5). Raises
     ``ValueError`` for a ``schema`` that isn't one of the documents (``_DOCUMENTS``: the four of the batch plan, PR 2's eight records and section manifest, and
-    Feature 488's six), and
+    Feature 488's six and Feature 511's four), and
     ``PartError`` for anything wrong with the file.
     """
     if schema not in _DOCUMENTS:
@@ -3829,6 +3957,19 @@ def _layout_declared(stage: str, rest: List[str]) -> bool:
     return subdirectory in ("preimage", "failed") and name in CANONICAL_OUTPUTS[stage]
 
 
+def _links_declared(rest: List[str]) -> bool:
+    """The link step's files, for ``rest``, the path below ``links/`` in the run-level plan's directory (links §4): ``plan.json``, ``checked.json``,
+    ``inputs/<batch>.json``, ``returns/<batch>.json`` and ``returns/<batch>.retry.json``."""
+    if rest in (["plan.json"], ["checked.json"]):
+        return True
+    if len(rest) != 2 or rest[0] not in ("inputs", "returns") or not rest[1].endswith(".json"):
+        return False
+    stem = rest[1][:-5]
+    if rest[0] == "returns" and stem.endswith(".retry"):
+        stem = stem[:-6]
+    return _LINKS_BATCH.fullmatch(stem) is not None
+
+
 def _threat_model_declared(relpath: str, plan_id: str) -> bool:
     """The run's grammar, which ``close`` checks once for the whole run (RR3; S1P-A62). ``plan_id`` is the run-level plan's. Declared are:
 
@@ -3839,7 +3980,7 @@ def _threat_model_declared(relpath: str, plan_id: str) -> bool:
        ``reassess/plan.json``, ``reassess/checked.json`` and, for a route of ``REASSESS_ROUTES``, ``reassess/inputs/<route>.json``,
        ``reassess/returns/<route>.json`` and ``reassess/returns/<route>.retry.json``;
     4. ``.tachi-build/threat-model/current.json`` and, under ``.tachi-build/threat-model/<plan_id>/``, ``plan.json``, ``stage-record.json``, the two hand-off
-       files in ``checks/`` and a canonical file in ``preimage/`` or ``failed/``;
+       files in ``checks/``, a canonical file in ``preimage/`` or ``failed/`` and the link step's files in ``links/`` (``_links_declared``);
     5. for each batch stage, ``.tachi-build/<stage>/current.json`` and, for any plan ID, D3's layout (``_layout_declared``), plus ``trees/<t>-attack-tree.md`` in
        ``trees``.
 
@@ -3866,6 +4007,8 @@ def _threat_model_declared(relpath: str, plan_id: str) -> bool:
         tail = tail[1:]
         if tail in (["plan.json"], ["stage-record.json"]):
             return True
+        if tail[:1] == ["links"]:
+            return _links_declared(tail[1:])
         return len(tail) == 2 and ((tail[0] == "checks" and tail[1] in _RUN_CHECKS)
                                    or (tail[0] in ("preimage", "failed") and tail[1] in CANONICAL_OUTPUTS["threat-model"]))
     if rest[0] in BATCH_STAGES:
