@@ -4298,6 +4298,29 @@ def test_the_link_steps_calls_are_the_scripts_subcommands(command, flags):
     assert all(flag in done.stdout for flag in ("--out", "--plan") + flags), done.stdout
 
 
+def test_step_2_8_names_the_link_warnings_and_notes_apart():
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 2.8:", THREAT_MODEL_COMMAND)
+    provenance = routes(text_of(THREAT_MODEL_COMMAND), "## Step 2.8:", THREAT_MODEL_COMMAND, nth=1)
+    assert "links that weren't proposed or that don't match the checked ones" in provenance["5"]
+    assert "From the link step it can note answers about links that broke a rule, and NEW findings that weren't checked." in step
+
+
+def test_rule_3_has_one_exception_and_no_stand_in_for_it():
+    rule = re.search(r"^3\. \*\*Stop when a roster agent can't be spawned\.\*\*.*?(?=^---$)", text_of(ROSTER), re.M | re.S)
+    assert rule, "rule 3 moved"
+    assert "**The one exception is `tachi-repeat-linker`**" in rule.group(0)
+    assert "the run goes on without links" in rule.group(0) and "no other agent stands in for it" in rule.group(0)
+
+
+def test_the_runbook_gives_the_link_step_its_own_sign_of_a_hang():
+    section = section_text(text_of("docs/guides/ISOLATED_OPERATION_TACHI.md"), "### When a run does not finish", "the runbook")
+    lines = [line for line in section.splitlines() if line.startswith("- **The link step**")]
+    assert len(lines) == 1, lines
+    for words in ("`{out}/.tachi-build/threat-model/<plan ID>/links/` has files in `inputs/` and no `checked.json`",
+                  "nothing new has appeared in `returns/` for 10 minutes", "`threats.sarif` are missing"):
+        assert words in lines[0], words
+
+
 # --- the report and tree agents under the orchestrator (T113, lane T; folded into T097's pins) ------------------------------------------
 
 REPORT_SPEC = "%s/threat-report.md" % AGENTS_DIR

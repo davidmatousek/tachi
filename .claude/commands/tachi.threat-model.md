@@ -406,12 +406,12 @@ python3 scripts/check-threat-model.py --run-dir '{output_dir}' --plan {plan_id} 
    | Exit | What to do |
    |------|------------|
    | 0 | Continue to Step 2.9 |
-   | 5 | Done, with warnings: a Section 6 mismatch, a reissued ID, a repeated correlation member or an unrecovered coverage gap, and, from the re-assessment pass, carried findings that weren't re-assessed, changed architecture lines that name no component, an architecture file that couldn't be compared or a trust label that differs. Print the warnings and continue to Step 2.9 |
+   | 5 | Done, with warnings: a Section 6 mismatch, a reissued ID, a repeated correlation member or an unrecovered coverage gap, and, from the re-assessment pass, carried findings that weren't re-assessed, changed architecture lines that name no component, an architecture file that couldn't be compared or a trust label that differs, and, from the link step, links that weren't proposed or that don't match the checked ones. Print the warnings and continue to Step 2.9 |
    | 4 | A provenance or completeness check failed. Go to Step F with `--reason check-failed` |
    | 2 | A guard or a usage check failed. Go to Step F with `--reason check-failed` |
    | anything else | Go to Step F with `--reason check-failed` |
 
-   On a run with a baseline, the check can also print `NOTE` lines: the likelihood calibration, an architecture file that is unchanged since the baseline, and the carried findings that the pass rated lower or resolved. A note changes neither the exit code nor the run's status. `close` (Step 2.10) records the notes, and Step 3 prints them.
+   On a run with a baseline, the check can also print `NOTE` lines: the likelihood calibration, an architecture file that is unchanged since the baseline, and the carried findings that the pass rated lower or resolved. From the link step it can note answers about links that broke a rule, and NEW findings that weren't checked. A note changes neither the exit code nor the run's status. `close` (Step 2.10) records the notes, and Step 3 prints them.
 
 ## Step 2.9: Assemble the Report
 

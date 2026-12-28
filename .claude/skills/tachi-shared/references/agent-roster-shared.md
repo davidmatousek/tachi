@@ -32,6 +32,8 @@ These rules bind every layer that dispatches a tachi agent: the orchestrator, th
 
    `<STAGE>` is the stage that was running. A stage that has a plan directory adds a fourth line, `Kept for diagnosis: <plan dir>`.
 
+   **The one exception is `tachi-repeat-linker`** (`/tachi.threat-model`, Step 2.7a). When it can't be spawned, the run goes on without links: its batch counts as not checked, and no other agent stands in for it. Don't dispatch a `general-purpose` agent or any other type in its place, and don't do its work in the dispatching context.
+
 ---
 
 ## Phase 2 Roster (Threat Agents)
