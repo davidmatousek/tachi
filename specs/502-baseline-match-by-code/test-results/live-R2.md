@@ -113,3 +113,7 @@ only change is the definition of NEW.
 
 **Define-stage run C (v4.48.9's text)** had the same warning code for a different cell: High's percentage, `19.5%` against `19.6%`, a rounding
 made to reach 100%. So the warning itself predates the feature; the missing row is not something that run showed.
+
+## Repeated on the stacked tip (2026-12-28, Feature 511's L2)
+
+L1's report as the baseline, on `64a92821`, which holds Feature 511's link step too. **R2's conditions are met again:** the map was accepted in one call with no refusal, all 14 records' `count` equal the reply and the map (129 findings), and every returned finding has a row of its own under a new ID. No `id:reissued`, no warning. The report grew from 208 to 337 open findings. The full record is [Feature 511's `live-L2.md`](../../511-link-repeated-findings/test-results/live-L2.md).
