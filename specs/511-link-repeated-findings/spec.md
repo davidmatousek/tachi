@@ -227,7 +227,7 @@ These settle points that the PRD leaves open. None reopens a decision.
 - **The hold.** The maintainer is asked at once if the measurement misses, if the projection passes 3.0 eng-days, or if #511 isn't ready on 2027-01-03. By default #502 then releases alone (M-5). "Ready" is as PRD-511 M-5 defines it: the measurement and the shipped text's score meet SC-1 to SC-3, SC-4 to SC-6 pass, SC-7 has run and its links are read, CI is green on the stacked tip, and the release notes carry the figures.
 - **Merge order.** #511's PR is retargeted to `main` before #502 merges, and #502 merges without `--delete-branch`.
 - **CI.** At most three runs. Offline gates in scratch clones come first.
-- **Untrusted text.** Findings are derived from the adopter's architecture file, which may carry instructions. The most that such text can cause is a wrong link inside its own group.
+- **Untrusted text.** Findings are derived from the adopter's architecture file, which may carry instructions. Such text can put into an output at most a wrong link inside its own group. Instructions alone bound what the agent reads and what the session does with its reply. The adopter's Read deny rules and session profile are the control.
 - **Tests.** At least 80% coverage on new code, in the gated list. No tests run in the shared checkout (#365).
 - **Live runs** set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` and medium effort for the session and the agents, record the Claude Code version, and count only when `threats.md` was joined.
 
