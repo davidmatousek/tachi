@@ -51,7 +51,7 @@ The two errors are image tests of `test_extract_report_data.py` that timed out u
 
 **T024:** pushed once as `c8746fac` (CI run 1 of 3). The live runs L1 and L3 install `64a92821`. What was pushed after it is records only.
 
-**CI run 1** on `c8746fac`: install fidelity (the `f374-offline` and 3.9 jobs), maestro coverage, mmdc preflight and permissions-verify passed, and so did `tachi pytest` on Ubuntu. Its macOS job: see the end of this file. gitleaks runs only on a PR into `main`, so it comes with T037; it passed locally on every commit.
+**CI run 1** on `c8746fac`: install fidelity (the `f374-offline` and 3.9 jobs), maestro coverage, mmdc preflight and permissions-verify passed, and so did `tachi pytest` on Ubuntu and macOS. All five workflows are green. gitleaks runs only on a PR into `main`, so it comes with T037; it passed locally on every commit.
 
 ## The fix wave (T035): `4c20a012`, 2026-12-28
 

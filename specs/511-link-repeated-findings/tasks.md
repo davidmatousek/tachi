@@ -155,7 +155,7 @@ These block every other lane.
 ## Phase 8: Gates and reviews (W2)
 
 - [X] T023 Integrate the lanes. Derive the gate's module lists again from the integrated workflow (`~/.tachi/runs/502/derive-mods.py <tree> --write`), and check that both new modules are in the `off` and `py39` lists. Run every changed module on the integrated tree, and US1's independent test once on a fixture run (`link-plan`, planted return files, `link-check`, `link-apply`, then the check, the report and the SARIF). Then run the four gate lists side by side in scratch clones, with the 80% coverage gate. Record them in `test-results/gates.md`. Read the projection for W1 (TW-PROJ) (G)
-- [ ] T024 Push once, when T028's fixes are in and their gates pass, and check that CI is green on that commit. It runs beside the live runs. A red run with no clear cause goes to `debugger` before another push. This is CI run 1 of 3 (X, after T028)
+- [X] T024 Push once, when T028's fixes are in and their gates pass, and check that CI is green on that commit. It runs beside the live runs. A red run with no clear cause goes to `debugger` before another push. This is CI run 1 of 3 (X, after T028)
 - [X] T025 [P] Architect checkpoint on the integrated branch against the contract and the ADR amendments (ADR, after T023)
 - [X] T026 [P] Code review, recorded in `test-results/code-review.md` (REV, after T023)
 - [X] T027 [P] Security review, recorded in `test-results/security-review.md`: the agent's reply on its way to a file and to the console, text with instructions in a finding, a component name with markup, the `links/` paths and the agent's privileges (SEC, after T023)
