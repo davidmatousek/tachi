@@ -137,12 +137,12 @@ tests/scripts/test_repeat_links.py, and the modules that pin what changes
 | PD-5 | The step is "Step 2.7a" | Step 2.6 is reserved for #396, and renumbering would move pins in three test modules and two contracts | Renumbering 2.8 to 2.10 |
 | PD-6 | Batch files sit in `inputs/` and `returns/` under `links/` | The measured input names its batch as its file does, and the prompt holds that path | Flat names, which fit the run grammar's shape but would change the measured contract |
 | PD-7 | A retry is `link-check`'s exit 3, and `--final` ends it | Exit 3 already means "more work to do" in this script (#502). The model doesn't count anything | The command decides which batches failed |
-| PD-8 | All batches without a valid return is a total failure, and the script says so | Spec S-3. One place decides it | The command counts |
+| PD-8 | When a batch was needed and no NEW finding got an answer, it is a total failure, and the script says so | Spec S-3. One place decides it | The command counts |
 | PD-9 | The one test that wants reference-loading text in every agent file excuses this agent, and pins instead that it names no file but its input | It has no reference file. Adding the text would change the measured agent | Adding the paragraph, and measuring again |
 | PD-10 | The joiner's cell escape moves to `tachi_parts.py`, and both use it | The table must escape as the joiner does (`#` included). A second copy could drift | `escape_cell`, which is weaker |
 | PD-11 | IDs are compared in canonical form and shown in Section 7's spelling | An older baseline may write `AGP-01` | One form for both |
 | PD-12 | The report's digest gains a `links` source only when there is a split line | Two reports with different links must not carry one digest, and every other report keeps its bytes | Always adding the source |
-| PD-13 | No time limit for the agents, and it is recorded | The only bound tachi has is the background watch, which `claude -p` refuses (#503). The scorer, controls, tree and report stages have the same limit | A watch that doesn't arm |
+| PD-13 | No time limit for the agents, and it is recorded | The scorer, controls, tree and report stages have none either, and #468 bounds them all with one change, this step included (S-10) | A bound for this step alone, made twice |
 | PD-14 | The shipped text isn't scored again while its three hashes equal the frozen ones | It is the same text. A test compares them, so a change can't pass unnoticed | Another scoring run for the same bytes |
 
 ## Technical Approach
@@ -189,7 +189,7 @@ About 40 places count agents, list the closed values or pin a text. [research.md
 | **Equivalence:** every reader in SC-4's list on `report`, with the block and without it | SC-4 |
 | The SARIF differs only in `may-repeat`, in the right place | FR-8 |
 | A linked report as the next baseline | FR-9 |
-| The agent file, the prompt and contract §1 to §3 equal the frozen hashes | S-7 |
+| The agent file, the prompt and the contract's first 2,587 bytes equal the frozen hashes | S-7 |
 | A component with a pipe, a `#`, markup or an instruction | Edge cases |
 
 The risk-score and controls plans record a digest of the whole `threats.md`, so SC-4 compares their units and leaves that digest out.
@@ -200,7 +200,7 @@ L1 to L3 are in [quickstart.md](quickstart.md), with what each must show. They a
 
 ### 8. Merge and release
 
-As PRD §7: the draft PR is based on #502's branch. When both are ready, it is retargeted to `main`, #502 merges without `--delete-branch`, this branch takes `main` in and is pushed once, and it merges after green CI. One patch release holds both. The release notes use version B, with [`spike.md`](test-results/spike.md)'s figures, the PARTIAL figures among them, and say that GitHub's alert page doesn't show links.
+As PRD §7: the draft PR is based on #502's branch. When both are ready, it is retargeted to `main`, #502 merges without `--delete-branch`, this branch takes `main` in and is pushed once, and it merges after green CI. One patch release holds both. The release notes use version B, with [`spike.md`](test-results/spike.md)'s figures and FR-11's points: the share of partial overlaps, one example, AI readers, each finding's own alert, and where links are read.
 
 ## Build Order
 
@@ -221,7 +221,7 @@ As PRD §7: the draft PR is based on #502's branch. When both are ready, it is r
 | The command's model miscopies a return | The rules catch an ID from another group. L1 compares files with replies |
 | The model skips Step 2.7a or stops the run in it | The check reports a missing split line. The step's table has no way to Step F, and a test pins that |
 | A missed pin turns CI red late | The four offline lists run before the push. The frozen file was already tried against the four modules that pin agent texts |
-| A hung agent holds the run | Recorded (PD-13). Measured batches took under 25 seconds |
+| A hung agent holds the run, before the threat report and the SARIF are made | The runbook gives the sign and the remedy (PD-13, S-10). #468 bounds it. Measured batches took under 25 seconds |
 | A reader takes a link for a verdict | FR-5's line, and the PARTIAL figures in the release notes |
 | #502 changes during the hold | It is merged into this branch, and the gates run again |
 

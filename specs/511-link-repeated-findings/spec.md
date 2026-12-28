@@ -1,8 +1,20 @@
+---
+prd_reference: docs/product/02_PRD/511-link-repeated-findings-2026-12-28.md
+triad:
+  pm_signoff:
+    agent: product-manager
+    date: 2026-12-28
+    status: APPROVED_WITH_CONCERNS
+    notes: "Approved with concerns, all folded in: PM-1 to PM-10. The go stands (every link rescored, 0 mismatches). S-8 approved as ADR-050 D1's seventh surface. S-1 and S-4 accepted, S-3, S-9 and S-10 amended. Full review: .aod/results/pm-511-spec.md"
+  architect_signoff: null  # required sign-off for spec.md is the PM's
+  techlead_signoff: null
+---
+
 # Feature Specification: Link a NEW Finding That May Repeat a Carried One
 
 **Feature Branch**: `511-link-repeated-findings` (stacked on `502-baseline-match-by-code`)
 **Created**: 2026-12-28
-**Status**: Draft. The measurement passed on 2026-12-28 ([`spike.md`](test-results/spike.md))
+**Status**: Approved with concerns by the PM (2026-12-28), all folded in. The measurement passed on 2026-12-28 ([`spike.md`](test-results/spike.md))
 **Input**: [PRD-511](../../docs/product/02_PRD/511-link-repeated-findings-2026-12-28.md) v1.1 (approved; the maintainer confirmed M-1 to M-6 on 2026-12-28)
 
 ## Overview
@@ -11,7 +23,7 @@ After #502, tachi lists every finding that a run returns, also when it says agai
 
 This feature adds a pointer: "`S-21` may repeat `S-10`". An agent proposes the links after the report is written, code checks each one, and the report lists them beside the NEW count. **A link never removes a finding, and never changes a status, a rating or an alert.**
 
-Whether an agent could do this well enough was measured first, on 367 findings that readers had already judged. **It passed.** On the runs it wasn't tuned on, no link was wrong and 1 of 137 repeats was missed in the median run ([`spike.md`](test-results/spike.md)). About one link in four, on all three runs, points at a finding that overlaps only in part. So the report tells the reader to read both.
+Whether an agent could do this well enough was measured first, on 367 findings that readers had already judged. **It passed.** On the runs it wasn't tuned on, no link was judged wrong and 1 of 137 repeats was missed in the median run ([`spike.md`](test-results/spike.md)). About one link in four, on all three runs, points at a finding that overlaps only in part. So the report tells the reader to read both.
 
 ### Terms
 
@@ -41,7 +53,7 @@ When I read a baseline run, I want each likely repeat pointed at its carried fin
 **Acceptance Scenarios**:
 1. **Given** a NEW finding `S-21` that the agent links to the carried `S-10` in its group, **When** the run completes, **Then** Section 8 of `threats.md` lists that `S-21` may repeat `S-10`, and the threat report does too.
 2. **Given** a NEW finding with no likely repeat in its group, **When** the run completes, **Then** it has no link and counts among those with no link.
-3. **Given** a baseline run with NEW findings, **When** I open the Delta Summary, **Then** a line says how many have a link, how many have none and how many weren't checked, and these add up to the NEW count.
+3. **Given** a baseline run with NEW findings, on which links were proposed or none was needed, **When** I open the Delta Summary, **Then** a line says how many have a link, how many have none and how many weren't checked, and these add up to the NEW count.
 4. **Given** a run without a baseline, **When** it completes, **Then** there is no table, no split line and no `may-repeat` property, and no link agent ran.
 
 ### User Story 2: A link changes nothing else (Priority: P1)
@@ -68,7 +80,7 @@ When I upgrade, I want the measured misses and wrong links, and a report that sa
 **Acceptance Scenarios**:
 1. **Given** a report with links, **When** I read the table, **Then** the line above it says that a linked finding stays a finding of its own, that it may add an attack path, a weakness or a component, and that I should read both.
 2. **Given** a run in which some findings weren't checked, **When** I read the split line, **Then** it says how many.
-3. **Given** the release notes, **When** I read them, **Then** they give the measured missed repeats and wrong links, and what they were measured on.
+3. **Given** the release notes, **When** I read them, **Then** they give the measured missed repeats, wrong links and partial overlaps, and what they were measured on.
 
 ### User Story 4: A run never fails because of links (Priority: P2)
 
@@ -128,7 +140,7 @@ FR-1 to FR-13 carry the PRD's numbers and meaning. Each acceptance is testable w
 
   An invalid link MUST be dropped and counted by rule. It isn't sent back for repair. The link step, the threat-model check and the SARIF writer MUST apply the same rules from one place. The check only warns, and the SARIF writer ignores a failing link.
   - *Acceptance*: **Given** a reply that breaks one rule, **When** it is checked, **Then** that link is dropped under that rule and the others stay. One test for each rule.
-- **FR-4. The step never fails a run.** Its failure MUST NOT change a finding, stop the run or start the failure path. When it fails as a whole, the split line says "links were not proposed", and the run gets the warning `links:not-proposed`, so it can end as success with warnings. If even that line can't be written, `threats.md` stays exactly as it was. Dropped links are a note, `links:dropped`, which doesn't change the run's status.
+- **FR-4. The step never fails a run.** Its failure MUST NOT change a finding, stop the run or start the failure path. The one exception is an agent that never returns (S-10). When it fails as a whole, the split line says "links were not proposed", and the run gets the warning `links:not-proposed`, so it can end as success with warnings. If even that line can't be written, `threats.md` stays exactly as it was. Dropped links are a note, `links:dropped`, which doesn't change the run's status.
   - *Acceptance*: US-4 scenarios 1 to 3, one test for each kind of failure.
 
 ### Where they appear
@@ -136,7 +148,7 @@ FR-1 to FR-13 carry the PRD's numbers and meaning. Each acceptance is testable w
 - **FR-5. The table.** On a baseline run with at least one link, Section 8 of `threats.md` MUST have a `### Possible Repeats` block, after the lifecycle notes and before `### Baseline Reference`. Its columns are the NEW ID, the carried ID that it may repeat, the component and the category, in numeric ID order. Above it stands: "A link is a suggestion. The NEW finding stays a finding of its own, with its own alert. It may add an attack path, a weakness or a component, so read both." Component and category come from the report by code, never from the agent.
   - *Acceptance*: US-1 scenario 1, US-3 scenario 1.
 - **FR-6. The split line.** Under the lifecycle table, a line MUST split the NEW count: "Of the {n} NEW findings, {x} may repeat a carried finding, {y} have no link, and {z} weren't checked." The last clause appears only when {z} is above zero. `AGP-` findings, findings with no carried finding in their group and the sources of dropped links count in {y}. The table's own rows and counts don't change. S-1 and S-2 say what {z} counts and what the line says at its edges.
-  - *Acceptance*: US-1 scenario 3, US-3 scenario 2, US-4 scenarios 1 and 3. **Given** any baseline run, **When** the line is written, **Then** x + y + z = n.
+  - *Acceptance*: US-1 scenario 3, US-3 scenario 2, US-4 scenarios 1 and 3. **Given** any baseline run with a NEW finding on which the step didn't fail as a whole, **When** the line is written, **Then** x + y + z = n.
 - **FR-7. The threat report.** Its delta section MUST carry the same line and table, taken from the finished `threats.md`.
   - *Acceptance*: US-1 scenario 1.
 - **FR-8. The SARIF property.** In `threats.sarif`, each linked NEW result MUST gain the property `may-repeat`, which holds the carried ID as Section 7 writes it. Nothing else of any result changes. No other SARIF relation is used, because those claim that two results are the same.
@@ -146,12 +158,12 @@ FR-1 to FR-13 carry the PRD's numbers and meaning. Each acceptance is testable w
 
 ### What never changes
 
-- **FR-10. A link changes nothing else.** It MUST NOT change a finding's row, ID, status, likelihood, impact, risk level or score, an attack tree, a correlation group, a row or count of any other table, a fingerprint, an alert, the PDF or an infographic. When the step writes, it MUST move the file into place only if removing the block and the line gives back the exact bytes from before.
+- **FR-10. A link changes nothing else.** It MUST NOT change a finding's row, ID, status, likelihood, impact, risk level or score, an attack tree, a correlation group, a row or count of any other table, a fingerprint, an alert, the PDF or an infographic. When the step writes, it MUST move the file into place only if removing the block and the line gives back the exact bytes from before, and the block and the line equal their rendering from the checked links.
   - *Acceptance*: US-2 scenario 1. **Given** a written file that fails that comparison, **When** the step ends, **Then** `threats.md` is as it was, and FR-4 applies.
 
 ### Users and records
 
-- **FR-11. What users are told.** The release notes MUST publish the measured figures: how many findings were judged, how many repeats were missed and how many links were wrong. ADR-050's limitation "repeats aren't detected" becomes "repeats are linked, not removed". #502's definition of NEW stays.
+- **FR-11. What users are told.** The release notes MUST publish the measured figures: how many findings were judged, how many repeats were missed, how many links were wrong, and, beside that, the share of links that point at a partial overlap (23% to 25% on all three runs, 17% to 19% on the held-out ones). They MUST say that the figures come from one example architecture and were judged by AI readers, that a linked finding keeps its own alert, and that links are read in `threats.md` and the threat report. ADR-050's limitation "repeats aren't detected" becomes "repeats are linked, not removed". #502's definition of NEW stays.
   - *Acceptance*: US-3 scenario 3.
 - **FR-12. Additive only.** No field, column, section or property is removed or renamed. `threats.md` stays at schema 1.4. The new JSON files get schemas of their own. ADR-018 and ADR-050 are amended in place, with no new ADR.
   - *Acceptance*: **Given** the baselines that the test suite holds, **When** they are loaded, **Then** they load as before.
@@ -190,15 +202,15 @@ These settle points that the PRD leaves open. None reopens a decision.
 | ID | Point | Ruling |
 |---|---|---|
 | S-1 | A valid reply leaves out some NEW findings of its batch | They count as **not checked**, beside FR-6's failed batches and groups past the cap. To count them as "no link" would claim an answer that nobody gave. The batch isn't sent again: its other answers stand |
-| S-2 | What does the split line say at its edges? | With one NEW finding, the wording is singular. When no agent had to run, the line still appears, with every NEW finding under "no link". On a total failure it reads "Of the {n} NEW findings, none was compared with the carried findings: links were not proposed." With no NEW finding there is no line |
-| S-3 | When is it a total failure, and not a run with unchecked findings? | When at least one batch was needed and none gave a valid reply, or when a script of the step fails. Otherwise the split line's third clause is enough, and the warning isn't raised |
+| S-2 | What does the split line say at its edges? | With one NEW finding, the wording is singular. When no agent had to run, the line still appears, with every NEW finding under "no link". On a total failure it reads "Links were not proposed in this run, so any of the {n} NEW findings may repeat a carried one." With no NEW finding there is no line |
+| S-3 | When is it a total failure, and not a run with unchecked findings? | When at least one batch was needed and no NEW finding got an answer, or when a script of the step fails. Otherwise the split line's third clause is enough, and the warning isn't raised |
 | S-4 | Do unchecked findings raise a warning? | They are a note, `links:unchecked`, with the count. The reader sees the count in the split line. A warning would turn a finished run into success with warnings for a part of an optional step |
 | S-5 | Must a user do anything to get links, or can they turn them off? | Neither. There is no flag (OQ-3) |
 | S-6 | A carried finding that has no row in a category table | It can't be a target, because a group is made from the category tables. In the measurement this leaves out one carried finding of the shipped sample, `AGP-1`, which #502's readers weren't given either |
-| S-7 | Which text decides whether the shipped agent was measured? | The agent file, the prompt line, and sections 1 to 3 of [`contracts/links.md`](contracts/links.md), by hash. If any differs from the frozen one, the measurement is repeated (TW-RESCORE). While all three are unchanged, the shipped text's score is the frozen text's |
-| S-8 | ADR-050 D1 lists the parts of `threats.md` that code may write. The list is closed, and "a seventh needs a PM ruling" | **The PM is asked to rule** that the list gains the links block: the split line and the `### Possible Repeats` table. Code writes them from checked links, and they are no finding's row |
-| S-9 | An agent that can't be started, although the roster's rule is to end the run then | For the link agent, it is a total failure under FR-4, not a failed run. The rule gets this one exception |
-| S-10 | An agent that never returns | The step has no time limit of its own, like the scoring and controls stages today. The background watch that would give it one is refused under `claude -p` (#503). In the measurement a batch took under 25 seconds. The runbook's list of steps without a limit names this one, and #503 covers it |
+| S-7 | Which text decides whether the shipped agent was measured? | The agent file, the prompt line, and sections 1 to 3 of [`contracts/links.md`](contracts/links.md), by hash. If any differs from the frozen one, the measurement is repeated (TW-RESCORE). The frozen hash of the contract covers its first 2,587 bytes, sections 1 to 3. The check and any re-measurement hash that part, not the file. While all three are unchanged, the shipped text's score is the frozen text's |
+| S-8 | ADR-050 D1 lists the parts of `threats.md` that code may write. The list is closed, and "a seventh needs a PM ruling" | **Approved by the PM (2026-12-28) as the seventh surface**: the links block, which is the split line and the `### Possible Repeats` table. Code writes it from checked links and this run's own rows, and it is no finding's row. The wording for D1 is in the PM's review. An eighth needs a PM ruling |
+| S-9 | An agent that can't be started, although the roster's rule is to end the run then | For the link agent, it is a total failure under FR-4, not a failed run. No other agent stands in for it, and the command doesn't do its work. The rule gets this one exception |
+| S-10 | An agent that never returns | The step has no time limit of its own, like the scoring, controls, attack-tree and report stages today. An agent that never returns therefore holds the run until the user stops it. This is the one exception to FR-4. `threats.md` is complete by then, but the threat report and `threats.sarif` are not yet made. The runbook's list of stages without a limit names this one, with the sign of a hang and the remedy, and ADR-050's limitation on unbounded stages names it too. #468 bounds those stages and takes this one in. In the measurement a batch took under 25 seconds |
 
 ## Scope
 
@@ -206,13 +218,13 @@ These settle points that the PRD leaves open. None reopens a decision.
 
 **Out** (the PRD's NG-1 to NG-8): merging, folding, dismissing, suppressing or re-rating a linked finding; any change to #502; text similarity; links between NEW findings, or across components or category tables; cleaning up repeats already carried in past reports; links in the PDF, the infographics, `risk-scores` and compensating controls; correlation groups; a flag to skip the step.
 
-**What goes first if it runs long**: FR-8, then FR-7, then the threat-model check's second look at the links (FR-3). FR-1 to FR-6, FR-10, FR-13, the measurement, SC-4, SC-5 and L1 are never cut.
+**What goes first if it runs long**: FR-8, then FR-7, then the threat-model check's second look at the links (FR-3), but never its reporting of the link events. FR-1 to FR-6, FR-10, FR-13, the measurement, SC-4, SC-5 and L1 are never cut.
 
 ## Constraints
 
-- **The measurement gates the build.** It met SC-1 to SC-3 on 2026-12-28, so the tasks can be written. The agent's text is now frozen: any change to it is measured again, at most twice (TW-RESCORE).
+- **The measurement gates the build.** It met SC-1 to SC-3 on 2026-12-28, so the tasks can be written. The agent's text is now frozen: any change to it is measured again, at most twice (TW-RESCORE). A third time goes to the PM as a scope question.
 - **Release.** One PR, titled `fix(511):`, stacked on #502's branch and released with it in one patch (M-1).
-- **The hold.** The maintainer is asked at once if the measurement misses, if the projection passes 3.0 eng-days, or if #511 isn't ready on 2027-01-03. By default #502 then releases alone (M-5).
+- **The hold.** The maintainer is asked at once if the measurement misses, if the projection passes 3.0 eng-days, or if #511 isn't ready on 2027-01-03. By default #502 then releases alone (M-5). "Ready" is as PRD-511 M-5 defines it: the measurement and the shipped text's score meet SC-1 to SC-3, SC-4 to SC-6 pass, SC-7 has run and its links are read, CI is green on the stacked tip, and the release notes carry the figures.
 - **Merge order.** #511's PR is retargeted to `main` before #502 merges, and #502 merges without `--delete-branch`.
 - **CI.** At most three runs. Offline gates in scratch clones come first.
 - **Untrusted text.** Findings are derived from the adopter's architecture file, which may carry instructions. The most that such text can cause is a wrong link inside its own group.
@@ -233,4 +245,5 @@ These settle points that the PRD leaves open. None reopens a decision.
 | #364 | Blocks a minor release, which is why this is a `fix` |
 | #503 | Edits the orchestrator. It starts after both merges |
 | #396 | Takes `main` in afterwards, and keeps schema 1.5 |
+| #468 | Bounds the stages that the command dispatches. It takes this step in (S-10) |
 | #469 | The orchestrator's context limit. This step adds nothing to it |

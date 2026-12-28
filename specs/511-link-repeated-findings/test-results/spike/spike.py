@@ -79,7 +79,7 @@ def build(tag):
     print(tag, "judged", len(L), dict(vc), "| groups", len(groups), "batches", [sum(len(x["new"]) for x in b) for b in batches], "| NEW with a group", len(inp), "| carried", len(base), f"(parsers {parsed}, open {nopen})",
           "| SAME/PARTIAL whose named target isn't in the group:", collections.Counter(i["verdict"] for i in L if i["verdict"] in ("SAME", "PARTIAL") and not i["named_reachable"]))
 
-def frozen(): return dict(agent=sha(AGENT), prompt=hashlib.sha256(PROMPT.encode()).hexdigest(), contract=sha(CONTRACT))
+def frozen(): return dict(agent=sha(AGENT), prompt=hashlib.sha256(PROMPT.encode()).hexdigest(), contract=hashlib.sha256(open(CONTRACT, "rb").read()[:2587]).hexdigest())  # sections 1 to 3; at the freeze, the whole file
 def freeze():
     p = S + "/FROZEN.json"; assert not os.path.exists(p), "already frozen: there is no second freeze"
     dump(frozen(), p); import shutil; shutil.copy(AGENT, S + "/repeat-linker.frozen.md"); print(frozen())

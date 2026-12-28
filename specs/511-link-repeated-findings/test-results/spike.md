@@ -8,6 +8,8 @@
 | SC-2, repeats with no right link | 30% | 2 of 137 | 1 of 137 | 1 of 137 | **0.7%** (0.1 to 4.0) |
 | SC-3, non-repeats with a wrong link | 10% | 0 of 57 | 0 of 57 | 0 of 57 | **0%** (0 to 6.3) |
 
+**SC-3 rests on the blind reading.** Of the 57, 27 had been judged against one filed target only, not against their whole group. In the three runs, 18, 17 and 17 of these got a link to another carried finding. The blind reader called 14 of them the same threat in every run, and the others partial overlaps, so they count as right. About 40 of the 57 got no link at all: 0 of 40 is 0%, with an interval of 0 to 8.8. SC-3 would be missed if six of those verdicts were wrong. SC-1 would still be at its limit, 10.0% in the median run, if all of them were.
+
 On all three runs together (367 findings): 0 of 253, 251 and 248 links wrong; 2, 1 and 1 of 179 repeats missed; 0 of 83 non-repeats wrongly linked. No finding was left unchecked, and no link broke a rule.
 
 ## With PARTIAL counted the other way
@@ -31,7 +33,7 @@ So about one link in four on all three runs points at a finding that overlaps on
 | Cost and time | $3.57 for the 9 sessions. 6 to 22 seconds for a run's 3 or 4 agents side by side. The largest single response was 3,711 tokens |
 | Spread | 18 of 367 findings had a different link, or none, in one of the runs (B1 9, B2 7, C 2) |
 | Blind reading | 20 links (B1 3, B2 1, C 16) pointed at a target that no reader had judged for that finding. The reader found 15 the same threat, 5 partial overlaps and 0 different. Prompt `4ac4048a…7cce`, `claude-opus-5-6` as in #502 |
-| Second reader (OQ-5) | The first run had 3 disagreements with the labels on B1 and C, all of them repeats with no right link. The second reader called 1 the same threat and 2 partial overlaps, so two of the three may be the label's fault. Prompt `41ccc0e2…11ea` |
+| Second reader (OQ-5) | Before the blind reading, the first run had 3 disagreements with the labels on B1 and C, all of them repeats without a link to the named target. The second reader called 1 the same threat and 2 partial overlaps. The first is no miss: its link went to another target, which the blind reader called the same threat. The two that are misses are the two partial overlaps, so both may be the label's fault. Prompt `41ccc0e2…11ea`, verdicts in [`second-reader.json`](spike/second-reader.json) |
 | Judged files | Hashes unchanged after the runs |
 
 [`spike/results.json`](spike/results.json) holds every finding's label and its link in each run, by ID and with no finding text. `python3 spike/recount.py` prints every figure from it.

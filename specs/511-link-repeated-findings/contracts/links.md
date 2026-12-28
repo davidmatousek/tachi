@@ -89,7 +89,7 @@ All three are subcommands of `scripts/tachi-stage.py` and take `--out '{output_d
 | `link-check` | Validates each return. When a batch has no valid return and no retry file, it writes nothing and lists the batch. With `--final`, such a batch counts as not checked. Then it writes `checked.json` | `retry` (as `dispatches`), `links`, `dropped` (a count for each rule), `not_checked` | 0, or 3 when `retry` isn't empty |
 | `link-apply` | Writes the links into `threats.md` (section 7). With `--none`, it writes the line for a total failure instead | `state` (`written`, `unchanged`, `none`), `links`, `new` | 0 |
 
-Each exits 1 or 2 on a missing or refused input, as the other subcommands do. `link-check` treats a run in which every batch is without a valid return as a total failure (spec S-3): exit 1, and no `checked.json`.
+Each exits 1 or 2 on a missing or refused input, as the other subcommands do. When there was at least one batch and, at the end, no NEW finding has an answer, `link-check` reports a total failure (spec S-3): exit 1, and no `checked.json`. With no batch at all it writes a `checked.json` with no links, and exits 0.
 
 **The command's step** (Step 2.7a of `/tachi.threat-model`, in the main session):
 
@@ -97,7 +97,7 @@ Each exits 1 or 2 on a missing or refused input, as the other subcommands do. `l
 2. Dispatch each entry of `dispatches` in one message: `subagent_type` is its `agent_type`, `description` its `batch`, and the prompt its `prompt`, character for character. As each returns, write its return file, once.
 3. `link-check`. On exit 3, dispatch the batches in `retry` once more, write each to `returns/<batch>.retry.json`, and run `link-check --final`.
 4. `link-check --final` if it hasn't run, then `link-apply`.
-5. **On any other exit of any of these, or when the agent can't be started:** print the error, run `link-apply --none`, and go on to Step 2.8, whatever that exits. This step never goes to Step F.
+5. **On any other exit of any of these, or when the agent can't be started:** start no other agent in its place and don't do its work. Print the error, run `link-apply --none`, and go on to Step 2.8, whatever that exits. This step never goes to Step F.
 
 ## 6. The rules
 
@@ -123,9 +123,9 @@ A return is invalid as a whole when it doesn't load, has another schema, batch o
 |---|---|
 | Compared, or nothing to compare | `Of the {n} NEW findings, {x} may repeat a carried finding and {y} have no link.` |
 | Some not checked | `Of the {n} NEW findings, {x} may repeat a carried finding, {y} have no link, and {z} weren't checked.` |
-| Total failure | `Of the {n} NEW findings, none was compared with the carried findings: links were not proposed.` |
+| Total failure | `Links were not proposed in this run, so any of the {n} NEW findings may repeat a carried one.` |
 
-With one NEW finding: `The one NEW finding may repeat a carried finding.`, `… has no link.`, `… wasn't checked.` or `… wasn't compared with the carried findings: links were not proposed.`
+With one NEW finding: `The one NEW finding may repeat a carried finding.`, `… has no link.`, `… wasn't checked.`, or `Links were not proposed in this run, so the one NEW finding may repeat a carried one.`
 
 **The table** is a block between the joiner's notes and `### Baseline Reference`, only when there is a link:
 
@@ -165,6 +165,6 @@ The two warnings go before F-488's four in their closed list, because a test pin
 
 ## 10. Texts that change with this contract
 
-- **ADR-050**, amended in place: D1 (the seventh surface), D3 (the layout), D4 (the step table, row 2's exceptions and the declared paths), D6 (the pass and its bounds), D7/D8 (the property), D12 (the events), D15 (the schemas), and the Known limitations (repeats are linked, not removed; the step has no time limit). **ADR-018** gets a note.
+- **ADR-050**, amended in place: D1 (the seventh surface, in the PM's wording, with surface 5's exception and every other "six surfaces" in the same commit), D3 (the layout), D4 (the step table, row 2's exceptions and the declared paths), D6 (the pass and its bounds), D7/D8 (the property), D12 (the events), D15 (the schemas), and the Known limitations (repeats are linked, not removed; the step has no time limit, in the entry on unbounded stages). **ADR-018** gets a note.
 - **Earlier contracts** that tests read: `specs/374-*/contracts/part-files.md` (the run grammar, the hand-off's codes) and `specs/488-*/contracts/pr2-detection.md` (the closed values), each with a dated note.
-- **The roster** (`agent-roster-shared.md`): 22 agents, the new helper's row, and rule 3's one exception (spec S-9).
+- **The roster** (`agent-roster-shared.md`): 22 agents, the new helper's row, and rule 3's one exception, with no stand-in for the agent (spec S-9).
