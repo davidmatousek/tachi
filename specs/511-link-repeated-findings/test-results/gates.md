@@ -14,3 +14,29 @@ Runner: Feature 502's `gate.py`, re-homed to this feature's run directory (T001)
 Coverage gate (`coverage-f374.ini`): 98.39% in total, rc 0. Per script: `tachi-stage.py` 99.68%, `tachi_parts.py` 99.52%, `check-threat-model.py` 96.38%, `generate-threats-sarif.py` 98.16%, `join-threats-md.py` 99.01%, `assemble-report.py` 99.61%.
 
 The one error is an image test of `test_extract_report_data.py` (`test_existing_image_flags_unchanged`, funnel), which timed out under load, as in Feature 502's gates. The module alone: 56 passed, 0 failed.
+
+## Integrated tree (T023): `fa667114`, 2026-12-28
+
+Every file that a lane owns equals that lane's version. The tree was committed before the gates ran. The module lists were derived again from the branch's workflow: both new modules are in the `f374-offline` and 3.9 lists, and nothing else changed.
+
+Eighteen touched modules (`links_change_nothing`, `repeat_links`, `report_assembly`, `threats_sarif`, `sarif_identity`, `threat_model_checks`, `fixture_374`, `runtime_floor_374`, `contract_text_374`, `contract_text_488`, `reference_paths`, `tachi_parts`, `tachi_stage`, `threats_md_join`, `reassessment_pass`, `write_confinement`, `install_manifest_completeness`, `agent_privilege_guard`): 9963 passed, 0 failed, 1 skipped, 9964 collected, in 63 s.
+
+| List | Passed | Failed | Skipped | Errors | Collected | Wall time |
+|---|---|---|---|---|---|---|
+| `f374-offline` (3.11, with coverage) | 13491 | 1 | 1 | 0 | 13493 | 396 s |
+| 3.9 floor | 13462 | 0 | 1 | 0 | 13463 | 394 s |
+| `tachi-pytest.yml` gated (23) | 878 | 0 | 1 | 0 | 879 | 1171 s |
+| Other workflows (14) | 476 | 0 | 2 | 0 | 478 | 381 s |
+
+Coverage gate: 98.45% in total, rc 0. `tachi-stage.py` 99.71%, `tachi_parts.py` 99.55%, `check-threat-model.py` 96.53%, `generate-threats-sarif.py` 98.24%, `join-threats-md.py` 99.01%.
+
+The one failure is a clock limit: `test_tachi_parsers.py::test_a_hostile_file_at_the_cap_is_read_in_one_linear_pass` took 5.96 s against its 5 s, while the reviews and lanes shared the machine. This feature doesn't touch the parser or its test. Alone it takes 0.8 to 2.9 s, and the whole module passes: 1220 passed, 0 failed.
+
+**US1's independent test, once with the real scripts** (Python 3.9.6, each a process of its own): `link-plan`, an invalid reply, `link-check` (exit 3), the retry, `link-check --final`, `link-apply`, a second `link-apply` (`unchanged`), the threat-model check (no link event) and the SARIF, on the fixture runs `forms` and `report`. 9 NEW findings, 5 linked and 4 without a link; removing the links gives the original bytes; `may-repeat` stands on exactly the five. The threat report's part is in `test_report_assembly.py`.
+
+## Projection (TW-PROJ)
+
+| End of | Date | Spent plus remaining |
+|---|---|---|
+| W0 | 2026-12-28 | 0.70 eng-days |
+| W1 | 2026-12-28 | 0.63: 60 minutes of plan stage and about 35 of build are spent, and the plan's 175 for W2 to W5 remain. Below 3.0, so the hold's rule doesn't fire |
