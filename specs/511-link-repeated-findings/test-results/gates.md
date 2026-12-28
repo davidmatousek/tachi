@@ -51,6 +51,20 @@ The two errors are image tests of `test_extract_report_data.py` that timed out u
 
 **T024:** pushed once as `c8746fac` (CI run 1 of 3). The live runs L1 and L3 install `64a92821`. What was pushed after it is records only.
 
+**CI run 1** on `c8746fac`: install fidelity (the `f374-offline` and 3.9 jobs), maestro coverage, mmdc preflight and permissions-verify passed, and so did `tachi pytest` on Ubuntu. Its macOS job: see the end of this file. gitleaks runs only on a PR into `main`, so it comes with T037; it passed locally on every commit.
+
+## The fix wave (T035): `4c20a012`, 2026-12-28
+
+One change, after live run L2: Step 3 of the command prints the split line and makes no verdict of a link. One pin, seen to fail first. The code reviewer read the diff: APPROVED, and the pin failed on each of 6 edits that they tried.
+
+| Run | Passed | Failed | Skipped | Collected | Wall time |
+|---|---|---|---|---|---|
+| The modules that read the command file, and three more (3.11) | 1168 | 0 | 1 | 1169 | 23 s |
+| `f374-offline` (3.11, with coverage) | 13523 | 0 | 1 | 13524 | 187 s |
+| 3.9 floor | 13493 | 0 | 1 | 13494 | 187 s |
+
+Coverage gate: 98.46% in total, rc 0. The other two lists don't read what changed, apart from `test_install_manifest_completeness.py` and `test_write_confinement.py`, which are in the first row.
+
 ## Projection (TW-PROJ)
 
 | End of | Date | Spent plus remaining |
@@ -58,3 +72,4 @@ The two errors are image tests of `test_extract_report_data.py` that timed out u
 | W0 | 2026-12-28 | 0.70 eng-days |
 | W1 | 2026-12-28 | 0.63: 60 minutes of plan stage and about 35 of build are spent, and the plan's 175 for W2 to W5 remain. Below 3.0, so the hold's rule doesn't fire |
 | W2 | 2026-12-28 | 0.61: 60 minutes of plan stage and 60 of build are spent, and the plan's 140 for W3 to W5 remain |
+| W3 | 2026-12-28 | 0.58: 60 minutes of plan stage and 96 of build are spent, and 90 for W4 and W5 remain |

@@ -54,3 +54,30 @@ All 14 dispatch records are complete. The map was accepted in one `plan --stage 
 | dsp-013 | output-integrity | 0 | 0 | 0 |
 | dsp-014 | misinformation | 6 | 6 | 6 |
 | **Total** | | **129** | **129** | **129** |
+
+## The second attempt, for the closing message (T035, 2026-12-28)
+
+**It passes, and the closing message makes no verdict of a link.** The first attempt's message said that the NEW findings "are mostly not new threats", and sent the user to the 16 without a link first. T035 gave Step 3 fixed words for links. This run is `4c20a012` with the same input, baseline and flag, 19:24 to 19:38 UTC, $7.66, in one session with no permission denial.
+
+What the message says about links, in full, below the `Delta Summary` counts:
+
+> Of the 135 NEW findings, 118 may repeat a carried finding and 17 have no link.
+>
+> Section 8 of threats.md lists the links. A link is a suggestion, so read both findings.
+
+and under `Notes`, the check's own line:
+
+> 1 answer about links broke a rule and was left out: other-group 1. The findings themselves aren't affected.
+
+The next steps are those of the command, in its order. The first line stands in `threats.md` word for word.
+
+| Condition | Result |
+|---|---|
+| The linked baseline loads, no link carried | All 208 open findings carried, `UNCHANGED` |
+| The split line adds up | 118 + 17 = 135, none unchecked |
+| Every table row is a valid link; `may-repeat` on exactly those | 118 of 118 |
+| A dropped answer | **1, `other-group`: the first that a live run has shown.** An agent named a carried finding of another group for `R-22`. Code left it out, `R-22` counts as having no link, the other links stand, and the note says so. The run stays `success` |
+| Return files | 4 of 4 equal their agent's reply. No retry |
+| Finding text in either context for linking | None |
+| Cost of the step | 48 seconds, 17,787 tokens added to the main session's context |
+| As Feature 502's R2 | 14 records complete and in agreement, 0 maps refused, 135 of 135 returned findings with a row of their own, no `id:reissued` |
