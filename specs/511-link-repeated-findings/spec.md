@@ -2,7 +2,7 @@
 
 **Feature Branch**: `511-link-repeated-findings` (stacked on `502-baseline-match-by-code`)
 **Created**: 2026-12-28
-**Status**: Draft
+**Status**: Draft. The measurement passed on 2026-12-28 ([`spike.md`](test-results/spike.md))
 **Input**: [PRD-511](../../docs/product/02_PRD/511-link-repeated-findings-2026-12-28.md) v1.1 (approved; the maintainer confirmed M-1 to M-6 on 2026-12-28)
 
 ## Overview
@@ -11,7 +11,7 @@ After #502, tachi lists every finding that a run returns, also when it says agai
 
 This feature adds a pointer: "`S-21` may repeat `S-10`". An agent proposes the links after the report is written, code checks each one, and the report lists them beside the NEW count. **A link never removes a finding, and never changes a status, a rating or an alert.**
 
-Whether an agent can do this well enough isn't known yet. So a measurement comes first, on findings that readers have already judged. If it misses its targets, this feature isn't built as planned and the maintainer decides what happens to #502 (M-5).
+Whether an agent could do this well enough was measured first, on 367 findings that readers had already judged. **It passed.** On the runs it wasn't tuned on, no link was wrong and 1 of 137 repeats was missed in the median run ([`spike.md`](test-results/spike.md)). About one link in four, on all three runs, points at a finding that overlaps only in part. So the report tells the reader to read both.
 
 ### Terms
 
@@ -195,7 +195,10 @@ These settle points that the PRD leaves open. None reopens a decision.
 | S-4 | Do unchecked findings raise a warning? | They are a note, `links:unchecked`, with the count. The reader sees the count in the split line. A warning would turn a finished run into success with warnings for a part of an optional step |
 | S-5 | Must a user do anything to get links, or can they turn them off? | Neither. There is no flag (OQ-3) |
 | S-6 | A carried finding that has no row in a category table | It can't be a target, because a group is made from the category tables. In the measurement this leaves out one carried finding of the shipped sample, `AGP-1`, which #502's readers weren't given either |
-| S-7 | Which text decides whether the shipped agent was measured? | The agent file, the prompt line, and sections 1 to 3 of [`contracts/links.md`](contracts/links.md), by hash. If any differs from the frozen one, the measurement is repeated (TW-RESCORE) |
+| S-7 | Which text decides whether the shipped agent was measured? | The agent file, the prompt line, and sections 1 to 3 of [`contracts/links.md`](contracts/links.md), by hash. If any differs from the frozen one, the measurement is repeated (TW-RESCORE). While all three are unchanged, the shipped text's score is the frozen text's |
+| S-8 | ADR-050 D1 lists the parts of `threats.md` that code may write. The list is closed, and "a seventh needs a PM ruling" | **The PM is asked to rule** that the list gains the links block: the split line and the `### Possible Repeats` table. Code writes them from checked links, and they are no finding's row |
+| S-9 | An agent that can't be started, although the roster's rule is to end the run then | For the link agent, it is a total failure under FR-4, not a failed run. The rule gets this one exception |
+| S-10 | An agent that never returns | The step has no time limit of its own, like the scoring and controls stages today. The background watch that would give it one is refused under `claude -p` (#503). In the measurement a batch took under 25 seconds. The runbook's list of steps without a limit names this one, and #503 covers it |
 
 ## Scope
 
@@ -207,7 +210,7 @@ These settle points that the PRD leaves open. None reopens a decision.
 
 ## Constraints
 
-- **The measurement gates the build.** Tasks are written only after it meets SC-1 to SC-3. A miss goes to the maintainer (M-5).
+- **The measurement gates the build.** It met SC-1 to SC-3 on 2026-12-28, so the tasks can be written. The agent's text is now frozen: any change to it is measured again, at most twice (TW-RESCORE).
 - **Release.** One PR, titled `fix(511):`, stacked on #502's branch and released with it in one patch (M-1).
 - **The hold.** The maintainer is asked at once if the measurement misses, if the projection passes 3.0 eng-days, or if #511 isn't ready on 2027-01-03. By default #502 then releases alone (M-5).
 - **Merge order.** #511's PR is retargeted to `main` before #502 merges, and #502 merges without `--delete-branch`.
