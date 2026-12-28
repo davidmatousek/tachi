@@ -537,3 +537,258 @@ def test_link_plan_writes_nothing_when_an_input_would_break_its_contract(stage, 
     run = LinkRun(stage, tmp_path, report_text(findings))
     result = run.call("link-plan")
     assert result.code == 2 and result.out == "" and not run.links.exists(), result.describe()
+
+
+# =============================================================================
+# link-check (links §3, §5 and §6)
+# =============================================================================
+
+# One batch: S-2 and S-3 beside the carried S-1, and T-2 beside the carried T-1.
+ONE_BATCH = [("S-1", "G", "UNCHANGED", "SECRETTHREAT one"), ("S-2", "G", "NEW", "SECRETTHREAT two"), ("S-3", "G", "NEW", "SECRETTHREAT three"),
+             ("T-1", "G", "UPDATED", "SECRETTHREAT four"), ("T-2", "G", "NEW", "SECRETTHREAT five")]
+# Two batches: 41 NEW spoofing findings are one of their own, and T-2 is the second.
+TWO_BATCHES = ([("S-1", "G", "UNCHANGED", "x")] + [("S-%d" % number, "G", "NEW", "x") for number in range(2, 43)]
+               + [("T-1", "G", "UNCHANGED", "x"), ("T-2", "G", "NEW", "x")])
+SPOOFING_NEW = ["S-%d" % number for number in range(2, 43)]
+
+
+def planned(stage, root, findings=ONE_BATCH):
+    run = LinkRun(stage, root, report_text(findings))
+    run.ok("link-plan")
+    return run
+
+
+def test_link_check_writes_each_link_each_dropped_entry_and_each_finding_left_out(stage, tmp_path):
+    run = planned(stage, tmp_path)
+    run.reply("links-001", [("T-2", "T-1"), ("S-2", "S-1"), ("S-2", None), ("S-3", "SECRETREPLY")])
+    result = run.call("link-check")
+    assert result.code == 0, result.describe()
+    assert json.loads(result.out) == {"retry": [], "links": 2, "dropped": {"bad-id": 1, "second-link": 1}, "not_checked": 0}
+    assert run.document("checked.json") == {
+        "schema": "tachi.links-checked/1", "threats_sha256": tp.sha256_hex(run.report.read_bytes()), "new": 3,
+        "links": [{"new": "S-2", "may_repeat": "S-1"}, {"new": "T-2", "may_repeat": "T-1"}],
+        "dropped": [{"batch": "links-001", "rule": "second-link", "new": "S-2"}, {"batch": "links-001", "rule": "bad-id", "new": "S-3"}],
+        "unchecked": []}
+    assert "SECRET" not in result.out + result.err
+
+
+def test_a_finding_that_the_reply_leaves_out_is_not_checked(stage, tmp_path):
+    run = planned(stage, tmp_path)
+    run.reply("links-001", [("S-3", None)])
+    assert run.ok("link-check") == {"retry": [], "links": 0, "dropped": {}, "not_checked": 2}
+    assert run.document("checked.json")["unchecked"] == ["S-2", "T-2"]
+
+
+def test_an_entry_for_another_batchs_finding_is_dropped_and_answers_nothing(stage, tmp_path):
+    run = planned(stage, tmp_path, TWO_BATCHES)
+    run.reply("links-001", [("S-2", "S-1"), ("T-2", "T-1")])
+    run.reply("links-002", [("T-2", None)])
+    assert run.ok("link-check") == {"retry": [], "links": 1, "dropped": {"source": 1}, "not_checked": 40}
+    checked = run.document("checked.json")
+    assert checked["links"] == [{"new": "S-2", "may_repeat": "S-1"}] and checked["unchecked"] == SPOOFING_NEW[1:]
+    assert checked["dropped"] == [{"batch": "links-001", "rule": "source", "new": "T-2"}]
+
+
+BAD_RETURNS = {
+    "no file": None,
+    "not JSON": {"raw": "I could not read it SECRETREPLY"},
+    "another batch": {"batch": "links-002"},
+    "an extra key": {"note": "SECRETREPLY"},
+    "an answer with an extra key": {"findings": [{"new": "S-2", "may_repeat": None, "why": "x"}]},
+    "another schema": {"schema": "tachi.links-return/2"},
+}
+
+
+@pytest.mark.parametrize("bad", sorted(BAD_RETURNS))
+def test_a_batch_without_a_valid_return_is_retried_once_and_then_not_checked(stage, tmp_path, bad):
+    run = planned(stage, tmp_path, TWO_BATCHES)
+    if BAD_RETURNS[bad] is not None:
+        run.reply("links-001", [(fid, None) for fid in SPOOFING_NEW], **BAD_RETURNS[bad])
+    run.reply("links-002", [("T-2", "T-1")])
+    result = run.call("link-check")
+    assert result.code == 3 and "SECRETREPLY" not in result.out + result.err, result.describe()
+    assert json.loads(result.out) == {"retry": [{"batch": "links-001", "agent_type": "tachi-repeat-linker",
+                                                 "prompt": tp.links_prompt(str(run.links / "inputs" / "links-001.json"))}],
+                                      "links": 1, "dropped": {}, "not_checked": 41}
+    assert not (run.links / "checked.json").exists()
+    assert run.ok("link-check", "--final") == {"retry": [], "links": 1, "dropped": {}, "not_checked": 41}
+    assert run.document("checked.json")["unchecked"] == SPOOFING_NEW
+
+
+@pytest.mark.parametrize("retried", ["valid", "invalid"])
+def test_the_retrys_file_stands_in_for_the_first_one_and_there_is_no_third_dispatch(stage, tmp_path, retried):
+    run = planned(stage, tmp_path, TWO_BATCHES)
+    run.reply("links-002", [("T-2", "T-1")])
+    if retried == "valid":
+        run.reply("links-001", [(fid, "S-1") for fid in SPOOFING_NEW], retry=True)
+    else:
+        run.reply("links-001", [], retry=True, raw="SECRETREPLY")
+    printed = run.ok("link-check")
+    assert printed == {"retry": [], "links": 42 if retried == "valid" else 1, "dropped": {}, "not_checked": 0 if retried == "valid" else 41}
+
+
+@pytest.mark.parametrize("flags", [(), ("--final",)], ids=["first", "final"])
+def test_a_run_in_which_no_new_finding_gets_an_answer_is_a_total_failure(stage, tmp_path, flags):
+    run = planned(stage, tmp_path)
+    run.reply("links-001", [("S-1", None), ("SECRETREPLY", None)])
+    result = run.call("link-check", *flags)
+    assert result.code == 1 and result.out == "" and result.err.startswith("TACHI THREAT-MODEL FAILED: "), result.describe()
+    assert "SECRET" not in result.err and not (run.links / "checked.json").exists()
+
+
+def test_no_return_at_all_is_a_total_failure_only_once_the_retry_is_over(stage, tmp_path):
+    run = planned(stage, tmp_path)
+    assert run.ok("link-check", code=3)["not_checked"] == 3
+    result = run.call("link-check", "--final")
+    assert result.code == 1 and not (run.links / "checked.json").exists(), result.describe()
+
+
+def test_with_no_batch_link_check_writes_an_empty_checked_document(stage, tmp_path):
+    run = planned(stage, tmp_path, [("S-1", "G", "NEW", "x"), ("S-2", "Other", "UNCHANGED", "x")])
+    assert run.ok("link-check", "--final") == {"retry": [], "links": 0, "dropped": {}, "not_checked": 0}
+    checked = run.document("checked.json")
+    assert (checked["new"], checked["links"], checked["dropped"], checked["unchecked"]) == (1, [], [], [])
+
+
+def test_link_check_needs_the_plan_and_the_report_that_it_was_made_from(stage, tmp_path):
+    run = LinkRun(stage, tmp_path, report_text(ONE_BATCH))
+    assert run.call("link-check").code == 1
+    run.ok("link-plan")
+    run.reply("links-001", [("S-2", "S-1")])
+    run.report.write_bytes(run.report.read_bytes().replace(b"Fix it", b"Fix that", 1))
+    result = run.call("link-check")
+    assert result.code == 2 and not (run.links / "checked.json").exists(), result.describe()
+    (run.links / "plan.json").write_text("{}", encoding="utf-8")
+    assert run.call("link-check").code == 2
+
+
+# =============================================================================
+# link-apply (links §5 and §7)
+# =============================================================================
+
+ANSWERS = [("S-2", "S-1"), ("S-3", None), ("T-2", "T-1")]
+LINKED_LINE = "Of the 3 NEW findings, 2 may repeat a carried finding and 1 has no link."
+LINKED_ROWS = [{"new": "S-2", "may_repeat": "S-1"}, {"new": "T-2", "may_repeat": "T-1"}]
+FAILED_LINE = "Links were not proposed in this run, so any of the 3 NEW findings may repeat a carried one."
+
+
+def checked_run(stage, root, findings=ONE_BATCH, answers=ANSWERS):
+    run = planned(stage, root, findings)
+    run.reply("links-001", answers)
+    run.ok("link-check")
+    return run
+
+
+def test_link_apply_writes_the_line_and_the_table_in_their_places_and_a_second_run_changes_no_byte(stage, tmp_path):
+    run = checked_run(stage, tmp_path)
+    before = run.report.read_bytes()
+    assert run.ok("link-apply") == {"state": "written", "links": 2, "new": 3}
+    after = run.report.read_bytes()
+    text = after.decode("utf-8")
+    line, block, rows = tp.links_block(text)
+    assert (line, rows) == (LINKED_LINE, LINKED_ROWS) and tp.without_links(text).encode("utf-8") == before
+    assert "| **Total** | **5** | Sum |\n\n%s\n\n" % LINKED_LINE in text and "%s\n\n### Baseline Reference" % block in text
+    assert "| S-2 | S-1 | G | Spoofing |\n| T-2 | T-1 | G | Tampering |" in block
+    assert run.ok("link-apply") == {"state": "unchanged", "links": 2, "new": 3} and run.report.read_bytes() == after
+
+
+def test_an_older_spelling_of_an_id_is_shown_and_read_back(stage, tmp_path):
+    findings = [("AGP-01", "Agent", "UNCHANGED", "x"), ("AG-2", "Agent", "NEW", "x")]
+    run = checked_run(stage, tmp_path, findings, [("AG-2", "AGP-1")])
+    run.ok("link-apply")
+    text = run.report.read_text(encoding="utf-8")
+    assert "| AG-2 | AGP-01 | Agent | Agentic |" in text and tp.links_block(text)[2] == [{"new": "AG-2", "may_repeat": "AGP-1"}]
+    assert "The one NEW finding may repeat a carried finding." in text
+
+
+def outside_the_links(monkeypatch, run):
+    real = tp.with_links
+    monkeypatch.setattr(tp, "with_links", lambda *args: real(*args).replace("Fix it", "Fix that", 1))
+
+
+def changed_since_the_check(monkeypatch, run):
+    run.report.write_bytes(run.report.read_bytes().replace(b"Fix it", b"Fix that", 1))
+
+
+def a_row_left_out(monkeypatch, run):
+    real = tp.with_links
+    monkeypatch.setattr(tp, "with_links", lambda *args: real(*args).replace("| T-2 | T-1 | G | Tampering |\n", ""))
+
+
+def another_line(monkeypatch, run):
+    real = tp.with_links
+    monkeypatch.setattr(tp, "with_links", lambda *args: real(*args).replace("2 may repeat", "1 may repeat"))
+
+
+def another_write(monkeypatch, run):
+    real, calls = tp.atomic_write, []
+
+    def write(path, data, *args, **kwargs):
+        calls.append(path)
+        real(path, data[:-20] if len(calls) == 1 else data, *args, **kwargs)
+    monkeypatch.setattr(tp, "atomic_write", write)
+
+
+def a_write_that_fails(monkeypatch, run):
+    def write(path, data, *args, **kwargs):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(tp, "atomic_write", write)
+
+
+@pytest.mark.parametrize("plant, words", [
+    (outside_the_links, "outside the links"), (changed_since_the_check, "changed since link-check"), (a_row_left_out, "read back"),
+    (another_line, "read back"), (another_write, "was put back"), (a_write_that_fails, "could not be written"),
+], ids=["a byte outside the links", "another report", "a row left out", "another line", "a file that reads back otherwise", "no write"])
+def test_on_any_difference_the_report_is_as_it_was_and_link_apply_exits_1(stage, tmp_path, monkeypatch, plant, words):
+    run = checked_run(stage, tmp_path)
+    plant(monkeypatch, run)
+    before = run.report.read_bytes()
+    result = run.call("link-apply")
+    assert result.code == 1 and words in result.err and result.out == "", result.describe()
+    assert run.report.read_bytes() == before and sorted(path.name for path in run.out.iterdir()) == [".tachi-build", "threats.md"]
+
+
+def test_link_apply_needs_the_checked_links(stage, tmp_path):
+    run = planned(stage, tmp_path)
+    before = run.report.read_bytes()
+    assert run.call("link-apply").code == 1 and run.report.read_bytes() == before
+    (run.links / "checked.json").write_text("{}", encoding="utf-8")
+    assert run.call("link-apply").code == 2 and run.report.read_bytes() == before
+
+
+@pytest.mark.parametrize("flags", [(), ("--none",)], ids=["links", "none"])
+def test_a_report_with_no_place_for_the_links_is_refused_untouched(stage, tmp_path, flags):
+    run = checked_run(stage, tmp_path)
+    text = run.report.read_text(encoding="utf-8").replace("| **Total** |", "| Total |")
+    run.report.write_text(text, encoding="utf-8")
+    result = run.call("link-apply", *flags)
+    assert result.code == 2 and run.report.read_text(encoding="utf-8") == text, result.describe()
+
+
+def test_none_needs_nothing_under_links_and_writes_the_line_of_a_total_failure(stage, tmp_path):
+    run = LinkRun(stage, tmp_path, report_text(ONE_BATCH))
+    before = run.report.read_bytes()
+    assert run.ok("link-apply", "--none") == {"state": "written", "links": 0, "new": 3}
+    text = run.report.read_text(encoding="utf-8")
+    assert tp.links_block(text) == (FAILED_LINE, None, []) and tp.without_links(text).encode("utf-8") == before
+    assert not run.links.exists()
+    assert run.ok("link-apply", "--none")["state"] == "unchanged"
+
+
+def test_none_removes_the_links_that_are_there(stage, tmp_path):
+    run = checked_run(stage, tmp_path)
+    before = run.report.read_bytes()
+    run.ok("link-apply")
+    assert run.ok("link-apply", "--none") == {"state": "written", "links": 0, "new": 3}
+    text = run.report.read_text(encoding="utf-8")
+    assert tp.links_block(text) == (FAILED_LINE, None, []) and "Possible Repeats" not in text
+    assert tp.without_links(text).encode("utf-8") == before
+
+
+@pytest.mark.parametrize("flags", [(), ("--none",)], ids=["links", "none"])
+@pytest.mark.parametrize("findings, baseline, new", [([("S-1", "G", "NEW", "x")], False, 1), ([("S-1", "G", "UNCHANGED", "x")], True, 0)],
+                         ids=["no baseline", "no NEW finding"])
+def test_link_apply_changes_nothing_without_a_baseline_or_a_new_finding(stage, tmp_path, flags, findings, baseline, new):
+    run = LinkRun(stage, tmp_path, report_text(findings, baseline))
+    before = run.report.read_bytes()
+    assert run.ok("link-apply", *flags) == {"state": "none", "links": 0, "new": new} and run.report.read_bytes() == before

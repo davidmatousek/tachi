@@ -49,6 +49,7 @@ from pathlib import Path
 import pytest
 
 from ..conftest import _load_hyphenated_script, load_references
+from .test_repeat_links import PLAN as LINK_PLAN, report_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -2637,10 +2638,11 @@ def test_version_prints_the_script_and_interpreter_versions(stage, cli, tachi_ve
 
 
 def test_help_exits_0_and_names_every_command(stage, cli):
-    for argv in (["--help"], ["plan", "--help"], ["reconcile", "--help"], ["fail", "--help"], ["architecture-source", "--help"]):
+    for argv in (["--help"], ["plan", "--help"], ["reconcile", "--help"], ["fail", "--help"], ["architecture-source", "--help"],
+                 ["link-plan", "--help"], ["link-check", "--help"], ["link-apply", "--help"]):
         res = cli(*argv)
         assert res.code == 0, (argv, res.describe())
-    assert all(word in cli("--help").out for word in ("plan", "reconcile", "fail", "architecture-source"))
+    assert all(word in cli("--help").out for word in ("plan", "reconcile", "fail", "architecture-source", "link-plan", "link-check", "link-apply"))
 
 
 def test_no_command_is_a_usage_error(stage, cli):
@@ -2785,7 +2787,70 @@ def _scenario_version_0(h):
     return h.cli("--version")
 
 
+def _link(h, command, *flags, plan=LINK_PLAN):
+    return h.cli(command, "--out", h.out, "--plan", plan, *flags)
+
+
+def _linked_report(h):
+    """A report with a NEW finding beside a carried one, and the link step planned on it."""
+    h.threats.write_text(report_text([("S-1", "G", "UNCHANGED", "x"), ("S-2", "G", "NEW", "y")]), encoding="utf-8")
+    needs(_link(h, "link-plan"), 0, "link-plan")
+
+
+def _scenario_link_plan_0(h):
+    h.threats.write_text(report_text([("S-1", "G", "UNCHANGED", "x")]), encoding="utf-8")
+    return _link(h, "link-plan")
+
+
+def _scenario_link_plan_1(h):
+    h.threats.unlink()
+    return _link(h, "link-plan")
+
+
+def _scenario_link_plan_2(h):
+    return _link(h, "link-plan", plan="not-a-plan")
+
+
+def _scenario_link_check_0(h):
+    h.threats.write_text(report_text([("S-1", "G", "NEW", "y")]), encoding="utf-8")
+    needs(_link(h, "link-plan"), 0, "link-plan")
+    return _link(h, "link-check", "--final")
+
+
+def _scenario_link_check_1(h):
+    return _link(h, "link-check")
+
+
+def _scenario_link_check_2(h):
+    _linked_report(h)
+    h.threats.write_text(report_text([("S-1", "G", "UNCHANGED", "x")]), encoding="utf-8")
+    return _link(h, "link-check")
+
+
+def _scenario_link_check_3(h):
+    _linked_report(h)
+    return _link(h, "link-check")
+
+
+def _scenario_link_apply_0(h):
+    h.threats.write_text(report_text([("S-2", "G", "NEW", "y")]), encoding="utf-8")
+    return _link(h, "link-apply", "--none")
+
+
+def _scenario_link_apply_1(h):
+    _linked_report(h)
+    return _link(h, "link-apply")
+
+
+def _scenario_link_apply_2(h):
+    return _link(h, "link-apply", "--none", plan="not-a-plan")
+
+
 EXIT_CASES = [
+    ("link-plan", 0, _scenario_link_plan_0), ("link-plan", 1, _scenario_link_plan_1), ("link-plan", 2, _scenario_link_plan_2),
+    ("link-check", 0, _scenario_link_check_0), ("link-check", 1, _scenario_link_check_1), ("link-check", 2, _scenario_link_check_2),
+    ("link-check", 3, _scenario_link_check_3),
+    ("link-apply", 0, _scenario_link_apply_0), ("link-apply", 1, _scenario_link_apply_1), ("link-apply", 2, _scenario_link_apply_2),
     ("plan", 0, _scenario_plan_0), ("plan", 1, _scenario_plan_1), ("plan", 2, _scenario_plan_2),
     ("reconcile", 0, _scenario_reconcile_0), ("reconcile", 1, _scenario_reconcile_1),
     ("reconcile", 2, _scenario_reconcile_2), ("reconcile", 3, _scenario_reconcile_3),
@@ -2800,8 +2865,8 @@ EXIT_CASES = [
 @pytest.mark.parametrize("command,code,scenario", EXIT_CASES, ids=["%s-%d" % (c, n) for c, n, _ in EXIT_CASES])
 def test_one_case_per_exit_code(stage, cli, tmp_path, monkeypatch, command, code, scenario):
     """contracts/cli.md's table: each (invocation, code) pair has one case here. The code 3 belongs to
-    ``reconcile`` and to ``plan --stage threats-md`` (the table of PR 2's invocations), so no invocation here
-    but ``reconcile`` may return it. (``--version`` exiting 2 below 3.9 is
+    ``reconcile``, to ``link-check`` and to ``plan --stage threats-md`` (the table of PR 2's invocations), so no
+    invocation here but the first two may return it. (``--version`` exiting 2 below 3.9 is
     ``test_python_below_39_exits_2_naming_the_version_found``.)"""
     h = Harness(stage, cli, tmp_path, "risk-score", ids=MIXED_IDS[:8])
     (tmp_path / "docs" / "security").mkdir(parents=True)
@@ -2809,7 +2874,7 @@ def test_one_case_per_exit_code(stage, cli, tmp_path, monkeypatch, command, code
     monkeypatch.chdir(tmp_path)
     res = scenario(h)
     assert res.code == code, res.describe()
-    if command != "reconcile":
+    if command != "reconcile" and (command, code) != ("link-check", 3):
         assert res.code != 3
 
 

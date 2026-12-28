@@ -23,12 +23,15 @@ isn't, never from an agent's reply (ADR-050 D3, D4, D6; ``contracts/cli.md``).
     python3 scripts/tachi-stage.py watch     --out DIR DSP [DSP ...]
     python3 scripts/tachi-stage.py watch     --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]
     python3 scripts/tachi-stage.py link-plan --out DIR --plan ID
+    python3 scripts/tachi-stage.py link-check --out DIR --plan ID [--final]
+    python3 scripts/tachi-stage.py link-apply --out DIR --plan ID [--none]
 
 Each command prints one JSON object on stdout and errors on stderr, in D4's four-line form (``TACHI <STAGE>
 FAILED``, the batch or agent, ``Remedy:``, ``Kept for diagnosis:``). The exit codes are D4's:
 
     0 done           1 an input is missing or unreadable      2 a validation, usage or guard failure
-    3 batches pending (``reconcile``), the ID map was refused (``plan --stage threats-md``), or a wave's deadline passed (``watch``)
+    3 batches pending (``reconcile``), the ID map was refused (``plan --stage threats-md``), a wave's deadline passed (``watch``), or batches
+      of the link step are to be sent once more (``link-check``)
     4 a cap or the retry budget is exhausted                  5 done, with a warning (``architecture-source`` and ``close``)
 
 The scorer's plan sends the agent only the findings that need judgment (ADR-050 D2): every finding that is neither
@@ -108,7 +111,10 @@ the return file of each route it names, at ``WATCH_SECONDS_REASSESS``, and with 
 
 ``link-plan`` (F-511; ``specs/511-link-repeated-findings/contracts/links.md``) runs once ``threats.md`` is joined, on a run with a baseline. It
 groups the NEW and the open carried findings of each component and category table and writes, under the run-level plan's ``links/``, ``plan.json``
-and one input for each batch, which a repeat-linker agent reads to name the carried finding that a NEW one may repeat.
+and one input for each batch, which a repeat-linker agent reads to name the carried finding that a NEW one may repeat. ``link-check`` holds each
+reply, ``links/returns/<batch>.json``, to the rules and writes ``links/checked.json``, after one retry of a batch with no usable one.
+``link-apply`` writes the split line and the table into Section 8 of ``threats.md``, and leaves the file as it was unless removing them gives back
+the bytes that were checked. ``link-apply --none`` writes the line of a step that failed. The link step never ends a run.
 
 Everything the batch commands write sits under ``--out``, and every path under it is recomputed from ``--out``, the
 stage and allow-listed IDs by ``tachi_parts``' layout builders, never read from a file, except the plan's
@@ -3204,6 +3210,120 @@ def link_plan(out: Any, plan_id: str) -> Dict[str, Any]:
 
 
 # =============================================================================
+# link-check (contracts/links.md sections 3, 5 and 6)
+# =============================================================================
+
+def _link_return(out: str, plan_id: str, batch: str) -> Optional[list]:
+    """A batch's answers, from its return or else its retry's, the first that loads and names the batch. ``None`` when neither does."""
+    for name in (batch + ".json", batch + ".retry.json"):
+        try:
+            found = tp.read_document(_link_path(out, plan_id, "returns", name), out, tp.LINKS_RETURN_SCHEMA)
+        except tp.PartError:
+            continue
+        if found["batch"] == batch:
+            return found["findings"]
+    return None
+
+
+def link_check(out: Any, plan_id: str, final: bool = False) -> tuple:
+    """``(exit code, what link-check prints)`` (links §5). It writes ``links/checked.json`` unless a batch is still to be retried (exit 3).
+
+    A batch with no usable return and no retry file is retried once, and with ``final`` or after a retry it counts as not checked. A run that had a
+    batch and no answer for any NEW finding is a total failure: exit 1, and nothing written.
+    """
+    out = _link_arguments(out, plan_id)
+    plan = _read_document(THREAT_MODEL, _link_path(out, plan_id, "plan.json"), out, tp.LINKS_PLAN_SCHEMA, "the link plan")
+    _, _, text, findings = _link_report(out)
+    if _report_digest(text) != plan["threats_sha256"]:
+        raise StageError(2, THREAT_MODEL, "threats.md changed since link-plan", "run link-apply --none, and go on")
+    links: List[Dict[str, str]] = []
+    dropped: List[Dict[str, Optional[str]]] = []
+    unchecked: List[str] = list(plan["over_cap"])
+    retry: List[Dict[str, str]] = []
+    answered = 0
+    for entry in plan["batches"]:
+        batch, asked = entry["batch"], entry["new"]
+        answers = _link_return(out, plan_id, batch)
+        if answers is None:
+            if not final and not os.path.lexists(_link_path(out, plan_id, "returns", batch + ".retry.json")):
+                retry.append(_link_dispatch(out, plan_id, batch))
+            unchecked += asked
+            continue
+        found, lost = tp.link_problems(answers, findings, asked)
+        links += found
+        dropped += [{"batch": batch, "rule": problem["rule"], "new": problem["new"]} for problem in lost]
+        named = [answer["new"] for answer in answers]
+        missed = [finding_id for finding_id in asked if finding_id not in named]
+        answered += len(asked) - len(missed)
+        unchecked += missed
+    printed = {"retry": retry, "links": len(links), "dropped": dict(collections.Counter(problem["rule"] for problem in dropped)),
+               "not_checked": len(unchecked)}
+    if retry:
+        return 3, printed
+    if plan["batches"] and not answered:
+        raise StageError(1, THREAT_MODEL, "no NEW finding got an answer about links", "run link-apply --none, and go on")
+    document = {"schema": tp.LINKS_CHECKED_SCHEMA, "threats_sha256": plan["threats_sha256"], "new": plan["new"],
+                "links": sorted(links, key=lambda link: tp.finding_sort_key(link["new"])), "dropped": dropped,
+                "unchecked": sorted(unchecked, key=tp.finding_sort_key)}
+    _write_document(THREAT_MODEL, _link_path(out, plan_id, "checked.json"), document, tp.LINKS_CHECKED_SCHEMA, tp.validate_links_checked)
+    return 0, printed
+
+
+# =============================================================================
+# link-apply (contracts/links.md sections 5 and 7)
+# =============================================================================
+
+def _link_difference(text: str, changed: str, checked: Optional[Dict[str, Any]], line: str, block: Optional[str]) -> Optional[str]:
+    """What is wrong with ``changed``, the report with its links written, before it replaces ``text``; ``None`` when all three of links §7 hold."""
+    before = tp.without_links(text)
+    if tp.without_links(changed) != before:
+        return "the new report differs outside the links"
+    if checked is not None and tp.sha256_hex(before.encode("utf-8")) != checked["threats_sha256"]:
+        return "threats.md changed since link-check"
+    if tp.links_block(changed) != (line, block, checked["links"] if checked is not None else []):
+        return "the links don't read back as they were checked"
+    return None
+
+
+def link_apply(out: Any, plan_id: str, none: bool = False) -> Dict[str, Any]:
+    """Write the split line and the table of ``links/checked.json`` into ``threats.md``, or with ``none`` the line of a step that failed, with no
+    table and nothing read under ``links/`` (links §5 and §7).
+
+    A report with no baseline or no NEW finding is left alone. The file is replaced in one step and read back, and on any difference it stays, or is
+    put back, as it was: exit 1.
+    """
+    out = _link_arguments(out, plan_id)
+    path, raw, text, findings = _link_report(out)
+    new = len(_new_ids(findings))
+    if not new or not parse_baseline_frontmatter(text)["has_baseline"]:
+        return {"state": "none", "links": 0, "new": new}
+    checked = None
+    if not none:
+        checked = _read_document(THREAT_MODEL, _link_path(out, plan_id, "checked.json"), out, tp.LINKS_CHECKED_SCHEMA, "the checked links")
+    line, block = tp.render_links(findings, new) if checked is None else tp.render_links(
+        findings, checked["new"], checked["links"], len(checked["unchecked"]))
+    try:
+        changed = tp.with_links(text, line, block)
+    except ValueError as exc:
+        raise StageError(2, THREAT_MODEL, "threats.md can't take the links: %s" % exc, "re-run /tachi.threat-model") from None
+    difference = _link_difference(text, changed, checked, line, block)
+    if difference is not None:
+        raise StageError(1, THREAT_MODEL, difference + ", so threats.md was not changed", "run link-apply --none, and go on")
+    printed = {"state": "unchanged", "links": len(checked["links"]) if checked is not None else 0, "new": new}
+    if changed == text:
+        return printed
+    data = changed.encode("utf-8")
+    try:
+        tp.atomic_write(path, data)
+    except OSError as exc:
+        raise StageError(1, THREAT_MODEL, "threats.md could not be written (%s)" % (exc.strerror or "error"), "check the disk and re-run") from None
+    if _read_capped(THREAT_MODEL, path, "re-run /tachi.threat-model", regular=True) != data:
+        tp.atomic_write(path, raw)
+        raise StageError(1, THREAT_MODEL, "threats.md didn't read back as written, so it was put back", "check the disk and re-run")
+    return dict(printed, state="written")
+
+
+# =============================================================================
 # watch (Phase 2's bound; ADR-050 D6, S1P-PM9; contracts/threat-model-records.md, "The watch")
 # =============================================================================
 
@@ -3369,6 +3489,17 @@ def _run_link_plan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_link_check(args: argparse.Namespace) -> int:
+    code, printed = link_check(args.out, args.plan, args.final)
+    _emit(printed)
+    return code
+
+
+def _run_link_apply(args: argparse.Namespace) -> int:
+    _emit(link_apply(args.out, args.plan, args.none))
+    return 0
+
+
 def _run_baseline_index(args: argparse.Namespace) -> int:
     for line in baseline_index(args.baseline):
         sys.stdout.write(json.dumps(line, separators=(",", ":")) + "\n")
@@ -3463,10 +3594,16 @@ def _build_parser() -> argparse.ArgumentParser:
     index.set_defaults(run=_run_baseline_index)
 
     for name, run, text in (("link-plan", _run_link_plan, "group each NEW finding with the carried ones that it may repeat, and write the "
-                                                          "agents' inputs, once threats.md is joined"),):
+                                                          "agents' inputs, once threats.md is joined"),
+                            ("link-check", _run_link_check, "hold the agents' replies to the link rules and write the checked links"),
+                            ("link-apply", _run_link_apply, "write the checked links into threats.md")):
         link = commands.add_parser(name, help=text)
         link.add_argument("--out", required=True, help="the run's output directory, which holds the joined threats.md")
         link.add_argument("--plan", required=True, help="the run-level plan's ID; the step's files are under its links/")
+        if name == "link-check":
+            link.add_argument("--final", action="store_true", help="ask for no retry: a batch with no usable reply counts as not checked")
+        if name == "link-apply":
+            link.add_argument("--none", action="store_true", help="the step failed: write that links were not proposed, and remove any that are there")
         link.set_defaults(run=run)
 
     waiting = commands.add_parser("watch", help="wait until every dispatch of a wave has its record or return, or the deadline passes")
