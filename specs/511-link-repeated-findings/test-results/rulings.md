@@ -86,3 +86,11 @@ We skipped SC-2b's reading for L1 because `orchestrator.md` doesn't change. That
 - **If it fails,** there is no third attempt (TW-L), and it comes back to the PM. The likely answer is then to have code print the line, as it does the notes.
 
 **T034 is complete.** T035 holds this one change. T036 adds to version B that the run's closing message shows the line too.
+
+### T035: L2's second attempt (PM, 2026-12-28)
+
+**It passes, for Feature 502's R2 too.** I read the whole closing message. It has the split line exactly as in Section 8, the fixed sentence, and nothing else about links or repeats apart from the check's two notes. The next steps are the command's, in its order; the last one is adapted to `--skip-report`. L2's other conditions hold again. It is one run, so it shows that the words work, not that they always will.
+
+**The dropped answer for `R-22` is no defect.** Code left out a link to another group, the finding is listed and counts as having no link, and the note tells the user. That is SC-5 working live.
+
+**The fix wave is closed on the product side.** Version B's sentence on the closing message holds. What is left of "ready" is green CI on the final commit.

@@ -1,6 +1,6 @@
 # Feature 511: is it ready? (M-5)
 
-**Not yet: two items are open.** "Ready" is as PRD-511 M-5 and the spec's Constraints define it. The day the last one closes is the date of "ready", and it is written here. The limit is 2027-01-03. The merge and the release follow "ready" and aren't part of it.
+**Not yet: one item is open, CI on the final commit.** "Ready" is as PRD-511 M-5 and the spec's Constraints define it. The day the last one closes is the date of "ready", and it is written here. The limit is 2027-01-03. The merge and the release follow "ready" and aren't part of it.
 
 ## The points of M-5
 
@@ -9,7 +9,7 @@
 | 1 | The measurement met SC-1 to SC-3 | **Holds** | Median of three runs on the held-out findings: 0% wrong links (limit 10%), 0.7% missed repeats (limit 30%), 0% of the non-repeats wrongly linked (limit 10%). [`spike.md`](spike.md); `python3 spike/recount.py` prints them |
 | 2 | The shipped text's score meets them too | **Holds** | The shipped agent, prompt and contract sections 1 to 3 have the hashes of the measured ones ([`FROZEN.json`](spike/FROZEN.json)), so the measurement is their score. `test_repeat_links.py` pins all three. TW-RESCORE never fired |
 | 3 | SC-4: a link changes nothing else | **Holds** | `test_links_change_nothing.py`, in the gated list. The exceptions are named in SC-4 and in [`rulings.md`](rulings.md), W1 |
-| 4 | SC-5: no link that breaks a rule is shown | **Holds** | `test_repeat_links.py`, in the gated list. Live, every table row was a valid link: 73 of 73 in L1 and 113 of 113 in L2 |
+| 4 | SC-5: no link that breaks a rule is shown | **Holds** | `test_repeat_links.py`, in the gated list. Live, every table row was a valid link: 73 of 73 in L1, and 113 of 113 and 118 of 118 in L2's two attempts. The second also had one answer that broke a rule, and code left it out |
 | 5 | SC-6: no finding text in context for linking | **Holds** | None in L1 or L2, with the tokens and time recorded. [`live-L1.md`](live-L1.md), [`live-L2.md`](live-L2.md) |
 | 6 | SC-7 has run, and its links are read | **Holds** | 1 of 73 links is wrong, 1.4% (limit 10%). 35 of 73, 48%, point at a partial overlap. [`reading-L1.md`](reading-L1.md) |
 | 7 | CI is green on the stacked tip | **Open** | Needs a green run on the final commit, which holds T035's change |
@@ -22,7 +22,7 @@
 | US-3's test: a fresh reader with only the notes and L1's `threats.md` | **Passes** (2026-12-28) | All five answers were right: a link is a suggestion; 1 of 73 was wrong live and none in the measurement; 1 or 2 of 137 repeats were missed, and nobody knows for the live run; 12% to 42% and 48% overlap only in part; a row's mitigation isn't the complete fix. Five smaller misreadings were then reworded, with no new figure |
 | L1 and L3 | **Pass** | [`live-L1.md`](live-L1.md), [`live-L3.md`](live-L3.md) |
 | L2, first attempt | **Passes** its conditions. Its closing message led to T035 | [`live-L2.md`](live-L2.md), [`rulings.md`](rulings.md) |
-| L2, second attempt | **Open** | The PM rules on its closing message. If it fails, there is no third attempt |
+| L2, second attempt | **Passes** (2026-12-28). Its closing message makes no verdict of a link | [`live-L2.md`](live-L2.md), last section; [`rulings.md`](rulings.md), T035 |
 | SC-2b on L1's rows | **Ruled**, blocks neither feature. The notes tell users | [`reading-rows-L1.md`](reading-rows-L1.md) |
 
 ## Not part of "ready", but needed for the merge
