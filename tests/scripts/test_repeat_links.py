@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import collections
 import functools
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -792,3 +793,20 @@ def test_link_apply_changes_nothing_without_a_baseline_or_a_new_finding(stage, t
     run = LinkRun(stage, tmp_path, report_text(findings, baseline))
     before = run.report.read_bytes()
     assert run.ok("link-apply", *flags) == {"state": "none", "links": 0, "new": new} and run.report.read_bytes() == before
+
+
+# =============================================================================
+# What was measured stays what ships (spec S-7; links, sections 1 to 3)
+# =============================================================================
+
+FEATURE = REPO_ROOT / "specs" / "511-link-repeated-findings"
+FROZEN_BYTES = 2587  # the contract's sections 1 to 3, up to the blank line before the rule under them
+
+
+def test_the_agent_the_prompt_line_and_the_contracts_first_sections_are_the_measured_ones():
+    """A change here is a change to the measured text, which scores it again: don't update a hash without that."""
+    frozen = json.loads((FEATURE / "test-results" / "spike" / "FROZEN.json").read_text(encoding="utf-8"))
+    shipped = {"agent": (REPO_ROOT / ".claude" / "agents" / "tachi" / "repeat-linker.md").read_bytes(),
+               "prompt": tp.LINKS_PROMPT.encode("utf-8"),
+               "contract": (FEATURE / "contracts" / "links.md").read_bytes()[:FROZEN_BYTES]}
+    assert {name: hashlib.sha256(data).hexdigest() for name, data in shipped.items()} == frozen
