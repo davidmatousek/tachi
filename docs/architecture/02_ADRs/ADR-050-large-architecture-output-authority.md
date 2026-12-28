@@ -546,10 +546,10 @@ Each decision names its track. PR 1 rests only on decisions tagged S (the cut li
     - `attack-chains.py plan` and `render`: the orchestrator ignores their codes, 2 and a defect's 4 included, and continues (R-24, D13; S1P-A93);
     - `attack-chains.py check`: argparse exits 2 on a usage error, so its codes are 0, 2 and 5, and a defect is a 2 as well (S1P-A93). The command prints a 2 and continues, as R-24 asks of every chain-check event;
     - `fail`: its own 2 means stop with the error, and `fail` never runs a second time;
-    - `tachi-stage.py link-plan`, `link-check` and `link-apply` (2026-12-28, Proposed (Feature 511)): the link step never goes to Step F, on a 1 or on a 2. The command prints the error, runs `link-apply --none`, and goes on to Step 2.8, whatever that exits. Their error has a banner of its own, `TACHI THREAT-MODEL LINKS FAILED`, because their failure doesn't fail the run. For these three a 1 also means:
+    - `tachi-stage.py link-plan`, `link-check` and `link-apply` (2026-12-28, Proposed (Feature 511)): the link step never goes to Step F, on a 1 or on a 2. The command prints the error, runs `link-apply --none`, and goes on to Step 2.8, whatever that exits. Their error has a banner of its own, `TACHI THREAT-MODEL LINKS FAILED`, because their failure doesn't fail the run. For these three a 1 also means a file system error, and:
       - `link-plan`: the run-level plan isn't there;
       - `link-check`: no NEW finding got an answer;
-      - `link-apply`: a link in `checked.json` breaks a rule, its `new` isn't the report's count, or the written file failed its comparison. `threats.md` is then as it was.
+      - `link-apply`: a link in `checked.json` breaks a rule, its `new` isn't the report's count, the links would push the report over the size cap, or the written file failed its comparison. `threats.md` is then as it was.
 
     This is the one exit table. `contracts/cli.md` copies it, with each script's codes and these exceptions. Row 3's second meaning, `watch`'s, was added at T162 (2026-11-25, S1P-A70), for the watch that D6 ruled at T090. Its third, the refused map's, was added on 2026-12-27, Proposed (Feature 502), and its fourth, `link-check`'s, on 2026-12-28, Proposed (Feature 511). A refusal isn't a failure: its stdout is one JSON object, `{"problems": [...], "status": "refused"}`, and its stderr one line that isn't the failure banner. A dispatch record that is absent or fails its loader is a 2, because repairing the map can't mend it.
 

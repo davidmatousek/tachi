@@ -110,7 +110,7 @@ All three are subcommands of `scripts/tachi-stage.py` and take `--out '{output_d
 
 Each exits 1 or 2 on a missing or refused input, as the other subcommands do. When there was at least one batch and, at the end, no NEW finding has an answer, `link-check` reports a total failure (spec S-3): exit 1, and no `checked.json`. With no batch at all it writes a `checked.json` with no links, and exits 0.
 
-An error of the three is printed under the banner `TACHI THREAT-MODEL LINKS FAILED`, which isn't a failed run's, with a remedy that says the run goes on without links.
+An error of the three is printed under the banner `TACHI THREAT-MODEL LINKS FAILED`, which isn't a failed run's, with a remedy that says the run goes on without links. A file system error is exit 1.
 
 **The command's step** (Step 2.7a of `/tachi.threat-model`, in the main session):
 
