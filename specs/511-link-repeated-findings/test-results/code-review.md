@@ -122,3 +122,5 @@ Every reproduction was run again. **Verdict: APPROVED.** CR-1 to CR-8 are RESOLV
 **CR-9 (LOW, new, lane B, `check-threat-model.py:799`)**: the heading check runs only when there is no valid block. Damage a linked table by hand,
 run the whole step again, and Section 8 holds two `### Possible Repeats` tables with no event, though §8 now calls that a mismatch. Fix: count the
 headings in Section 8, and expect one with a block and none without. It needs a hand edit and a second run, so it can wait.
+
+**CR-9 RESOLVED** at `4f892d5c`: my reproduction (two tables) now gives `links:mismatch`; clean runs, with and without a link, and a heading outside Section 8 give no event.
