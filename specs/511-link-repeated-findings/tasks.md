@@ -159,7 +159,7 @@ These block every other lane.
 - [X] T025 [P] Architect checkpoint on the integrated branch against the contract and the ADR amendments (ADR, after T023)
 - [X] T026 [P] Code review, recorded in `test-results/code-review.md` (REV, after T023)
 - [X] T027 [P] Security review, recorded in `test-results/security-review.md`: the agent's reply on its way to a file and to the console, text with instructions in a finding, a component name with markup, the `links/` paths and the agent's privileges (SEC, after T023)
-- [ ] T028 Fix what the reviews need, each in the lane that owns the file. The reviewer who raised a finding closes it. Run the gates that the fixes affect. A fix that would change a measured part (S-7, or the bytes of an input) goes to the PM first. If it is approved, lane L scores the new text three times on all 367 findings and has the unjudged links read blind, as `protocol.md` says, before any live run. That may happen at most twice. A third goes to the PM as a scope question (TW-RESCORE). The figures in the release notes and the hashes in T020 then change with it. L1 to L3 install this commit, and T024 pushes it. Read the projection for W2 (G, after T025 to T027)
+- [X] T028 Fix what the reviews need, each in the lane that owns the file. The reviewer who raised a finding closes it. Run the gates that the fixes affect. A fix that would change a measured part (S-7, or the bytes of an input) goes to the PM first. If it is approved, lane L scores the new text three times on all 367 findings and has the unjudged links read blind, as `protocol.md` says, before any live run. That may happen at most twice. A third goes to the PM as a scope question (TW-RESCORE). The figures in the release notes and the hashes in T020 then change with it. L1 to L3 install this commit, and T024 pushes it. Read the projection for W2 (G, after T025 to T027)
 
 **Checkpoint**: no open HIGH finding.
 
@@ -168,11 +168,11 @@ These block every other lane.
 ## Phase 9: Live runs (W3)
 
 - [X] T029 [P] Write the analysis script for the live runs in `~/.tachi/tools/511/`: the split line's sum, each table row against the rules, the property on exactly the linked results, each return file against its agent's reply, finding text in the main session's and the orchestrator's context for linking, the tokens and the wall-clock of the step, and the pairs for the blind reading. #502's own checks come from its `~/.tachi/runs/502/check-run.py`, run beside this script. Try it on a fixture run and on #502's R1 (L, W1 to W2)
-- [ ] T030 [P] [MANUAL] [US1] L1: `examples/agentic-app` with its shipped report as the baseline, on the stacked tip, as `quickstart.md` says. Before L1 and L3 start, check that `rc-src` is at the commit that T028 left, and that `.claude/agents/tachi/repeat-linker.md` is in both installed projects. Record it in `test-results/live-L1.md` and in #502's `test-results/` (L, after T028 and T029)
-- [ ] T031 [P] [MANUAL] [US1] L3: the same input with no baseline. Record it in `test-results/live-L3.md` and in #502's `test-results/` (L, beside T030)
-- [ ] T032 [MANUAL] [US2] L2: L1's report as the baseline. Record it in `test-results/live-L2.md` and in #502's `test-results/` (L, after T030)
-- [ ] T033 [P] [US3] Read every link of L1 blind, with the measurement's instructions, as pairs of texts with no IDs. Record the wrong links as a share of all links, with the partial overlaps beside it, in `test-results/reading-L1.md` (RD, after T030)
-- [ ] T034 Rule on the live runs in `test-results/rulings.md`: SC-6, SC-7 (above 10% wrong, before the merge), L2, L3, any event, any deviation, and what the fix wave holds. Rule on the same three runs against #502's conditions, and record that in #502's `rulings.md`. Read the projection for W3 (PM, after T031, T032 and T033)
+- [X] T030 [P] [MANUAL] [US1] L1: `examples/agentic-app` with its shipped report as the baseline, on the stacked tip, as `quickstart.md` says. Before L1 and L3 start, check that `rc-src` is at the commit that T028 left, and that `.claude/agents/tachi/repeat-linker.md` is in both installed projects. Record it in `test-results/live-L1.md` and in #502's `test-results/` (L, after T028 and T029)
+- [X] T031 [P] [MANUAL] [US1] L3: the same input with no baseline. Record it in `test-results/live-L3.md` and in #502's `test-results/` (L, beside T030)
+- [X] T032 [MANUAL] [US2] L2: L1's report as the baseline. Record it in `test-results/live-L2.md` and in #502's `test-results/` (L, after T030)
+- [X] T033 [P] [US3] Read every link of L1 blind, with the measurement's instructions, as pairs of texts with no IDs. Record the wrong links as a share of all links, with the partial overlaps beside it, in `test-results/reading-L1.md` (RD, after T030)
+- [X] T034 Rule on the live runs in `test-results/rulings.md`: SC-6, SC-7 (above 10% wrong, before the merge), L2, L3, any event, any deviation, and what the fix wave holds. Rule on the same three runs against #502's conditions, and record that in #502's `rulings.md`. Read the projection for W3 (PM, after T031, T032 and T033)
 
 ---
 
