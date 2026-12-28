@@ -3853,6 +3853,79 @@ def test_section_9_the_breakdown_counts_come_from_section_7_and_4c_for_a_run_wit
     assert "| NEW | 0 |" in lines[2] and "| UNCHANGED | 9 |" in lines[3] and "| UPDATED | 0 |" in lines[4] and "| RESOLVED | 0 |" in lines[5] and "| **Total** | 9 |" in lines[6]
 
 
+# ---- Section 9, the links (F-511; links §9). ``with_links`` and ``render_links`` write them, as ``link-apply`` does.
+
+SECTION_8 = ("\n## 8. Delta Summary\n\n### Finding Lifecycle\n\n| Status | Count | Description |\n|---|---|---|\n| **Total** | 10 | All |\n\n"
+             "### Baseline Reference\n\n| Field | Value |\n|---|---|\n| Source | baseline/threats.md |\n")
+
+
+def add_links(world, links):
+    """A Section 8 on the world's ``threats.md`` with the split line and the block for ``links`` over the run's four NEW findings."""
+    line, block = tp.render_links(tp.link_findings(tachi_parsers, world.threats_path.read_bytes()), 4, links)
+    world.append(world.threats_path, tp.with_links(SECTION_8, line, block))
+    return line, block
+
+
+def delta_section(world):
+    return section_text(world.report_text, title_number(world.report_text, "Delta Summary"))
+
+
+def digest_sources(world, assembler, monkeypatch):
+    """The names of the sources in the input digest of one ``report`` run."""
+    module, seen = assembler.load(), []
+    real = module.tp.input_digest
+    monkeypatch.setattr(module.tp, "input_digest", lambda obj: seen.extend([sorted(obj["sources"])] if "sources" in obj else []) or real(obj))
+    report_ok(world, assembler)
+    return seen[-1]
+
+
+def test_section_9_with_links_holds_the_split_line_and_the_possible_repeats_table(assembler, make, monkeypatch):
+    world = make("report", rule="rule2")
+    line, block = add_links(world, [{"new": "LLM-1", "may_repeat": "OI-1"}, {"new": "S-1", "may_repeat": "D-1"}])
+    assert "links" in digest_sources(world, assembler, monkeypatch)
+    section = delta_section(world)
+    assert [title for _, level, title in atx_headings(section) if level == 3] == [
+        "Finding Lifecycle Breakdown", "Remediation Progress", "Possible Repeats", "Baseline Reference"]
+    assert nonblank(subsection_lines(section, 3, "Finding Lifecycle Breakdown"))[-1] == line
+    assert line == "Of the 4 NEW findings, 2 may repeat a carried finding and 2 have no link."
+    assert "\n%s\n\n### Baseline Reference\n" % block in section, "the block stands as threats.md holds it, before the Baseline Reference"
+    assert "| S-1 | D-1 |" in section and "| LLM-1 | OI-1 |" in section
+
+
+def test_section_9_without_a_link_holds_the_split_line_alone(assembler, make, monkeypatch):
+    world = make("report", rule="rule2")
+    line, block = add_links(world, [])
+    assert block is None
+    assert "links" in digest_sources(world, assembler, monkeypatch)
+    section = delta_section(world)
+    assert nonblank(subsection_lines(section, 3, "Finding Lifecycle Breakdown"))[-1] == "Of the 4 NEW findings, 0 may repeat a carried finding and 4 have no link."
+    assert "Possible Repeats" not in section
+
+
+def test_a_run_without_a_split_line_keeps_its_digest_and_its_bytes(assembler, make, monkeypatch):
+    plain, sectioned = make("report", rule="rule2"), make("report", rule="rule2")
+    sectioned.append(sectioned.threats_path, SECTION_8)
+    assert digest_sources(plain, assembler, monkeypatch) == ["attack_chains", "outcome", "reference", "tree_manifest", "trees"]
+    report_ok(sectioned, assembler)
+    assert plain.report_path.read_bytes() == sectioned.report_path.read_bytes()
+    assert "may repeat a carried finding" not in plain.report_text
+
+
+def test_a_run_without_a_baseline_has_no_links(assembler, make, monkeypatch):
+    world = make("report")
+    assert "links" not in digest_sources(world, assembler, monkeypatch)
+    assert "may repeat" not in world.report_text and "Possible Repeats" not in world.report_text
+
+
+def test_the_digest_follows_the_links(assembler, make):
+    first, second = make("report", rule="rule2"), make("report", rule="rule2")
+    add_links(first, [{"new": "S-1", "may_repeat": "D-1"}])
+    add_links(second, [{"new": "S-1", "may_repeat": "E-1"}])
+    report_ok(first, assembler)
+    report_ok(second, assembler)
+    assert tp.read_stamp(first.report_text)["input_digest"] != tp.read_stamp(second.report_text)["input_digest"], "one line, another block"
+
+
 # ---- slots: every kind of the contract's `report` table, against the reference set
 
 BANDS = ("critical", "high", "medium", "low", "note")

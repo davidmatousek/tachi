@@ -772,6 +772,7 @@ class Doc(object):
         self.places: Dict[str, List[Tuple[int, str]]] = {}                                     # finding -> (section number, heading) for the appendix
         self.has_patterns = "agentic_patterns" in parts.units
         self.has_delta = "delta_summary" in parts.units
+        self.links: Tuple[Optional[str], Optional[str]] = (None, None)   # threats.md's split line and links block, each as it stands (links §9)
         order = ["exec", "architecture", "threats", "themes", "trees", "chains"] + (["patterns"] if self.has_patterns else []) + [
             "roadmap", "appendix"] + (["delta"] if self.has_delta else [])
         self.number = {name: position for position, name in enumerate(order, 1)}
@@ -1051,9 +1052,10 @@ def _section_delta(doc: Doc) -> List[str]:
               "RESOLVED": len(ref.resolved)}
     lines = _heading(doc.number["delta"], TITLES[9]) + ["### Finding Lifecycle Breakdown", "", "| Status | Count | Description |", "|---|---|---|"]
     lines += ["| %s | %d | %s |" % (status, counts[status], description) for status, description in LIFECYCLE]
-    lines += ["| **Total** | %d | %s |" % (sum(counts.values()), LIFECYCLE_TOTAL), "",
-              "### Remediation Progress", "", doc.fragment("delta_summary", "progress") or "", "", "### Baseline Reference", "",
-              "| Field | Value |", "|---|---|"]
+    line, block = doc.links
+    lines += ["| **Total** | %d | %s |" % (sum(counts.values()), LIFECYCLE_TOTAL), ""] + ([line, ""] if line else [])
+    lines += ["### Remediation Progress", "", doc.fragment("delta_summary", "progress") or "", ""] + ([block, ""] if block else [])
+    lines += ["### Baseline Reference", "", "| Field | Value |", "|---|---|"]
     for field, key in (("Source", "source"), ("Date", "date"), ("Baseline Findings", "finding_count"), ("Run ID", "run_id")):
         lines.append("| %s | %s |" % (field, tp.escape_cell(str(baseline[key] if baseline[key] is not None else DASH))))
     return lines + [""]
@@ -1175,7 +1177,8 @@ def _report(run: Run, args: argparse.Namespace) -> int:
     named = plan["inputs"].get("threats")   # the file is read from --run-dir, so the plan must name that one
     if named is None or os.path.realpath(named["path"]) != os.path.realpath(threats):
         raise run.stop(2, "the report plan's threats input is not threats.md in --run-dir", "re-run the plan step")
-    reference = _reference(run, _read_text(run, threats, "threats.md"),
+    threats_text = _read_text(run, threats, "threats.md")
+    reference = _reference(run, threats_text,
                            [("the report plan", params["reference_digest"], run.kept),
                             ("the trees plan", tplan["params"]["reference_digest"], tp.plan_dir(run.out, "trees", tplan["plan_id"]))])
     parts = Parts(rbatches)
@@ -1198,8 +1201,11 @@ def _report(run: Run, args: argparse.Namespace) -> int:
     _check_plan(run, reference, parts)
 
     doc = Doc(run, reference, parts, manifest, trees, outcome, chains)
+    doc.links = tp.links_block(threats_text)[:2]
     sources = {"tree_manifest": tp.sha256_hex(inputs["tree_manifest"]), "reference": params["reference_digest"], "outcome": outcome["text"],
                "trees": {fid: tp.sha256_hex(data) for fid, (data, _) in trees.items()}, "attack_chains": chains_digest}
+    if doc.links[0] is not None:   # only with a split line, so that a report without one keeps its digest
+        sources["links"] = tp.sha256_hex(("%s\n%s" % (doc.links[0], doc.links[1] or "")).encode("utf-8"))
     digest = tp.input_digest({"sources": sources, "params": {name: value for name, value in params.items() if name != "trees_plan_id"},
                               "items": parts.items,
                               "fragments": [list(entry) for entry in parts.listed if chains or entry[0] != "attack_chains"]})
