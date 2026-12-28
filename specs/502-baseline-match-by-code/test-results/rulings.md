@@ -79,7 +79,7 @@
 
 ## Maintainer confirmation (T035)
 
-Pending. T035 records the maintainer's answer and its date here.
+Given on 2026-12-28. See "T035: the maintainer" below.
 
 ## T035: the maintainer (2026-12-28)
 
@@ -89,7 +89,9 @@ CI is green on the branch's last code commit, `ec2d1c75`: every workflow passed 
 
 **The date (PRD-511 M-5, confirmed 2026-12-28).** 2027-01-03 governs over TW-HOLD's own date of 2027-01-04. The maintainer is also asked at once if #511's spike misses its measure, or its projection passes 3 eng-days. By default this PR then merges and releases alone, with version A notes.
 
-**R1's report and the release notes (DoD 3).** Given to the maintainer on 2026-12-28: R1's `threats.md` and `threat-report.md`, and `release-notes.md`. **Confirmation: open.** The merge (T037) needs it, and no agent can give it.
+**R1's report and the release notes (DoD 3).** Given to the maintainer on 2026-12-28: R1's `threats.md` and `threat-report.md`, and `release-notes.md`. **Confirmation: given on 2026-12-28**, see the next section.
+
+**The confirmation (DoD 3), 2026-12-28: given.** The maintainer confirmed the live report and the release notes for this feature and for Feature 511 together, and said to merge both and not to wait for a fix to the rows that lose detail. The report was Feature 511's L1, which repeats R1 on both features' code, and the notes were version B. Details: Feature 511's [`rulings.md`](../../511-link-repeated-findings/test-results/rulings.md), W5.
 
 ## L1 and L3 of Feature 511, as repeats of R1 and R4 (PM, 2026-12-28)
 

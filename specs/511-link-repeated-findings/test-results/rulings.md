@@ -94,3 +94,15 @@ We skipped SC-2b's reading for L1 because `orchestrator.md` doesn't change. That
 **The dropped answer for `R-22` is no defect.** Code left out a link to another group, the finding is listed and counts as having no link, and the note tells the user. That is SC-5 working live.
 
 **The fix wave is closed on the product side.** Version B's sentence on the closing message holds. What is left of "ready" is green CI on the final commit.
+
+## W5: the maintainer (T036, 2026-12-28)
+
+L1's report and the release notes (version B) were given to the maintainer on 2026-12-28, after "ready" (`ready.md`). Two things were named in the question: 35 of L1's 73 links (48%) point at a partial overlap, and 76 of L1's 120 new rows left out a detail that could change the fix.
+
+| Question | Answer, 2026-12-28 |
+|---|---|
+| Do you confirm L1's report and the release notes, for this feature (DoD 3) and for Feature 502 (its T035)? | **Confirmed**, for both |
+| Should the release wait for a fix to the rows that lose detail? | **No.** It ships as it is, with the paragraph in the notes, and the defect is filed (T038) |
+| May both be merged and released when CI is green? | **Yes**: #502's PR, then this one after its own CI run, then the release PR last |
+
+The maintainer's words: "confirmed, don't wait, merge".
