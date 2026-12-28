@@ -67,6 +67,18 @@ Coverage gate: 98.46% in total, rc 0. The other two lists don't read what change
 
 **CI run 2** on `b9c10b4a`, which holds this change: all five workflows are green, `tachi pytest` on Ubuntu and macOS included. Later commits change records only. Run 3 is T037's.
 
+## `main` taken in (T037): `4e090034`, 2026-12-28
+
+#512 is merged as `a910ef60`. The tree of `main` equals #512's tested head `ec2d1c75`, which this branch already held, so `main` was taken in with `-s ours`, and the tree didn't change. Since CI run 2, only records differ.
+
+| List | Passed | Failed | Skipped | Errors | Collected | Wall time |
+|---|---|---|---|---|---|---|
+| `f374-offline` (3.11, with coverage) | 13523 | 0 | 1 | 0 | 13524 | 235 s |
+| 3.9 floor | 13493 | 0 | 1 | 0 | 13494 | 227 s |
+| Other workflows (14) | 476 | 0 | 2 | 0 | 478 | 256 s |
+
+`tachi-pytest.yml`'s list runs locally and in CI run 3, and the merge waits for both.
+
 ## Projection (TW-PROJ)
 
 | End of | Date | Spent plus remaining |
