@@ -124,3 +124,5 @@ run the whole step again, and Section 8 holds two `### Possible Repeats` tables 
 headings in Section 8, and expect one with a block and none without. It needs a hand edit and a second run, so it can wait.
 
 **CR-9 RESOLVED** at `4f892d5c`: my reproduction (two tables) now gives `links:mismatch`; clean runs, with and without a link, and a heading outside Section 8 give no event.
+
+**T035 APPROVED** at `4c20a012`: the paragraph is the ruling word for word and fits the rules on warnings, notes and next steps. With no baseline or no NEW finding there is no line, so nothing is printed; a total failure prints its line alone (its warning repeats it), and no table means no fixed sentence. It asks for no finding row; Section 8 can hold component names and the "Updated in this run" reasons, never a threat cell. The pin failed on all 6 edits that I tried (a character, a dropped clause, removed, doubled, moved twice).
