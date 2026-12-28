@@ -4275,6 +4275,21 @@ def link_step() -> str:
     return step_of(text_of(THREAT_MODEL_COMMAND), "## Step 2.7a:", THREAT_MODEL_COMMAND)
 
 
+LINKS_CLOSING = (  # the PM's words (T034): a link is a pointer, and the closing message may not make it a verdict
+    "When Section 8 of `threats.md` has a line about links directly under its `Finding Lifecycle` table, print that line "
+    "below the `Delta Summary` counts, as it stands. Copy it; don't work it out. When Section 8 also has a `### Possible "
+    "Repeats` table, print this after it: `Section 8 of threats.md lists the links. A link is a suggestion, so read both "
+    "findings.` Add nothing of your own about links or repeats, here or in the next steps: never that a linked finding isn't "
+    "new, is a duplicate, inflates a count or can wait, and never that the findings without a link come first. Links don't "
+    "change the next steps or their order. The scripts' warnings and notes are still printed as written.")
+
+
+def test_the_closing_message_prints_the_split_line_and_adds_nothing_about_links():
+    paragraphs = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 3:", THREAT_MODEL_COMMAND).split("\n\n")
+    assert paragraphs.count(LINKS_CLOSING) == 1
+    assert paragraphs[paragraphs.index(LINKS_CLOSING) - 1].startswith("The `Risk Summary` counts are those of Section 6")
+
+
 def test_the_link_step_runs_its_five_calls_and_no_exit_of_it_leads_to_step_f():
     step = link_step()
     assert calls(step) == THREAT_MODEL_CALLS[5:10]

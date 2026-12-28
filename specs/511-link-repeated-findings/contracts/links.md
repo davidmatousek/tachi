@@ -205,6 +205,7 @@ The two warnings go before F-488's four in their closed list, because a test pin
 - **`threat-report.md`:** the split line stands under the Lifecycle Breakdown table, and the `### Possible Repeats` block before `### Baseline Reference`, both from `links_block`. When there is a split line, the report's input digest gains a `links` source. Without one, the digest is what it was.
 - **`threats.sarif`:** a linked NEW result gains `"may-repeat": "S-10"`, in Section 7's spelling, after `baseline-run-id` and before the `correlation-*` keys. A row that breaks a rule is ignored. The key joins the closed lists in `sarif-specification.md`, `sarif-identity-shared.md` (its table of properties; the identity rules don't change) and the SARIF template.
 - **`links_block` never raises on content.** A block that isn't in the exact form of section 7 reads as none, so neither writer can fail because of it.
+- **The closing message of the command** (added 2026-12-28, after live run L2) prints the split line as it stands, and with a table one fixed sentence: a link is a suggestion, so read both findings. The session adds nothing of its own about links (Step 3 of the command).
 
 ## 10. Texts that change with this contract
 
