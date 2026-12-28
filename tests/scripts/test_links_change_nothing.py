@@ -355,7 +355,7 @@ def test_the_reassessment_of_a_linked_baseline_is_the_same_and_a_planted_change_
 
 
 # =============================================================================
-# threats.sarif: may-repeat and the stamp's input digest are the only differences (the may-repeat half waits for T011)
+# threats.sarif: may-repeat and the stamp's input digest are the only differences
 # =============================================================================
 
 def sarif(world, text):
@@ -372,7 +372,7 @@ def split_sarif(document):
         for result in run["results"]:
             target = result["properties"].pop("may-repeat", None)
             if target is not None:
-                links[result["properties"]["finding-id"]] = target
+                links[result["partialFingerprints"]["findingId/v1"]] = target
 
     def strip(node):
         if isinstance(node, dict):
@@ -399,7 +399,6 @@ def test_the_sarif_differs_only_in_may_repeat_and_the_input_digest(worlds, run, 
 
 @pytest.mark.parametrize("run, state", CASES, ids=["-".join(case) for case in CASES])
 def test_the_sarif_names_each_linked_findings_target_in_may_repeat(worlds, run, state):
-    """Waits for T011."""
     world = worlds(run)
     text = linked_text(world.text, state)
     spelled = {fid: item["id"] for fid, item in tp.link_findings(tachi_parsers, text.encode("utf-8")).items()}
@@ -413,7 +412,7 @@ def test_a_planted_change_to_a_findings_row_shows_in_the_sarif(worlds):
 
 
 # =============================================================================
-# The threat-model check, apart from its link events (the events' half waits for T017)
+# The threat-model check, apart from its link events
 # =============================================================================
 
 def check(world, text, checked=True):
