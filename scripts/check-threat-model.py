@@ -796,10 +796,9 @@ def link_events(run_dir: str, plan_id: str, text: str) -> Tuple[List[Dict[str, s
     except tp.PartError:
         return [mismatch], []
     agrees = (line, block) == tp.render_links(findings, new, checked["links"], len(checked["unchecked"])) and not tp.link_problems(rows, findings)[1]
-    if block is None:   # a table in another form reads as none, which is also what a run with no link holds
-        lines = text.split("\n")
-        section = itertools.takewhile(lambda held: not held.startswith("## "), lines[lines.index("## 8. Delta Summary") + 1:])   # the line is under it
-        agrees = agrees and "### Possible Repeats" not in section
+    lines = text.split("\n")   # a table in another form isn't read, so Section 8 may hold no such heading but the block's own
+    section = itertools.takewhile(lambda held: not held.startswith("## "), lines[lines.index("## 8. Delta Summary") + 1:])   # the line is under it
+    agrees = agrees and list(section).count("### Possible Repeats") == (block is not None)
     notes = []
     dropped = checked["dropped"]
     if dropped:

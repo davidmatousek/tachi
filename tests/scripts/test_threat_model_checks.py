@@ -1723,6 +1723,15 @@ def test_a_table_in_section_8_that_is_not_the_block_is_a_mismatch_when_no_link_w
     assert link_codes(result) == (["links:mismatch"], []) and result.code == 5 and result.error is None, result.printed
 
 
+def test_a_second_table_beside_a_valid_block_is_a_mismatch(world):
+    """A damaged table that a second run of the step left standing, beside the block that it wrote."""
+    w = world("forms")
+    link_step(w.run, w.plan, links=[LINK])
+    add_foreign_table(w, "after")
+    result = w.check()
+    assert link_codes(result) == (["links:mismatch"], []) and result.code == 5 and result.error is None, result.printed
+
+
 def test_the_heading_outside_section_8_is_no_link_event(world):
     w = world("forms")
     add_foreign_table(w, "outside")
