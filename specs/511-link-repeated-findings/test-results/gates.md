@@ -34,9 +34,27 @@ The one failure is a clock limit: `test_tachi_parsers.py::test_a_hostile_file_at
 
 **US1's independent test, once with the real scripts** (Python 3.9.6, each a process of its own): `link-plan`, an invalid reply, `link-check` (exit 3), the retry, `link-check --final`, `link-apply`, a second `link-apply` (`unchanged`), the threat-model check (no link event) and the SARIF, on the fixture runs `forms` and `report`. 9 NEW findings, 5 linked and 4 without a link; removing the links gives the original bytes; `may-repeat` stands on exactly the five. The threat report's part is in `test_report_assembly.py`.
 
+## After the review fixes (T028): `16078dbd` and `4f892d5c`, 2026-12-28
+
+The three reviews found nothing HIGH. Fixed, each in the lane that owns the file and closed by the reviewer who raised it: AR-41 to AR-46 and AR-48, CR-1 to CR-9, SR-1, SR-2 and SR-6. SR-3 and SR-5 were there before this feature, and SR-4 fails safe; all three are accepted. No measured text and no input byte changed (the architect compared the inputs of three saved runs), so TW-RESCORE doesn't fire.
+
+| List, at `16078dbd` | Passed | Failed | Skipped | Errors | Collected | Wall time |
+|---|---|---|---|---|---|---|
+| `f374-offline` (3.11, with coverage) | 13521 | 0 | 1 | 0 | 13522 | 316 s |
+| 3.9 floor | 13491 | 0 | 1 | 0 | 13492 | 311 s |
+| `tachi-pytest.yml` gated (23) | 878 | 0 | 1 | 0 | 879 | 927 s |
+| Other workflows (14) | 474 | 0 | 2 | 2 | 478 | 319 s |
+
+The two errors are image tests of `test_extract_report_data.py` that timed out under load. The module alone: 56 passed, 0 failed.
+
+`4f892d5c` (CR-9) changes the threat-model check by one condition. Its four modules (`threat_model_checks`, `links_change_nothing`, `fixture_374`, `runtime_floor_374`): 656 passed, 0 failed, on 3.11 and on 3.9. On the commit that was pushed, twelve more modules that read a changed file, `tachi-pytest.yml`'s light ones among them: all passed. The `init.sh` modules read no file that changed since the integrated tree's green run.
+
+**T024:** pushed once as `c8746fac` (CI run 1 of 3). The live runs L1 and L3 install `64a92821`. What was pushed after it is records only.
+
 ## Projection (TW-PROJ)
 
 | End of | Date | Spent plus remaining |
 |---|---|---|
 | W0 | 2026-12-28 | 0.70 eng-days |
 | W1 | 2026-12-28 | 0.63: 60 minutes of plan stage and about 35 of build are spent, and the plan's 175 for W2 to W5 remain. Below 3.0, so the hold's rule doesn't fire |
+| W2 | 2026-12-28 | 0.61: 60 minutes of plan stage and 60 of build are spent, and the plan's 140 for W3 to W5 remain |

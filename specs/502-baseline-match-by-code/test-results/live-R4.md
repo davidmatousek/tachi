@@ -78,3 +78,7 @@ with a range of 25% to 65%. The run's own closing message says that the threat a
 reference lists were dropped.
 
 The lengths don't show whether a row lost a detail or stopped stating its threat. That needs a reading. SC-2b is read on R1 (T032), not on this run.
+
+## Repeated on the stacked tip (2026-12-28, Feature 511's L3)
+
+The same input on `64a92821`, which holds Feature 511's link step too. **R4's conditions are met again:** the map was accepted in one call with no refusal, all 14 records' `count` equal the reply and the map (128 findings), and every returned finding has a row of its own. No `id:reissued`, and the run closed with `success` and no warning. The full record is [Feature 511's `live-L3.md`](../../511-link-repeated-findings/test-results/live-L3.md).
