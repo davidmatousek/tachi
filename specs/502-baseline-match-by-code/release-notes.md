@@ -65,7 +65,11 @@ Carried findings keep their IDs, so their fingerprints and alerts don't change.
 **What to do.**
 
 - Expect a longer list, and more alerts, on your first baseline run after the upgrade.
+  <!-- VERSION A of the next bullet: publish it if #511 is NOT in this release. -->
 - Read each NEW finding beside the carried findings of the same component before you triage it, assign it or report a rise in risk.
+  <!-- END VERSION A. VERSION B of the same bullet: publish it if #511 IS in this release. -->
+- Start with the links in Section 8 of `threats.md`: read each linked finding beside the carried one. Compare the findings without a link with the carried findings of their component before you assign them or report a rise in risk.
+  <!-- END VERSION B -->
 - You can run without a baseline instead. That run has no carried findings to repeat. It also starts new IDs, loses the owners, due dates and history of the old findings, and has no comparison with your last run.
 
 ## 4. Repeats
@@ -82,11 +86,14 @@ A follow-up, #511, will mark a NEW finding that may repeat a carried one with a 
 
 <!-- VERSION B: publish this if #511 IS in this release. Keep only the sentences that #511 ships, and fill its figures from its published measurement. -->
 
-**tachi now links possible repeats (#511).** A NEW finding that may repeat a carried one gets a link to it: "may repeat" and the carried finding's ID.
+**tachi now links possible repeats (#511).** When a NEW finding may repeat a carried one, the report says so, as in "`S-21` may repeat `S-10`". An agent proposes the links after the report is written, and code checks each one. You don't have to turn anything on.
 
-- A link is shown to you. It never removes a finding, and never changes a status or a rating. So each linked finding still has its own code-scanning alert, owner, due date and score.
-- The report's summary of changes since the baseline splits the NEW count into findings with a link and findings without one.
-- A link is a suggestion, not a verdict. We measured the links against {#511 judged pairs} pairs that a reader had already judged: they missed {#511 missed repeats} repeats and made {#511 wrong links} wrong links.
+- **Where to read them.** In `threats.md`, Section 8, and in the threat report's summary of changes since the baseline. A line there splits the NEW count into findings with a link, without one, and not checked. In `threats.sarif`, a linked result has the property `may-repeat`. GitHub code scanning may not show it.
+- **A link removes nothing.** It never changes a finding, a status or a rating. Each linked finding keeps its own code-scanning alert, due date and score, so expect as many alerts as without links.
+- **A link is a suggestion, so read both findings.** The NEW one may add an attack path, a weakness or a component. In our measurement, 23% to 25% of the links pointed at a finding that overlaps only in part. We didn't count those links as wrong.
+- **How often it was wrong.** We measured the links on 367 findings from three runs of one example architecture, and had them proposed three times. On the two runs that we kept out of development (253 findings), none of the 180 to 184 links was judged wrong, and 1 or 2 of the 137 repeats got no link. On these two runs, 17% to 19% of the links pointed at a partial overlap. AI readers made these judgments, and no person checked them. Your architecture may give other figures.
+  <!-- L1 RESULT (T036): add the live run's result here, as one or two sentences, then delete this comment. -->
+- **No link doesn't mean no repeat.** tachi compares a NEW finding only with carried findings of the same component and category, and never with another NEW finding.
 
 Comparing wording couldn't do this. Earlier releases also had a step that treated two findings as the same when their wording scored above 0.80, on a scale where 1 means the same words. It caused none of the drops in section 1, because on the five measured runs no new finding came close: the best of 644 scored 0.56. So this release withdraws that step, and its line in the summary of changes.
 
