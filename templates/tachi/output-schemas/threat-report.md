@@ -321,9 +321,21 @@ _Table summarizing finding counts by lifecycle status._
 | RESOLVED | _{count}_ | Baseline findings that no longer apply (see Section 4c for details) |
 | **Total** | _{total}_ | Sum of all findings (active and resolved) |
 
+_The links' split line, copied from threats.md. Code adds it after the join, on baseline runs only._
+
 ### Remediation Progress
 
 _Narrative paragraph describing remediation progress since the baseline. Reference RESOLVED findings from Section 4c by ID and resolution reason. Quantify the reduction in active threats. Note any risk level changes in UPDATED findings. Written for a non-technical audience._
+
+### Possible Repeats
+
+_The links table, copied from threats.md as it stands, and present only when there is a link. Code adds it after the join, on baseline runs only._
+
+A link is a suggestion. The NEW finding stays a finding of its own, with its own alert. It may add an attack path, a weakness or a component, so read both.
+
+| NEW finding | May repeat | Component | Category |
+|-------------|------------|-----------|----------|
+| _{NEW ID}_ | _{carried ID}_ | _{component}_ | _{category}_ |
 
 ### Baseline Reference
 

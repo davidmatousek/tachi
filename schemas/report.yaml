@@ -159,6 +159,11 @@ report:
         - finding_lifecycle_breakdown
         - remediation_progress
         - baseline_reference
+      optional_elements:
+        # The links (Feature 511): the split line under the lifecycle breakdown,
+        # and the Possible Repeats table before the baseline reference when there
+        # is a link. Code adds them after the join, on baseline runs only.
+        - possible_repeats
 
   attack_tree_files:
     directory: "attack-trees/"
