@@ -44,7 +44,7 @@ The main session's part is mostly the three replies, which it receives and write
 
 ## As Feature 502's R1
 
-All 14 dispatch records are complete. The map was accepted in one `plan --stage threats-md` call, with 0 refusals and no `id:reissued`. Each of the 120 returned findings has a row of its own under a new ID. The 122 NEW findings are these 120 and `AGP-2` and `AGP-3`, which code adds by rule. The 86 open findings of the baseline are carried. `threats.md` and `threat-report.md` print the definition of NEW word for word, and the closing message shows the note about the unchanged architecture.
+All 14 dispatch records are complete. The map was accepted in one `plan --stage threats-md` call, with 0 refusals and no `id:reissued`. Each of the 120 returned findings has a row of its own under a new ID. **No row keeps its agent's threat text word for word: 0 of 120** (Feature 502's R1 kept 127 of 128). The orchestrator shortened them, so the replies were read against their rows once more ([`reading-rows-L1.md`](reading-rows-L1.md)). The 122 NEW findings are these 120 and `AGP-2` and `AGP-3`, which code adds by rule. The 86 open findings of the baseline are carried. `threats.md` and `threat-report.md` print the definition of NEW word for word, and the closing message shows the note about the unchanged architecture.
 
 | Dispatch | Agent | `count` | Reply | Map list |
 |---|---|---|---|---|

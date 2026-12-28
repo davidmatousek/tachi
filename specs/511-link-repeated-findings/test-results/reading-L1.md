@@ -1,6 +1,6 @@
 # The blind reading of L1's links (T033, SC-7)
 
-**1 of 73 links is wrong: 1.4% (95% interval 0.2 to 7.4). SC-7's limit for asking the PM is 10%. But 35 links, 48%, point at a partial overlap, about twice the measurement's share.**
+**1 of 73 links is wrong: 1.4% (95% interval 0.2 to 7.4). SC-7's limit for asking the PM is 10%. But 35 links, 48%, point at a partial overlap, more than in any run of the measurement (12% to 42%).**
 
 | Verdict | The record | First reading (see below) |
 |---|---|---|
@@ -20,9 +20,11 @@ Every verdict, with its link and reason, is in [`reading-L1.json`](reading-L1.js
 
 `AG-19` to `AG-3`, on the Specialist Agent. The carried finding chains tool calls that are each permitted into a prohibited outcome. The new one has the agent call tools that it should never have, because no allowlist is declared for it. The reader called it a close call against PARTIAL.
 
-## Why more partial overlaps than in the measurement
+## More partial overlaps than in the measurement
 
-The measurement found 23% to 25% on all three runs, and 17% to 19% on the two held-out ones. The likely cause is the text of the NEW findings. The measurement used the agents' own replies, with a median of about 300 characters. A live run links the rows of `threats.md`, which the orchestrator shortens: here the median is 170. The carried texts are about as long as in the measurement (324 against 327 on the runs with the same baseline). A short row that lists several weaknesses reads as "the same, and something more". That is the difference that the spec's assumptions left for L1 to show. One run can't prove the cause.
+The measurement's pooled shares, 23% to 25% on all three runs and 17% to 19% on the two held-out ones, average runs that differ a lot. By run: C 12% to 13%, B1 24% to 27%, B2 37% to 42%. L1's 48% is the highest, and not far from B2.
+
+A possible cause is the text of the NEW findings. The measurement used the agents' own replies, with a median of about 300 characters. A live run links the rows of `threats.md`, which the orchestrator shortened here to a median of 170. But L1 doesn't show that this is the cause: the NEW texts of the PARTIAL links are about as long as those of the SAME links (median 165 and 173 characters), and B2 reached 42% on full-length replies.
 
 ## What this reading doesn't show
 

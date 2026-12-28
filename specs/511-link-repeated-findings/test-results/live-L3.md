@@ -30,7 +30,7 @@
 
 ## As Feature 502's R4
 
-All 14 dispatch records are complete. The map was accepted in one `plan --stage threats-md` call, with 0 refusals and no `id:reissued`. Each of the 128 returned findings has a row of its own. `threats.md` has 131 open findings: these 128, and 3 agentic-pattern findings (`AGP-1` to `AGP-3`) that code adds by rule and no agent returns.
+All 14 dispatch records are complete. The map was accepted in one `plan --stage threats-md` call, with 0 refusals and no `id:reissued`. Each of the 128 returned findings has a row of its own, and none keeps its agent's threat text word for word (0 of 128). `threats.md` has 131 open findings: these 128, and 3 agentic-pattern findings (`AGP-1` to `AGP-3`) that code adds by rule and no agent returns.
 
 | Dispatch | Agent | `count` | Reply | Map list |
 |---|---|---|---|---|

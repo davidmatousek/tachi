@@ -10,7 +10,7 @@
 
 ## W3
 
-**T033 is read a second time, and the second reading decides (G, 2026-12-28, 19:13 UTC, written before the second reading was started).** The first reader's session took the text of our launch script from its standard input, after the measurement's prompt. The script holds no ID, verdict or expected result, and the reader opened only the pairs file and said that it ignored the script. But the protocol says that a reader gets the pairs and the instructions, and nothing else. So a new reader gets the same pairs in the same order with a closed standard input. Its verdicts are the record for SC-7 whatever they are. The first reading's are published beside them. There is no third.
+**T033 is read a second time, and the second reading decides (G, 2026-12-28, 19:10 UTC, written just before the second reading was started, with the first one's totals already known).** The first reader's session took the text of our launch script from its standard input, after the measurement's prompt. The script holds no ID, verdict or expected result, and the reader opened only the pairs file and said that it ignored the script. But the protocol says that a reader gets the pairs and the instructions, and nothing else. So a new reader gets the same pairs in the same order with a closed standard input. Its verdicts are the record for SC-7 whatever they are. The first reading's are published beside them. There is no third.
 
 ### T034, first part: L1, L3 and the reading (PM, 2026-12-28)
 
