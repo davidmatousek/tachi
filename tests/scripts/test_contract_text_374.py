@@ -161,6 +161,8 @@ COVERAGE_CHECKLISTS = "schemas/coverage-checklists.yaml"
 ADR_050 = "docs/architecture/02_ADRs/ADR-050-large-architecture-output-authority.md"
 THREAT_MODEL_RECORDS = "specs/374-large-architecture-pipeline-resilience/contracts/threat-model-records.md"
 PART_FILES_CONTRACT = "specs/374-large-architecture-pipeline-resilience/contracts/part-files.md"
+CLI_CONTRACT = "specs/374-large-architecture-pipeline-resilience/contracts/cli.md"
+LINKS_CONTRACT = "specs/511-link-repeated-findings/contracts/links.md"
 INSTALL_MANIFEST = "INSTALL_MANIFEST.md"
 ADAPTER_README = "adapters/claude-code/README.md"
 ADAPTER_AGENTS = "adapters/claude-code/agents"
@@ -2456,6 +2458,17 @@ PR2_KEY_SET_FAMILIES = (
            ('"missing_category": TOKEN', '"missing_categories": TOKEN'),
            lambda v: dict(v, chain=(v["chain"][0] | frozenset(["extra"]), v["chain"][1]))),
 )
+def parse_links_key_sets(text: str) -> Dict[str, Tuple[FrozenSet[str], FrozenSet[str]]]:
+    """Feature 511's 10 key sets, the table in section 4 of its contract: every key of each is required."""
+    rows = table_after(text, "**Key sets** (`KEY_SETS` names", where=LINKS_CONTRACT).rows
+    return {strip_ticks(row[0]): required_only(ticks(row[1])) for row in rows}
+
+
+LINKS_KEY_SET_FAMILY = Family(
+    "Feature 511 key sets, links.md (10)", LINKS_CONTRACT, parse_links_key_sets,
+    lambda: code_key_sets_named(tuple(name for name in tachi_parts.KEY_SETS if name.startswith("links-"))),
+    ("| `links-answer` | `new`, `may_repeat` |", "| `links-answer` | `new`, `may_repeats` |"),
+    lambda v: dict(v, **{"links-return": (v["links-return"][0] | frozenset(["extra"]), v["links-return"][1])}))
 PR2_FAMILIES = (
     Family("PR 2 stage agents", PART_FILES_CONTRACT, parse_pr2_stage_agents, code_pr2_stage_agents,
            ("`trees` (`tachi-attack-tree-delta`)", "`trees` (`tachi-attack-tree-deltas`)"),
@@ -2464,7 +2477,7 @@ PR2_FAMILIES = (
            ("`rule`, `renumbered`", "`rules`, `renumbered`"),
            lambda v: dict(v, trees=v["trees"] | frozenset(["extra"]))),
 ) + PR2_KEY_SET_FAMILIES
-ALL_PART_FAMILIES = PART_FAMILIES + PR2_FAMILIES
+ALL_PART_FAMILIES = PART_FAMILIES + PR2_FAMILIES + (LINKS_KEY_SET_FAMILY,)
 
 
 @pytest.mark.parametrize("family", ALL_PART_FAMILIES, ids=lambda f: f.name)
@@ -2497,12 +2510,13 @@ def feature_488_key_sets() -> Set[str]:
     return set(names[names.index("layers"):])
 
 
-def test_the_key_set_tables_are_15_and_the_inline_sets_are_9_and_together_all_of_f374_s_key_sets():
+def test_the_key_set_tables_are_15_and_the_inline_sets_are_9_and_with_f511_s_table_all_key_sets_but_f488_s():
     assert len(KEY_SET_TABLES) == 15 and len(INLINE_KEY_SETS) == 9
-    # PR 1's 24 names are the reference's. PR 2's 30 are the parses of the three PR 2 key-set families, so a key set that no text
-    # pins, or that two texts pin, fails here.
-    groups = [set(KEY_SET_TABLES) | set(INLINE_KEY_SETS)] + [set(family.parse(text_of(family.path))) for family in PR2_KEY_SET_FAMILIES]
-    assert [len(group) for group in groups] == [24, 12, 6, 12]
+    # PR 1's 24 names are the reference's. PR 2's 30 are the parses of the three PR 2 key-set families, and Feature 511's 10 the parse
+    # of its contract's, so a key set that no text pins, or that two texts pin, fails here.
+    families = PR2_KEY_SET_FAMILIES + (LINKS_KEY_SET_FAMILY,)
+    groups = [set(KEY_SET_TABLES) | set(INLINE_KEY_SETS)] + [set(family.parse(text_of(family.path))) for family in families]
+    assert [len(group) for group in groups] == [24, 12, 6, 12, 10]
     assert len(set().union(*groups)) == sum(len(group) for group in groups), "a key set is pinned twice"
     assert set().union(*groups) == set(tachi_parts.KEY_SETS) - feature_488_key_sets()
 
@@ -4319,6 +4333,22 @@ def test_the_runbook_gives_the_link_step_its_own_sign_of_a_hang():
     for words in ("`{out}/.tachi-build/threat-model/<plan ID>/links/` has files in `inputs/` and no `checked.json`",
                   "nothing new has appeared in `returns/` for 10 minutes", "`threats.sarif` are missing"):
         assert words in lines[0], words
+
+
+def test_the_earlier_contracts_carry_the_link_step():
+    cli = text_of(CLI_CONTRACT)
+    codes = {row[0]: row for row in table_after(cli, "### Exit codes (copied from ADR-050 D4, which governs)", where=CLI_CONTRACT).rows}
+    assert "four exceptions" in codes["2"][2]
+    assert "`link-check`" in codes["3"][1] and "`link-check --final`" in codes["3"][2]
+    for command, exits in (("link-plan", "0, 1, 2"), ("link-check", "0, 1, 2, 3"), ("link-apply", "0, 1, 2")):
+        rows = [line for line in cli.splitlines() if line.startswith("| `python3 scripts/tachi-stage.py %s --out DIR --plan ID" % command)]
+        assert len(rows) == 1 and rows[0].endswith("| %s |" % exits), (command, rows)
+    grammar = section_text(text_of(PART_FILES_CONTRACT), "### The run's declared-paths grammar", PART_FILES_CONTRACT)
+    for name in ("links/plan.json", "links/checked.json", "links/inputs/<l>.json", "links/returns/<l>.json", "links/returns/<l>.retry.json"):
+        assert "`%s`" % name in grammar, name
+    assert "`<l>` is `links-[0-9]{3}`" in grammar
+    for path in (CLI_CONTRACT, PART_FILES_CONTRACT, PR2_DETECTION):
+        assert LINKS_CONTRACT in text_of(path) and "Feature 511" in text_of(path), path
 
 
 # --- the report and tree agents under the orchestrator (T113, lane T; folded into T097's pins) ------------------------------------------
