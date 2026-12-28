@@ -598,6 +598,10 @@ THREATS_MD_SECTIONS: Tuple[ThreatsMdSection, ...] = (
     ThreatsMdSection("baseline_reference", ("### Baseline Reference",), "row", (), ("field", "value"), ("Field", "Value"), 59),
 )
 THREATS_MD_BY_KEY: Dict[str, ThreatsMdSection] = {section.key: section for section in THREATS_MD_SECTIONS}
+# The eight category tables' titles, as Section 7's Category cell and Section 8's links table show them.
+CATEGORY_TITLES: Dict[str, str] = {
+    "spoofing": "Spoofing", "tampering": "Tampering", "repudiation": "Repudiation", "information_disclosure": "Information Disclosure",
+    "denial_of_service": "Denial of Service", "elevation_of_privilege": "Elevation of Privilege", "agentic": "Agentic", "llm": "LLM"}
 # The reference form (S1P-A147, part 1; pr2 §4): the keys that an `UNCHANGED` or `UPDATED` item may hold alone in the eight category tables and Section 7, in
 # header order, and those of a Section 4c item. A category table's and Section 7's are `finding_id` and `status`, with `owasp_reference` in the AI tables.
 # The joiner copies the rest from the baseline.
@@ -1274,6 +1278,12 @@ def escape_prose(text: str, keep_slots: bool = False) -> str:
     heading, a code fence nor a table row. A ``~`` anywhere else, and any ``~`` in a cell, is left as it is.
     """
     return _guard_headings(_escape(text, keep_slots, False))
+
+
+def report_cell(text: str) -> str:
+    """A cell of ``threats.md``: D3's cell sink, and every ``#`` written ``&#35;`` in the same pass, so that a reference the sink writes (``&#124;``
+    holds a ``#``) is never escaped twice. A ``{{`` can't span a ``#``, so each piece is escaped alone."""
+    return "&#35;".join(escape_cell(piece) for piece in text.split("#"))
 
 
 def fence_for(snippet: str) -> str:
@@ -4525,3 +4535,201 @@ def run_entry(stage: Optional[str], renderer: str, args: argparse.Namespace, run
         failure = entry_defect(stage, renderer, exc, kept)
         sys.stderr.write(failure.text() + "\n")
         return failure.code
+
+
+# =============================================================================
+# The link step: a NEW finding that may repeat a carried one (F-511; contracts/links.md)
+# =============================================================================
+
+LINKS_PROMPT = "Read and follow the links input at %s. Reply only as your instructions say."  # links §2, the measured line
+LINKS_NOT_PROPOSED = "Links were not proposed in this run, "  # how the split line of a total failure starts (links §7)
+_SPLIT_LINE = re.compile(
+    r"Of the [0-9]+ NEW findings, [0-9]+ may repeat a carried finding"
+    r"(?: and [0-9]+ (?:has|have) no link|, [0-9]+ (?:has|have) no link, and [0-9]+ (?:wasn't|weren't) checked)\."
+    r"|The one NEW finding (?:may repeat a carried finding|has no link|wasn't checked)\."
+    r"|" + LINKS_NOT_PROPOSED + r"so (?:any of the [0-9]+ NEW findings|the one NEW finding) may repeat a carried one\.", re.ASCII)
+# The block up to its first row (links §7). The first header is never ``ID``, which would make it a finding table.
+_LINKS_HEAD = (
+    "### Possible Repeats",
+    "",
+    "A link is a suggestion. The NEW finding stays a finding of its own, with its own alert. It may add an attack path, a weakness or a "
+    "component, so read both.",
+    "",
+    "| NEW finding | May repeat | Component | Category |",
+    "|-------------|------------|-----------|----------|")
+
+
+def links_prompt(input_path: str) -> str:
+    """The one line that the repeat linker is sent, with its input's absolute path (links §2)."""
+    return LINKS_PROMPT % input_path
+
+
+def link_findings(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, str]]:
+    """``{canonical ID: {"id", "table", "component", "status", "threat"}}`` for each finding of a ``threats.md``'s eight category tables (links §6).
+
+    ``parsers`` is ``tachi_parsers`` (C1). The rows are ``baseline_rows``'. ``id`` is Section 7's spelling, or the table's own when Section 7 can't
+    be read. A file that can't be decoded or read gives no finding.
+    """
+    rows = baseline_rows(parsers, raw)
+    spelling: Dict[str, str] = {}
+    try:
+        reference = parsers.parse_reference_set((raw or b"").decode("utf-8"), "threats.md")
+        spelling = {canonical_finding_id(found["id"]): found["id"] for found in reference["open"]}
+    except (UnicodeDecodeError, parsers.ReferenceSetError):
+        pass
+    findings: Dict[str, Dict[str, str]] = {}
+    for section in THREATS_MD_SECTIONS:
+        if section.keyed != "prefixes":
+            continue
+        for finding_id, row in rows[section.key].items():
+            findings.setdefault(finding_id, {
+                "id": spelling.get(finding_id, row["finding_id"]), "table": section.key, "component": row.get("component", ""),
+                "status": parsers.normalize_delta_status(row.get("status", "")), "threat": row.get("threat", "")})
+    return findings
+
+
+def _is_canonical_id(value: object) -> bool:
+    return id_matches("finding", value) and canonical_finding_id(value) == value
+
+
+def link_problems(entries: Iterable[Mapping[str, Any]], findings: Mapping[str, Mapping[str, str]],
+                  asked: Optional[Iterable[str]] = None) -> Tuple[List[Dict[str, str]], List[Dict[str, Optional[str]]]]:
+    """``(links, dropped)`` for ``entries`` of ``{"new", "may_repeat"}`` against ``link_findings``' map, by the rules of links §6. It reads no file.
+
+    ``links`` holds each valid entry that names a target, and ``dropped`` a ``{"rule", "new"}`` for each entry that breaks a rule, ``new`` being
+    ``None`` when it isn't a canonical finding ID. ``asked`` is a batch's NEW IDs: any other source is dropped as ``source``.
+    """
+    allowed = None if asked is None else set(asked)
+    links: List[Dict[str, str]] = []
+    dropped: List[Dict[str, Optional[str]]] = []
+    answered: Set[str] = set()
+    for entry in entries:
+        new, target = entry["new"], entry["may_repeat"]
+        well_formed = _is_canonical_id(new)
+        is_source = (well_formed and findings.get(new, {}).get("status") == "NEW" and not new.startswith("AGP-")
+                     and (allowed is None or new in allowed))
+        rule = None
+        if not well_formed or (target is not None and not _is_canonical_id(target)):
+            rule = "bad-id"
+        elif not is_source:
+            rule = "source"
+        elif target is not None and findings.get(target, {}).get("status") not in REFERENCE_STATUSES:
+            rule = "target"
+        elif target is not None and (findings[new]["table"], _folded(findings[new]["component"])) != (
+                findings[target]["table"], _folded(findings[target]["component"])):
+            rule = "other-group"
+        elif new in answered:
+            rule = "second-link"
+        if is_source:
+            answered.add(new)
+        if rule is not None:
+            dropped.append({"rule": rule, "new": new if well_formed else None})
+        elif target is not None:
+            links.append({"new": new, "may_repeat": target})
+    return links, dropped
+
+
+def render_links(findings: Mapping[str, Mapping[str, str]], new: int, links: Optional[Sequence[Mapping[str, str]]] = None,
+                 unchecked: int = 0) -> Tuple[str, Optional[str]]:
+    """``(split line, block)`` as links §7 writes them, for a run with ``new`` NEW findings, of which ``unchecked`` weren't checked.
+
+    ``links`` holds ``{"new", "may_repeat"}`` with canonical IDs, and the block is ``None`` when it is empty. ``links=None`` is a total failure.
+    A finding that ``findings`` doesn't hold shows as its ID and dashes, so a comparison with a hand-edited report never raises.
+    """
+    if links is None:
+        any_of = "the one NEW finding" if new == 1 else "any of the %d NEW findings" % new
+        return "%sso %s may repeat a carried one." % (LINKS_NOT_PROPOSED, any_of), None
+    if new == 1:
+        line = "The one NEW finding %s." % ("may repeat a carried finding" if links else "wasn't checked" if unchecked else "has no link")
+    else:
+        no_link = new - len(links) - unchecked
+        line = "Of the %d NEW findings, %d may repeat a carried finding" % (new, len(links))
+        rest = "%d %s no link" % (no_link, "has" if no_link == 1 else "have")
+        line += (", %s, and %d %s checked." % (rest, unchecked, "wasn't" if unchecked == 1 else "weren't") if unchecked
+                 else " and %s." % rest)
+    rows = []
+    for link in sorted(links, key=lambda item: finding_sort_key(item["new"])):
+        source = findings.get(link["new"], {})
+        cells = [findings.get(value, {}).get("id", value) for value in (link["new"], link["may_repeat"])]
+        cells += [source.get("component", "\u2014"), CATEGORY_TITLES.get(source.get("table", ""), "\u2014")]
+        rows.append("| %s |" % " | ".join(report_cell(cell) for cell in cells))
+    return line, "\n".join(_LINKS_HEAD + tuple(rows)) if rows else None
+
+
+def _link_row(line: str) -> Optional[List[str]]:
+    """The four cells of a row of the links table, or ``None``. A cell holds no raw pipe (``report_cell``)."""
+    cells = line[2:-2].split(" | ") if line.startswith("| ") and line.endswith(" |") else []
+    return cells if len(cells) == 4 else None
+
+
+def _link_places(lines: Sequence[str]) -> Optional[Tuple[int, int, Optional[int], Optional[int]]]:
+    """``(Total row, Baseline Reference heading, split line, block heading)`` as indices of Section 8's lines, the last two ``None`` when the part
+    isn't there in its exact form. ``None`` for a file with no place for links."""
+    try:
+        start = lines.index("## 8. Delta Summary")
+        reference = lines.index("### Baseline Reference", start)
+        lifecycle = lines.index("### Finding Lifecycle", start, reference)
+    except ValueError:
+        return None
+    total = next((index for index in range(lifecycle, reference) if lines[index].startswith("| **Total** |")), None)
+    if total is None:
+        return None
+    line_at = None
+    if total + 3 < reference and lines[total + 1] == "" and _SPLIT_LINE.fullmatch(lines[total + 2]) and lines[total + 3] == "":
+        line_at = total + 2
+    head, end = len(_LINKS_HEAD), reference - 1
+    block_at = next((index for index in range(total + 1, end - head)
+                     if tuple(lines[index:index + head]) == _LINKS_HEAD and lines[end] == ""
+                     and all(_link_row(line) for line in lines[index + head:end])), None)
+    return total, reference, line_at, block_at
+
+
+def links_block(text: str) -> Tuple[Optional[str], Optional[str], List[Dict[str, str]]]:
+    """``(split line, block, rows)`` of a ``threats.md``, the one reader (links §7). It never raises on content.
+
+    The line and the block stand as written, each ``None`` when it isn't there in its exact form. ``rows`` holds the block's
+    ``{"new", "may_repeat"}`` with canonical IDs, for ``link_problems``. A cell that isn't a finding ID stays as it is.
+    """
+    lines = text.split("\n")
+    places = _link_places(lines)
+    if places is None:
+        return None, None, []
+    _, reference, line_at, block_at = places
+    line = None if line_at is None else lines[line_at]
+    if block_at is None:
+        return line, None, []
+    rows = []
+    for row in lines[block_at + len(_LINKS_HEAD):reference - 1]:
+        new, target = (canonical_finding_id(cell) if id_matches("finding", cell) else cell for cell in _link_row(row)[:2])
+        rows.append({"new": new, "may_repeat": target})
+    return line, "\n".join(lines[block_at:reference - 1]), rows
+
+
+def without_links(text: str) -> str:
+    """``text`` without the split line and the links block, the one remover (links §7). Any other byte stays."""
+    lines = text.split("\n")
+    places = _link_places(lines)
+    if places is None:
+        return text
+    _, reference, line_at, block_at = places
+    if block_at is not None:  # the later part first, so that the line's index still holds
+        del lines[block_at:reference]
+    if line_at is not None:
+        del lines[line_at - 1:line_at + 1]
+    return "\n".join(lines)
+
+
+def with_links(text: str, line: str, block: Optional[str]) -> str:
+    """``text`` with ``render_links``' line and block in their places, replacing any that are there (links §7).
+
+    Raises ``ValueError`` when Section 8 has no Finding Lifecycle total row and Baseline Reference to put them by.
+    """
+    lines = without_links(text).split("\n")
+    places = _link_places(lines)
+    if places is None:
+        raise ValueError("Section 8 has no place for the links")
+    total, reference = places[:2]
+    if block is not None:
+        lines[reference:reference] = block.split("\n") + [""]
+    lines[total + 1:total + 1] = ["", line]
+    return "\n".join(lines)
