@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-27T18:35:01Z.
+> Auto-generated from GitHub Issues on 2026-12-28T16:44:11Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -8,7 +8,6 @@
 
 | # | Title | ICE | Evidence | Updated |
 |---|-------|-----|----------|---------|
-| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | — | — | 2026-12-27 |
 | #509 | enhancement(threat-model): decide whether model-theft's runaway-cost severity floor should follow the likelihood and impact matrix | — | — | 2026-12-26 |
 | #508 | defect(risk-scorer): trust-zone name keywords match inside other words, which can move a reachability score | — | — | 2026-12-26 |
 | #507 | defect(threat-model): text written as JSON \u escapes can push a run file over its size cap | — | — | 2026-12-26 |
@@ -103,6 +102,7 @@
 
 | # | Title | PRD | Updated |
 |---|-------|-----|---------|
+| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | — | 2026-12-28 |
 | #426 | Ship tachi as a Claude Code plugin: self-hosted marketplace, then Anthropic's plugin directory | — | 2026-11-24 |
 
 ## Plan
