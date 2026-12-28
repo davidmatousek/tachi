@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-28T16:44:11Z.
+> Auto-generated from GitHub Issues on 2026-12-28T17:43:52Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -102,7 +102,6 @@
 
 | # | Title | PRD | Updated |
 |---|-------|-----|---------|
-| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | — | 2026-12-28 |
 | #426 | Ship tachi as a Claude Code plugin: self-hosted marketplace, then Anthropic's plugin directory | — | 2026-11-24 |
 
 ## Plan
@@ -135,6 +134,7 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
+| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | OPEN | 2026-12-28 |
 | #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | OPEN | 2026-12-27 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |
