@@ -65,6 +65,8 @@ One change, after live run L2: Step 3 of the command prints the split line and m
 
 Coverage gate: 98.46% in total, rc 0. The other two lists don't read what changed, apart from `test_install_manifest_completeness.py` and `test_write_confinement.py`, which are in the first row.
 
+**CI run 2** on `b9c10b4a`, which holds this change: all five workflows are green, `tachi pytest` on Ubuntu and macOS included. Later commits change records only. Run 3 is T037's.
+
 ## Projection (TW-PROJ)
 
 | End of | Date | Spent plus remaining |
@@ -73,3 +75,4 @@ Coverage gate: 98.46% in total, rc 0. The other two lists don't read what change
 | W1 | 2026-12-28 | 0.63: 60 minutes of plan stage and about 35 of build are spent, and the plan's 175 for W2 to W5 remain. Below 3.0, so the hold's rule doesn't fire |
 | W2 | 2026-12-28 | 0.61: 60 minutes of plan stage and 60 of build are spent, and the plan's 140 for W3 to W5 remain |
 | W3 | 2026-12-28 | 0.58: 60 minutes of plan stage and 96 of build are spent, and 90 for W4 and W5 remain |
+| W4 | 2026-12-28 | 0.49: 60 minutes of plan stage and about 148 of build are spent, with CI run 2. What is left of W5 is the maintainer's two confirmations |
