@@ -65,7 +65,7 @@ When a link is wrong, I want to lose nothing by it, so that I can trust the rest
 **Independent Test**: Run every reader of `threats.md` on one report with the links and without them, and compare the outputs.
 
 **Acceptance Scenarios**:
-1. **Given** one run's `threats.md` with the links block and without it, **When** every reader in SC-4's list reads both, **Then** their outputs are identical, apart from the block itself, the threat report's copy and the `may-repeat` property.
+1. **Given** one run's `threats.md` with the links block and without it, **When** every reader in SC-4's list reads both, **Then** their outputs are identical, apart from the block itself, the threat report's copy, the `may-repeat` property and the SARIF stamp's input digest.
 2. **Given** a linked finding whose alert is open in code scanning, **When** the SARIF is uploaded, **Then** its fingerprint, rule, level and message are what they would be without the link.
 3. **Given** a report that has links, **When** it is the baseline of the next run, **Then** it loads as it would without them, and no link is carried forward.
 

@@ -4254,3 +4254,63 @@ flowchart TB
   CHK -->|"exit 4"| FAIL["The run fails"]
   CHK -->|"exit 0 or 5, with FR-9's note"| DONE["Report and SARIF"]
 ```
+
+### Feature 511: link-repeated-findings
+
+**Added**: 2026-12-28 (plan stage) · **Plan**: `specs/511-link-repeated-findings/plan.md` · **ADRs**: amendments to ADR-018 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR, stacked on #502's and released with it.
+
+#### Tech Stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Shipped scripts | Python 3.9+, standard library | No new script. Three subcommands of `tachi-stage.py` |
+| Agent | `tachi-repeat-linker`, Markdown, `model: sonnet` | `Read` only. The frozen file, unchanged |
+| Run files | JSON with closed, versioned keys | Four `tachi.links-*/1` schemas |
+| Tests and CI | pytest, GitHub Actions | One new module joins the `paths:` list and both module lists. `contracts/links.md`, `FROZEN.json` and `repeat-linker.frozen.md` join `paths:`, as the other contracts that tests read have |
+
+#### Components
+
+| Component | Change |
+|---|---|
+| `.claude/agents/tachi/repeat-linker.md` | New: the frozen file, byte for byte |
+| `scripts/tachi_parts.py` | The four schemas with their keys, caps and validators; `links_prompt`; the run grammar's `links/` clause; `link_problems`; `link_findings`; `links_block`, `without_links` and their renderer; the four event codes; the joiner's cell escape moves here, under another name than `_cell`, which is taken |
+| `scripts/tachi-stage.py` | `link-plan`, `link-check`, `link-apply` (contract §5) |
+| `scripts/check-threat-model.py` | The events (§8) |
+| `scripts/assemble-report.py` | The line and the block in the delta section, and the digest's `links` source (§9) |
+| `scripts/generate-threats-sarif.py` | `may-repeat` (§9) |
+| `scripts/join-threats-md.py` | Takes its cell escape from `tachi_parts.py`. Its output doesn't change |
+| `.claude/commands/tachi.threat-model.md` | Step 2.7a; Step 2.8's warnings and notes; the flow, the install check and the checklist |
+| `.claude/skills/tachi-shared/references/` | `agent-roster-shared.md` (22 agents, the row, rule 3's exception), `sarif-identity-shared.md` (the property) |
+| `.claude/skills/tachi-orchestration/references/` | `sarif-specification.md` (the property), `output-schemas.md` (the block is added after the join) |
+| Templates | `threats.md`, `threat-report.md`, `threats.sarif`; `schemas/report.yaml` |
+| `INSTALL_MANIFEST.md`, `README.md`, `docs/standards/CLAUDE_PERMISSIONS.md`, `docs/guides/ISOLATED_OPERATION_TACHI.md` | The agent, its privileges, the new paths, the counts, and one more step without a time limit, with its own sign of a hang (PM-19): inputs written, no `checked.json`, nothing new in `links/returns/` for 10 minutes. `threats.md` is complete by then |
+| `specs/502-baseline-match-by-code/release-notes.md` | Version B of point 4, and the second bullet of "What to do" in section 3 (PM-15's words) |
+| Architecture pages | System design (with its mirror), tech stack, the index |
+| ADR-018, ADR-050, two earlier contracts | Dated amendments (§10) |
+
+`orchestrator.md` doesn't change, which keeps #469 and #503 clear of this feature.
+
+#### Data Flow
+
+```mermaid
+flowchart TB
+  ORC["Orchestrator: threats.md joined, as today"] --> S27["Step 2.7: source line and ID mark"]
+  S27 --> PLAN["link-plan: groups from threats.md"]
+  PLAN -->|"no baseline, or no NEW finding"| CHK
+  PLAN -->|"nothing to compare"| CHECK
+  PLAN --> INP["links/inputs/: IDs and threat text"]
+  INP --> AG["tachi-repeat-linker, up to 16 side by side, Read only"]
+  AG --> RET["links/returns/: ID pairs"]
+  RET --> CHECK{"link-check: five rules"}
+  CHECK -->|"exit 3: once more"| AG
+  CHECK --> OK["links/checked.json"]
+  OK --> APPLY["link-apply: split line and table"]
+  APPLY --> TM["threats.md, Section 8"]
+  PLAN -.->|"any failure"| NONE["link-apply --none"]
+  CHECK -.->|"any failure"| NONE
+  APPLY -.->|"any failure"| NONE
+  NONE --> TM
+  TM --> CHK["Step 2.8: checks report the events"]
+  CHK --> REP["Step 2.9: threat-report.md"]
+  REP --> SAR["Step 2.10: threats.sarif, may-repeat"]
+```

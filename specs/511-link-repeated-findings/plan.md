@@ -9,7 +9,7 @@ triad:
     agent: architect
     date: 2026-12-28
     status: APPROVED_WITH_CONCERNS
-    notes: "0 CRITICAL, 1 HIGH, 5 MEDIUM, 6 LOW, 2 INFO (AR-15 to AR-28), all folded in; nothing has to be measured again. PD-1, PD-7, PD-11 and PD-14 amended, the other ten approved. AR-15 (HIGH): link-plan must write its inputs byte for byte as the measurement did. AR-19's change to SC-4 needs the PM's word. Full review: .aod/results/architect-511-plan.md"
+    notes: "0 CRITICAL, 1 HIGH, 5 MEDIUM, 6 LOW, 2 INFO (AR-15 to AR-28), all folded in; nothing has to be measured again. PD-1, PD-7, PD-11 and PD-14 amended, the other ten approved. AR-15 (HIGH): link-plan must write its inputs byte for byte as the measurement did. AR-19's change to SC-4 confirmed by the PM. Full review: .aod/results/architect-511-plan.md"
   techlead_signoff: null  # signed on tasks.md
 ---
 
