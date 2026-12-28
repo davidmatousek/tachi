@@ -104,11 +104,13 @@ All three are subcommands of `scripts/tachi-stage.py` and take `--out '{output_d
 
 | Command | What it does | Prints | Exit |
 |---|---|---|---|
-| `link-plan` | Reads `threats.md`, forms the groups and writes `plan.json` and the inputs. Without a baseline, without a NEW finding or without a group that has both kinds, it writes no input | `state` (`planned`, `nothing-to-compare`, `no-new`, `no-baseline`), `dispatches` (each with `batch`, `agent_type`, `prompt`), `new`, `over_cap` | 0 |
+| `link-plan` | Reads `threats.md`, forms the groups and writes `plan.json` and the inputs. Without a baseline, without a NEW finding or without a group that has both kinds, it writes no input. When the plan isn't there, it makes nothing and exits 1. On a baseline run with a NEW finding, a report that has no place for the links is exit 2, before anything is dispatched. Before it writes, it removes an earlier `checked.json` and the earlier returns of the plan | `state` (`planned`, `nothing-to-compare`, `no-new`, `no-baseline`), `dispatches` (each with `batch`, `agent_type`, `prompt`), `new`, `over_cap` | 0 |
 | `link-check` | Validates each return. When a batch has no valid return and no retry file, it writes nothing and lists the batch. With `--final`, such a batch counts as not checked. Then it writes `checked.json` | `retry` (as `dispatches`), `links`, `dropped` (a count for each rule), `not_checked` | 0, or 3 when `retry` isn't empty |
-| `link-apply` | Writes the links into `threats.md` (section 7). With `--none`, it needs no file under `links/`: it counts the NEW findings in `threats.md`, removes any links that are there and writes the line for a total failure. Without a baseline in the frontmatter, or without a NEW finding, it changes nothing and exits 0 | `state` (`written`, `unchanged`, `none`), `links`, `new` | 0 |
+| `link-apply` | Writes the links into `threats.md` (section 7). With `--none`, it needs no file under `links/`: it counts the NEW findings in `threats.md`, removes any links that are there and writes the line for a total failure. Without a baseline in the frontmatter, or without a NEW finding, it changes nothing and exits 0. It refuses a `checked.json` whose links break a rule of section 6, or whose `new` isn't the report's count: exit 1 | `state` (`written`, `unchanged`, `none`), `links`, `new` | 0 |
 
 Each exits 1 or 2 on a missing or refused input, as the other subcommands do. When there was at least one batch and, at the end, no NEW finding has an answer, `link-check` reports a total failure (spec S-3): exit 1, and no `checked.json`. With no batch at all it writes a `checked.json` with no links, and exits 0.
+
+An error of the three is printed under the banner `TACHI THREAT-MODEL LINKS FAILED`, which isn't a failed run's, with a remedy that says the run goes on without links.
 
 **The command's step** (Step 2.7a of `/tachi.threat-model`, in the main session):
 
@@ -163,8 +165,9 @@ A link is a suggestion. The NEW finding stays a finding of its own, with its own
 
 - Rows are in numeric ID order of the NEW finding. IDs are in Section 7's spelling. Component and category come from the report, through the joiner's cell escape.
 - The first header is never `ID`: a table that opens with `ID` and has a Component column is read as a finding table.
-- `links_block(text)` in `tachi_parts.py` is the one reader, and `without_links(text)` the one remover. Section 8 up to `### Baseline Reference` holds only text that code writes, so both match the exact forms above and nothing else. The split line counts only directly after the table's Total row, and lines are split at `\n` only. `links_block` returns three things: the split line, the `### Possible Repeats` block's text, each as it stands and each `None` when absent, and the block's rows with canonical IDs, so that the rules of section 6 apply to them. An ID cell that isn't a finding ID stays as it is, and fails as `bad-id`.
-- **Before it writes,** `link-apply` checks in memory that `without_links(new) == without_links(old)`, that this equals the bytes that `checked.json` was made from (`threats_sha256`), and that `links_block(new)` equals the checked links. It then replaces the file in one step, and reads it back. On any difference the file stays as it was, or is put back, and it exits 1.
+- `links_block(text)` in `tachi_parts.py` is the one reader, and `without_links(text)` the one remover. Section 8 up to `### Baseline Reference` holds only text that code writes, so both match the exact forms above and nothing else. The split line counts only directly after the table's Total row, and lines are split at `\n` only. `links_block` returns three things: the split line, the `### Possible Repeats` block's text, each as it stands and each `None` when absent, and the block's rows with canonical IDs, so that the rules of section 6 apply to them. An ID cell that isn't a finding ID stays as it is, and fails as `bad-id`. A block that holds a character which the readers refuse, a bidi control for example, isn't in the exact form and reads as none.
+- **Before it writes,** `link-apply` checks in memory that `without_links(new) == without_links(old)`, that this equals the bytes that `checked.json` was made from (`threats_sha256`), and that `links_block(new)` equals the checked links. It then replaces the file in one step, and reads it back. On any difference the file stays as it was, or is put back, and it exits 1. It exits 1 too, and writes nothing, on a `checked.json` whose links break a rule of section 6 or whose `new` isn't the report's count. A report that the links would push over the size cap stays as it was, with exit 1.
+- **`--none`** removes links in the exact form only. A hand-damaged table stays where it is, and the check then gives `links:mismatch` or `links:not-proposed`.
 - A second run on the same `checked.json` changes no byte.
 
 ## 8. The events
@@ -174,7 +177,7 @@ A link is a suggestion. The NEW finding stays a finding of its own, with its own
 | Code | Kind | When |
 |---|---|---|
 | `links:not-proposed` | warning | A baseline run with a NEW finding has no split line, or the line for a total failure |
-| `links:mismatch` | warning | The block isn't the rendering of `checked.json`, or a row breaks a rule of section 6 |
+| `links:mismatch` | warning | The split line or the block isn't the rendering of `checked.json`, or a row breaks a rule of section 6. A `### Possible Repeats` heading whose table isn't in the exact form is one too |
 | `links:dropped` | note | At least one entry was dropped |
 | `links:unchecked` | note | At least one finding wasn't checked |
 

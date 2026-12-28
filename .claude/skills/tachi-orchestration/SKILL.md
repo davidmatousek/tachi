@@ -78,7 +78,7 @@ The registry's `finding_id` is the `findingId/v1` key.
 
 ### Carried Finding Identity
 
-A carried finding keeps its ID, `findingId/v1`, across runs, and its SARIF alert with it. No finding of the current run is compared with a carried one: every finding that an agent returns is `NEW`, a row of its own under its own ID above the baseline's high-water mark, so it may repeat a carried finding. Which carried findings are `UNCHANGED`, `UPDATED` or `RESOLVED` is `reassess-check`'s decision (`references/baseline-correlation.md`, "Delta Classification").
+A carried finding keeps its ID, `findingId/v1`, across runs, and its SARIF alert with it. No finding of the current run is compared with a carried one here; `/tachi.threat-model` proposes links after the join (Step 2.7a). Every finding that an agent returns is `NEW`, a row of its own under its own ID above the baseline's high-water mark, so it may repeat a carried finding. Which carried findings are `UNCHANGED`, `UPDATED` or `RESOLVED` is `reassess-check`'s decision (`references/baseline-correlation.md`, "Delta Classification").
 
 ### Coverage Gate Orchestration Rules
 

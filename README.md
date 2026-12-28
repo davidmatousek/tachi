@@ -361,7 +361,7 @@ Previously-uncovered patterns (Agent Collusion, Temporal Attacks, Emergent Behav
 
 ### Baseline Delta Tracking
 
-When you run `/tachi.threat-model` on a system that already has a previous run, tachi automatically detects the baseline and computes a delta: new findings, resolved findings, unchanged findings, and updated findings. This shows what changed since the last run. A new finding may repeat a carried one in other words, so read it against the carried findings before you treat it as new risk.
+When you run `/tachi.threat-model` on a system that already has a previous run, tachi automatically detects the baseline and computes a delta: new findings, resolved findings, unchanged findings, and updated findings. This shows what changed since the last run. A new finding may repeat a carried one in other words, so read it against the carried findings before you treat it as new risk. Section 8 of `threats.md` lists the ones that tachi thinks may repeat a carried finding. These links are suggestions.
 
 ---
 
