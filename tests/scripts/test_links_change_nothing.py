@@ -449,7 +449,6 @@ def test_the_threat_model_check_says_the_same_with_the_links_apart_from_its_link
 
 
 def test_the_threat_model_check_reports_links_only_where_the_report_has_none(worlds):
-    """Waits for T017."""
     world = worlds("forms")
     assert check(world, linked_text(world.text))[1] == []
     assert check(world, world.text)[1] == ["links:not-proposed"]
