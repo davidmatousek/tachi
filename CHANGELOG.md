@@ -1163,6 +1163,14 @@ Reference: PRD #296, BLP-04 Adoption Push Wave 1 (Distribution Launch).
 
 ---
 
+## [4.48.10](https://github.com/davidmatousek/tachi/compare/v4.48.9...v4.48.10) (2026-12-28)
+
+
+### Bug Fixes
+
+* **502:** report every new finding under its own ID ([#512](https://github.com/davidmatousek/tachi/issues/512)) ([a910ef6](https://github.com/davidmatousek/tachi/commit/a910ef609a9887edc98bb0e12881808b291a65f2))
+* **511:** link new findings that may repeat a carried one ([#513](https://github.com/davidmatousek/tachi/issues/513)) ([80d55d7](https://github.com/davidmatousek/tachi/commit/80d55d7d3e1f27264825209f25471843157c01c5)), closes [#511](https://github.com/davidmatousek/tachi/issues/511)
+
 ## [4.48.9](https://github.com/davidmatousek/tachi/compare/v4.48.8...v4.48.9) (2026-12-26)
 
 
