@@ -26,6 +26,7 @@ import tachi_parts as tp  # noqa: E402
 AGENTS = REPO_ROOT / ".claude" / "agents" / "tachi"
 SPECS = sorted(AGENTS.glob("[!_]*.md"))
 BATCH_AGENTS = ("risk-scorer", "control-analyzer", "attack-tree-delta", "threat-report")
+NO_REFERENCES = "repeat-linker"  # it has no reference file: its input is the one file it reads (Feature 511)
 REPORT_SECTIONS = [section for section, _ in tp.REPORT_PARTS]
 BATCHES = [(stage, []) for stage in tp.STAGE_REFERENCES] + [("report", [{"section": section}]) for section in REPORT_SECTIONS]
 REFERENCES = sorted({path for stage, units in BATCHES for path in tp.batch_references(stage, units).values()})
@@ -189,14 +190,22 @@ def test_every_stage_holds_a_part_to_each_of_its_references(stage, units):
 
 
 def test_every_agent_that_names_a_reference_file_has_a_loading_rule():
-    assert len(SPECS) == 21
+    assert len(SPECS) == 22
     for spec in SPECS:
+        if spec.stem == NO_REFERENCES:
+            continue
         text = spec.read_text(encoding="utf-8")
         assert text.count("**Loading them.**") == 1, spec.name
         search = ("Never look for a reference file by name or by folder, and never work out its path yourself." if spec.stem in BATCH_AGENTS else
                   "Never look for one with Glob or Grep, by name or by folder, and never read another copy.")
         assert search in text and "A file of the same name anywhere else isn't this install's." in text, spec.name
         assert "BLOCKED: <path>" in text or "TACHI THREAT MODEL FAILED: reference not loaded" in text, spec.name
+
+
+def test_the_repeat_linker_names_no_file_but_its_input():
+    text = (AGENTS / (NO_REFERENCES + ".md")).read_text(encoding="utf-8")
+    assert "Read that file, the whole of it, and no other file." in text
+    assert not re.findall(r"[\w}>-]\.(?:md|ya?ml|json|py|typ|sarif|txt)\b|(?:\.claude|docs|scripts|templates|schemas|adapters)/", text)
 
 
 @pytest.mark.parametrize("name", BATCH_AGENTS)

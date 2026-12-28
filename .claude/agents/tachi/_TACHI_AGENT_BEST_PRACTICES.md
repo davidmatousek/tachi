@@ -24,7 +24,7 @@ Tachi agents are classified into three tiers based on their role in the pipeline
 
 | Tier | Role | Target | Hard Cap | Agents |
 |------|------|--------|----------|--------|
-| **Leaf** | Single-concern threat analysis | 100-150 | 200 | spoofing, tampering, repudiation, info-disclosure, denial-of-service, privilege-escalation, prompt-injection, data-poisoning, model-theft, agent-autonomy, tool-abuse |
+| **Leaf** | Single-concern threat analysis | 100-150 | 200 | spoofing, tampering, repudiation, info-disclosure, denial-of-service, privilege-escalation, prompt-injection, data-poisoning, model-theft, agent-autonomy, tool-abuse, repeat-linker (helper) |
 | **Report** | Output generation, formatting | 200-250 | 300 | report-assembler, threat-report, threat-infographic |
 | **Methodology** | Multi-phase pipeline with domain schemas | 350-450 | 500 | orchestrator, risk-scorer, control-analyzer |
 

@@ -10,7 +10,7 @@ after section 12 and reuse the helpers in sections 1 and 3 to 9 and 12: ``text_o
 Inputs (read-only; repository-relative; every one matches an existing ``paths:`` glob of
 ``tachi-install-fidelity.yml``):
 
-- ``.claude/agents/tachi/*.md``: the 21 agent specs, and ``.claude/commands/tachi.*.md``.
+- ``.claude/agents/tachi/*.md``: the 22 agent specs, and ``.claude/commands/tachi.*.md``.
 - ``templates/tachi/output-schemas/risk-scores.md`` and ``.sarif``, and the scorer's references under
   ``.claude/skills/tachi-risk-scoring/references/`` (section 12).
 - ``.claude/skills/tachi-control-analysis/references/``, ``adapters/claude-code/agents/references/sarif-generation.md``
@@ -40,7 +40,7 @@ What each section proves:
 1. and 2. The helpers. Fences, tables and anchors are read the same way for every reference. A
    reference that loses an anchor or a table fails with a message that names it, never with a
    silent empty match.
-3. The 21 agent specs: none carries the platform-neutral clause, none tells an agent to hand back
+3. The 22 agent specs: none carries the platform-neutral clause, none tells an agent to hand back
    code, write a program for someone else or substitute an agent type, the six edited specs state the
    no-hand-back rule, and the two dispatching specs name typed roster agents and stop when one can't
    be spawned (T008, T009; US-4 #5). The scanner is shown red on sample sentences.
@@ -532,8 +532,8 @@ def directive_hits(text: str) -> List[str]:
     return hits
 
 
-def test_the_agent_specs_are_the_21_the_roster_counts():
-    assert len(AGENT_STEMS) == 21, AGENT_STEMS
+def test_the_agent_specs_are_the_22_the_roster_counts():
+    assert len(AGENT_STEMS) == 22, AGENT_STEMS
     assert set(SIX_SPECS) <= set(AGENT_STEMS)
 
 
@@ -726,10 +726,10 @@ def roster_by_category(rows: Sequence[Tuple[str, str, str, str, str]]) -> Dict[s
     return grouped
 
 
-def test_the_roster_is_the_21_agent_files_and_their_names():
+def test_the_roster_is_the_22_agent_files_and_their_names():
     phase2, helpers = roster_rows(text_of(ROSTER))
     names = [row[0] for row in phase2] + [row[0] for row in helpers]
-    assert len(phase2) == 14 and len(helpers) == 7 and len(set(names)) == 21
+    assert len(phase2) == 14 and len(helpers) == 8 and len(set(names)) == 22
     assert set(names) == {"tachi-" + stem for stem in AGENT_STEMS}
     for stem in AGENT_STEMS:
         assert frontmatter_scalar(spec_text(stem), "name") == "tachi-" + stem, stem
