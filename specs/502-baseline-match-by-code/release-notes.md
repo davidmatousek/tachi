@@ -26,6 +26,8 @@ We measured it on five baseline runs of the agentic-app example that ships with 
 
 **What it doesn't do.** It doesn't bring back text that earlier runs dropped. Your next run lists such a finding if its agents find it again.
 
+It also doesn't keep every detail of a finding. The agent that writes the report usually shortens what the other agents found, as in earlier releases. In one run, AI readers compared all 120 new rows with what the agents had returned. No row stated a different threat, but 76 left out a detail that could change the fix, most often part of the mitigation. tachi doesn't keep the full text. So don't take a row's mitigation as the complete fix.
+
 ## 2. Why a baseline run can list many more NEW findings
 
 On each run, the agents read your architecture without seeing the old findings. They often find the same threats again, in other words. Earlier releases hid many of these by dropping them. Now each one is listed as NEW.
@@ -64,8 +66,12 @@ Carried findings keep their IDs, so their fingerprints and alerts don't change.
 
 **What to do.**
 
-- Expect a longer list, and more alerts, on your first baseline run after the upgrade.
+- Expect a longer list, and more alerts, from your first baseline run after the upgrade. Both can grow again with each later one.
+  <!-- VERSION A of the next bullet: publish it if #511 is NOT in this release. -->
 - Read each NEW finding beside the carried findings of the same component before you triage it, assign it or report a rise in risk.
+  <!-- END VERSION A. VERSION B of the same bullet: publish it if #511 IS in this release. -->
+- Start with the links in Section 8 of `threats.md`: read each linked finding beside the carried one. If they really are the same, tachi can't merge them, and both stay in the report. Keep working on the carried one, with its owner and due date, note the repeat in your own tracker, and dismiss the new alert. Compare the findings without a link with the carried findings of their component before you assign them or report a rise in risk.
+  <!-- END VERSION B -->
 - You can run without a baseline instead. That run has no carried findings to repeat. It also starts new IDs, loses the owners, due dates and history of the old findings, and has no comparison with your last run.
 
 ## 4. Repeats
@@ -82,11 +88,13 @@ A follow-up, #511, will mark a NEW finding that may repeat a carried one with a 
 
 <!-- VERSION B: publish this if #511 IS in this release. Keep only the sentences that #511 ships, and fill its figures from its published measurement. -->
 
-**tachi now links possible repeats (#511).** A NEW finding that may repeat a carried one gets a link to it: "may repeat" and the carried finding's ID.
+**tachi now links possible repeats (#511).** When a NEW finding may repeat a carried one, the report says so, as in "`S-21` may repeat `S-10`". Once the findings are listed, an agent proposes the links and code adds them to the report. The code checks only that both IDs exist, that one is NEW and the other carried, and that they share a component and category, not whether they really repeat. You don't have to turn anything on.
 
-- A link is shown to you. It never removes a finding, and never changes a status or a rating. So each linked finding still has its own code-scanning alert, owner, due date and score.
-- The report's summary of changes since the baseline splits the NEW count into findings with a link and findings without one.
-- A link is a suggestion, not a verdict. We measured the links against {#511 judged pairs} pairs that a reader had already judged: they missed {#511 missed repeats} repeats and made {#511 wrong links} wrong links.
+- **Where to read them.** In `threats.md`, Section 8, and in the threat report's summary of changes since the baseline. A line there splits the NEW count into findings with a link and without one, and, if there are any, those not checked (the run got no answer for them). The run's closing message shows that line too. In `threats.sarif`, a linked result has the property `may-repeat`. GitHub code scanning may not show it.
+- **A link removes nothing.** It never changes a finding, a status or a rating. Each linked finding keeps its own code-scanning alert, due date and score, so expect as many alerts as without links.
+- **A link is a suggestion, so read both findings.** The NEW one may add an attack path, a weakness or a component. Expect up to about half of the links to point at a finding that overlaps only in part: it was 12% to 42% in the three runs that we measured, and 48% (35 of 73) in a later live run.
+- **How often it was wrong.** A partial overlap isn't counted as wrong here. We measured the links on 367 findings from three runs of one example architecture. These figures are for the two runs (253 findings) that we didn't use to develop the agent's instructions. The agent proposed links three times, about 180 links each time, and none was judged wrong. Of the 137 findings judged to be repeats, 1 or 2 got no link. In the live run, on the same example, 1 of 73 links was wrong, and nobody looked for missed repeats. AI readers made all these judgments, and no person checked them. Your architecture may give other figures.
+- **No link doesn't mean no repeat.** tachi compares a NEW finding only with carried findings of the same component and category, and never with another NEW finding.
 
 Comparing wording couldn't do this. Earlier releases also had a step that treated two findings as the same when their wording scored above 0.80, on a scale where 1 means the same words. It caused none of the drops in section 1, because on the five measured runs no new finding came close: the best of 644 scored 0.56. So this release withdraws that step, and its line in the summary of changes.
 

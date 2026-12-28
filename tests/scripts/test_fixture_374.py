@@ -101,6 +101,7 @@ import pytest
 
 from ..conftest import _load_hyphenated_script
 from . import generate_large_arch_fixture as gen
+from .test_threat_model_checks import link_step
 
 HERE = Path(__file__).resolve().parent
 FIXTURE = HERE / "fixtures" / "large_arch"
@@ -1759,6 +1760,8 @@ def test_pr2r_the_check_gives_each_provenance_scenario_the_result_that_its_outco
     assert stage.main(["plan", "--stage", "threat-model", "--out", str(dest / "run"), "--date", "2026-11-23"]) == 0
     plan_id = json.loads(capsys.readouterr().out)["plan_id"]
     baseline = dest / "baseline" / "threats.md"
+    if baseline.exists():   # a baseline run has been through the link step (F-511)
+        link_step(dest / "run", plan_id)
     argv = ["--run-dir", str(dest / "run"), "--plan", plan_id] + (["--baseline", str(baseline)] if baseline.exists() else ["--no-baseline"])
     assert check.main(argv) == wanted["exit_code"]
     printed = json.loads(capsys.readouterr().out)

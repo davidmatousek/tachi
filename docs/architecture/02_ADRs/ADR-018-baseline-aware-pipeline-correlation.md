@@ -38,8 +38,15 @@
 > - **NEW** now reads: "Findings discovered in this run. Some may repeat findings carried from the baseline".
 > - **Enforced in code.** `tachi-stage.py plan --stage threats-md` checks the ID map against four rules before any part is written: every entry is a plain ID, one list per `complete` record of its `count`, no carried ID, and the open set is exactly the map's IDs, the carried findings that stay open and the planned `AGP-` findings. A map that breaks one is refused with exit 3 and repaired. `check-threat-model.py` applies the same rules after the join and fails the run (exit 4).
 > - **Why:** the written matching rule compared a counter that restarts in every run, so it filed new findings under carried IDs and dropped their text, and the report didn't say so.
-> - **The cost:** a baseline run lists more NEW findings, and some repeat carried ones. Nothing detects the repeats yet (ADR-050, Known limitations).
+> - **The cost:** a baseline run lists more NEW findings, and some repeat carried ones. Nothing detects the repeats yet (ADR-050, Known limitations). Superseded 2026-12-28, in the next note.
 > - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D4, D6, D7, D11 and D12, and [`idmap-check.md`](../../../specs/502-baseline-match-by-code/contracts/idmap-check.md) §2 to §5.
+
+> **Note (2026-12-28). Proposed (Feature 511).** The report now links a NEW finding to the carried finding that it may repeat. The four phases, the delta classes and Feature 502's withdrawal of the match all stand.
+>
+> - **A link isn't a correlation.** It is an agent's suggestion, made after the four phases, once `threats.md` is joined. It matches, merges and removes nothing: a linked finding stays NEW, with its own ID, scores and alert. So correlation stays deterministic.
+> - **Who decides.** Shipped code groups the findings by component and category table, and a typed agent names at most one carried finding for each NEW one. Code then checks every link, and only one that passes is shown, in Section 8 of `threats.md`, in the threat report and in `threats.sarif`'s property `may-repeat`.
+> - **What it doesn't do.** A link can be missing, wrong, or point at a partial overlap, so read both findings. If the step fails, the run goes on without links and says so.
+> - **The rules:** [ADR-050](ADR-050-large-architecture-output-authority.md) D1, D4, D6, D8 and D12, and [`links.md`](../../../specs/511-link-repeated-findings/contracts/links.md) §5 to §9.
 
 ---
 

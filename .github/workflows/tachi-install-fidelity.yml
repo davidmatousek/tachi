@@ -233,6 +233,14 @@ on:
       - docs/architecture/**                          # F-502 — the old-match search reads every architecture page
       - specs/374-large-architecture-pipeline-resilience/contracts/cli.md   # F-502 — test_contract_text_374.py reads it (input)
       - specs/502-baseline-match-by-code/contracts/idmap-check.md   # F-502 — the repair's pins read it (input)
+      # --- Feature 511 (T022): two new modules for f374-offline and
+      #     f374-py39-floor, and the three files that the tests read and no
+      #     entry above covers ---
+      - tests/scripts/test_repeat_links.py            # F-511 — the link rules, the link stage and the pins of what was measured
+      - tests/scripts/test_links_change_nothing.py    # F-511 — a link changes no other reader's result
+      - specs/511-link-repeated-findings/contracts/links.md   # F-511 — the frozen sections and the key sets (input)
+      - specs/511-link-repeated-findings/test-results/spike/FROZEN.json   # F-511 — the measured hashes (input)
+      - specs/511-link-repeated-findings/test-results/spike/repeat-linker.frozen.md   # F-511 — the measured agent text (input)
   push:
     branches: [main]
     paths: *fidelity_paths
@@ -407,6 +415,8 @@ jobs:
             tests/scripts/test_chain_script.py \
             tests/scripts/test_report_assembly.py \
             tests/scripts/test_threat_model_checks.py \
+            tests/scripts/test_repeat_links.py \
+            tests/scripts/test_links_change_nothing.py \
             tests/scripts/test_runtime_floor_374.py \
             tests/scripts/test_tachi_parsers.py \
             tests/scripts/test_sarif_identity.py \
@@ -468,6 +478,8 @@ jobs:
             tests/scripts/test_chain_script.py \
             tests/scripts/test_report_assembly.py \
             tests/scripts/test_threat_model_checks.py \
+            tests/scripts/test_repeat_links.py \
+            tests/scripts/test_links_change_nothing.py \
             tests/scripts/test_runtime_floor_374.py \
             tests/scripts/test_tachi_parsers.py \
             tests/scripts/test_sarif_identity.py \

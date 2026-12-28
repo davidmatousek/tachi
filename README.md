@@ -361,7 +361,7 @@ Previously-uncovered patterns (Agent Collusion, Temporal Attacks, Emergent Behav
 
 ### Baseline Delta Tracking
 
-When you run `/tachi.threat-model` on a system that already has a previous run, tachi automatically detects the baseline and computes a delta: new findings, resolved findings, unchanged findings, and updated findings. This shows what changed since the last run. A new finding may repeat a carried one in other words, so read it against the carried findings before you treat it as new risk.
+When you run `/tachi.threat-model` on a system that already has a previous run, tachi automatically detects the baseline and computes a delta: new findings, resolved findings, unchanged findings, and updated findings. This shows what changed since the last run. A new finding may repeat a carried one in other words, so read it against the carried findings before you treat it as new risk. Section 8 of `threats.md` lists the ones that tachi thinks may repeat a carried finding. These links are suggestions.
 
 ---
 
@@ -441,7 +441,7 @@ The agentic-app example includes a [complete sample report](examples/agentic-app
 | Schemas | [`schemas/`](schemas/) | Machine-readable contracts ([finding.yaml](schemas/finding.yaml), [input.yaml](schemas/input.yaml), [output.yaml](schemas/output.yaml), [risk-scoring.yaml](schemas/risk-scoring.yaml)) |
 | Taxonomy Crosswalk | [`schemas/taxonomy/`](schemas/taxonomy/README.md) | Machine-readable catalog of OWASP/MITRE/NIST/CWE IDs + cross-framework crosswalk (Feature 180 F-A1) |
 | Source Attribution | [`docs/architecture/02_ADRs/ADR-028-source-attribution-schema-extension.md`](docs/architecture/02_ADRs/ADR-028-source-attribution-schema-extension.md) | Optional `source_attribution` finding field (schema 1.5) citing F-A1 framework IDs — contract only (Feature 189 F-A2) |
-| Threat Agents | [`.claude/agents/tachi/`](.claude/agents/tachi/) | 14 detection agents (6 STRIDE + 5 LLM + 3 Agentic) + 7 utility agents (orchestrator, attack-tree-delta, threat-report, threat-infographic, risk-scorer, control-analyzer, report-assembler) |
+| Threat Agents | [`.claude/agents/tachi/`](.claude/agents/tachi/) | 14 detection agents (6 STRIDE + 5 LLM + 3 Agentic) + 8 utility agents (orchestrator, attack-tree-delta, threat-report, threat-infographic, risk-scorer, control-analyzer, report-assembler, repeat-linker) |
 | Commands | [`.claude/commands/`](.claude/commands/) | 6 slash commands: tachi.threat-model, tachi.risk-score, tachi.compensating-controls, tachi.infographic, tachi.security-report, tachi.architecture |
 | Developer Guide | [`docs/guides/DEVELOPER_GUIDE_TACHI.md`](docs/guides/DEVELOPER_GUIDE_TACHI.md) | Full walkthrough with worked examples |
 

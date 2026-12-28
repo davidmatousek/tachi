@@ -278,6 +278,7 @@ When the markdown input is absent, a stage reads membership from the SARIF inste
 | `baselineState` | `new`, `unchanged` or `updated`: `new` on every result of a run with no baseline |
 | `affected_assets` | always present, from the populator's block |
 | `baseline-run-id` | baseline-aware runs only, with its value unchanged from today's `baselineRunId` |
+| `may-repeat` | a linked NEW finding only: the ID of the carried finding it may repeat, as Section 7 writes it, from Section 8's `### Possible Repeats` table |
 
 - **`baselineState` sits in `properties`.** SARIF's own top-level `baselineState` stays forbidden. `absent` no longer occurs, because RESOLVED findings appear nowhere.
 - **Dropped.** The v4.48.x generator also wrote `likelihood`, `impact`, `owasp_id`, a `maestro-pattern` property and AG-8's `asi07_emission`, `feature` and `pattern_category`. No contract names them, so the generator doesn't write them.

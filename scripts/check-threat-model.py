@@ -46,6 +46,10 @@ printed object's. On the same channel, ``architecture:unchanged`` says that no N
 the file unchanged and an agent's finding is NEW (``contracts/idmap-check.md`` §7), and ``reassess:lowered`` and ``reassess:resolved`` say what the pass
 decided. No note changes a rating, status or exit code.
 
+**The links** (F-511; ``contracts/links.md`` §8). On a run with a baseline and a NEW finding it reads ``threats.md``'s split line and links block and the
+link step's ``links/checked.json``, so a step that was skipped is reported too: the ``links:not-proposed`` and ``links:mismatch`` warnings, and the
+``links:dropped`` and ``links:unchecked`` notes. Nothing about the links makes it exit 2 or 4.
+
 **Exit 2** is a usage or guard failure and writes nothing: a directory option that isn't one, a plan ID off the allow-list, a hand-off place that is missing
 or a link, a ``threats.md`` or baseline that can't be read or whose Section 7 the reference-set reader refuses, and a forbidden character in a value that
 this check takes (P0-4). Its codes are 0, 2, 4 and 5 (contracts/cli.md). A defect is 4 (``run_entry``'s), and writes no hand-off, so ``close`` refuses the run.
@@ -61,6 +65,7 @@ if sys.version_info < (3, 9):  # the floor, checked before any other import (ADR
     sys.exit(2)
 
 import argparse
+import itertools
 import os
 import re
 from decimal import Decimal, ROUND_HALF_UP
@@ -757,6 +762,56 @@ def pass_notes(text: str, baseline_text: str, checked: Dict[str, Any]) -> List[D
 
 
 # =============================================================================
+# The links: a NEW finding that may repeat a carried one (F-511; contracts/links.md §8)
+# =============================================================================
+
+def _unchecked_detail(unchecked: Sequence[str], new: int) -> str:
+    """``links:unchecked``'s detail: the count and the IDs in numeric order. Over 2,000 characters it keeps whole IDs and ends ``and <n> more``."""
+    ids = sorted(unchecked, key=tp.finding_sort_key)
+    one = len(ids) == 1
+    subject = "The one NEW finding wasn't" if new == 1 else "%d of the %d NEW findings %s" % (len(ids), new, "wasn't" if one else "weren't")
+    head = "%s checked for a carried finding that %s may repeat: " % (subject, "it" if one else "they")
+    full = head + ", ".join(ids) + ". Read %s beside the carried findings of %s component." % (("it", "its") if one else ("them", "their"))
+    return full if len(full) <= 2000 else _cut_list(head, [(", " if number else "", found) for number, found in enumerate(ids)], 2000)
+
+
+def link_events(run_dir: str, plan_id: str, text: str) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
+    """``(warnings, notes)`` for the links of a baseline run, from ``threats.md`` and the link step's ``checked.json``.
+
+    With no split line, or with the total failure's, ``links:not-proposed`` is all there is. A ``checked.json`` that is missing or doesn't load is
+    then ``links:mismatch``, never an error."""
+    findings = tp.link_findings(tachi_parsers, text.encode("utf-8"))
+    new = sum(1 for row in findings.values() if row["status"] == "NEW")
+    if not new:
+        return [], []
+    line, block, rows = tp.links_block(text)
+    if line is None or line.startswith(tp.LINKS_NOT_PROPOSED):
+        return [tp.record_warning("links:not-proposed", "%s Read %s beside the carried findings of its component. The findings themselves aren't "
+                                  "affected." % (tp.render_links(findings, new)[0], "it" if new == 1 else "each"))], []
+    mismatch = tp.record_warning("links:mismatch", "The links in Section 8 don't match the links that were checked, so don't rely on them in this "
+                                                   "run. The findings themselves aren't affected.")
+    try:
+        checked = tp.read_document(os.path.join(tp.plan_dir(run_dir, THREAT_MODEL, plan_id), "links", "checked.json"), run_dir,
+                                   tp.LINKS_CHECKED_SCHEMA)
+    except tp.PartError:
+        return [mismatch], []
+    agrees = (line, block) == tp.render_links(findings, new, checked["links"], len(checked["unchecked"])) and not tp.link_problems(rows, findings)[1]
+    lines = text.split("\n")   # a table in another form isn't read, so Section 8 may hold no such heading but the block's own
+    section = itertools.takewhile(lambda held: not held.startswith("## "), lines[lines.index("## 8. Delta Summary") + 1:])   # the line is under it
+    agrees = agrees and list(section).count("### Possible Repeats") == (block is not None)
+    notes = []
+    dropped = checked["dropped"]
+    if dropped:
+        rules_said = ", ".join("%s %d" % (rule, sum(entry["rule"] == rule for entry in dropped))
+                               for rule in tp.LINK_RULES if any(entry["rule"] == rule for entry in dropped))
+        notes.append({"code": "links:dropped", "detail": "%s about links broke a rule and %s left out: %s. The findings themselves aren't affected."
+                      % (_count(len(dropped), "answer"), "was" if len(dropped) == 1 else "were", rules_said)})
+    if checked["unchecked"]:
+        notes.append({"code": "links:unchecked", "detail": _unchecked_detail(checked["unchecked"], new)})
+    return ([] if agrees else [mismatch]), notes
+
+
+# =============================================================================
 # Section 6 (FR-E.10)
 # =============================================================================
 
@@ -1015,11 +1070,14 @@ def _check(run_dir: str, plan_id: str, handoff: str, baseline_path: Optional[str
         repeated = [item["id"] for item in correlation["repeated"]]
         warnings.append(tp.record_warning("correlation-member-repeated", "%d finding%s listed by two or more correlation groups; %s" % (
             len(repeated), "" if len(repeated) == 1 else "s", ", ".join(repeated[:MAX_LISTED]) + ("" if len(repeated) <= MAX_LISTED else ", and %d more" % (len(repeated) - MAX_LISTED)))))
+    link_warnings, link_notes = link_events(run_dir, plan_id, text) if baseline is not None else ([], [])
+    warnings += link_warnings   # ahead of the pass's, in the closed list's order
     if "reassess_checked" in pinned:
         warnings += pass_warnings(run_dir, os.path.dirname(baseline_path), pinned["reassess_plan"], pinned["reassess_checked"])
         if pinned["reassess_plan"]["facts"]["state"] == "unchanged" and any(s == "NEW" and not f.startswith("AGP-") for f, s in statuses.items()):
             advisories.append({"code": "architecture:unchanged", "detail": UNCHANGED_NOTE})
         advisories += pass_notes(text, baseline_text, pinned["reassess_checked"])
+    advisories += link_notes
     if data.inventory is not None:
         warnings += label_warnings(text, data.inventory)
     error = _first_error(data, reference, provenance, planned, unpinned)

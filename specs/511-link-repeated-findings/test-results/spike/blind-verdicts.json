@@ -1,0 +1,22 @@
+{
+ "B1|AG-14|AG-5": "PARTIAL",
+ "C|I-20|I-8": "SAME",
+ "C|AG-27|AG-1": "SAME",
+ "C|T-23|T-11": "SAME",
+ "B1|AG-10|AG-1": "PARTIAL",
+ "C|AG-43|AG-17": "SAME",
+ "C|E-18|E-8": "SAME",
+ "C|AG-47|AG-21": "SAME",
+ "B1|LLM-20|LLM-3": "PARTIAL",
+ "C|E-17|E-9": "SAME",
+ "C|LLM-39|LLM-8": "SAME",
+ "C|LLM-50|LLM-14": "SAME",
+ "C|LLM-33|LLM-4": "SAME",
+ "C|I-18|I-4": "SAME",
+ "C|LLM-38|LLM-9": "SAME",
+ "C|AG-44|AG-19": "SAME",
+ "C|AG-26|AG-2": "PARTIAL",
+ "C|T-24|T-10": "SAME",
+ "C|LLM-34|LLM-3": "SAME",
+ "B2|LLM-18|LLM-1": "PARTIAL"
+}

@@ -2310,6 +2310,17 @@ EXPECTED_KEY_SETS = {
     "reassess-checked": (["schema", "baseline_sha256", "ignored", "outcomes", "unassessed"], []),
     "reassess-outcome": (["outcome", "component"], ["fields", "reason", "cause"]),
     "agp-cause": (["kind", "condition", "state", "lines"], []),
+    # Feature 511's (links §4).
+    "links-input": (["schema", "batch", "groups"], []),
+    "links-group": (["component", "category", "new", "carried"], []),
+    "links-finding": (["id", "threat"], []),
+    "links-return": (["schema", "batch", "findings"], []),
+    "links-answer": (["new", "may_repeat"], []),
+    "links-plan": (["schema", "threats_sha256", "new", "batches", "over_cap"], []),
+    "links-plan-batch": (["batch", "new"], []),
+    "links-checked": (["schema", "threats_sha256", "new", "links", "dropped", "unchecked"], []),
+    "links-link": (["new", "may_repeat"], []),
+    "links-dropped": (["batch", "rule", "new"], []),
 }
 
 
@@ -6450,6 +6461,7 @@ HANDOFF_ERROR = {"code": "provenance", "message": "2 findings have no provenance
                  "remedy": "re-run /tachi.threat-model"}
 # pr2 §9, in its table's order.
 PASS_WARNINGS = ("reassess:unassessed", "arch-change:unnamed-lines", "arch-change:not-checked", "trust-label:differs")
+LINK_WARNINGS = ("links:not-proposed", "links:mismatch")  # links §8: before the pass's four, which stay last
 HANDOFF_VARIANTS = {
     "attack-chains, pass": valid_handoff("attack-chains"),
     "attack-chains, rewritten": warned("chain-outcome:rewritten", check="attack-chains"),
@@ -6596,12 +6608,13 @@ def test_the_hand_offs_closed_values_are_the_contracts():
     assert dict(_api("HANDOFF_WARNING_CODES_BY_CHECK")) == {
         "attack-chains": ("chain-outcome:rewritten", "chain-outcome:earlier-file-moved"),
         "provenance": ("section6:mismatch", "id:reissued", "coverage-gap:unrecovered:no_end_marker", "coverage-gap:unrecovered:overflow_error",
-                       "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out", "correlation-member-repeated", *PASS_WARNINGS)}, \
+                       "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out", "correlation-member-repeated", *LINK_WARNINGS,
+                       *PASS_WARNINGS)}, \
         "closed for each check (S1P-A52), with one coverage-gap code for each of the record's four reasons (T090) and the chain check's second code (S1P-A91)"
     assert tuple(_api("HANDOFF_WARNING_CODES")) == (
         "chain-outcome:rewritten", "chain-outcome:earlier-file-moved", "section6:mismatch", "id:reissued", "coverage-gap:unrecovered:no_end_marker",
         "coverage-gap:unrecovered:overflow_error", "coverage-gap:unrecovered:agent_failed", "coverage-gap:unrecovered:timed_out",
-        "correlation-member-repeated", *PASS_WARNINGS), "the union, in the contract's order"
+        "correlation-member-repeated", *LINK_WARNINGS, *PASS_WARNINGS), "the union, in the contract's order"
     assert ["coverage-gap:unrecovered:" + reason for reason in _api("DISPATCH_REASONS")] == [
         code for code in _api("HANDOFF_WARNING_CODES") if code.startswith("coverage-gap:")], "the codes follow the record's reasons"
 
@@ -6643,6 +6656,10 @@ PR2_DOCUMENTS = [
     ("tachi.reassess-input/1", "validate_reassess_input", lambda: valid_reassess_input(), 32 * 1024 * 1024),
     ("tachi.reassess-return/1", "validate_reassess_return", lambda: valid_reassess_return(), 2 * 1024 * 1024),
     ("tachi.reassess-checked/1", "validate_reassess_checked", lambda: valid_reassess_checked(), 4 * 1024 * 1024),
+    ("tachi.links-input/1", "validate_links_input", lambda: valid_links_input(), 1024 * 1024),
+    ("tachi.links-return/1", "validate_links_return", lambda: valid_links_return(), 256 * 1024),
+    ("tachi.links-plan/1", "validate_links_plan", lambda: valid_links_plan(), 4 * 1024 * 1024),
+    ("tachi.links-checked/1", "validate_links_checked", lambda: valid_links_checked(), 4 * 1024 * 1024),
 ]
 
 
@@ -8265,7 +8282,9 @@ RUN_DECLARED = [
     BUILD + "/phase1/layers.json", BUILD + "/phase1/agp.json", BUILD + "/reassess/plan.json", BUILD + "/reassess/checked.json",
     *[BUILD + "/reassess/%s.json" % stem for route in tachi_maestro_rules.ROUTE_NAMES
       for stem in ("inputs/" + route, "returns/" + route, "returns/" + route + ".retry")],
-    # 4. the run-level plan's own files
+    # 4. the run-level plan's own files, and the link step's under its directory (links §4)
+    RUN_DIR + "/links/plan.json", RUN_DIR + "/links/checked.json", RUN_DIR + "/links/inputs/links-001.json", RUN_DIR + "/links/inputs/links-016.json",
+    RUN_DIR + "/links/returns/links-001.json", RUN_DIR + "/links/returns/links-016.retry.json",
     BUILD + "/threat-model/current.json", RUN_DIR + "/plan.json", RUN_DIR + "/stage-record.json", RUN_DIR + "/checks/attack-chains.json",
     RUN_DIR + "/checks/provenance.json",
     *[RUN_DIR + "/%s/%s" % (where, name) for where in ("preimage", "failed") for name in ("threats.md", "threats.sarif", "threat-report.md", "attack-chains.md")],
@@ -8319,6 +8338,14 @@ RUN_UNDECLARED = [
     RUN_DIR + "/preimage/architecture.md", RUN_DIR + "/preimage/attack-chains.inconsistent.md", RUN_DIR + "/failed/risk-scores.md",
     RUN_DIR + "/preimage/threats.md/x", RUN_DIR + "/preimage/Threats.md", RUN_DIR + "/preimage", RUN_DIR + "/failed/", RUN_DIR + "/trees/s-1-attack-tree.md",
     RUN_DIR + "/current.json",
+    # the link step's: another plan, a name no clause lists, a batch name off its pattern and a file in the wrong directory
+    BUILD + "/threat-model/%s/links/plan.json" % BATCH_PLAN, BUILD + "/links/plan.json", RUN_DIR + "/links", RUN_DIR + "/links/",
+    RUN_DIR + "/links/gen.py", RUN_DIR + "/links/plan.json.bak", RUN_DIR + "/links/inputs", RUN_DIR + "/links/inputs/", RUN_DIR + "/links/returns/",
+    RUN_DIR + "/links/inputs/links-1.json", RUN_DIR + "/links/inputs/links-0001.json", RUN_DIR + "/links/inputs/Links-001.json",
+    RUN_DIR + "/links/inputs/links-001.retry.json", RUN_DIR + "/links/returns/links-001.retry.retry.json", RUN_DIR + "/links/returns/.retry.json",
+    RUN_DIR + "/links/returns/links-001", RUN_DIR + "/links/returns/links-001.json.bak", RUN_DIR + "/links/returns/links-001.json\n",
+    RUN_DIR + "/links/returns/sub/links-001.json", RUN_DIR + "/links/links-001.json", RUN_DIR + "/links/other/links-001.json",
+    RUN_DIR + "/links/inputs/links-\u0660\u0660\u0661.json", batch_dir("report") + "/links/plan.json",
     # a PR 1 stage's directory
     BUILD + "/risk-score/current.json", BUILD + "/risk-score/%s/plan.json" % RUN_PLAN, BUILD + "/compensating-controls/x.json",
     BUILD + "/compensating-controls/%s/staged/compensating-controls.md" % RUN_PLAN, BUILD + "/risk-score/%s/parts/B001.a1.json" % BATCH_PLAN,
@@ -8968,7 +8995,8 @@ def test_feature_488s_closed_values_are_the_contracts():
     assert tuple(_api("AGP_CAUSES")) == ("rule-change", "architecture-change")
     assert tuple(_api("AGP_CONDITIONS")) == ("multi-agent-test", "inter-agent-flow", "persistent-state", "two-agents", "inter-agent-channel")
     assert tuple(_api("CHANGE_STATES")) == ("unchanged", "changed", "unknown")
-    assert tuple(_api("ADVISORY_CODES")) == ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved")
+    assert tuple(_api("ADVISORY_CODES")) == ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved",
+                                             "links:dropped", "links:unchecked")
     assert tuple(_api("THREAT_MODEL_COUNTS"))[-6:] == tuple(LIKELIHOOD_COUNTS), "last, and in this order"
 
 
@@ -10056,3 +10084,96 @@ def test_printable_reason_takes_another_limit_by_keyword():
     assert _api("printable_reason")("a\nb" + "x" * 10, limit=8) == "a?bxx..."
     with pytest.raises(TypeError):
         _api("printable_reason")("a", 8)
+
+
+
+# =============================================================================
+# Feature 511: the link step's four documents (contracts/links.md, sections 1, 3 and 4)
+# =============================================================================
+
+def valid_links_input(**override):
+    doc = {"schema": "tachi.links-input/1", "batch": "links-001",
+           "groups": [{"component": "API Gateway", "category": "spoofing", "new": [{"id": "S-21", "threat": "A new threat"}],
+                       "carried": [{"id": "S-10", "threat": "A carried threat"}, {"id": "AGP-1", "threat": ""}]}]}
+    doc.update(override)
+    return doc
+
+
+def valid_links_return(**override):
+    doc = {"schema": "tachi.links-return/1", "batch": "links-001",
+           "findings": [{"new": "S-21", "may_repeat": "S-10"}, {"new": "S-22", "may_repeat": None}]}
+    doc.update(override)
+    return doc
+
+
+def valid_links_plan(**override):
+    doc = {"schema": "tachi.links-plan/1", "threats_sha256": HEX, "new": 4, "batches": [{"batch": "links-001", "new": ["S-21", "S-22"]}],
+           "over_cap": ["T-9"]}
+    doc.update(override)
+    return doc
+
+
+def valid_links_checked(**override):
+    doc = {"schema": "tachi.links-checked/1", "threats_sha256": HEX, "new": 4, "links": [{"new": "S-21", "may_repeat": "AGP-1"}],
+           "dropped": [{"batch": "links-001", "rule": "bad-id", "new": None}, {"batch": "links-001", "rule": "target", "new": "S-22"}],
+           "unchecked": ["T-9"]}
+    doc.update(override)
+    return doc
+
+
+def with_group(**override):
+    return valid_links_input(groups=[dict(valid_links_input()["groups"][0], **override)])
+
+
+def links_of(*sources):
+    return [{"new": source, "may_repeat": "S-10"} for source in sources]
+
+
+LINKS_REFUSED = [
+    ("input", "a batch name off its pattern", valid_links_input(batch="links-1")),
+    ("input", "no group", valid_links_input(groups=[])),
+    ("input", "a group with an extra key", with_group(note="x")),
+    ("input", "a group with no NEW finding", with_group(new=[])),
+    ("input", "a group with no carried finding", with_group(carried=[])),
+    ("input", "a category off the eight tables", with_group(category="actions")),
+    ("input", "an empty component", with_group(component="")),
+    ("input", "an ID that isn't canonical", with_group(new=[{"id": "S-021", "threat": "x"}])),
+    ("input", "an AGP source", with_group(new=[{"id": "AGP-2", "threat": "x"}])),
+    ("input", "an ID on both sides", with_group(new=[{"id": "S-10", "threat": "x"}])),
+    ("input", "a threat that isn't text", with_group(new=[{"id": "S-21", "threat": 5}])),
+    ("input", "a finding with its status", with_group(new=[{"id": "S-21", "threat": "x", "status": "NEW"}])),
+    ("return", "a batch name off its pattern", valid_links_return(batch="links-001.retry")),
+    ("return", "findings that aren't a list", valid_links_return(findings={})),
+    ("return", "an answer with an extra key", valid_links_return(findings=[{"new": "S-21", "may_repeat": None, "why": "x"}])),
+    ("return", "an answer without may_repeat", valid_links_return(findings=[{"new": "S-21"}])),
+    ("return", "a forbidden character", valid_links_return(findings=[{"new": "S-21" + chr(0x202E), "may_repeat": None}])),
+    ("plan", "a digest with its prefix", valid_links_plan(threats_sha256="sha256:" + HEX)),
+    ("plan", "a negative count", valid_links_plan(new=-1)),
+    ("plan", "a seventeenth batch", valid_links_plan(new=40, batches=[{"batch": "links-%03d" % n, "new": ["S-%d" % n]} for n in range(1, 18)])),
+    ("plan", "a batch named twice", valid_links_plan(batches=[{"batch": "links-001", "new": ["S-1"]}, {"batch": "links-001", "new": ["S-2"]}])),
+    ("plan", "an empty batch", valid_links_plan(batches=[{"batch": "links-001", "new": []}])),
+    ("plan", "a finding in two places", valid_links_plan(over_cap=["S-21"])),
+    ("checked", "an ID both linked and unchecked", valid_links_checked(unchecked=["S-21"])),
+    ("checked", "a source linked twice", valid_links_checked(links=links_of("S-21", "S-21"))),
+    ("checked", "an unchecked ID twice", valid_links_checked(unchecked=["T-9", "T-9"])),
+    ("checked", "more findings than new counts", valid_links_checked(new=1)),
+    ("checked", "a link without a target", valid_links_checked(links=[{"new": "S-21", "may_repeat": None}])),
+    ("checked", "a target that isn't canonical", valid_links_checked(links=[{"new": "S-21", "may_repeat": "AGP-01"}])),
+    ("checked", "a rule off the list", valid_links_checked(dropped=[{"batch": "links-001", "rule": "other", "new": None}])),
+    ("checked", "a dropped entry's ill-formed ID", valid_links_checked(dropped=[{"batch": "links-001", "rule": "bad-id", "new": "nothing"}])),
+]
+
+
+@pytest.mark.parametrize("kind, doc", [(case[0], case[2]) for case in LINKS_REFUSED], ids=["%s: %s" % case[:2] for case in LINKS_REFUSED])
+def test_a_links_document_that_breaks_its_shape_is_refused(kind, doc):
+    raises_invalid(_api("validate_links_" + kind), doc)
+
+
+def test_a_return_keeps_an_answer_that_the_link_rules_drop_so_one_bad_entry_does_not_cost_the_batch():
+    doc = valid_links_return(findings=[{"new": 5, "may_repeat": "s-1"}, {"new": "S-99", "may_repeat": ["S-1"]}])
+    assert _api("validate_links_return")(doc) is doc
+
+
+def test_the_link_rules_are_the_contracts_and_the_batch_limit_is_sixteen():
+    assert tuple(_api("LINK_RULES")) == ("bad-id", "source", "target", "other-group", "second-link")
+    assert _api("MAX_LINKS_BATCHES") == 16

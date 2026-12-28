@@ -278,7 +278,7 @@ Before finalizing the output document, run the following validation checklist ag
 - [ ] Section 5a (Coverage Gate Results) is present and contains the Coverage Requirements Matrix showing each component's determined type and required vs. evaluated categories. Gap Resolution Details table present when gaps were detected.
 - [ ] Section 6 (Risk Summary) is present and contains the Risk Calibration Matrix subsection, the "Risk by MAESTRO Layer" subsection, followed by one row per risk level (Critical, High, Medium, Low, Note) plus a Total row.
 - [ ] Section 7 (Recommended Actions) is present and contains one row per finding.
-- [ ] Section 8 (Delta Summary) is present when a baseline was used. Contains baseline reference, status count table, and finding-level change lines grouped by delta status. Omitted when no baseline.
+- [ ] Section 8 (Delta Summary) is present when a baseline was used. Contains baseline reference, status count table, and finding-level change lines grouped by delta status. Omitted when no baseline. The split line under the status count table and `### Possible Repeats` are added after the join by the link step of `/tachi.threat-model`, so the orchestrator never writes them.
 
 ### Frontmatter Validation
 

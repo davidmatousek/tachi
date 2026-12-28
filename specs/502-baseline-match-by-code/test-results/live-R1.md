@@ -84,3 +84,7 @@ Both files print the contract's sentence (section 7) word for word, in the same 
 |---|---|
 | `threats.md` | `NEW`, 130, "Findings discovered in this run. Some may repeat findings carried from the baseline" |
 | `threat-report.md` | `NEW`, 130, "Findings discovered in this run. Some may repeat findings carried from the baseline" |
+
+## Repeated on the stacked tip (2026-12-28, Feature 511's L1)
+
+The same input and baseline on `64a92821`, which holds Feature 511's link step too. **R1's conditions are met again:** the run finished with its report, the map was accepted in one call with no refusal, all 14 records' `count` equal the reply and the map (120 findings), and every returned finding has a row of its own under a new ID. No `id:reissued`, no warning. The note is shown, and both reports print the new definition of NEW. SC-2b was read again, because no row kept its agent's words this time: 0 of 120 rows state another threat, and 76 lost a detail ([`reading-rows-L1.md`](../../511-link-repeated-findings/test-results/reading-rows-L1.md)). The full record is [Feature 511's `live-L1.md`](../../511-link-repeated-findings/test-results/live-L1.md).

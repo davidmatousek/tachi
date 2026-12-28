@@ -12,7 +12,7 @@ consumers:
 
 Canonical roster of the typed tachi agents: the exact `subagent_type` that names each agent when a tachi command or agent dispatches it. This is the single source of truth for those names. Every other list of tachi agents in the pipeline is a projection of the tables below.
 
-The roster has 21 agents, one per agent file in `.claude/agents/tachi/`: 14 threat agents (6 STRIDE, 3 AG and 5 LLM) and 7 stage and helper agents. An agent's `subagent_type` is `tachi-` plus its file name without `.md`, so `spoofing.md` is `tachi-spoofing`.
+The roster has 22 agents, one per agent file in `.claude/agents/tachi/`: 14 threat agents (6 STRIDE, 3 AG and 5 LLM) and 8 stage and helper agents. An agent's `subagent_type` is `tachi-` plus its file name without `.md`, so `spoofing.md` is `tachi-spoofing`.
 
 ---
 
@@ -31,6 +31,8 @@ These rules bind every layer that dispatches a tachi agent: the orchestrator, th
    ```
 
    `<STAGE>` is the stage that was running. A stage that has a plan directory adds a fourth line, `Kept for diagnosis: <plan dir>`.
+
+   **The one exception is `tachi-repeat-linker`** (`/tachi.threat-model`, Step 2.7a). When it can't be spawned, the run goes on without links: its batch counts as not checked, and no other agent stands in for it. Don't dispatch a `general-purpose` agent or any other type in its place, and don't do its work in the dispatching context.
 
 ---
 
@@ -64,13 +66,14 @@ The 14 agents the orchestrator dispatches in Phase 2, and again when the coverag
 
 ## Stage and Helper Agents
 
-The 7 agents that run a stage or help one. Whatever dispatches one of them, a command or an agent, uses the name in this table under the rules above, even where it carries the name inline. `tachi-attack-tree-delta` is the only helper: the report's attack trees come from it, and no other helper exists.
+The 8 agents that run a stage or help one. Whatever dispatches one of them, a command or an agent, uses the name in this table under the rules above, even where it carries the name inline. `tachi-attack-tree-delta` and `tachi-repeat-linker` are the only helpers: the report's attack trees come from the first, the links between a baseline run's NEW and carried findings from the second, and no other helper exists.
 
 | `subagent_type` | Role |
 |-----------------|------|
 | `tachi-orchestrator` | Runs the threat-model pipeline, Phases 0 to 5 |
 | `tachi-threat-report` | Writes the narrative threat report, Phase 5 |
 | `tachi-attack-tree-delta` | Generates and reconciles the attack trees for the report |
+| `tachi-repeat-linker` | Names the carried finding that a NEW finding may repeat, on a baseline run of `/tachi.threat-model` |
 | `tachi-risk-scorer` | Supplies the scoring judgment for `/tachi.risk-score` |
 | `tachi-control-analyzer` | Supplies the controls judgment for `/tachi.compensating-controls` |
 | `tachi-threat-infographic` | Builds infographic specifications and images |

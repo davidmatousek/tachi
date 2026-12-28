@@ -721,13 +721,25 @@ This section provides an aggregate lifecycle breakdown of all findings relative 
 | RESOLVED | _{count}_ | Baseline findings that no longer apply (see Section 4c for details) |
 | **Total** | _{total}_ | Sum of all findings (active and resolved) |
 
+Of the _{n}_ NEW findings, _{x}_ may repeat a carried finding and _{y}_ have no link.
+
 **Carried, not re-assessed**: _{count}_ (_{finding IDs}_)
 
 **Updated in this run**:
 
 - _{ID}_: _{what changed, for example likelihood HIGH to LOW}_. _{reason}_
 
-Each of the two blocks under the table appears only when it has an entry. The first lists the carried findings that the re-assessment couldn't judge, which keep `UNCHANGED`. The second lists each `UPDATED` finding with what changed (likelihood, impact, risk, threat, mitigation, in that order) and why.
+Each of the **Carried** and **Updated** blocks appears only when it has an entry. The first lists the carried findings that the re-assessment couldn't judge, which keep `UNCHANGED`. The second lists each `UPDATED` finding with what changed (likelihood, impact, risk, threat, mitigation, in that order) and why.
+
+### Possible Repeats
+
+A link is a suggestion. The NEW finding stays a finding of its own, with its own alert. It may add an attack path, a weakness or a component, so read both.
+
+| NEW finding | May repeat | Component | Category |
+|-------------|------------|-----------|----------|
+| _{NEW ID}_ | _{carried ID}_ | _{component}_ | _{category}_ |
+
+The line that starts "Of the _{n}_ NEW findings" and the `### Possible Repeats` table are the links (Feature 511). Code adds them after the join, on baseline runs only, so never write them. The line also counts the findings that weren't checked, or says that links were not proposed, and there is no line without a NEW finding. The table appears only when there is a link.
 
 ### Baseline Reference
 
@@ -750,12 +762,22 @@ Each of the two blocks under the table appears only when it has an entry. The fi
 | RESOLVED | 3 | Baseline findings that no longer apply (see Section 4c for details) |
 | **Total** | **22** | Sum of all findings (active and resolved) |
 
+Of the 5 NEW findings, 1 may repeat a carried finding and 4 have no link.
+
 **Carried, not re-assessed**: 1 (D-3)
 
 **Updated in this run**:
 
 - S-2: likelihood HIGH to MEDIUM, risk Critical to High. The gateway now requires a client certificate.
 - T-1: mitigation changed. The new queue needs its own input check.
+
+### Possible Repeats
+
+A link is a suggestion. The NEW finding stays a finding of its own, with its own alert. It may add an attack path, a weakness or a component, so read both.
+
+| NEW finding | May repeat | Component | Category |
+|-------------|------------|-----------|----------|
+| S-7 | S-2 | API Gateway | Spoofing |
 
 ### Baseline Reference
 

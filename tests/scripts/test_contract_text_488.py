@@ -284,6 +284,9 @@ def test_part_files_names_the_new_warning_and_advisory_codes():
     assert len(warnings) == 1 and len(advisories) == 1
     assert not set(pr2_warning_codes()) - set(ticks(warnings[0]))
     assert not set(tachi_parts.ADVISORY_CODES) - set(ticks(advisories[0]))
+    # Feature 511's two warnings and two notes (links section 8)
+    assert {"links:not-proposed", "links:mismatch"} <= set(ticks(warnings[0]))
+    assert {"links:dropped", "links:unchecked"} <= set(ticks(advisories[0]))
 
 
 # =============================================================================

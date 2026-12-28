@@ -91,8 +91,6 @@ BASELINE_INPUT = "baseline_threats"  # the name of the plan's digest-checked inp
 
 # The eight tables of Sections 3 and 4, in order: a finding is placed in one by its prefix, and Section 7's Category cell is the table's title.
 FINDING_TABLES = [section for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
-CATEGORY_TITLES = {"spoofing": "Spoofing", "tampering": "Tampering", "repudiation": "Repudiation", "information_disclosure": "Information Disclosure",
-                   "denial_of_service": "Denial of Service", "elevation_of_privilege": "Elevation of Privilege", "agentic": "Agentic", "llm": "LLM"}
 TABLE_OF_PREFIX = {prefix: (index, section.key) for index, section in enumerate(FINDING_TABLES) for prefix in section.prefixes}
 CARRIED_TABLES = [section.key for section in FINDING_TABLES] + ["actions"]  # the tables whose items can be carried by reference
 
@@ -390,7 +388,7 @@ def _delta_notes(updates: Mapping[str, str], unassessed: Sequence[str], spelling
         blocks.append(["**Carried, not re-assessed**: %d (%s)" % (len(unassessed), ids)])
     if updates:
         blocks.append(["**Updated in this run**:"])
-        blocks.append(["- %s: %s" % (spelling[finding_id], _cell(updates[finding_id])) for finding_id in sorted(updates, key=tp.finding_sort_key)])
+        blocks.append(["- %s: %s" % (spelling[finding_id], tp.report_cell(updates[finding_id])) for finding_id in sorted(updates, key=tp.finding_sort_key)])
     return blocks
 
 
@@ -576,12 +574,6 @@ def _fill(tables: Dict[str, List[Dict[str, Any]]], manifest: Mapping[str, Any], 
 # The layout (part-files.md, "The joiner's layout")
 # =============================================================================
 
-def _cell(text: str) -> str:
-    """D3's cell sink, and every ``#`` written ``&#35;`` in the same pass, so that a reference the sink writes (``&#124;`` holds a ``#``) is never escaped
-    twice. A ``{{`` can't span a ``#``, so each piece is escaped alone."""
-    return "&#35;".join(tp.escape_cell(piece) for piece in text.split("#"))
-
-
 def _row_line(cells: Sequence[str]) -> str:
     """``| cell | cell |``: a space on each side of every delimiter, so a cell that ends in a backslash can't escape the pipe after it (S1P-A21)."""
     return "| " + " | ".join(cells) + " |"
@@ -593,8 +585,8 @@ def _table(section: Any, items: Sequence[Mapping[str, Any]], spelling: Mapping[s
     for item in items:
         values = [spelling[item["finding_id"]] if key == "finding_id" else item[key] for key in section.keys]
         if section.key == "actions":  # the joiner's one cell: the prefix's table title, after Status
-            values.insert(header.index("Category"), CATEGORY_TITLES[TABLE_OF_PREFIX[_prefix(item["finding_id"])][1]])
-        lines.append(_row_line([_cell(value) for value in values]))
+            values.insert(header.index("Category"), tp.CATEGORY_TITLES[TABLE_OF_PREFIX[_prefix(item["finding_id"])][1]])
+        lines.append(_row_line([tp.report_cell(value) for value in values]))
     return lines
 
 

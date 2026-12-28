@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-27T18:35:01Z.
+> Auto-generated from GitHub Issues on 2026-12-28T17:52:15Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -8,7 +8,6 @@
 
 | # | Title | ICE | Evidence | Updated |
 |---|-------|-----|----------|---------|
-| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | — | — | 2026-12-27 |
 | #509 | enhancement(threat-model): decide whether model-theft's runaway-cost severity floor should follow the likelihood and impact matrix | — | — | 2026-12-26 |
 | #508 | defect(risk-scorer): trust-zone name keywords match inside other words, which can move a reachability score | — | — | 2026-12-26 |
 | #507 | defect(threat-model): text written as JSON \u escapes can push a run file over its size cap | — | — | 2026-12-26 |
@@ -135,6 +134,7 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
+| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | OPEN | 2026-12-28 |
 | #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | OPEN | 2026-12-27 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |
