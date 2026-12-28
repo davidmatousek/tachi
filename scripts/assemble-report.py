@@ -138,7 +138,7 @@ EFFORT_TABLE = ["**Effort scale:**", "", "| Effort | Description |", "|--------|
                 "| Low | Single-component change, well-understood fix, minimal testing |",
                 "| Medium | Multi-component coordination, moderate complexity, standard testing |",
                 "| High | Architectural change, cross-system impact, extensive testing required |"]
-LIFECYCLE = (("NEW", "Findings discovered in this run that match no finding carried from the baseline"),
+LIFECYCLE = (("NEW", "Findings discovered in this run. Some may repeat findings carried from the baseline"),
              ("UNCHANGED", "Findings carried from the baseline with the same threat, likelihood, impact and mitigation"),
              ("UPDATED", "Findings whose threat, likelihood, impact or mitigation changed since the baseline"),
              ("RESOLVED", "Baseline findings that no longer apply (see Section 4c for details)"))

@@ -33,8 +33,10 @@ baseline_focus null | [{"component": NAME, "covered": [CAT]}]
 **ID map**: `idmap.json`, at most 256 KiB.
 ```
 schema "tachi.idmap/1" | records {DSP: [DISP]}  keys = the complete records; length = count
-DISP := ID | "=" ID | "~" ID | ">" ID    (kept | matched exactly | matched by similarity | merged into)
+DISP := ID
 ```
+**Amended (Feature 502, 2026-12-27;** `specs/502-baseline-match-by-code/contracts/idmap-check.md` §1**).** An entry is a plain ID, with no `=`, `~` or `>`. The loader still reads an ID led by one of them, and rule 1 refuses it by name. The orchestrator writes the map once, and again only when `plan --stage threats-md` refuses it (`specs/502-baseline-match-by-code/contracts/idmap-check.md` §4).
+
 **Persisted Phase 1 tables**: `phase1/inventory.json` (at most 512 KiB) and `phase1/dispatch.json` (at most 256 KiB).
 ```
 inventory: schema "tachi.phase1-inventory/2"
@@ -244,6 +246,8 @@ Coverage-gap records stay out of `batches`. The records keep each event's detail
 ## The section manifest (item O-β; ADR-050 D6, rev. 3)
 
 The orchestrator writes `{out}/.tachi-build/sections.json` once, in one Write, after Phase 4 and before any `threats-md` part. It is the planner's only source of the parts' units, because the compiled findings live only in the orchestrator's context (C-7). `part-files.md`, "Stage payload: `threats-md`", holds the parts it plans.
+
+**Amended (Feature 502, 2026-12-27;** `specs/502-baseline-match-by-code/contracts/idmap-check.md` §4**).** After a refused ID map, the orchestrator writes it again, in one Write, with the map.
 
 - **What it holds:**
   - the frontmatter's values, which the joiner writes;

@@ -715,7 +715,7 @@ This section provides an aggregate lifecycle breakdown of all findings relative 
 
 | Status | Count | Description |
 |--------|-------|-------------|
-| NEW | _{count}_ | Findings discovered in this run that match no finding carried from the baseline |
+| NEW | _{count}_ | Findings discovered in this run. Some may repeat findings carried from the baseline |
 | UNCHANGED | _{count}_ | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |
 | UPDATED | _{count}_ | Findings whose threat, likelihood, impact or mitigation changed since the baseline |
 | RESOLVED | _{count}_ | Baseline findings that no longer apply (see Section 4c for details) |
@@ -744,7 +744,7 @@ Each of the two blocks under the table appears only when it has an entry. The fi
 
 | Status | Count | Description |
 |--------|-------|-------------|
-| NEW | 5 | Findings discovered in this run that match no finding carried from the baseline |
+| NEW | 5 | Findings discovered in this run. Some may repeat findings carried from the baseline |
 | UNCHANGED | 12 | Findings carried from the baseline with the same threat, likelihood, impact and mitigation |
 | UPDATED | 2 | Findings whose threat, likelihood, impact or mitigation changed since the baseline |
 | RESOLVED | 3 | Baseline findings that no longer apply (see Section 4c for details) |

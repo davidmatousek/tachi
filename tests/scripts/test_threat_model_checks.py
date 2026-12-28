@@ -15,7 +15,9 @@ pin the counts, the batches, the exit code and the warning codes of the four cle
 
 Feature 488 (``contracts/pr2-detection.md`` §7a item 4 and §9) has the check read ``phase1/agp.json``, ``reassess/plan.json`` and
 ``reassess/checked.json`` at the digests that the ``threats-md`` plan pinned, and no scenario holds that plan either. So each world writes the three
-files, quiet ones unless a case gives others, and runs ``tachi-stage.py plan --stage threats-md`` over them (``World.pin``).
+files, quiet ones unless a case gives others, and runs ``tachi-stage.py plan --stage threats-md`` over them (``World.pin``). That plan holds the ID
+map to the run's files (``contracts/idmap-check.md`` §3), so the manifest's ``open`` and ``checked.json``'s outcomes come from the world's own
+``threats.md``.
 
 Disagreements between the fixture and the contracts: none found. The oracle's ``findings`` (class, form) agree with D12's three classes; the Section 6 of
 the generator's ``threats.md`` is deduplicated, with each level's raw count in parentheses and percentages by largest remainder, which is how
@@ -48,6 +50,7 @@ EM = "—"
 
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+import tachi_parsers  # noqa: E402
 import tachi_parts as tp  # noqa: E402
 
 REASONS = ("no_end_marker", "overflow_error", "agent_failed", "timed_out")
@@ -91,15 +94,20 @@ class World(object):
         self.stage = stage
         self.pin()
 
-    def pin(self, new=None, candidates=(), unassessed=(), outcomes=None, facts=None):
+    def pin(self, new=None, candidates=(), unassessed=(), outcomes=None, facts=None, accepted=True):
         """The files that the check reads at pinned digests, and the ``threats-md`` plan that pins them.
 
         ``new`` is ``agp.json``'s new IDs (default: every ``AGP-`` finding that this run's Section 7 calls NEW). ``candidates`` are ``(ID, route)``,
-        ``unassessed`` ``(ID, reason)``, ``outcomes`` ``checked.json``'s and ``facts`` ``plan.json``'s.
+        ``unassessed`` ``(ID, reason)``, ``outcomes`` ``checked.json``'s and ``facts`` ``plan.json``'s. With a baseline, every carried row is
+        ``unchanged`` unless a case says otherwise. The manifest's ``open`` is ``threats.md``'s, plus any planned or carried ID that the file lacks,
+        less any that a case resolves. The planner must accept the files, unless ``accepted`` is false: then its exit code and printed object come back.
         """
+        text = (self.run / "threats.md").read_text(encoding="utf-8")
+        statuses = {tp.canonical_finding_id(row["id"]): row.get("delta_status") or "NEW"
+                    for row in tachi_parsers.parse_reference_set(text, "threats.md")["open"]}
         if new is None:
-            text = (self.run / "threats.md").read_text(encoding="utf-8")
-            new = sorted({tp.canonical_finding_id(found) for found in re.findall(r"^\| (AGP-[0-9]+) \| NEW \|", text, re.MULTILINE)})
+            new = sorted(found for found, status in statuses.items() if found.startswith("AGP-") and status == "NEW")
+        held: dict = {}
         digest = None if self.baseline is None else tp.file_digest(self.baseline)
         cells = {"component": "worker-2", "threat": "A threat.", "likelihood": "MEDIUM", "impact": "MEDIUM", "risk_level": "Medium",
                  "mitigation": "A fix.", "owasp_reference": "ASI-07"}
@@ -119,12 +127,14 @@ class World(object):
                 "left_out": [{"finding_id": found, "reason": reason} for found, reason in unassessed
                              if reason in ("cap", "invalid") and found not in [c for c, _ in candidates]],
                 "dispatches": [{"route": route, "input": "reassess/inputs/%s.json" % route, "count": count} for route, count in routed if count]}
-            held = dict({found: {"outcome": "unchanged", "component": "worker-2"} for found, _ in unassessed}, **(outcomes or {}))
+            quiet = [found for found, status in statuses.items() if status != "NEW"] + [found for found, _ in unassessed]
+            held = dict({found: {"outcome": "unchanged", "component": "worker-2"} for found in quiet}, **(outcomes or {}))
             documents["reassess/checked.json"] = {
                 "schema": tp.REASSESS_CHECKED_SCHEMA, "baseline_sha256": digest, "ignored": 0, "outcomes": held,
                 "unassessed": [{"finding_id": found, "reason": reason} for found, reason in sorted(unassessed, key=lambda e: tp.finding_sort_key(e[0]))]}
         source = None if self.baseline is None else self.expected["run"]["baseline"]
-        opened = ["S-1"]
+        gone = {found for found, entry in held.items() if entry["outcome"].startswith("resolved:")}
+        opened = sorted((set(statuses) | set(held) | set(new)) - gone, key=tp.finding_sort_key)
         documents["sections.json"] = {
             "schema": tp.SECTIONS_SCHEMA,
             "frontmatter": {"date": "2026-11-23", "input_format": "mermaid", "classification": "confidential", "run_id": "2026-11-23T10-00-00",
@@ -137,6 +147,8 @@ class World(object):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(document), encoding="utf-8")
         code, out, err = call(self.stage, ["plan", "--stage", "threats-md", "--out", self.run, "--date", "2026-11-23"])
+        if not accepted:
+            return code, json.loads(out)
         assert code == 0, err
 
     @property
@@ -171,6 +183,13 @@ class World(object):
     def check(self, **kwargs):
         code, out, err = call(self.chk, self.argv(**kwargs))
         return Result(code, out, err, self.handoff)
+
+    def give(self, dsp, *entries):
+        """``dsp``'s list in the ID map, with its record's ``count`` and ``local_ids`` to match."""
+        self.edit("idmap.json", lambda d: d["records"].update({dsp: list(entries)}))
+        record = json.loads((self.build / "records" / (dsp + ".json")).read_text(encoding="utf-8"))
+        local_ids = gen.pr2r_local_ids(record["agent_type"], len(entries))
+        self.edit("records/%s.json" % dsp, lambda d: d.update({"count": len(entries), "local_ids": local_ids}))
 
     def add_gap_record(self, dsp, reason, status="unrecovered"):
         """A coverage-gap record and its brief, beside the world's own."""
@@ -259,7 +278,7 @@ def test_carried_renumbered_folded_and_pattern_findings_are_each_counted_once(wo
         classes[item["class"]] += 1
     assert (result.printed["counts"]["recorded"], result.printed["counts"]["carried"], result.printed["counts"]["rule"]) == (classes[1], classes[2], classes[3])
     forms = [item["form"] for item in findings.values() if item["class"] == 1]
-    assert forms.count("folded") == result.printed["counts"]["folded"] == 3 and forms.count("renumbered") == result.printed["counts"]["renumbered"] == 4
+    assert forms.count("folded") == result.printed["counts"]["folded"] == 3 and forms.count("renumbered") == result.printed["counts"]["renumbered"] == 5
     assert classes[3] == 1 and "AGP-01" in findings
 
 
@@ -303,9 +322,11 @@ def test_the_fold_table_is_pinned_until_356_narrows_it(chk):
 
 def test_a_kept_id_in_a_prefix_its_agent_may_not_emit_fails(world):
     w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1", "T-1"]}))   # a spoofing agent keeps a tampering ID
+    w.give("dsp-001", "T-4")   # a spoofing agent keeps a tampering ID, and a tampering agent the spoofing one
+    w.give("dsp-002", "S-5")
     result = w.check()
-    assert result.code == 4 and result.error["code"] == "provenance" and "T-1" in result.error["finding_ids"]
+    assert result.code == 4 and result.error["code"] == "provenance" and "T-4" in result.error["finding_ids"]
+    assert "a prefix that its agent is not allowed" in result.error["message"]
 
 
 # =============================================================================
@@ -345,30 +366,6 @@ def test_a_planned_record_with_another_scope_fails_p11(world):
     w.edit("records/dsp-001.json", lambda d: d["scope"].update({"components": d["scope"]["components"][:-1]}))
     w.edit("briefs/dsp-001.json", lambda d: d.update({"targets": d["targets"][:-1], "baseline_focus": [f for f in d["baseline_focus"] if f["component"] in d["targets"][:-1]]}))
     assert w.check().error["code"] == "completeness"
-
-
-def test_a_finding_with_two_entries_fails_and_names_it(world):
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["S-5", "S-5"]}))   # one record keeps S-5 twice
-    result = w.check()
-    assert result.code == 4 and result.error["code"] == "provenance" and result.error["finding_ids"] == ["S-5"]
-    assert "1 involved: S-5" in result.error["message"] and "provenance" in result.err
-
-
-def test_an_orphan_finding_fails_and_names_it(world):
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1"]}))
-    w.edit("records/dsp-001.json", lambda d: d.update({"count": 1, "local_ids": ["S-1"]}))
-    result = w.check()
-    assert result.code == 4 and result.error["code"] == "provenance" and result.error["finding_ids"] == ["S-5"]
-    assert result.handoff["status"] == "fail" and result.handoff["error"]["remedy"] == result.error["remedy"]
-
-
-def test_a_finding_that_is_carried_but_kept_by_a_record_fails(world):
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["S-1", "S-5"]}))   # S-1 is UNCHANGED, so no record may keep it
-    result = w.check()
-    assert result.code == 4 and result.error["finding_ids"] == ["S-1"]
 
 
 def test_a_finding_that_no_baseline_carries_fails_in_a_stateless_run(world):
@@ -577,32 +574,6 @@ def test_a_replacement_that_names_another_parent_fails_the_lineage(world):
     assert result.code == 4 and result.error["code"] == "lineage"
 
 
-def test_the_id_map_must_have_exactly_the_live_records_as_keys_and_each_array_the_records_count(world):
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].pop("dsp-003"))
-    result = w.check()
-    assert result.code == 4 and result.error["code"] == "provenance" and "dsp-003" in result.error["message"]
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1"]}))
-    assert w.check().error["code"] == "provenance"
-    w = world("truncation")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-007": []}))   # a superseded record has no key
-    assert w.check().error["code"] == "provenance"
-
-
-def test_every_disposition_target_must_exist_and_a_matched_target_must_be_carried(world):
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-1", "S-77"]}))
-    result = w.check()
-    assert result.code == 4 and result.error["code"] == "provenance" and "S-77" in result.error["finding_ids"]
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-001": ["=S-5", "S-5"]}))   # S-5 is NEW, so nothing carries it
-    assert w.check().error["finding_ids"] == ["S-5"]
-    w = world("forms")
-    w.edit("idmap.json", lambda d: d["records"].update({"dsp-006": [">E-77"]}))   # a merge into a finding that isn't there
-    assert "E-77" in w.check().error["finding_ids"]
-
-
 def test_a_run_with_no_complete_record_fails(world):
     w = world("forms")
     for path in (w.build / "records").glob("*.json"):
@@ -623,9 +594,79 @@ def test_an_error_names_the_first_20_ids_then_a_count(world):
     result = w.check()
     assert result.code == 4 and result.error["code"] == "provenance"
     assert len(result.error["finding_ids"]) == 20 and "41 involved" in result.error["message"] and "and 21 more" in result.error["message"]
+    assert "the ID map breaks only-in-open (41 involved" in result.error["message"]
     order = [tp.finding_sort_key(i) for i in result.error["finding_ids"]]
     assert order == sorted(order)
     assert "re-run /tachi.threat-model" in result.err and "TACHI THREAT-MODEL PROVENANCE FAILED" in result.err
+
+
+# =============================================================================
+# 3b. The ID map's rules after the join, as the planner applies them (contracts/idmap-check.md §2 and §5)
+# =============================================================================
+
+def _no_list(dsp):
+    return lambda w: w.edit("idmap.json", lambda d: d["records"].pop(dsp))
+
+
+def _give(dsp, *entries):
+    return lambda w: w.give(dsp, *entries)
+
+
+def _each(*changes):
+    return lambda w: [change(w) for change in changes]
+
+
+# (scenario, the change, the rules broken in §2's order, the dispatches and the findings that the message lists, finding_ids)
+ID_MAP_CASES = {
+    "not-plain": ("forms", _give("dsp-003", "=S-01"), ["not-plain"], ["dsp-003"], [], ["S-1"]),
+    "missing-list": ("forms", _no_list("dsp-003"), ["missing-list"], ["dsp-003"], [], []),
+    "extra-list": ("truncation", lambda w: w.edit("idmap.json", lambda d: d["records"].update({"dsp-007": ["S-99"]})),   # a superseded record
+                   ["extra-list"], ["dsp-007"], [], []),
+    "list-length": ("forms", lambda w: w.edit("records/dsp-001.json", lambda d: d.update({"count": 2, "local_ids": ["S-1", "S-2"]})),
+                    ["list-length"], ["dsp-001"], [], []),
+    "repeated-id": ("forms", _give("dsp-001", "S-5", "S-5"), ["repeated-id"], ["dsp-001"], [], ["S-5"]),
+    "carried-id": ("forms", _give("dsp-001", "S-5", "S-1"), ["carried-id"], ["dsp-001"], [], ["S-1"]),
+    "missing-from-open, from the map": ("forms", _give("dsp-003", "R-9"), ["missing-from-open"], ["dsp-003"], [], ["R-9"]),
+    "missing-from-open, carried": ("forms", lambda w: w.pin(outcomes={"R-9": {"outcome": "unchanged", "component": "worker-2"}}),
+                                   ["missing-from-open"], [], ["R-9"], ["R-9"]),
+    "only-in-open": ("forms", _give("dsp-001"), ["only-in-open"], [], ["S-5"], ["S-5"]),
+    "a list and a finding": ("forms", _each(_no_list("dsp-003"), _give("dsp-001")), ["missing-list", "only-in-open"], ["dsp-003"], ["S-5"], ["S-5"]),
+    "the IDs in S-2 order": ("forms", _each(_give("dsp-001", "S-5", "S-5"), _give("dsp-002", "T-4", "S-1")),
+                             ["repeated-id", "carried-id"], ["dsp-001", "dsp-002"], [], ["S-1", "S-5"]),
+}
+
+
+@pytest.mark.parametrize("case", list(ID_MAP_CASES))
+def test_each_rule_of_the_id_map_is_refused_after_the_join(world, case):
+    scenario, change, rules, dispatches, findings, finding_ids = ID_MAP_CASES[case]
+    w = world(scenario)
+    change(w)
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "provenance", result.err
+    message = result.error["message"]
+    head = "the ID map breaks %s (" % ", ".join(rules)
+    lists = ["%d involved: %s" % (len(found), ", ".join(found)) for found in (dispatches, findings) if found]
+    assert head in message, message
+    if len(lists) == 1:
+        assert message.endswith("%s%s)" % (head, lists[0])), message
+    else:
+        assert -1 < message.find(lists[0]) < message.find(lists[1]), message
+    assert result.error["finding_ids"] == finding_ids
+    assert result.handoff["status"] == "fail" and result.handoff["error"]["remedy"] == result.error["remedy"]
+
+
+def test_the_id_maps_refusal_lists_dispatches_in_numeric_order(world):
+    w = world("forms")
+    w.edit("idmap.json", lambda d: d["records"].update({"dsp-1000": [], "dsp-999": []}))
+    assert "(2 involved: dsp-999, dsp-1000)" in w.check().error["message"]
+
+
+@pytest.mark.parametrize("damage", [lambda path: path.unlink(), lambda path: path.write_text("{}", encoding="utf-8")], ids=["map-missing", "map-invalid"])
+def test_a_missing_or_invalid_id_map_stays_an_envelope_error(world, damage):
+    w = world("forms")
+    damage(w.build / "idmap.json")
+    result = w.check()
+    assert result.code == 4 and result.error["code"] == "envelope" and "idmap.json" in result.error["message"]
 
 
 # =============================================================================
@@ -648,7 +689,7 @@ def test_an_unrecovered_coverage_gap_record_warns_with_its_reason_and_exits_5(wo
 def test_a_complete_coverage_gap_record_is_live_and_needs_its_map_key(world):
     w = world("forms")
     w.add_gap_record("dsp-015", None, status="complete")
-    assert w.check().error["code"] == "provenance"   # no map key yet
+    assert "the ID map breaks missing-list" in w.check().error["message"]
     w.edit("idmap.json", lambda d: d["records"].update({"dsp-015": []}))
     result = w.check()
     assert result.code == 0 and result.printed["batches"] == w.expected["provenance"]["batches"]
@@ -928,6 +969,11 @@ def likelihood_counts(w, level_of):
     return counts
 
 
+UNCHANGED_NOTE = ("The architecture file is unchanged since the baseline, so no NEW finding comes from a change to it. The agents' NEW findings come from "
+                  "a fresh reading, and many may repeat carried findings.")
+CHANGED = {"state": "changed", "changed_lines": [3], "unnamed_lines": []}   # a world's facts that give no architecture:unchanged note
+
+
 def skewed(finding, status):
     return "HIGH" if status == "NEW" else "LOW"
 
@@ -953,7 +999,7 @@ def test_a_skewed_baseline_run_gives_the_advisory_and_changes_no_rating_status_o
     result = w.check()
     assert result.code == 0 and result.printed["status"] == "pass" and result.printed["warnings"] == [], result.err
     advisories = result.printed["advisories"]
-    assert [a["code"] for a in advisories] == ["likelihood-calibration"]
+    assert [a["code"] for a in advisories] == ["likelihood-calibration", "architecture:unchanged"]
     detail = advisories[0]["detail"]
     assert detail.startswith("8 of 8 new findings are rated HIGH for likelihood (100.0%), against 0 of 33 carried findings (0.0%).")
     assert "The difference may be legitimate" in detail
@@ -972,12 +1018,13 @@ def test_an_advisory_beside_a_warning_leaves_the_warnings_status_and_exit_code(w
     w.replace("| High | 6 (10 raw) | 18.2% |", "| High | 7 (10 raw) | 18.2% |")
     result = w.check()
     assert result.code == 5 and result.printed["status"] == "warn" and result.codes == ["section6:mismatch"]
-    assert [a["code"] for a in result.printed["advisories"]] == ["likelihood-calibration"]
+    assert [a["code"] for a in result.printed["advisories"]] == ["likelihood-calibration", "architecture:unchanged"]
 
 
 def test_a_run_whose_new_group_is_under_the_minimum_gives_no_advisory_and_no_key(world):
     w = world("forms")
     rate(w, skewed)
+    w.pin(facts=CHANGED)
     result = w.check()
     assert result.code == 0 and result.printed["advisories"] == [] and "advisories" not in result.handoff and "NOTE" not in result.err
 
@@ -1150,12 +1197,9 @@ def test_exit_codes_and_the_version_come_from_a_real_interpreter(world, tmp_path
 def test_a_new_agp_finding_passes_only_when_agp_json_plans_its_id(world):
     w = world("forms")
     assert w.check().code == 0, "premise: AGP-01 is new, and agp.json plans it"
-    w.pin(new=[])
-    result = w.check()
-    assert result.code == 4 and result.error["code"] == "provenance" and result.error["finding_ids"] == ["AGP-1"]
-    assert result.printed["counts"]["rule"] == 0
-    w.pin(new=["AGP-2"])
-    assert w.check().error["finding_ids"] == ["AGP-1"], "another planned ID is no cover"
+    refusal = {"status": "refused", "problems": [{"dispatch": None, "position": None, "rule": "only-in-open", "value": "AGP-1"}]}
+    for planned in ([], ["AGP-2"]):   # another planned ID is no cover
+        assert w.pin(new=planned, accepted=False) == (3, refusal), planned
 
 
 def test_a_carried_agp_finding_needs_no_planned_id(world):
@@ -1422,7 +1466,7 @@ def test_one_lowered_finding_reads_in_the_singular_and_none_gives_no_note_and_no
     with_tables(w)
     w.pin(outcomes={"AG-2": updated("planner-agent", likelihood="MEDIUM")})
     assert noted(w.check(), "reassess:lowered") == ["1 finding was rated lower: AG-2 likelihood HIGH to MEDIUM, risk Critical to High"]
-    w.pin(outcomes={"S-1": updated("edge-gateway", likelihood="HIGH")})
+    w.pin(outcomes={"S-1": updated("edge-gateway", likelihood="HIGH")}, facts=CHANGED)
     result = w.check()
     assert result.printed["advisories"] == [] and "advisories" not in result.handoff
 
@@ -1467,10 +1511,60 @@ def test_a_long_note_keeps_whole_entries_within_2000_characters_and_says_where_t
     result = w.check()
     detail = noted(result, code)[0]
     shown = re.findall(r"S-[0-9]{3}", detail)
-    assert len(detail) <= 2000 and len(detail) > 1850 and shown == ids[:len(shown)] and result.code != 4
+    assert len(detail) <= 2000 and len(detail) > 1850 and shown == ids[:len(shown)]
+    assert result.handoff["advisories"] == result.printed["advisories"]
     assert detail.endswith(" and %d more, listed in %s" % (60 - len(shown), where)) and detail.startswith("60 findings were ")
 
 
 def test_the_notes_follow_the_calibration_advisory_and_a_run_with_no_baseline_has_none(world):
     w = world("truncation")
     assert w.check().printed["advisories"] == []
+
+
+def test_the_architecture_note_comes_between_the_calibration_advisory_and_the_passes_notes(world, chk, monkeypatch):
+    monkeypatch.setattr(chk, "CALIBRATION_MIN_FINDINGS", 5)
+    w = world("forms")
+    rate(w, skewed)
+    with_tables(w)
+    w.pin(outcomes={"AG-2": updated("planner-agent", impact="MEDIUM"), "S-2": {"outcome": "resolved:component-removed", "component": "legacy-batch-1"}})
+    assert [entry["code"] for entry in w.check().printed["advisories"]] == [
+        "likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved"]
+
+
+# =============================================================================
+# 12. The unchanged-architecture note (idmap-check §7; FR-9)
+# =============================================================================
+
+def test_an_unchanged_architecture_gives_the_note_and_changes_no_status_or_exit_code(world):
+    w = world("forms")
+    result = w.check()
+    assert result.code == 0 and result.printed["status"] == "pass" and result.printed["warnings"] == [], result.err
+    assert result.printed["advisories"] == [{"code": "architecture:unchanged", "detail": UNCHANGED_NOTE}]
+    assert "NOTE architecture:unchanged: %s\n" % UNCHANGED_NOTE in result.err
+    assert result.handoff["advisories"] == result.printed["advisories"] and result.handoff["status"] == "pass"
+    tp.validate_check_handoff(result.handoff)
+
+
+@pytest.mark.parametrize("facts", [CHANGED, {"state": "unknown", "changed_lines": [], "unnamed_lines": []}], ids=["changed", "unknown"])
+def test_a_changed_or_unknown_architecture_gives_no_note(world, facts):
+    w = world("forms")
+    w.pin(facts=facts)
+    assert w.check().printed["advisories"] == []
+
+
+def test_a_run_whose_only_new_findings_are_agp_gives_no_note(world):
+    w = world("forms")
+    path = w.run / "threats.md"
+    agents = {found for found, item in w.expected["provenance"]["findings"].items() if item["status"] == "NEW" and not found.startswith("AGP-")}
+    lines = path.read_text(encoding="utf-8").split("\n")   # the agents' NEW findings leave the file and the map, so the check still passes
+    text = "\n".join(line for line in lines if not (line.startswith("|") and line.split("|")[1].strip() in agents))
+    path.write_text(text, encoding="utf-8")
+    for dsp, entries in json.loads((w.build / "idmap.json").read_text(encoding="utf-8"))["records"].items():
+        if entries:
+            w.give(dsp)
+    w.pin()
+    rows = tachi_parsers.parse_reference_set(text, "threats.md")["open"]
+    assert [row["id"] for row in rows if row["delta_status"] == "NEW"] == ["AGP-01"], "premise"
+    result = w.check()
+    assert result.error is None and result.printed["counts"]["rule"] == 1, result.err
+    assert result.printed["advisories"] == []

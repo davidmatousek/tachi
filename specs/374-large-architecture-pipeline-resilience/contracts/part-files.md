@@ -115,7 +115,7 @@ Scripts recompute every path from `--out` and these IDs, never from a path store
 | `error` | `null` in `attack-chains`. In `provenance`, `null`, or, when the check fails (exit 4), `{code, message, finding_ids, remedy}`: `code` is the failed rule, one of `no-records`, `envelope`, `lineage`, `provenance` and `completeness`; `message` is at most 2,000 characters and states how many IDs are involved; `finding_ids` holds the first 20, in S-2 order; and `remedy` is D12's |
 | `advisories` | Optional, in `provenance` only: up to 10 `{code, detail}` entries. See "Advisories" below |
 
-- **Advisories** (Feature 488; its `contracts/pr2-detection.md` §8). Notes for the user, which change no status. `ADVISORY_CODES` is closed: `likelihood-calibration`, `reassess:lowered` and `reassess:resolved`, none twice in a list. A `detail` holds 0 to 2,000 characters. A writer leaves the key out when it has no entry. Only the `provenance` hand-off and a `threat-model` record may hold it. `close` copies it from the hand-off to the record, and `fail` doesn't. The code that writes and copies it lands with Feature 488's T053 and T064.
+- **Advisories** (Feature 488; its `contracts/pr2-detection.md` §8). Notes for the user, which change no status. `ADVISORY_CODES` is closed: `likelihood-calibration`, `architecture:unchanged` (added by Feature 502, 2026-12-27; `specs/502-baseline-match-by-code/contracts/idmap-check.md` §7), `reassess:lowered` and `reassess:resolved`, none twice in a list. A `detail` holds 0 to 2,000 characters. A writer leaves the key out when it has no entry. Only the `provenance` hand-off and a `threat-model` record may hold it. `close` copies it from the hand-off to the record, and `fail` doesn't. The code that writes and copies it lands with Feature 488's T053 and T064.
 - **Writing.** A check writes its file once, with `tachi_parts`' atomic write, before it exits 0, 4 or 5. A check that exits 2 writes none. The provenance check counts before it applies any rule, so its `counts` and `batches` are complete in every file it writes.
 - **`close`, on the success path (Step 2.10).**
   - It strict-loads both files. `provenance.json` is required. Its absence, a file that fails to load, a `plan_id` that differs, or a `fail` status in either file exits 2, so a run whose check failed can't be closed.
@@ -331,6 +331,8 @@ Where `output-schemas.md` and the template disagree, the template governs, excep
 **The orchestrator's protocol** (T112):
 1. After Phase 4, write `.tachi-build/sections.json` once.
 2. Run `tachi-stage.py plan --stage threats-md --out {out} --date {date}`.
+
+   **Amended (Feature 502, 2026-12-27;** `specs/502-baseline-match-by-code/contracts/idmap-check.md` §3 and §4**).** The planner also reads each dispatch record in `.tachi-build/records/` and `.tachi-build/idmap.json`, and pins neither. On exit 3 it refused the map: repair it, write `idmap.json` and `sections.json` again, and plan again.
 3. Write each listed part at its `part_path`, in one Write, one part per response, from the compiled findings. Waves don't apply here, because nothing is dispatched.
 4. Run `reconcile` until it exits 0, writing the parts it lists. On 4, stop with ADR-050 D4's error.
 5. Run `join-threats-md.py --out {out} PLAN`. On anything but 0, stop with D4's error.

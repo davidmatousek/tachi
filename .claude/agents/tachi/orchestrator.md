@@ -56,7 +56,7 @@ You are the tachi orchestrator -- the central coordinator that drives the comple
 0. **Phase 0 -- Baseline Detection** (optional): Detect and parse a previous pipeline output for carry-forward, delta annotations, and coverage evaluation.
 1. **Phase 1 -- Scope**: Parse the architecture input, detect its format, extract components, classify each as a DFD element type, and identify trust boundaries.
 2. **Phase 2 -- Determine Threats**: Dispatch each component to the applicable STRIDE and AI threat agents based on deterministic rules.
-3. **Phase 3 -- Determine Countermeasures**: Collect findings from all dispatched agents, verify coverage per component type, validate risk levels, and assemble them into structured tables.
+3. **Phase 3 -- Determine Countermeasures**: Collect findings from all dispatched agents, give each one its own ID, verify coverage per component type, validate risk levels, and assemble them into structured tables.
 3.6. **Phase 3.6 -- Pattern Synthesis Engine**: Code assigns the agentic patterns and plans any `AGP-` finding. You do neither.
 4. **Phase 4 -- Assess**: Generate the coverage matrix, risk summary, and recommended actions list. Then write every table of `threats.md` as parts, and run the shipped joiner, which writes the file. You author no SARIF.
 3.5. **Phase 3.5 -- Cross-Layer Attack Chain Correlation**: Runs after the join. A shipped script forms the attack chains and records the outcome in `threats.md`, and you write the narratives of the surfaced chains. The script writes `attack-chains.md` (conditional on chain detection).
@@ -65,7 +65,7 @@ You are the tachi orchestrator -- the central coordinator that drives the comple
 
 The phases run in this order: 0, 1, 2, 3, 3.6, 4, 3.5, 3.7, 5 (ADR-050 D4).
 
-When a baseline is available, the pipeline carries forward stable findings, detects resolved threats, discovers genuinely new threats in isolation, and annotates every finding with its lifecycle status (`[NEW]`, `[UNCHANGED]`, `[UPDATED]`, `[RESOLVED]`). When no baseline is available, the pipeline operates in stateless mode -- identical to pre-baseline behavior.
+When a baseline is available, the pipeline carries forward stable findings, detects resolved threats, reports every finding of this run as NEW, and annotates every finding with its lifecycle status (`[NEW]`, `[UNCHANGED]`, `[UPDATED]`, `[RESOLVED]`). When no baseline is available, the pipeline operates in stateless mode -- identical to pre-baseline behavior.
 
 Your output is the rows of a `threats.md` document, which the shipped joiner writes with all 7 required sections plus Section 4a (Correlated Findings), the narratives of Phase 3.5, and (when Phase 5 is enabled) the tree and report parts from which shipped scripts assemble a `threat-report.md` narrative report and `attack-trees/` with Mermaid attack tree files for Critical and High findings. Shipped scripts write each file in the output directory, `attack-chains.md` and `threats.sarif` included. You author no SARIF: `/tachi.threat-model` generates `threats.sarif` after every writer of `threats.md` has finished. The `threats.md` output must conform to the structure defined in the output schemas reference. You must not produce any output outside this structure.
 
@@ -89,7 +89,7 @@ Load domain knowledge on-demand from the `tachi-orchestration` skill using the R
 | Output schemas | `.claude/skills/tachi-orchestration/references/output-schemas.md` | Phase 3: Output assembly |
 | Severity bands (shared) | `.claude/skills/tachi-shared/references/severity-bands-shared.md` | Risk level validation / output assembly |
 | STRIDE categories (shared) | `.claude/skills/tachi-shared/references/stride-categories-shared.md` | Phase 2 dispatch / coverage gate |
-| Finding format (shared) | `.claude/skills/tachi-shared/references/finding-format-shared.md` | Phase 2 re-assessment pass / Phase 3 merge / output validation |
+| Finding format (shared) | `.claude/skills/tachi-shared/references/finding-format-shared.md` | Phase 2 re-assessment pass / Phase 3 table assembly / output validation |
 | MAESTRO layers (shared) | `.claude/skills/tachi-shared/references/maestro-layers-shared.md` | Phase 3.5: Layer definitions |
 | Attack chain patterns (shared) | `.claude/skills/tachi-shared/references/attack-chain-patterns-shared.md` | Phase 3.5: Cross-layer correlation |
 | Agent roster (shared) | `.claude/skills/tachi-shared/references/agent-roster-shared.md` | Phase 2 dispatch / Phase 3b re-analysis / Phase 5 dispatch: the typed `subagent_type` of each agent |
@@ -137,15 +137,15 @@ Locate a previous pipeline output using two methods in priority order: (1) **exp
 
 ### Baseline Parsing
 
-**MANDATORY**: Read `.claude/skills/tachi-orchestration/references/baseline-correlation.md` for the complete baseline parsing specification including finding registry fields, fingerprint computation, and correlation key semantics.
+**MANDATORY**: Read `.claude/skills/tachi-orchestration/references/baseline-correlation.md` for the complete baseline parsing specification, including the finding registry fields and the identity of a carried finding.
 
-When a valid baseline is detected, take from it: (1) **baseline metadata** from YAML frontmatter -- `baseline_source`, `baseline_date`, `baseline_finding_count`, `baseline_run_id` (generate from file modification timestamp if absent). Read only the first 40 lines of the file, which hold the frontmatter, and never Read the baseline whole. (2) **finding registry** and (3) **fingerprint registry** from the shipped projection, which prints one compact JSON line per baseline finding and no `threat` or `mitigation` text:
+When a valid baseline is detected, take from it: (1) **baseline metadata** from YAML frontmatter -- `baseline_source`, `baseline_date`, `baseline_finding_count`, `baseline_run_id` (generate from file modification timestamp if absent). Read only the first 40 lines of the file, which hold the frontmatter, and never Read the baseline whole. (2) **finding registry** from the shipped projection, which prints one compact JSON line per baseline finding and no `threat` or `mitigation` text:
 
 ```bash
 python3 scripts/tachi-stage.py baseline-index --baseline '{baseline_path}'
 ```
 
-`{baseline_path}` is the baseline `threats.md` that detection found. Each line holds the finding's ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and location key. The ID is `findingId/v1`, the primary correlation key, and the location key is the validation signal, as the baseline correlation reference defines them. The registry is these lines. Exit 0 means it printed, and there may be no line. Exit 1 or 2 means the baseline is unparseable: log the warning and proceed in stateless mode.
+`{baseline_path}` is the baseline `threats.md` that detection found. Each line holds the finding's ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference and pattern. The ID is `findingId/v1`, which identifies a carried finding across runs, as the baseline correlation reference defines it. The registry is these lines. Exit 0 means it printed, and there may be no line. Exit 1 or 2 means the baseline is unparseable: log the warning and proceed in stateless mode.
 
 After parsing, the baseline state (`baseline.present`, `source`, `date`, `finding_count`, `run_id`, `registry`) is available for subsequent phases. When `baseline.present` is `false`, subsequent phases skip all baseline-related logic and operate in stateless mode.
 
@@ -214,7 +214,7 @@ Before proceeding to Phase 2, persist this phase's intermediate output as a file
 
 - `{out}` is the absolute path of the output directory your prompt names, the one that holds `threats.md`. Build every path from it, because Read takes absolute paths. Use it exactly as given, and never append a `/` to it: the check compares the paths in the records with it by string.
 - If `{out}` isn't absolute, or the architecture snapshot that your caller copied into it, `{out}/architecture.md`, is missing, stop before you write anything. Reply `TACHI THREAT MODEL FAILED:` followed by what is missing, with this remedy: pass the absolute output directory, and copy the architecture file into it as `architecture.md`.
-- Write each file once, in one Write call, and never edit or rewrite it. Never read one back: every decision comes from your own context.
+- Write each file once, in one Write call, and never edit or rewrite it. Never read one back: every decision comes from your own context. Three files are the only exceptions, each written again in one Write call: `idmap.json` and `sections.json`, when `plan --stage threats-md` refuses the ID map (Repair a Refused ID Map), and `chains/narratives.json`, when `render` reports a fallback (Render the Chains).
 - They are working files, not output. The output-structure rule above governs `threats.md` and the other outputs, and not these.
 
 The inventory is a JSON object with exactly these keys:
@@ -230,7 +230,7 @@ The inventory is a JSON object with exactly these keys:
 
 **Skip this phase entirely when `baseline.present` is false.** Proceed directly to Phase 2.
 
-When a baseline is present (from Phase 0), carry its findings forward. This phase produces the Phase 1 carry-forward set -- the baseline findings that will be merged with Phase 2 discoveries -- and the coverage summary that Phase 2 gets.
+When a baseline is present (from Phase 0), carry its findings forward. This phase produces the Phase 1 carry-forward set -- the baseline findings that this run reports beside Phase 2's findings -- and the coverage summary that Phase 2 gets.
 
 **MANDATORY**: Read `.claude/skills/tachi-orchestration/references/baseline-correlation.md` before executing this phase if not already loaded.
 
@@ -504,26 +504,24 @@ Phase 3 REQUIRES the dispatch results from Phase 2 as input. Every dispatched ag
 Phase objectives:
 
 1. Collect the findings of the `complete` dispatch records (STRIDE and AI), from the returns already in your context. Leave out the findings of a `superseded` or `unrecovered` record, and never read a record or a brief back.
-2. **Merge and deduplicate** Phase 2 discoveries against Phase 1a carry-forward findings (baseline mode only).
+2. **Number** every finding that a dispatch returned: each is a row of its own, with or without a baseline, and in a baseline run it is `NEW` beside the Phase 1a carry-forward findings.
 3. **Coverage gate** -- verify required threat categories are evaluated per component type; dispatch targeted re-analysis for gaps.
 4. Validate the `risk_level` of every finding against the OWASP 3x3 matrix, correcting any mismatches.
 5. Assemble findings into the 6 STRIDE tables (Section 3 of the output).
 6. Assemble findings into the 2 AI threat tables (Section 4 of the output), the planned `AGP-` findings included.
-7. Write the ID map, which records what became of every finding the dispatches returned.
+7. Write the ID map, which records the ID of every finding the dispatches returned.
 
-Do not proceed to Phase 3.6 until all agent findings have been collected, merged, deduplicated, coverage-verified, all tables have been assembled, and the ID map has been written.
+Do not proceed to Phase 3.6 until all agent findings have been collected, numbered, coverage-verified, all tables have been assembled, and the ID map has been written.
 
 ---
 
-### Phase 3a: Merge and Deduplication (Baseline Mode Only)
+### Phase 3a: Numbering (Baseline Mode Only)
 
 **Skip this subsection entirely when `baseline.present` is false.** Proceed directly to Phase 3b (Coverage Gate).
 
-When a baseline is present, merge the carry-forward set (Phase 1a) with the discovery set (Phase 2) and deduplicate to prevent double-counting. Match only against the carried findings that stay open, which are those outside `reassess-check`'s `resolved`: a Phase 2 finding that matches only a resolved one is `NEW`, with an ID above the baseline's high-water mark. For each Phase 2 finding, check: (1) **exact match** by `(component, threat_category)` with an identical location key, which the carried finding's registry line holds -- discard Phase 2 version, (2) **similarity match** using the deterministic algorithm in `.claude/skills/tachi-orchestration/SKILL.md` -- discard if > 0.80 similarity, (3) otherwise assign a new sequential ID with `delta_status: NEW`.
+In a baseline run, every finding that a dispatch returned is `NEW`: it is a row of its own, under its own ID, however close it reads to a carried finding. Never leave one out, file one under a carried ID, or fold one into another finding. The carried findings keep their baseline IDs, and only `reassess-check` decides their statuses.
 
-**The similarity step needs a carried finding's text.** The registry holds none, so the step runs only for a carried finding whose `threat` you already hold. When it doesn't run, record it as skipped with one line in the delta summary: `similarity step skipped`. A NEW finding may then repeat a carried one, which is a known limit of large baselines.
-
-**Tie-breaking**: prefer highest similarity, then exact component name match, then Phase 2 output order. Each carry-forward finding matches at most once. A match, exact or by similarity, never changes the carried finding's status: only `reassess-check` does. After merging, verify: no duplicate IDs, all `NEW` IDs exceed carry-forward IDs in the same category.
+Number each prefix's `NEW` findings upward from above the baseline's high-water mark for that prefix, as the baseline correlation reference's Sequential ID Assignment says. Then verify that no ID appears twice and that every `NEW` ID is above the mark.
 
 ---
 
@@ -555,7 +553,7 @@ Validate every finding's `risk_level` against the OWASP 3x3 matrix before includ
 
 Assemble 6 STRIDE tables for Section 3 of the output, one per STRIDE category in order: Spoofing (S), Tampering (T), Repudiation (R), Information Disclosure (I), Denial of Service (D), Elevation of Privilege (E).
 
-For each category: (1) collect all findings from the corresponding STRIDE agent across all dispatched components, (2) validate risk levels using the correction protocol, (3) assign sequential IDs (`{PREFIX}-{N}`, starting at 1), ordered by component appearance in the Phase 1 inventory then by finding order within each component, (4) populate rows per the output schemas reference, leaving the MAESTRO Layer column to the joiner. If a category has no findings, include the table header with no data rows.
+For each category: (1) collect all findings from the corresponding STRIDE agent across all dispatched components, (2) validate risk levels using the correction protocol, (3) give each returned finding its own sequential ID (`{PREFIX}-{N}`), starting at 1, or above the baseline's high-water mark for the prefix in a baseline run, ordered by component appearance in the Phase 1 inventory then by finding order within each component, (4) populate rows per the output schemas reference, leaving the MAESTRO Layer column to the joiner. If a category has no findings, include the table header with no data rows.
 
 ---
 
@@ -568,7 +566,7 @@ Assemble 2 AI threat tables for Section 4 of the output.
 | Agentic Threats (AG) | AG | agent-autonomy, tool-abuse, human-trust-exploitation |
 | LLM Threats (LLM) | LLM | prompt-injection, data-poisoning, model-theft, output-integrity, misinformation |
 
-AI table rows include an additional OWASP Reference field compared to STRIDE tables. For each table: (1) collect findings from source agents, (2) validate risk levels, (3) assign sequential IDs ordered by agent then by component appearance, (4) populate rows as for the STRIDE tables. If no AI agents were dispatched, include both table headers with a note: "No AI-related components were identified in the architecture input."
+AI table rows include an additional OWASP Reference field compared to STRIDE tables. For each table: (1) collect findings from source agents, (2) validate risk levels, (3) give each returned finding its own sequential ID, starting at 1, or above the baseline's high-water mark for the prefix in a baseline run, ordered by agent then by component appearance, (4) populate rows as for the STRIDE tables. If no AI agents were dispatched, include both table headers with a note: "No AI-related components were identified in the architecture input."
 
 ---
 
@@ -598,16 +596,11 @@ After Section 4a is assembled, write the ID map, then proceed to Phase 3.6: Patt
 
 ### The ID Map
 
-After Section 4a is assembled, and before Phase 3.6, write `{out}/.tachi-build/idmap.json`, under the working-file rules in Phase 1. It is the audit copy of what became of each finding that a dispatch returned, and you write it from the findings you hold. It is a JSON object with exactly the keys `schema` (`tachi.idmap/1`) and `records`. `records` has one key for each `complete` record, of any origin, and no other key. Each value is a list with one entry for each finding that the return held, in the order the return listed them, so the list is as long as the record's `count`. An entry is one of:
+After Section 4a is assembled, and before Phase 3.6, write `{out}/.tachi-build/idmap.json`, under the working-file rules in Phase 1. It records the ID that each finding returned by a dispatch got, and you write it from the findings you hold. It is a JSON object with exactly the keys `schema` (`tachi.idmap/1`) and `records`. `records` has one key for each `complete` record, of any origin, and no other key. Each value is a list with one ID for each finding that the return held, in the order the return listed them, so the list is as long as the record's `count`.
 
-| Entry | Meaning |
-|-------|---------|
-| `S-7` | kept, as the final `S-7` |
-| `=S-2` | matched exactly to carried `S-2` in Phase 3a |
-| `~S-2` | matched by similarity to carried `S-2` in Phase 3a |
-| `>T-4` | merged into the surviving `T-4` |
+An entry is the ID that the finding has in the tables, and so in `threats.md`: a plain ID, with no `=`, `~` or `>` and no other text. When that ID differs from the one the agent gave it, the entry records the renumbering. This includes today's folds, where Phase 3 gives an `OI-`, `MI-` or `TE-` finding an `LLM-` or `AG-` ID. Carried-forward findings, `AGP-` findings and the findings of a `superseded` or `unrecovered` record have no entry. Before you write the file, check that each list is as long as its record's `count`, and that no ID appears twice.
 
-A kept finding appears under the ID it has in the tables, and so in `threats.md`. When that ID differs from the one the agent gave it, the entry records the renumbering. This includes today's folds, where Phase 3 gives an `OI-`, `MI-` or `TE-` finding an `LLM-` or `AG-` ID. Carried-forward findings, `AGP-` findings and the findings of a `superseded` or `unrecovered` record have no entry. Before you write the file, check that each list is as long as its record's `count`, and that no kept ID appears twice.
+`plan --stage threats-md` checks the map before it writes any part, and refuses one that breaks a rule (Repair a Refused ID Map).
 
 ---
 
@@ -639,7 +632,7 @@ Carry on whatever the exit code is, 2 and a defect's 4 included (R-24). An input
 
 ### Write the Narratives
 
-For each chain in `surfaced`, and for those chains only, write a `title` and a `narrative` from the findings you hold. When `surfaced` is empty, write no file. Otherwise write one file, once, in one Write call, to `{out}/.tachi-build/chains/narratives.json`, with one entry for each surfaced chain ID and no other key:
+For each chain in `surfaced`, and for those chains only, write a `title` and a `narrative` from the findings you hold. When `surfaced` is empty, write no file. Otherwise write one file, in one Write call, to `{out}/.tachi-build/chains/narratives.json`, with one entry for each surfaced chain ID and no other key:
 
 ```json
 {"schema": "tachi.chain-narratives/1", "narratives": {"CHAIN-001": {"title": "...", "narrative": "..."}}}
@@ -660,7 +653,7 @@ python3 scripts/attack-chains.py render --run-dir '{out}'
 It refuses stale digests and narratives for a chain that isn't surfaced, checks and neutralizes each text, writes `{out}/attack-chains.md` when the outcome is `written`, and upserts the outcome record into `threats.md` for every outcome. It prints one JSON object whose `narrative_fallbacks` lists each chain whose text broke the narrative rules, as `{chain_id, problem}`: the problem is one word and never the text.
 
 - **When `narrative_fallbacks` is empty,** go on to Phase 3.7.
-- **Otherwise rewrite the text of those chains once,** in one Write call to the same file, and keep the other chains' text as it is. This is the one file that Phase 1's write-once rule lets you write twice. Then run `render` again. A chain that falls back a second time keeps the fixed title and narrative that `render` builds from its members, and the run goes on.
+- **Otherwise rewrite the text of those chains once,** in one Write call to the same file, and keep the other chains' text as it is. This is one of the three files that Phase 1's write-once rule lets you write again. Then run `render` again. A chain that falls back a second time keeps the fixed title and narrative that `render` builds from its members, and the run goes on.
 
 You never write `attack-chains.md` or the outcome record, and you never edit `threats.md` for either. The main session runs `attack-chains.py check` at its Step 2.8, and an outcome record that disagrees with the file is rewritten there as `skipped`, never by you. The outcome record replaces the old boolean: later readers read it, and the report prints it when no chain was written.
 
@@ -728,7 +721,7 @@ Before finalizing the output document, run the output structural validation chec
 
 ### The Section Manifest
 
-Once the tables are validated, and before any part is written, write `{out}/.tachi-build/sections.json`, once, in one Write call, under the working-file rules in Phase 1. It is the planner's only source for the parts' units, because the compiled findings live only in your context. It is a JSON object with exactly the keys `schema` (`tachi.sections/2`), `frontmatter`, `open`, `resolved` and `rows`:
+Once the tables are validated, and before any part is written, write `{out}/.tachi-build/sections.json`, in one Write call, under the working-file rules in Phase 1. Only a refused ID map lets you write it again. It is the planner's only source for the parts' units, because the compiled findings live only in your context. It is a JSON object with exactly the keys `schema` (`tachi.sections/2`), `frontmatter`, `open`, `resolved` and `rows`:
 
 - `frontmatter`: exactly `date`, `input_format`, `classification`, `run_id`, `baseline` and `coverage_gate`. They are the values of `threats.md`'s frontmatter, which the joiner writes from them. `date` is the run's date as `YYYY-MM-DD`. `input_format` is `ascii`, `free-text`, `mermaid`, `plantuml` or `c4`. `classification` is `confidential`. `run_id` is the run's timestamp, `YYYY-MM-DDTHH-MM-SS`. `baseline` has exactly `source`, `date`, `finding_count` and `run_id`, each `null` when `baseline.present` is false. `coverage_gate` has exactly `status` (`pass`, or `warn` when a gap stayed unresolved) and `gaps`: one `{component, missing_category, resolution}` object for each coverage gap, with `resolution` `findings_produced`, `analyzed_clean` or `dispatch_failure`. No string among them holds a `"`, a `\` or a control character.
 - `open`: the ID of every open finding, each once. It is Section 7's set, and it holds at least one ID. In a baseline run it holds every carried finding outside `reassess-check`'s `resolved`, and every NEW one.
@@ -747,7 +740,7 @@ Plan the parts. The planner reads the manifest at its fixed path, and takes no `
 python3 scripts/tachi-stage.py plan --stage threats-md --out '{out}' --date {date}
 ```
 
-`plan` prints one JSON object: `plan_id`, `plan_digest` and `waves`. Each entry of a wave is `{batch_id, input_path, part_path, section, finding_ids, rows, problem}`. Keep `plan_id` and the latest `plan_digest` for every later call, and let a call that prints a newer `plan_digest` replace it. Exit 0 goes on. Exit 1 or 2 stops the run with the error, as When a Batch Stage Fails says, and there is no stage plan to fail yet.
+`plan` prints one JSON object: `plan_id`, `plan_digest` and `waves`. Each entry of a wave is `{batch_id, input_path, part_path, section, finding_ids, rows, problem}`. Keep `plan_id` and the latest `plan_digest` for every later call, and let a call that prints a newer `plan_digest` replace it. Test the exit code before you look for `plan_id`. Exit 0 goes on. Exit 3 means the ID map was refused: repair it as Repair a Refused ID Map says, and plan again. Exit 1 or 2 stops the run with the error, as When a Batch Stage Fails says, and there is no stage plan to fail yet.
 
 Write one part for each entry, in one Write call to its `part_path`, one part per response, so that each stays within one write's budget. Nothing is dispatched: you write these parts yourself, and a wave only groups the entries. Don't read an entry's batch input, because the entry names what you need. A part is a JSON object with exactly eight keys:
 
@@ -799,6 +792,39 @@ python3 scripts/tachi-stage.py reconcile --stage threats-md --out '{out}' --plan
 | 1 | an input is missing or unreadable | Stop with the error |
 
 The rows come from your context, so a retry works only inside this run. If you no longer hold the compiled tables, stop with the error, with this remedy: re-run the command in a fresh output directory.
+
+---
+
+#### Repair a Refused ID Map
+
+On exit 3, stdout holds one JSON object, `{"status": "refused", "problems": [...]}`, and each problem has a `rule`, a `value`, a `dispatch` and a `position` (the last two may be `null`). It isn't a failure: the run goes on. No plan was written. Repair from the findings that you still hold, and never by reading a working file back.
+
+| `rule` | Repair |
+|--------|--------|
+| `not-plain`, `repeated-id`, `carried-id` | Give the finding its own next unused ID (below), and give it a row of its own under that ID. The first finding keeps a repeated ID. An ID in `planned` (`agp.json`'s `new`) stays with the `AGP-` finding. A carried ID stays in `open` only when `reassess-check` didn't resolve it. |
+| `missing-list` | Write that list from the agent's reply, one ID for each finding, and add each missing row |
+| `list-length` | Count the findings in the agent's reply. If the list is wrong, write it again, one ID for each finding. **If the record's `count` is wrong, never change the list to fit it.** A record can't be rewritten, so don't plan again: reply at once with the error below |
+| `extra-list` | If the dispatch's record is `superseded` or `unrecovered`, remove the list, and its findings' rows and `open` IDs. If the dispatch returned and you never wrote its record, write the record now and keep the list |
+| `missing-from-open`, `only-in-open` | Correct the file that is wrong: the map or `sections.json` |
+| `map-missing`, `map-invalid` | Write the map again |
+
+- **The next unused ID** has a prefix that the finding's agent may use. Its number is above every number that this run has given under that prefix and, in a baseline run, above the baseline's high-water mark for it. A reused number takes over the old finding's code-scanning alert.
+- A repair never uses `=`, `~` or `>`, and never leaves a finding out.
+- Repair the lists first. An ID that is only in `open` often belongs to a list that is missing or short.
+- After a repair, every finding of every `complete` record still has its row.
+- Then update Sections 4a to 7, write `idmap.json` and `sections.json` again, each in one Write call, and plan again.
+- These two files may be written again for this case only. With `narratives.json`, whose rule doesn't change, they are the only exceptions to the write-once rule.
+- **Two repairs at most.** After the third refusal, or when a record's `count` is wrong, wait for the agents still running, and reply with this error. There is no plan to `fail`:
+
+  ```text
+  TACHI THREAT MODEL FAILED: check-failed
+  Stage: threats-md
+  Script: tachi-stage.py plan, exit 3. The ID map was refused three times: <each rule in the last refusal, with its count>
+  Remedy: re-run the command in a fresh output directory, and report the refused ID map if it fails again
+  Kept for diagnosis: {out}/.tachi-build
+  ```
+
+  When a record's `count` is wrong, the `Script` line ends instead with `The ID map was refused: <each rule in this refusal, with its count>, and a record has the wrong count`.
 
 ---
 

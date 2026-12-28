@@ -85,7 +85,7 @@ on:
     paths: &fidelity_paths
       - INSTALL_MANIFEST.md
       - .claude/skills/**
-      - .claude/commands/tachi.*.md
+      - .claude/commands/**                          # F-502: the contract-text sweep reads every command
       - .claude/agents/tachi/**
       - templates/tachi/**
       - brand/**                                       # T036 L-8 — manifest directory entry
@@ -115,7 +115,7 @@ on:
       - tests/scripts/test_executive_architecture_payload.py
       # --- A-3: the K14 static request contract test ---
       - tests/scripts/test_gemini_request_contract.py
-      - adapters/claude-code/**                       # A-3, N3/RC-P5 — A4/A6 pin the shipped adapter copy
+      - adapters/**                                   # A-3, N3/RC-P5 — A4/A6 pin the shipped adapter copy; F-502: the contract-text sweep reads every adapter
       # --- W2: the sibling-parity module. Its fixture trees are already
       #     covered by report_data/** and fidelity_373/** since A-2 (C-1) ---
       - tests/scripts/test_extraction_sibling_parity.py
@@ -228,6 +228,11 @@ on:
       - tests/scripts/test_likelihood_rubric.py       # F-488 (T052) — the likelihood rubric's drift checks and advisory
       - tests/scripts/test_reassessment_pass.py       # F-488 (T062) — the re-assessment pass
       - docs/architecture/02_ADRs/ADR-018-baseline-aware-pipeline-correlation.md   # F-488 (T070) — PR 2's drift checks (input)
+      # --- Feature 502 (T017): the contract-text modules' inputs that no entry
+      #     above covers, so a change of text alone still runs them ---
+      - docs/architecture/**                          # F-502 — the old-match search reads every architecture page
+      - specs/374-large-architecture-pipeline-resilience/contracts/cli.md   # F-502 — test_contract_text_374.py reads it (input)
+      - specs/502-baseline-match-by-code/contracts/idmap-check.md   # F-502 — the repair's pins read it (input)
   push:
     branches: [main]
     paths: *fidelity_paths

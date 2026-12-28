@@ -248,7 +248,7 @@ finding:
       Lifecycle status relative to the baseline run. Code decides a carried
       finding's status, by the delta rule in
       .claude/skills/tachi-orchestration/references/baseline-correlation.md.
-      NEW: matches no finding carried from the baseline.
+      NEW: Findings discovered in this run. Some may repeat findings carried from the baseline.
       UNCHANGED: carried from the baseline, and not UPDATED by that rule.
       UPDATED: carried from the baseline, and changed as that rule says.
       RESOLVED: baseline finding no longer applicable in current architecture.

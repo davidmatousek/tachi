@@ -62,7 +62,7 @@ For each component, check whether the current finding set contains at least one 
 
 ### Current Finding Set Definition
 
-- **Baseline mode**: The merged finding set from Phase 3a (carry-forward + new discoveries). Exclude `RESOLVED` findings -- they represent addressed threats, not current coverage.
+- **Baseline mode**: The carried findings (Phase 1a) together with every finding that this run's agents returned. Exclude `RESOLVED` findings -- they represent addressed threats, not current coverage.
 - **Stateless mode**: All Phase 2 agent findings.
 
 ### Finding ID Prefix to Coverage Category Mapping
@@ -173,7 +173,7 @@ The dispatch's record decides the outcome, and the end-marker rule in the dispat
 
 | Outcome | Action |
 |---------|--------|
-| Findings produced (a `complete` record whose `count` is above 0) | Merge the new findings into the finding set, and set `delta_status` to `NEW`. Their IDs follow Phase 3's numbering and are recorded in the ID map: this reference sets no ID rule of its own. |
+| Findings produced (a `complete` record whose `count` is above 0) | Add the new findings to the finding set, each as a row of its own, and set `delta_status` to `NEW`. Their IDs follow Phase 3's numbering and are recorded in the ID map: this reference sets no ID rule of its own. |
 | No findings produced (a `complete` record whose `count` is 0) | The category was analyzed but no threats were found. Gap resolved as `"analyzed_clean"`. |
 | Truncated return (an `unrecovered` record, with `reason` `no_end_marker`, `overflow_error`, `agent_failed` or `timed_out`) | The findings are dropped, even those the return held. Gap unresolved with resolution `"dispatch_failure"`. Coverage gate reports as warning -- does not block pipeline. The run's check then warns `coverage-gap:unrecovered:<reason>`, with exit 5. |
 

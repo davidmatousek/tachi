@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-26T20:37:13Z.
+> Auto-generated from GitHub Issues on 2026-12-27T18:35:01Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -8,6 +8,7 @@
 
 | # | Title | ICE | Evidence | Updated |
 |---|-------|-----|----------|---------|
+| #511 | enhancement(threat-model): mark a NEW finding that may repeat a carried one with a link, and never remove it | — | — | 2026-12-27 |
 | #509 | enhancement(threat-model): decide whether model-theft's runaway-cost severity floor should follow the likelihood and impact matrix | — | — | 2026-12-26 |
 | #508 | defect(risk-scorer): trust-zone name keywords match inside other words, which can move a reachability score | — | — | 2026-12-26 |
 | #507 | defect(threat-model): text written as JSON \u escapes can push a run file over its size cap | — | — | 2026-12-26 |
@@ -15,7 +16,6 @@
 | #505 | enhancement(threat-model): measure the likelihood rubric's shift on more inputs | — | — | 2026-12-26 |
 | #504 | test(threat-model): give the arch-change fixture a line that is only reworded, and measure SC-4(b) live | — | — | 2026-12-26 |
 | #503 | defect(threat-model): the orchestrator's wave watch can be held behind its Agent calls and never run, so no wave deadline is armed | — | — | 2026-12-26 |
-| #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | — | — | 2026-12-26 |
 | #498 | idea: move the rules the orchestrator computes in its prompt into scripts (risk matrix, coverage gate, matrix arithmetic, dedup), and record the architecture-graph idea | — | — | 2026-12-23 |
 | #497 | enhancement: bound the architecture comparison's name matching, which grows with component names times changed lines | — | — | 2026-12-23 |
 | #496 | defect(risk-scorer): a trust zone name with an encoded newline can add lines to a finding's Section 3 block | — | — | 2026-12-23 |
@@ -98,7 +98,6 @@
 | #388 | enhancement: parse scores and section facts once at the parser boundary (incl. an uncaught ValueError on a malformed Section 1 total) | — | — | 2026-10-12 |
 | #387 | defect(extractors): threats.md Section 7 read through several paths gives a spurious tier-3 ID warning, an inconsistent empty delta_status key and repeated row warnings | — | — | 2026-10-12 |
 | #385 | defect(security-log): scan-log.jsonl chain hash breaks at entry 34 after a behind-main branch merge | — | — | 2026-10-10 |
-| #384 | defect(install.sh): a project directory whose name ends in a newline installs into a same-named sibling | — | — | 2026-10-10 |
 
 ## Define
 
@@ -136,5 +135,6 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
+| #502 | defect(threat-model): Phase 3a's ID map can fold a NEW finding into a carried one, so the new threat is not reported | OPEN | 2026-12-27 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |

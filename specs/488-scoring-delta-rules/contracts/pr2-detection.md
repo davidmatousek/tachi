@@ -6,6 +6,8 @@ The item forms, the layer source, the verdict and return files, who decides and 
 
 **Amended again 2026-12-23 (T079a). Accepted.** W4′'s rulings, 51 to 63 and CK-4's fixed text, follow the W2′ rulings and are folded into their sections, after L5, L6 and the PM's rulings (T078).
 
+**Amended 2026-12-27 (Feature 502).** `specs/502-baseline-match-by-code/contracts/idmap-check.md` governs the definition of NEW, the note `architecture:unchanged`, the delta rule's NEW row and §7a item 2, which no longer lets a finding be matched or merged. Each change is marked "Feature 502".
+
 - `<out>` in a command stands for `--out DIR`. §12 holds each command's exact arguments, exit codes and printed object.
 - §11 holds every key set, type and limit. Where an example and §11 differ, §11 governs.
 - Component and zone names are compared as `tachi_scoring_rules.name_key` compares them: casefolded, with whitespace collapsed. Finding IDs in every file under `.tachi-build/` that code writes are canonical, and IDs are compared in canonical form. `sections.json` keeps the baseline's spelling.
@@ -254,6 +256,8 @@ def route(finding_id: str, owasp_reference: str) -> str   # one agent name
 
 **The delta rule** (FR-12), which `baseline-correlation.md` states in these words and every other file points to: a carried finding is UPDATED only when a change affects its threat, likelihood, impact or mitigation. A change of its layer, pattern, OWASP token or component name alone doesn't count. Code decides it, in `reassess/checked.json`.
 
+**The NEW row** (Feature 502): a finding that an agent returned in this run is NEW. It takes its own ID above the baseline's high-water mark for its prefix, and may repeat a carried finding. No finding is matched against a carried one (`specs/502-baseline-match-by-code/contracts/idmap-check.md` §1 and §2).
+
 **`tachi-stage.py reassess-plan <out>`** runs after Phase 2's records are complete and before the pass's dispatch (L-6, PM W-7). It reads:
 - `inventory.json` and `phase1/dispatch.json`;
 - `phase1/agp.json`, whose `baseline_sha256` must be the baseline's (it never writes `agp.json`);
@@ -441,13 +445,13 @@ An `architecture-change` reason with no lines leaves out `, including <lines>`.
 
 | Row | Description |
 |---|---|
-| NEW | `Findings discovered in this run that match no finding carried from the baseline` |
+| NEW | `Findings discovered in this run. Some may repeat findings carried from the baseline` |
 | UNCHANGED | `Findings carried from the baseline with the same threat, likelihood, impact and mitigation` |
 | UPDATED | `Findings whose threat, likelihood, impact or mitigation changed since the baseline` |
 | RESOLVED | `Baseline findings that no longer apply (see Section 4c for details)` |
 | **Total** | `Sum of all findings (active and resolved)` |
 
-`assemble-report.py`'s `LIFECYCLE` and the templates `threats.md` and `threat-report.md` use the same descriptions (FR-12, FR-23).
+`assemble-report.py`'s `LIFECYCLE` and the templates `threats.md` and `threat-report.md` use the same descriptions (FR-12, FR-23). NEW's is Feature 502's (`specs/502-baseline-match-by-code/contracts/idmap-check.md` §7).
 
 Under the table, each only when it has an entry:
 - `**Carried, not re-assessed**: <n> (<ID>, <ID>, …)`, with every ID, in finding-ID order;
@@ -465,13 +469,13 @@ Under the table, each only when it has an entry:
    Each entry also holds `component`: this run's component name, or the baseline's where this run has no such component. It differs from the baseline's when P-10 matched a rename, or when this run spells the same name differently: whenever this run's inventory holds the name by `name_key`, `component` is the inventory's spelling (ruling 51). It applies with every outcome except `resolved:*`, whose Section 4c row keeps the baseline's name. A component cell of the baseline that is blank, or that `closed_string` refuses, is written as an em dash. The joiner never puts that em dash in a row (ruling 30).
 2. **The orchestrator writes by reference.**
    - Before Phase 3 it takes the outcomes from the object that `reassess-check` prints, which holds what `checked.json` decided: `updated` (each ID with its new risk level), `resolved`, `renames` and the counts. Every other carried finding is `unchanged`. It need not open `checked.json` (ruling 22). It reads `phase1/agp.json` (§3).
-   - In Phase 3 it matches Phase 2's findings against the carried findings that stay open. A finding that matches only a `resolved:*` one is NEW, with an ID above the high-water mark (ruling 15). So no `=`, `~` or `>` disposition names a resolved ID.
+   - In Phase 3 it numbers Phase 2's findings (Feature 502). Each is NEW, with its own ID above the high-water mark, one that repeats a `resolved:*` finding included (ruling 15). No finding is matched against a carried one, and no map entry names a carried ID.
    - In its Phase 4 parts and in `sections.json` it writes:
      - each `unchanged` and `updated` finding as a reference-form item with that status;
      - each `resolved:*` ID in the manifest's `resolved` list, not in `open`, and as a Section 4c item in reference form (`finding_id` only);
      - each `agp.new` finding as a NEW item whose cells equal `agp.json`'s `cells` (code supplies every cell in `agp.json`'s `cells`, from the pattern's generation template).
    - It counts all of these in Sections 4a, 5 and 6 as it counts any finding, an UPDATED one at its new risk level.
-   - A Phase 2 `=` or `~` disposition onto a carried target never changes that target's status. Only `checked.json` does (FR-12).
+   - A Phase 2 finding never changes a carried finding's status. Only `checked.json` does (FR-12). The planner refuses a map that names a carried ID (Feature 502, `specs/502-baseline-match-by-code/contracts/idmap-check.md` §2, rules 1 and 3).
 3. **The joiner proves it.**
    - Pinned inputs: the `threats-md` plan pins `phase1/layers.json`, `phase1/inventory.json`, `phase1/agp.json`, `reassess/plan.json` and `reassess/checked.json` as digest-checked inputs, beside `baseline_threats`. A run with no baseline pins only the first three.
      - Their names in the plan's `inputs` are `layers`, `inventory`, `agp_plan`, `reassess_plan` and `reassess_checked` (ruling 23), beside `sections` and `baseline_threats`.
@@ -503,7 +507,7 @@ Under the table, each only when it has an entry:
 - **What it counts:** the NEW and carried findings' likelihoods, without `AGP-`, from the Likelihood cells of the eight category tables. Carried means UNCHANGED or UPDATED, as in the provenance classes. A RESOLVED finding isn't counted. The counts go in `THREAT_MODEL_COUNTS` as six flat keys: `likelihood_new_high`, `likelihood_new_medium`, `likelihood_new_low` and the same three for `carried`. The six keys are always present; on a run with no baseline the carried three are 0 and the advisory isn't evaluated.
 - **When it fires:** both groups hold at least 30 findings (`CALIBRATION_MIN_FINDINGS`), and |HIGH share difference| ≥ 15 points (`CALIBRATION_GAP_POINTS`). The comparison is in integers, `100 × |a × B − b × A| ≥ 15 × A × B` for a of A and b of B, so no rounding decides it.
 - **What it writes** (M-4):
-  - `check-handoff` gains an optional key `advisories` (`KEY_SETS["check-handoff"]` second tuple): a list of up to 10 `{code, detail}` entries, with codes from the closed `ADVISORY_CODES = ("likelihood-calibration", "reassess:lowered", "reassess:resolved")`. A `detail` holds at most 2,000 characters; a longer list ends as §9 says, and the full list is in `threats.md`. The writer leaves the key out when there is no entry, only the `provenance` hand-off may hold it, and no code appears twice. `validate_check_handoff`'s status rule ignores the key, and a code outside `ADVISORY_CODES` fails the load. Advisory entries are validated by their own entry check (detail 0 to 2,000 characters), not `_warning_entry`.
+  - `check-handoff` gains an optional key `advisories` (`KEY_SETS["check-handoff"]` second tuple): a list of up to 10 `{code, detail}` entries, with codes from the closed `ADVISORY_CODES = ("likelihood-calibration", "architecture:unchanged", "reassess:lowered", "reassess:resolved")`. `architecture:unchanged` is Feature 502's: the check gives it when `reassess/plan.json` says the architecture file is unchanged and a NEW finding other than `AGP-` is open (`specs/502-baseline-match-by-code/contracts/idmap-check.md` §7). A `detail` holds at most 2,000 characters; a longer list ends as §9 says, and the full list is in `threats.md`. The writer leaves the key out when there is no entry, only the `provenance` hand-off may hold it, and no code appears twice. `validate_check_handoff`'s status rule ignores the key, and a code outside `ADVISORY_CODES` fails the load. Advisory entries are validated by their own entry check (detail 0 to 2,000 characters), not `_warning_entry`.
   - `stage-record` gains the same optional key. `close_stage` copies it from the hand-off, and the status rule ignores it. Only a `threat-model` record may hold it. `close` also prints it, as `advisories`, in its one object, when the record holds it, so its object is unchanged otherwise. `/tachi.threat-model` reads a missing key as no advisory (ruling 46). `fail` doesn't copy it.
   - The `likelihood-calibration` entry's detail is the advisory's fixed text. Stdout stays one JSON object, which gains `advisories` (always, `[]` when there is none). Each entry also goes to stderr as `NOTE <code>: <detail>`, as a warning goes as `WARNING <code>: <detail>` (ruling 26).
   - **The fixed text:** `<a> of <A> new findings are rated HIGH for likelihood (<p>%), against <b> of <B> carried findings (<q>%). The difference may be legitimate: the new findings may be of a different kind. Older ratings may also predate the rubric in .claude/skills/tachi-shared/references/severity-bands-shared.md. No rating was changed. To check, compare a few HIGH and a few MEDIUM findings of each group with the rubric.` A percentage has one decimal, rounded half up.
@@ -660,7 +664,7 @@ The pass's caps allow 12 bytes for each character, the most that the writer's AS
 | `RETURN_OUTCOMES` | `returned`, `failed`, `timed_out` |
 | `VERDICTS` | `unchanged`, `changed`, `no-longer-applies` |
 | `REASSESS_OUTCOMES` | `unchanged`, `updated`, `resolved:verdict`, `resolved:component-removed`, `resolved:agp-conditions` |
-| `ADVISORY_CODES` | `likelihood-calibration`, `reassess:lowered`, `reassess:resolved` |
+| `ADVISORY_CODES` | `likelihood-calibration`, `architecture:unchanged`, `reassess:lowered`, `reassess:resolved` |
 
 **Types and rules**, beside the ones that §2 to §9 state:
 - **Text.** A name is a `NAME` (1 to 200 characters, no tab or newline). Every other text goes through `closed_string`, a return's `text` excepted. The `component` of `agp-cells`, `reassess-candidate`, `reassess-input-candidate`, `reassess-outcome` and `reassess-carried` is such a text, because a baseline's cell can be longer than a `NAME`. `baseline_sha256` is 64 hex digits, or null in `agp-plan` alone, where it is null exactly when `facts.state` is `none`.

@@ -1,0 +1,10 @@
+# W1 orchestrator rulings on contract gaps (for the architect at T024)
+
+- R-A1: `idmap_problems` takes a loaded map and can't report `map-missing`/`map-invalid`; the callers build those problems (tachi-stage.py in T008, check-threat-model.py keeps its envelope error, contract §5). The printable-and-cut-at-120 helper for the loader's reason goes into `scripts/tachi_parts.py` (lane A); check-threat-model.py keeps its own `_safe`.
+- R-A2: for repeated-id, carried-id, missing-from-open and only-in-open, `value` is the canonical ID (§2: every ID is compared in canonical form). not-plain's value stays the entry as written. Tests pin canonical.
+- R-A3: within one dispatch, the list-level problems (position null: missing-list, extra-list, list-length) come before its entry problems.
+- Accepted as pinned by lane A: problems without a dispatch sort in S-2 order (`finding_sort_key`); a not-plain entry adds nothing to the expected set, so its ID in `open` with no other source is also only-in-open.
+- Accepted: FR-2's search keeps T013's dated-entry exception as worded; README.md isn't searched (not installed).
+- Lane C (for T024): F-488 `pr2-detection.md` had no "NEW row of the delta rule"; lane C added a `The NEW row` paragraph under the rule. The repair table glosses `planned` as `agp.json`'s `new`. T017 also corrected tech stack lines 141 and 146, which research didn't name. Workflow `paths:` gained `.claude/commands/**`, `adapters/**`, `docs/architecture/**`, F-374 `cli.md` and `idmap-check.md`.
+- Lane B (for T024): the check prints `the ID map breaks R1, R2 (2 involved: dsp-001, dsp-002; 1 involved: S-5)` and leaves an empty bracket list out (contract §5 leaves the joint form open). One T010 case lost its `code != 4` assertion as T010 allows, and asserts the hand-off notes instead.
+- For T024: `.claude/skills/tachi-threat-reporting/references/narrative-templates.md` (Section 5, Regenerated Trees) still gives "the architecture changed" as a reason a tree is freshly generated; with FR-8 that is loose for NEW findings on an unchanged architecture. Left as is in W1 (lane C file, found by lane B after lane C closed); the checkpoint decides.

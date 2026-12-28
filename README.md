@@ -322,7 +322,7 @@ tachi uses a multi-agent orchestration pattern. The orchestrator parses your arc
 
 AI agents activate when component names or descriptions contain keywords like "LLM", "agent", "orchestrator", "MCP", "tool server", "embedding", "RAG", etc.
 
-After all agents report, the orchestrator deduplicates findings, runs cross-agent correlation, computes risk ratings, and generates the output suite.
+After all agents report, the orchestrator gives every finding its own ID, runs cross-agent correlation, computes risk ratings, and generates the output suite.
 
 To run tachi inside a sandbox with an egress allow-list, follow the [isolated-operation runbook](docs/guides/ISOLATED_OPERATION_TACHI.md): the egress profile, a session profile, write locations, retention and reporting routes.
 
@@ -361,7 +361,7 @@ Previously-uncovered patterns (Agent Collusion, Temporal Attacks, Emergent Behav
 
 ### Baseline Delta Tracking
 
-When you run `/tachi.threat-model` on a system that already has a previous run, tachi automatically detects the baseline and computes a delta: new findings, resolved findings, unchanged findings, and updated findings. This lets you track risk posture changes over time without manual diffing.
+When you run `/tachi.threat-model` on a system that already has a previous run, tachi automatically detects the baseline and computes a delta: new findings, resolved findings, unchanged findings, and updated findings. This shows what changed since the last run. A new finding may repeat a carried one in other words, so read it against the carried findings before you treat it as new risk.
 
 ---
 

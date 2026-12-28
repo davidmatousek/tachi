@@ -2,7 +2,7 @@
   "notes": [
     "This is a provenance scenario for check-threat-model.py (D12) and the Phase 2 half of the run-level record. run/ is the {out} directory: threats.md, the architecture snapshot, and tachi-build/ (named .tachi-build/ in a working directory, which .gitignore excludes here). Every absolute path in a record and a brief names the root /synthetic-case, which materialize() replaces with a real directory. The files hold exactly what the contracts' key sets allow, and test_fixture_374.py reads each one back through the shipped validators.",
     "The planned set follows from phase1/dispatch.json and the roster alone: 14 dispatches, one for each agent with a component in scope, in the roster's order (dsp-001 to dsp-014). A planned record's scope is that agent's components, in the inventory's order.",
-    "Every finding's provenance is in provenance.findings: class 1 (a dispatch record keeps it), 2 (a baseline carry-forward) or 3 (Phase 3.6's rule). A record's local IDs are its agent's own: its emitted prefix and a number from 1 in its report's order, so they can equal another finding's final ID. The ID map holds one disposition for each local ID, in order. These values are worked out here from the contracts and are not read from any script: no check script exists yet, and T095 and T096 are the first to run one on them.",
+    "Every finding's provenance is in provenance.findings: class 1 (a dispatch record keeps it), 2 (a baseline carry-forward) or 3 (Phase 3.6's rule). A record's local IDs are its agent's own: its emitted prefix and a number from 1 in its report's order, so they can equal another finding's final ID. The ID map holds one final ID for each local ID, in order. These values are worked out here from the contracts and are not read from any script: no check script exists yet, and T095 and T096 are the first to run one on them.",
     "run/ holds no run-level plan, no hand-off and no sections.json: tachi-stage.py plan --stage threat-model writes the plan, the check writes its hand-off under that plan's checks/ directory, and a test that needs the manifest or the threats-md parts builds them itself. Section 6 and the other tables of threats.md are the generator's (render_threats_md), as in every other scenario.",
     "The check reads phase1/agp.json and, on a run with a baseline, reassess/plan.json and reassess/checked.json at the digests that the threats-md plan pinned (pr2 section 9). tachi-build/threats-md/ holds that plan, cut down to those pins, and its pointer. A baseline run's two architecture copies differ in lines that only the baseline has, so the pass's state is changed and the check warns of nothing for them.",
     "The threats.md and the baseline are T148's id-reuse/pr2-no-mark files, byte for byte (a test compares them). The records add what a run needs for the check to reach ruling B's reissue check: each NEW finding is kept by the one record of its agent, and every carried finding is carried.",
@@ -839,7 +839,6 @@
       "R-2",
       "I-2"
     ],
-    "side_dispositions": [],
     "stateless": false
   },
   "run": {

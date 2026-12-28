@@ -36,7 +36,7 @@ Build the finding registry from the shipped projection, never from a whole-file 
 python3 scripts/tachi-stage.py baseline-index --baseline '<path to the baseline threats.md>'
 ```
 
-It prints one compact JSON line per baseline finding: ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference, pattern and the location key defined under Fingerprint Correlation. It prints no `threat` or `mitigation` text, so the registry holds none: the joiner copies those cells from the baseline for an UNCHANGED or UPDATED finding, and lays an UPDATED finding's new fields over them. Phase 3a's similarity step is skipped when the carried text isn't in context.
+It prints one compact JSON line per baseline finding: ID, table, component, likelihood, impact, risk level, MAESTRO layer, OWASP reference and pattern. It prints no `threat` or `mitigation` text, so the registry holds none: the joiner copies those cells from the baseline for an UNCHANGED or UPDATED finding, and lays an UPDATED finding's new fields over them.
 
 ### Table Parsing Order
 
@@ -75,48 +75,11 @@ Each row of the projection carries these fields, except `threat` and `mitigation
 | AG | agentic |
 | LLM | llm |
 
-## Fingerprint Correlation
+## Carried Finding Identity
 
-### Computing Fingerprints
+`findingId/v1`, the finding ID itself (e.g., "S-3"), identifies a carried finding across runs, and keys its SARIF alert.
 
-For each finding in the registry, compute:
-
-1. **`findingId/v1`**: The finding ID itself (e.g., "S-3"). This is the primary correlation key.
-
-2. **Location key**: SHA-256 of `{ruleId}|{component_name}`, truncated to 16 hexadecimal characters. This is the secondary match key, and it is local to this correlation step: it is computed from `threats.md`, never written to a SARIF file, and no stage reads a baseline SARIF's hashes (ADR-050 D7, S-7). It is not the `primaryLocationLineHash` that `threats.sarif` carries, whose recipe is in `.claude/skills/tachi-shared/references/sarif-identity-shared.md` and is a function of the tool and the finding ID. A change to that recipe changes no match here. Where:
-   - `ruleId` = category prefix + sequential number (matches finding ID)
-   - `component_name` = exact component name from the finding
-
-### Matching Algorithm
-
-Phase 2's findings are matched against the carried findings that stay open: those that `reassess/checked.json` doesn't resolve. A Phase 2 finding that matches only a resolved finding is NEW, with an ID above the high-water mark. A match never changes a carried finding's status.
-
-```
-FOR each current_finding IN current_run:
-    match = carried_open.find_by_id(current_finding.id)
-    
-    IF match found:
-        IF match.location_key == current_finding.location_key:
-            → High-confidence match (same finding, same location)
-        ELSE:
-            → Match with location change (component may have been renamed)
-            → Flag for review but still correlate
-    ELSE:
-        → Candidate for NEW finding
-        
-FOR each baseline_finding IN baseline_registry:
-    Its status is the one that checked.json gives it, matched or not
-```
-
-### Tie-Breaking Rules
-
-When multiple current findings could match a single baseline finding:
-
-1. **Exact location key match** — highest confidence, always wins.
-2. **Same component name** — next highest confidence.
-3. **Highest description similarity** — lowest confidence, use as final tiebreaker only.
-
-Tie-breaking is deterministic: given the same inputs, the same matches are produced.
+No finding of the current run is compared with a carried one, by ID, component or text. Every finding that an agent returns is a row of its own, under its own ID (Sequential ID Assignment for NEW Findings), even when it states a threat that a carried finding states. So a `NEW` finding may repeat a carried one.
 
 ## Delta Classification
 
@@ -129,7 +92,7 @@ Tie-breaking is deterministic: given the same inputs, the same matches are produ
 | `UNCHANGED` | A carried finding that `checked.json` leaves unchanged: no candidate, a verdict `unchanged`, or not re-assessed | Inherit baseline ID | Inherit all scores |
 | `UPDATED` | A carried finding with the outcome `updated` | Inherit baseline ID | Re-score fresh |
 | `RESOLVED` | A carried finding with a `resolved:` outcome: its verdict, a removed component, or an `AGP-` condition that no longer holds | Retain baseline ID | Retain last-known score |
-| `NEW` | A Phase 2 finding that matches no carried finding that stays open | Assign new sequential ID | Score fresh |
+| `NEW` | A finding that an agent returned in this run | Assign new sequential ID above the baseline's high-water mark | Score fresh |
 
 **MAESTRO layer handling**: `maestro_layer` is a classification field, not a score. Code assigns each component's layer (`tachi-stage.py layers`), and the joiner writes it on every finding row, carried rows included, so no layer is inherited from the baseline. This keeps a stale layer label from persisting across MAESTRO taxonomy revisions (schema version bumps or keyword table changes).
 
