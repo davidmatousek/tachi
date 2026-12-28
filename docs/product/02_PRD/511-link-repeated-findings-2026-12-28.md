@@ -28,7 +28,7 @@ source:
 
 # PRD-511 — Link a NEW Finding That May Repeat a Carried One
 
-**Status**: Reviewed (v1.1, 2026-12-28). The Architect and the Team-Lead each approved v1.0 with concerns, which v1.1 folds in. Lead issue: [#511](https://github.com/davidmatousek/tachi/issues/511). Origin: PRD-502's NG-2, M-3 and OQ-6. M-1 to M-6 wait for the maintainer. One `fix(511):` PR.
+**Status**: Reviewed (v1.1, 2026-12-28). The Architect and the Team-Lead each approved v1.0 with concerns, which v1.1 folds in. Lead issue: [#511](https://github.com/davidmatousek/tachi/issues/511). Origin: PRD-502's NG-2, M-3 and OQ-6. **The maintainer confirmed M-1 to M-6 as recommended on 2026-12-28.** One `fix(511):` PR.
 
 > This branch is based on #502's frozen tip, `446802a4`. The evidence is in #502's [`reproduction.md`](../../../specs/502-baseline-match-by-code/test-results/reproduction.md), `live-R1.md`, `live-R2.md`, `rulings.md` and `release-notes.md`. The reviews are the [architect's](../../../.aod/results/architect-511-prd.md) (AR-0 to AR-14) and the [feasibility check](../../../specs/511-link-repeated-findings/feasibility-check.md) (TL-1 to TL-12).
 
@@ -250,7 +250,7 @@ The trip-wires are in the [feasibility check](../../../specs/511-link-repeated-f
 | OQ-5 | A second blind reader for the labels? | **Yes, a sample:** before the spike, the PM fixes a sample of up to 20 disagreements between agent and label for a second blind reader. Its result is published beside the headline, tells whether a miss is the linker's or the labels', and doesn't replace the headline or move the targets (PM, TL-4) |
 | OQ-6 | How are the spike's tries on B2 scored? | **Against the named targets only.** The blind reading runs once, after the freeze. The spec records this before the spike starts (PM, TL-3) |
 
-No question remains open. M-1 to M-6 wait for the maintainer.
+No question remains open. The maintainer confirmed M-1 to M-6 as recommended on 2026-12-28.
 
 ## 11. Definition of Done
 
