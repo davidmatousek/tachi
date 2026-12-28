@@ -81,6 +81,21 @@ Every ID in the files under `links/` is canonical (`AGP-1`). Only `threats.md`, 
 
 **`checked.json`:** `schema`, `threats_sha256`, `new`, `links` (each with `new` and `may_repeat`), `dropped` (each with `batch`, `rule` and `new`, which is `null` when the ID isn't well formed) and `unchecked` (IDs). `unchecked` includes the plan's `over_cap`. It shares no ID with the sources in `links`, and each source is there once: the validator refuses anything else. "No link" is always `new` less the links and the unchecked.
 
+**Key sets** (`KEY_SETS` names; all keys required, no other key allowed):
+
+| Name | Keys |
+|---|---|
+| `links-input` | `schema`, `batch`, `groups` |
+| `links-group` | `component`, `category`, `new`, `carried` |
+| `links-finding` | `id`, `threat` |
+| `links-return` | `schema`, `batch`, `findings` |
+| `links-answer` | `new`, `may_repeat` |
+| `links-plan` | `schema`, `threats_sha256`, `new`, `batches`, `over_cap` |
+| `links-plan-batch` | `batch`, `new` |
+| `links-checked` | `schema`, `threats_sha256`, `new`, `links`, `dropped`, `unchecked` |
+| `links-link` | `new`, `may_repeat` |
+| `links-dropped` | `batch`, `rule`, `new` |
+
 **A return** is the text between the fences of the reply's last fenced block, copied as it stands. A batch whose agent failed, or whose reply has no fenced block, has no file.
 
 ## 5. The commands
@@ -148,7 +163,7 @@ A link is a suggestion. The NEW finding stays a finding of its own, with its own
 
 - Rows are in numeric ID order of the NEW finding. IDs are in Section 7's spelling. Component and category come from the report, through the joiner's cell escape.
 - The first header is never `ID`: a table that opens with `ID` and has a Component column is read as a finding table.
-- `links_block(text)` in `tachi_parts.py` is the one reader, and `without_links(text)` the one remover. Section 8 up to `### Baseline Reference` holds only text that code writes, so both match the exact forms above and nothing else. The split line counts only directly after the table's Total row, and lines are split at `\n` only. `links_block` returns the block's text as it stands and its rows with canonical IDs, so that the rules of section 6 apply to them. An ID cell that isn't a finding ID stays as it is, and fails as `bad-id`.
+- `links_block(text)` in `tachi_parts.py` is the one reader, and `without_links(text)` the one remover. Section 8 up to `### Baseline Reference` holds only text that code writes, so both match the exact forms above and nothing else. The split line counts only directly after the table's Total row, and lines are split at `\n` only. `links_block` returns three things: the split line, the `### Possible Repeats` block's text, each as it stands and each `None` when absent, and the block's rows with canonical IDs, so that the rules of section 6 apply to them. An ID cell that isn't a finding ID stays as it is, and fails as `bad-id`.
 - **Before it writes,** `link-apply` checks in memory that `without_links(new) == without_links(old)`, that this equals the bytes that `checked.json` was made from (`threats_sha256`), and that `links_block(new)` equals the checked links. It then replaces the file in one step, and reads it back. On any difference the file stays as it was, or is put back, and it exits 1.
 - A second run on the same `checked.json` changes no byte.
 

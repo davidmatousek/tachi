@@ -34,12 +34,12 @@ The risk isn't in the measure any more. It is in the 40 or so places that count 
 **Language/Version**: Python 3.9+ for shipped scripts; Markdown for agent text
 **Primary Dependencies**: None beyond the standard library
 **Storage**: Files under `{out}/.tachi-build/threat-model/<plan_id>/links/`, and two insertions in `threats.md`
-**Testing**: pytest, in `tachi-install-fidelity.yml` (`f374-offline` with the 80% coverage gate, and `f374-py39-floor`). One new module, `test_repeat_links.py`
+**Testing**: pytest, in `tachi-install-fidelity.yml` (`f374-offline` with the 80% coverage gate, and `f374-py39-floor`). Two new modules, `test_repeat_links.py` and `test_links_change_nothing.py`
 **Target Platform**: macOS and Linux, inside Claude Code
 **Project Type**: Single project: scripts, agent instructions and their tests
 **Performance Goals**: At most 16 agents in one wave and one retry wave. Measured: 6 to 22 seconds and about $0.40 for 3 or 4 batches of the example. Nothing is added to the orchestrator's context
 **Constraints**: Patch release. Python 3.9 floor. Closed key sets. No test run in the shared checkout (#365). At most three CI runs. The frozen text doesn't change
-**Scale/Scope**: 13 FRs. One new agent, three subcommands, four schemas, six scripts, one command step, two ADRs, two earlier contracts, one new test module, and about eleven that change
+**Scale/Scope**: 13 FRs. One new agent, three subcommands, four schemas, six scripts, one command step, two ADRs, two earlier contracts, two new test modules, and about eleven that change
 
 ## Constitution Check
 
@@ -65,7 +65,7 @@ The risk isn't in the measure any more. It is in the 40 or so places that count 
 | Shipped scripts | Python 3.9+, standard library | No new script. Three subcommands of `tachi-stage.py` |
 | Agent | `tachi-repeat-linker`, Markdown, `model: sonnet` | `Read` only. The frozen file, unchanged |
 | Run files | JSON with closed, versioned keys | Four `tachi.links-*/1` schemas |
-| Tests and CI | pytest, GitHub Actions | One new module joins the `paths:` list and both module lists. `contracts/links.md`, `FROZEN.json` and `repeat-linker.frozen.md` join `paths:`, as the other contracts that tests read have |
+| Tests and CI | pytest, GitHub Actions | Two new modules join the `paths:` list and both module lists. `contracts/links.md`, `FROZEN.json` and `repeat-linker.frozen.md` join `paths:`, as the other contracts that tests read have |
 
 ## Components
 
@@ -137,10 +137,10 @@ specs/511-link-repeated-findings/
 scripts/{tachi_parts,tachi-stage,check-threat-model,assemble-report,generate-threats-sarif,join-threats-md}.py
 templates/tachi/output-schemas/, schemas/report.yaml
 docs/architecture/, docs/standards/, docs/guides/
-tests/scripts/test_repeat_links.py, and the modules that pin what changes
+tests/scripts/test_repeat_links.py, test_links_change_nothing.py, and the modules that pin what changes
 ```
 
-**Structure Decision**: the existing layout, with one new agent file and one new test module.
+**Structure Decision**: the existing layout, with one new agent file and two new test modules.
 
 ## Phase 0: Plan-Stage Decisions
 
@@ -189,11 +189,11 @@ About 40 places count agents, list the closed values or pin a text. [research.md
 - `test_contract_text_374.py` requires every key set to belong to F-374's or F-488's contract. F-511's becomes a third family.
 - The two new warnings go before F-488's four, which a test pins as the last.
 - The system design page and its mirror change in one commit.
-- `links:not-proposed` fires on every fixture run with a baseline, because none has a split line: 36 tests in `test_threat_model_checks.py` and 3 in `test_fixture_374.py`. The two builders that copy a scenario add the split line for "nothing to compare" and its `checked.json` to the copy. The generator and its expected results stay as they are. This is Lane B's work, in the commit that adds the event.
+- `links:not-proposed` fires on every fixture run with a baseline, because none has a split line: 36 tests in `test_threat_model_checks.py`, 3 in `test_fixture_374.py` and 1 in `test_runtime_floor_374.py`. The two builders that copy a scenario, and the third module's driver, add the split line for "nothing to compare" and its `checked.json` to the copy. The generator and its expected results stay as they are. This is Lane B's work, in the commit that adds the event.
 
 ### 6. The tests
 
-`test_repeat_links.py` holds the stage. The fixture runs `forms` and `report` already have five groups each with NEW and carried findings, so the generator doesn't change. Links are inserted in temporary copies.
+`test_repeat_links.py` holds the stage, and `test_links_change_nothing.py` holds SC-4. The fixture runs `forms` and `report` already have five groups each with NEW and carried findings, so the generator doesn't change. Links are inserted in temporary copies.
 
 | Test | Holds |
 |---|---|
@@ -235,8 +235,8 @@ As PRD §7: the draft PR is based on #502's branch. When both are ready, it is r
 | Wave | Work | Gate |
 |---|---|---|
 | W0 | Pre-state gates on the stacked tip; the ADR amendments | The architect accepts the amendments |
-| W1 | Lane A: `tachi_parts.py` first, then the subcommands. Lane B, on A's first commit: the check, the report, the SARIF. Lane C: the agent file, the command, the roster, the pages, the pins. Lane F: `test_repeat_links.py`'s equivalence and invariance tests | Each lane's tests pass, and all modules pass on the integrated tree |
-| W2 | The four offline lists side by side, one push, three reviews side by side, their fixes | No open HIGH finding; CI green |
+| W1 | Lane A: `tachi_parts.py` first, then the subcommands. Lane B, on A's first commit: the check, the report, the SARIF. Lane C: the agent file, the command, the roster, the pins. Lane D: the architecture pages and the workflow. Lane F: `test_links_change_nothing.py` | Each lane's tests pass, and all modules pass on the integrated tree |
+| W2 | The four offline lists side by side, three reviews side by side, their fixes, then one push, whose CI runs beside W3 | No open HIGH finding; CI green |
 | W3 | L1 and L3 side by side, then L2; the blind reading | The PM rules on what is found |
 | W4 | One fix wave and the runs that it affects | As W2 and W3 |
 | W5 | Release notes version B; ready | M-5's "ready" |

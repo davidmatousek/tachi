@@ -4266,7 +4266,7 @@ flowchart TB
 | Shipped scripts | Python 3.9+, standard library | No new script. Three subcommands of `tachi-stage.py` |
 | Agent | `tachi-repeat-linker`, Markdown, `model: sonnet` | `Read` only. The frozen file, unchanged |
 | Run files | JSON with closed, versioned keys | Four `tachi.links-*/1` schemas |
-| Tests and CI | pytest, GitHub Actions | One new module joins the `paths:` list and both module lists. `contracts/links.md`, `FROZEN.json` and `repeat-linker.frozen.md` join `paths:`, as the other contracts that tests read have |
+| Tests and CI | pytest, GitHub Actions | Two new modules join the `paths:` list and both module lists. `contracts/links.md`, `FROZEN.json` and `repeat-linker.frozen.md` join `paths:`, as the other contracts that tests read have |
 
 #### Components
 

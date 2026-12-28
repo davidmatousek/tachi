@@ -5,8 +5,9 @@
 Run in a scratch clone, never in the shared checkout (#365). The gate runner and its environments are #502's (`~/.tachi/runs/502/gate.py`, `venv311`, `venv39`).
 
 ```bash
-python -m pytest -q tests/scripts/test_repeat_links.py        # the stage, the rules, SC-4 and SC-5
-~/.tachi/tools/502/pre.sh <tag>                               # the four gate lists, side by side
+python -m pytest -q tests/scripts/test_repeat_links.py            # the stage, the rules, SC-5
+python -m pytest -q tests/scripts/test_links_change_nothing.py    # SC-4
+~/.tachi/tools/511/pre.sh <tag>                               # the four gate lists, side by side
 ```
 
 ## The measurement
@@ -19,7 +20,7 @@ It prints SC-1 to SC-3 for each run from the committed verdicts. A new scoring r
 
 ## Live (L1 to L3)
 
-Install the branch into scratch projects with `~/.tachi/tools/502/mkproj.sh`, from a clone of the stacked tip. Run `~/.tachi/runs/502/run.sh`, which sets both effort settings and `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
+Install the branch into scratch projects with `~/.tachi/tools/511/mkproj.sh`, from a clone of the stacked tip. Run `~/.tachi/runs/502/run.sh`, which sets both effort settings and `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
 
 | Run | Input | Passes when |
 |---|---|---|
@@ -28,3 +29,5 @@ Install the branch into scratch projects with `~/.tachi/tools/502/mkproj.sh`, fr
 | L3 | The same, with no baseline | No line, no table, no property, no link agent |
 
 A run counts only when its `threats.md` was joined and its record is closed. Each record holds the Claude Code version, the model and the effort, and goes into both features' `test-results/`. L1 and L3 run side by side, then L2. No run gets a third attempt (TW-L).
+
+L1, L2 and L3 are also #502's repeats of R1, R2 and R4, so each must pass that run's row in section 7 of #502's plan too: every returned finding has a row of its own under a new ID, each record's `count` equals the agent's reply, no map is refused, and there is no `id:reissued` warning. The results go into #502's `live-R1.md`, `live-R2.md` and `live-R4.md` as a dated section. SC-2b's reading and R3 aren't repeated, because `orchestrator.md` and the ID-map check don't change (PM, 2026-12-28).
