@@ -90,3 +90,9 @@ CI is green on the branch's last code commit, `ec2d1c75`: every workflow passed 
 **The date (PRD-511 M-5, confirmed 2026-12-28).** 2027-01-03 governs over TW-HOLD's own date of 2027-01-04. The maintainer is also asked at once if #511's spike misses its measure, or its projection passes 3 eng-days. By default this PR then merges and releases alone, with version A notes.
 
 **R1's report and the release notes (DoD 3).** Given to the maintainer on 2026-12-28: R1's `threats.md` and `threat-report.md`, and `release-notes.md`. **Confirmation: open.** The merge (T037) needs it, and no agent can give it.
+
+## L1 and L3 of Feature 511, as repeats of R1 and R4 (PM, 2026-12-28)
+
+**Both pass this feature's conditions** (plan section 7), on the stacked commit `64a92821`. Every returned finding has a row of its own under a new ID (120 of 120, and 128 of 128). Each `count` equals its agent's reply, no map was refused, and there was no `id:reissued` warning. L1 also shows the note and prints the definition of NEW in both files. L2, the repeat of R2, is ruled on when its record is in. Records: [`live-L1.md`](../../511-link-repeated-findings/test-results/live-L1.md), [`live-L3.md`](../../511-link-repeated-findings/test-results/live-L3.md).
+
+**SC-2b is read again, on L1, before the merge.** No row of L1 or L3 keeps its agent's threat text, as in R3 and R4, while R1 kept 127 of 128. So R1's reading, which found no loss, doesn't cover a run that shortens its rows. The reading replaces the open question in item 11, number 3 ("unread for loss"). The PM rules on it before the merge. Details: item 4 of T034 in Feature 511's [`rulings.md`](../../511-link-repeated-findings/test-results/rulings.md).
