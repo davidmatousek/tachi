@@ -53,3 +53,7 @@ The fixes to SR-1, SR-2, CP-1 to CP-5 and CR-1 to CR-7, each made in the lane th
 | `f374-offline` (3.11, with coverage) | 13127 | 0 | 1 | 13128 |
 
 Coverage gate: 98.39% in total, rc 0. `tachi-stage.py` 99.68%, `tachi_parts.py` 99.52%, `check-threat-model.py` 96.38%.
+
+## The branch's last code commit (T035): `ec2d1c75`, 2026-12-27
+
+CI on `ec2d1c75`: install fidelity (the `f374-offline` and 3.9 jobs), maestro coverage, mmdc preflight, permissions-verify and gitleaks passed. `tachi pytest` (the init.sh suite on Ubuntu and macOS) then passed too, so every workflow is green on this commit. While it ran, with GitHub Actions minutes short, its list was also run locally on the same commit as a fallback: `tachi-pytest.yml`'s gated list (23 modules), 878 passed, 0 failed, 1 skipped, 879 collected, the same as the pre-state. On the previous push, `f0319570`, every workflow passed, `tachi pytest` included.

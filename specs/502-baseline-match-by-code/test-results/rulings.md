@@ -80,3 +80,11 @@
 ## Maintainer confirmation (T035)
 
 Pending. T035 records the maintainer's answer and its date here.
+
+## T035: the maintainer (2026-12-28)
+
+CI is green on the branch's last code commit, `ec2d1c75`: every workflow passed (`gates.md`).
+
+**The hold (TW-HOLD, plan section 8).** #511 is still at Discover, and its measurement hasn't started, so the maintainer was asked at once rather than after 7 days. **Decision, 2026-12-28: keep the hold.** This PR stays unmerged while #511 is defined, planned and built, and the two merge back to back into one release (M-3). If #511 isn't ready by 2027-01-03, 7 calendar days from today, the maintainer is asked again.
+
+**R1's report and the release notes (DoD 3).** Given to the maintainer on 2026-12-28: R1's `threats.md` and `threat-report.md`, and `release-notes.md`. **Confirmation: open.** The merge (T037) needs it, and no agent can give it.
