@@ -1313,3 +1313,64 @@ def test_warning_a_malformed_row_of_section_4a_is_named_on_stderr_and_its_findin
     results = project.results
     assert "correlation-group" not in results["S-2"]["properties"] and "correlation-group" not in results["T-1"]["properties"]
     assert results["E-3"]["properties"]["correlation-group"] == "CG-2" and results["E-5"]["properties"]["correlation-role"] == "peer"
+
+
+# =============================================================================
+# 13. may-repeat (F-511; links §9). ``with_links`` and ``render_links`` write the block, as ``link-apply`` does.
+# =============================================================================
+
+LINKED_SPECS = [finding("S-2", "edge-gateway", "Shared tokens let callers impersonate each other."),
+                finding("S-10", "edge-gateway", "Service tokens are long-lived.", status="UNCHANGED"),
+                finding("T-1", "auth-broker", "Backups of session grants are writable."),
+                finding("AG-1", "planner-agent", "Memory entries are trusted on later runs."),
+                finding("AGP-01", "planner-agent", "Agents collude across sessions.", status="UNCHANGED")]
+CATEGORY_HEADINGS = {"S": "### 3.1 Spoofing (S)", "T": "### 3.2 Tampering (T)", "AG": "### 4.1 Agentic Threats (AG)"}
+SECTION_8 = ("\n## 8. Delta Summary\n\n### Finding Lifecycle\n\n| Status | Count | Description |\n|---|---|---|\n| **Total** | 5 | All |\n\n"
+             "### Baseline Reference\n\n| Field | Value |\n|---|---|\n| Source | baseline/threats.md |\n")
+
+
+def linked_text(links=None):
+    """A baseline-aware ``threats.md`` with its category tables and, when ``links`` is a list, the block that holds them."""
+    text = with_baseline(make_threats_md(LINKED_SPECS, [], groups=[("CG-1", ["S-2", "AG-1"])], baseline_source="baseline/threats.md"))
+    tables = []
+    for prefix, heading in CATEGORY_HEADINGS.items():
+        tables += [heading, "", "| ID | Status | Component | Threat |", "|---|---|---|---|"]
+        tables += ["| %s | %s | %s | %s |" % (item["id"], item["status"], item["component"], item["threat"])
+                   for item in LINKED_SPECS if item["id"].partition("-")[0] in (prefix, prefix + "P")]
+        tables.append("")
+    text += "\n".join(tables) + SECTION_8
+    if links is None:
+        return text
+    line, block = tp.render_links(tp.link_findings(tachi_parsers, text.encode("utf-8")), 3, links)
+    return tp.with_links(text, line, block)
+
+
+def linked_results(generator_module, root, text):
+    project = Project(generator_module, root, specs=LINKED_SPECS, resolved=[], threats_text=text)
+    generated(project)
+    return project.results
+
+
+def may_repeat_of(results):
+    return {finding_id: result["properties"]["may-repeat"] for finding_id, result in results.items() if "may-repeat" in result["properties"]}
+
+
+def test_may_repeat_names_the_carried_finding_in_section_7s_spelling_after_the_baseline_run_id(generator, tmp_path):
+    text = linked_text([{"new": "S-2", "may_repeat": "S-10"}, {"new": "AG-1", "may_repeat": "AGP-1"}])
+    assert "| AG-1 | AGP-01 |" in text, "the block holds Section 7's spelling"
+    results = linked_results(generator, tmp_path, text)
+    assert may_repeat_of(results) == {"S-2": "S-10", "AG-1": "AGP-01"}, "a carried AGP- finding is a target, and only a NEW one gains the key"
+    keys = list(results["S-2"]["properties"])
+    assert keys[keys.index("baseline-run-id"):] == ["baseline-run-id", "may-repeat"] + list(sc.CORRELATION_KEYS)
+
+
+@pytest.mark.parametrize("row", [{"new": "T-1", "may_repeat": "S-10"}, {"new": "S-2", "may_repeat": "S-404"},
+                                 {"new": "S-10", "may_repeat": "S-10"}], ids=["other-group", "target", "source"])
+def test_may_repeat_ignores_a_row_that_breaks_a_rule(generator, tmp_path, row):
+    results = linked_results(generator, tmp_path, linked_text([row, {"new": "AG-1", "may_repeat": "AGP-1"}]))
+    assert may_repeat_of(results) == {"AG-1": "AGP-01"}
+
+
+@pytest.mark.parametrize("links", [None, []], ids=["no-split-line", "no-link"])
+def test_may_repeat_is_nowhere_in_a_file_without_a_block(generator, tmp_path, links):
+    assert may_repeat_of(linked_results(generator, tmp_path, linked_text(links))) == {}

@@ -16,7 +16,8 @@ What it reads, all from ``--threats``:
   chain, and ``affected_assets`` is copied from the populator's block (ADR-046 D2);
 * the groups come from Section 4a through ``parse_correlation_groups``, whose claim rule decides them. It reports no repeated
   member: ``check-threat-model.py`` makes that report once, at Step 2.8, so the codes stay 0, 1, 2 and 4 (S1P-A19);
-* ``baseline-run-id`` is the run ID that the frontmatter's baseline block names, and is absent in a first run.
+* ``baseline-run-id`` is the run ID that the frontmatter's baseline block names, and is absent in a first run;
+* ``may-repeat`` is the carried finding that Section 8's links block names for a NEW one, when the row keeps the rules (links §9).
 
 ``--architecture`` is optional. It is the command's own path to the architecture file, a candidate for D7's resolver, which
 checks it in code and then tries the body line and the default (``sarif_common.resolve_architecture``). A candidate that fails
@@ -144,6 +145,7 @@ class Run(tp.RunCore):
         self.aware = False                          # the threat model names a baseline. Without one, every result is new (S1P-A28)
         self.baseline_run_id: Optional[str] = None  # the run that the baseline names, which ``baseline-run-id`` carries
         self.affected: Dict[str, List[str]] = {}    # the Affected Assets block, by canonical finding ID, in the block's own order
+        self.may_repeat: Dict[str, str] = {}        # canonical NEW finding ID -> the carried one that it may repeat, in Section 7's spelling
         self.folded: Dict[str, Tuple[str, str]] = {}  # Section 1's components by case-folded name, the first listed winning: a finding may spell one in another case
 
 
@@ -217,6 +219,10 @@ def _prepare(run: Run, text: str, source: str) -> Dict[str, Any]:
     for finding_id, tags in sc.parse_affected_assets(text).items():   # copied as the block has them, matched by finding ID (sarif-specification.md)
         if tp.id_matches("finding", finding_id):
             run.affected.setdefault(tp.canonical_finding_id(finding_id), tags)
+    rows = tp.links_block(text)[2]   # the block's own rows: a block that isn't in its exact form holds none
+    if rows:
+        findings = tp.link_findings(tachi_parsers, text.encode("utf-8"))
+        run.may_repeat = {link["new"]: findings[link["may_repeat"]]["id"] for link in tp.link_problems(rows, findings)[0]}
     baseline = tachi_parsers.parse_baseline_frontmatter(text)
     run.aware, run.baseline_run_id = bool(baseline["has_baseline"]), baseline["run_id"]
 
@@ -240,8 +246,8 @@ def _result(run: Run, finding: Mapping[str, Any]) -> Dict[str, Any]:
     """One result for one open finding, through the shared emitter (D7, D8).
 
     ``properties`` hold exactly the keys that this file's own contract names (S1P-A28): ``tags``, ``maestro-layer``, ``severity``,
-    ``baselineState`` and ``affected_assets``, then ``baseline-run-id`` where the threat model names a baseline run. The emitter adds the
-    ``correlation-*`` keys and ruling C's sentence.
+    ``baselineState`` and ``affected_assets``, then ``baseline-run-id`` where the threat model names a baseline run, then ``may-repeat``
+    on a linked NEW finding. The emitter adds the ``correlation-*`` keys and ruling C's sentence.
     """
     canonical = tp.canonical_finding_id(finding["id"])
     component = finding["component"] or PLACEHOLDER_COMPONENT
@@ -257,6 +263,8 @@ def _result(run: Run, finding: Mapping[str, Any]) -> Dict[str, Any]:
                                   "affected_assets": list(run.affected.get(canonical, ()))}
     if run.baseline_run_id:
         properties["baseline-run-id"] = "" if state == "new" else run.baseline_run_id
+    if canonical in run.may_repeat:
+        properties["may-repeat"] = run.may_repeat[canonical]
     return sc.build_result(tool=TOOL, finding_id=finding["id"], message=finding["threat"] or PLACEHOLDER_THREAT, markdown=finding["mitigation"] or "",
                            level=sc.level_for_band(finding["risk_level"]), uri=run.uri, component=component,
                            zone=run.component_zone.get(component.casefold()) or "Application Zone", kind=KIND_OF_DFD_TYPE.get(info[0], "process"),
