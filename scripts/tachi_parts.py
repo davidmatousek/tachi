@@ -4830,7 +4830,8 @@ def _link_places(lines: Sequence[str]) -> Optional[Tuple[int, int, Optional[int]
 def links_block(text: str) -> Tuple[Optional[str], Optional[str], List[Dict[str, str]]]:
     """``(split line, block, rows)`` of a ``threats.md``, the one reader (links §7). It never raises on content.
 
-    The line and the block stand as written, each ``None`` when it isn't there in its exact form. ``rows`` holds the block's
+    The line and the block stand as written, each ``None`` when it isn't there in its exact form; a block with a character that no report may hold
+    isn't there either. ``rows`` holds the block's
     ``{"new", "may_repeat"}`` with canonical IDs, for ``link_problems``. A cell that isn't a finding ID stays as it is.
     """
     lines = text.split("\n")
@@ -4839,13 +4840,14 @@ def links_block(text: str) -> Tuple[Optional[str], Optional[str], List[Dict[str,
         return None, None, []
     _, reference, line_at, block_at = places
     line = None if line_at is None else lines[line_at]
-    if block_at is None:
+    block = None if block_at is None else "\n".join(lines[block_at:reference - 1])
+    if block is None or forbidden_character(block) is not None:  # a hand edit: a writer that copied the block would refuse its own file
         return line, None, []
     rows = []
     for row in lines[block_at + len(_LINKS_HEAD):reference - 1]:
         new, target = (canonical_finding_id(cell) if id_matches("finding", cell) else cell for cell in _link_row(row)[:2])
         rows.append({"new": new, "may_repeat": target})
-    return line, "\n".join(lines[block_at:reference - 1]), rows
+    return line, block, rows
 
 
 def without_links(text: str) -> str:

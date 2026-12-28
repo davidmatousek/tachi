@@ -10,6 +10,7 @@ import collections
 import functools
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -242,6 +243,7 @@ DAMAGED = [
     ("an edited line", LINKED.replace("1 has no link", "one has no link"), (None, BLOCK)),
     ("a line that isn't under the table", LINKED.replace("| Sum |\n\n", "| Sum |\n\nA note.\n\n"), (None, BLOCK)),
     ("a line with more on it", LINKED.replace("has no link.", "has no link. More."), (None, BLOCK)),
+    ("a row with a character that no report may hold", LINKED.replace("API Gateway", "API " + chr(0x202E) + " Gateway"), (LINE, None)),
 ]
 
 
@@ -368,6 +370,7 @@ class LinkRun:
         self.report = self.out / "threats.md"
         self.report.write_bytes(text.encode("utf-8"))
         self.links = self.out / ".tachi-build" / "threat-model" / PLAN / "links"
+        self.links.parent.mkdir(parents=True, exist_ok=True)
 
     def call(self, command, *flags, plan=PLAN):
         return invoke(self.stage, [command, "--out", self.out, "--plan", plan] + list(flags), self.out.parent)
@@ -391,6 +394,18 @@ class LinkRun:
         path = self.links / "returns" / (name + (".retry" if retry else "") + ".json")
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(document) if raw is None else raw, encoding="utf-8")
+
+
+BANNER = "TACHI THREAT-MODEL LINKS FAILED: "
+REMEDY = "Remedy: the run goes on without links: run link-apply --none"
+NONE_REMEDY = "Remedy: the run goes on: go to Step 2.8"
+
+
+def refused(result, code, remedy=REMEDY):
+    """A refusal of the link step: its own banner, the reason, one remedy and nothing on stdout."""
+    assert result.code == code and result.out == "", result.describe()
+    lines = result.err.rstrip("\n").split("\n")
+    assert lines[0].startswith(BANNER) and lines[1:] == [remedy], result.describe()
 
 
 # =============================================================================
@@ -495,6 +510,15 @@ def test_the_groups_past_the_sixteenth_batch_are_not_checked(stage, tmp_path):
     plan = run.document("plan.json")
     assert len(printed["dispatches"]) == len(run.inputs()) == len(plan["batches"]) == 16
     assert plan["over_cap"] == ["S-%d" % number for number in range(1641, 1681)] and printed["over_cap"] == 40 and printed["new"] == 680
+    for document in run.inputs():
+        [group] = document["groups"]
+        run.reply(document["batch"], [(found["id"], None if index else group["carried"][0]["id"])
+                                      for index, found in enumerate(group["new"])])
+    assert run.ok("link-check") == {"retry": [], "links": 16, "dropped": {}, "not_checked": 40}
+    assert run.document("checked.json")["unchecked"] == plan["over_cap"]
+    run.ok("link-apply")
+    assert tp.links_block(run.report.read_text(encoding="utf-8"))[0] == (
+        "Of the 680 NEW findings, 16 may repeat a carried finding, 624 have no link, and 40 weren't checked.")
 
 
 @pytest.mark.parametrize("state, findings, baseline", [
@@ -523,13 +547,12 @@ def test_link_plan_reads_a_report_that_holds_links_as_the_report_without_them(st
     (lambda run: run.report.write_bytes(b"\xff\xfe"), PLAN, 2),
     (lambda run: None, "not-a-plan", 2),
     (lambda run: (run.report.rename(run.out / "real.md"), run.report.symlink_to(run.out / "real.md")), PLAN, 2),
-    (lambda run: (run.out / ".tachi-build").symlink_to(run.out.parent), PLAN, 2),
+    (lambda run: ((run.out / ".tachi-build").rename(run.out / "moved"), (run.out / ".tachi-build").symlink_to(run.out / "moved")), PLAN, 2),
 ], ids=["no report", "a report that isn't UTF-8", "a bad plan ID", "a linked report", "a linked build directory"])
 def test_link_plan_refuses_a_missing_or_unacceptable_input(stage, tmp_path, damage, plan, code):
     run = LinkRun(stage, tmp_path, report_text([("S-1", "G", "UNCHANGED", "x"), ("S-2", "G", "NEW", "x")]))
     damage(run)
-    result = run.call("link-plan", plan=plan)
-    assert result.code == code and result.out == "" and result.err.startswith("TACHI THREAT-MODEL FAILED: "), result.describe()
+    refused(run.call("link-plan", plan=plan), code)
 
 
 @pytest.mark.parametrize("threat, carried", [("a" + chr(0x202E) + "b", 1), ("x" * 16000, 70)], ids=["a forbidden character", "over the input's cap"])
@@ -537,7 +560,8 @@ def test_link_plan_writes_nothing_when_an_input_would_break_its_contract(stage, 
     findings = [("S-%d" % number, "G", "UNCHANGED", threat) for number in range(1, carried + 1)] + [("S-99", "G", "NEW", "y")]
     run = LinkRun(stage, tmp_path, report_text(findings))
     result = run.call("link-plan")
-    assert result.code == 2 and result.out == "" and not run.links.exists(), result.describe()
+    refused(result, 2)
+    assert "threats.md" in result.err and "bug" not in result.err and not run.links.exists(), result.describe()
 
 
 # =============================================================================
@@ -633,7 +657,7 @@ def test_a_run_in_which_no_new_finding_gets_an_answer_is_a_total_failure(stage, 
     run = planned(stage, tmp_path)
     run.reply("links-001", [("S-1", None), ("SECRETREPLY", None)])
     result = run.call("link-check", *flags)
-    assert result.code == 1 and result.out == "" and result.err.startswith("TACHI THREAT-MODEL FAILED: "), result.describe()
+    refused(result, 1)
     assert "SECRET" not in result.err and not (run.links / "checked.json").exists()
 
 
@@ -810,3 +834,140 @@ def test_the_agent_the_prompt_line_and_the_contracts_first_sections_are_the_meas
                "prompt": tp.LINKS_PROMPT.encode("utf-8"),
                "contract": (FEATURE / "contracts" / "links.md").read_bytes()[:FROZEN_BYTES]}
     assert {name: hashlib.sha256(data).hexdigest() for name, data in shipped.items()} == frozen
+
+
+# =============================================================================
+# What the link step refuses or clears
+# =============================================================================
+
+def without_a_total_row(run):
+    run.report.write_bytes(run.report.read_bytes().replace(b"| **Total** |", b"| Total |"))
+
+
+@pytest.mark.parametrize("command, flags, damage, code, remedy", [
+    ("link-plan", (), lambda run: run.report.unlink(), 1, REMEDY),
+    ("link-check", (), lambda run: None, 1, REMEDY),
+    ("link-check", ("--final",), lambda run: run.report.write_bytes(b"\xff"), 1, REMEDY),
+    ("link-apply", (), lambda run: None, 1, REMEDY),
+    ("link-apply", ("--none",), without_a_total_row, 2, NONE_REMEDY),
+    ("link-apply", ("--none",), lambda run: run.report.unlink(), 1, NONE_REMEDY),
+], ids=["plan: no report", "check: no plan", "check: no plan, final", "apply: no checked links", "none: no place", "none: no report"])
+def test_every_refusal_of_the_link_step_says_that_the_run_goes_on(stage, tmp_path, command, flags, damage, code, remedy):
+    run = LinkRun(stage, tmp_path, report_text(ONE_BATCH))
+    damage(run)
+    refused(run.call(command, *flags), code, remedy)
+
+
+def test_link_plan_refuses_a_plan_that_has_no_directory_and_makes_nothing(stage, tmp_path):
+    run = LinkRun(stage, tmp_path, report_text(ONE_BATCH))
+    other = "20260101T000000Z-aaaaaaaaaaaa"
+    refused(run.call("link-plan", plan=other), 1)
+    assert [path.name for path in run.links.parents[1].iterdir()] == [PLAN]
+
+
+def test_a_second_link_plan_removes_the_earlier_replies_and_checked_links_and_nothing_else(stage, tmp_path):
+    run = checked_run(stage, tmp_path)
+    run.reply("links-001", [], retry=True)
+    returns, outside = run.links / "returns", tmp_path / "outside.json"
+    outside.write_text("kept", encoding="utf-8")
+    (returns / "links-002.json").symlink_to(outside)
+    (returns / "notes.txt").write_text("kept", encoding="utf-8")
+    run.ok("link-plan")
+    assert [path.name for path in returns.iterdir()] == ["notes.txt"] and outside.read_text(encoding="utf-8") == "kept"
+    assert not (run.links / "checked.json").exists()
+    assert run.ok("link-check", code=3)["retry"], "no earlier reply stands in for this attempt's"
+
+
+def test_link_plan_does_not_follow_a_linked_returns_directory(stage, tmp_path):
+    run = planned(stage, tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "links-001.json").write_text("kept", encoding="utf-8")
+    (run.links / "returns").symlink_to(elsewhere)
+    refused(run.call("link-plan"), 2)
+    assert (elsewhere / "links-001.json").read_text(encoding="utf-8") == "kept"
+
+
+@pytest.mark.parametrize("edit", [
+    {"links": [{"new": "S-1", "may_repeat": "T-99"}]},
+    {"links": [{"new": "S-2", "may_repeat": "T-1"}]},
+    {"new": 999999999999999999, "links": []},
+], ids=["a link with no such source or target", "a link across tables", "another NEW count"])
+def test_link_apply_refuses_checked_links_that_do_not_fit_the_report(stage, tmp_path, edit):
+    run = checked_run(stage, tmp_path)
+    document = dict(run.document("checked.json"), **edit)
+    (run.links / "checked.json").write_text(json.dumps(document), encoding="utf-8")
+    before = run.report.read_bytes()
+    result = run.call("link-apply")
+    refused(result, 1)
+    assert "don't fit" in result.err and run.report.read_bytes() == before
+
+
+@pytest.mark.parametrize("damage", [
+    lambda data: data.replace(b"\n", b"\r\n"),
+    lambda data: data.replace(b"| **Total** |", b"| Total |"),
+    lambda data: data.replace(b"### Baseline Reference", b"### Baseline"),
+], ids=["CRLF line ends", "no total row", "no baseline reference"])
+def test_link_plan_refuses_a_report_that_cannot_take_links_before_any_agent_is_dispatched(stage, tmp_path, damage):
+    run = LinkRun(stage, tmp_path, report_text(ONE_BATCH))
+    run.report.write_bytes(damage(run.report.read_bytes()))
+    result = run.call("link-plan")
+    refused(result, 2)
+    assert "can't take the links" in result.err and not run.links.exists()
+
+
+def test_a_report_that_the_links_would_push_over_the_size_cap_is_left_as_it_was(stage, tmp_path, monkeypatch):
+    run = checked_run(stage, tmp_path)
+    before = run.report.read_bytes()
+    monkeypatch.setattr(tp, "MAX_AGENT_INPUT_BYTES", len(before) + 10)
+    result = run.call("link-apply")
+    refused(result, 1)
+    assert "bytes with the links" in result.err and run.report.read_bytes() == before
+
+
+def test_a_read_back_that_fails_puts_the_old_report_back(stage, tmp_path, monkeypatch):
+    run = checked_run(stage, tmp_path)
+    before, real, calls = run.report.read_bytes(), tp.atomic_write, []
+
+    def write(path, data, *args, **kwargs):
+        calls.append(path)
+        real(path, data, *args, **kwargs)
+        if len(calls) == 1:
+            Path(path).unlink()  # the read-back can't read it
+    monkeypatch.setattr(tp, "atomic_write", write)
+    result = run.call("link-apply")
+    refused(result, 1)
+    assert "was put back" in result.err and run.report.read_bytes() == before
+
+
+def test_a_put_back_that_fails_says_that_the_report_was_not_restored(stage, tmp_path, monkeypatch):
+    run = checked_run(stage, tmp_path)
+    real, calls = tp.atomic_write, []
+
+    def write(path, data, *args, **kwargs):
+        calls.append(path)
+        if len(calls) > 1:
+            raise OSError(28, "No space left on device")
+        real(path, data[:-20], *args, **kwargs)
+    monkeypatch.setattr(tp, "atomic_write", write)
+    result = run.call("link-apply")
+    refused(result, 1)
+    assert "could not be put back" in result.err and "No space left on device" in result.err
+
+
+def no_space(*args, **kwargs):
+    raise OSError(28, "No space left on device")
+
+
+@pytest.mark.parametrize("command, broken", [("link-plan", (os, "makedirs")), ("link-plan", (tp, "atomic_write")),
+                                             ("link-check", (tp, "atomic_write"))],
+                         ids=["plan: a directory", "plan: a file", "check: a file"])
+def test_a_file_system_error_under_links_ends_under_the_steps_banner(stage, tmp_path, monkeypatch, command, broken):
+    run = LinkRun(stage, tmp_path, report_text(ONE_BATCH))
+    if command == "link-check":
+        run.ok("link-plan")
+        run.reply("links-001", ANSWERS)
+    monkeypatch.setattr(broken[0], broken[1], no_space)
+    result = run.call(command)
+    refused(result, 1)
+    assert "No space left on device" in result.err

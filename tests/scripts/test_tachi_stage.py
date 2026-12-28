@@ -2788,6 +2788,7 @@ def _scenario_version_0(h):
 
 
 def _link(h, command, *flags, plan=LINK_PLAN):
+    (h.out / ".tachi-build" / "threat-model" / LINK_PLAN).mkdir(parents=True, exist_ok=True)  # the run-level plan's, which link-plan needs
     return h.cli(command, "--out", h.out, "--plan", plan, *flags)
 
 

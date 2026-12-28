@@ -114,7 +114,9 @@ groups the NEW and the open carried findings of each component and category tabl
 and one input for each batch, which a repeat-linker agent reads to name the carried finding that a NEW one may repeat. ``link-check`` holds each
 reply, ``links/returns/<batch>.json``, to the rules and writes ``links/checked.json``, after one retry of a batch with no usable one.
 ``link-apply`` writes the split line and the table into Section 8 of ``threats.md``, and leaves the file as it was unless removing them gives back
-the bytes that were checked. ``link-apply --none`` writes the line of a step that failed. The link step never ends a run.
+the bytes that were checked. ``link-apply --none`` writes the line of a step that failed. The link step never ends a run, so its refusals have a
+banner and a remedy of their own, ``TACHI THREAT-MODEL LINKS FAILED``. ``link-plan`` needs the run-level plan's directory, and it clears what an
+earlier attempt on that plan left in ``returns/`` and ``checked.json``.
 
 Everything the batch commands write sits under ``--out``, and every path under it is recomputed from ``--out``, the
 stage and allow-listed IDs by ``tachi_parts``' layout builders, never read from a file, except the plan's
@@ -263,6 +265,9 @@ def _out_dir(stage: str, out: Any, missing_code: int = 1) -> str:
 LINKER = "tachi-repeat-linker"
 MAX_BATCH_NEW = 40
 MAX_BATCH_CHARS = 60000  # of threat text
+LINKS_BANNER = "threat-model links"  # its refusals': a failed link step is not a failed run
+LINKS_REMEDY = "the run goes on without links: run link-apply --none"
+NONE_REMEDY = "the run goes on: go to Step 2.8"  # for ``link-apply --none``
 
 # D3: IDs and digests pass their allow-lists, as ASCII full matches, before they become paths. These two checks are ``tachi_parts``' (#443), which the
 # renderers and the new entries share. ``_out_dir`` stays this entry's own: it vets the path (D7), names it in its message and takes its exit code.
@@ -3097,7 +3102,7 @@ def _link_directory(out: str, plan_id: str, *names: str) -> str:
     for name in (tp.BUILD_DIR, THREAT_MODEL, plan_id, "links") + names:
         path = os.path.join(path, name)
         if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
-            raise StageError(2, THREAT_MODEL, "%s is a symbolic link or not a directory" % path, "remove it and re-run")
+            raise StageError(2, THREAT_MODEL, "%s is a symbolic link or not a directory" % path)
         os.makedirs(path, exist_ok=True)
     return path
 
@@ -3164,6 +3169,14 @@ def _link_batches(groups: List[Dict[str, Any]]) -> tuple:
     return batches[:tp.MAX_LINKS_BATCHES], over
 
 
+def _with_links(text: str, line: str, block: Optional[str]) -> str:
+    """``tp.with_links``, with a report whose Section 8 has no place for the links as a refused input."""
+    try:
+        return tp.with_links(text, line, block)
+    except ValueError as exc:
+        raise StageError(2, THREAT_MODEL, "threats.md can't take the links: %s" % exc) from None
+
+
 def _link_dispatch(out: str, plan_id: str, batch: str) -> Dict[str, str]:
     return {"batch": batch, "agent_type": LINKER, "prompt": tp.links_prompt(_link_path(out, plan_id, "inputs", batch + ".json"))}
 
@@ -3173,25 +3186,40 @@ def _input_bytes(document: Dict[str, Any]) -> bytes:
     ``_write_document``, which sorts the keys and escapes the text."""
     try:
         tp.validate_links_input(document)
-    except tp.PartError as exc:
-        raise StageError(2, THREAT_MODEL, "a link input fails its own contract (%s)" % exc.detail,
-                         "report this as a bug in tachi-stage.py") from None
+    except tp.PartError as exc:  # the report's content, a hand-edited cell for one, and not this script
+        raise StageError(2, THREAT_MODEL, "threats.md holds content that a link input can't carry (%s)" % exc.detail) from None
     data = json.dumps(document, indent=1, ensure_ascii=False).encode("utf-8")
     if len(data) > tp.MAX_DOCUMENT_BYTES[tp.LINKS_INPUT_SCHEMA]:
-        raise StageError(2, THREAT_MODEL, "a link input would be over its cap of %d bytes" % tp.MAX_DOCUMENT_BYTES[tp.LINKS_INPUT_SCHEMA],
-                         "the report's threat cells are too long to link")
+        raise StageError(2, THREAT_MODEL, "threats.md holds threat cells too long for a link input of at most %d bytes"
+                         % tp.MAX_DOCUMENT_BYTES[tp.LINKS_INPUT_SCHEMA])
     return data
+
+
+def _remove_earlier_answers(out: str, plan_id: str) -> None:
+    """``checked.json`` and each reply that the run grammar names in ``returns/``, left by an earlier attempt on this plan, so that none stands in
+    for this one's. A link is removed and never followed, and a linked ``returns/`` is exit 2."""
+    replies = _listing(THREAT_MODEL, _link_path(out, plan_id, "returns"))
+    for name in ["checked.json"] + ["returns/" + reply for reply in replies]:
+        relpath = "/".join((tp.BUILD_DIR, THREAT_MODEL, plan_id, "links", name))
+        path = _link_path(out, plan_id, *name.split("/"))
+        if tp.is_declared_path(relpath, THREAT_MODEL, plan_id) and (os.path.islink(path) or os.path.isfile(path)):
+            os.remove(path)
 
 
 def link_plan(out: Any, plan_id: str) -> Dict[str, Any]:
     """Write ``links/plan.json`` and then ``links/inputs/<batch>.json``, and return what ``link-plan`` prints (links §5).
 
-    There is no input on a run with no baseline, with no NEW finding, or with no group that holds both kinds.
+    There is no input on a run with no baseline, with no NEW finding, or with no group that holds both kinds. A plan ID with no directory is exit 1,
+    before anything is made.
     """
     out = _link_arguments(out, plan_id)
+    if not os.path.isdir(tp.plan_dir(out, THREAT_MODEL, plan_id)):
+        raise StageError(1, THREAT_MODEL, "there is no run-level plan %s under --out" % plan_id)
     _, _, text, findings = _link_report(out)
     new = _new_ids(findings)
     baseline = parse_baseline_frontmatter(text)["has_baseline"]
+    if baseline and new:  # what link-apply would refuse is refused now, before any agent is dispatched
+        _with_links(text, *tp.render_links(findings, len(new)))
     batches, over = _link_batches(_link_groups(findings) if baseline else [])
     state = "no-baseline" if not baseline else "no-new" if not new else "planned" if batches else "nothing-to-compare"
     names = ["links-%03d" % number for number in range(1, len(batches) + 1)]
@@ -3201,6 +3229,7 @@ def link_plan(out: Any, plan_id: str) -> Dict[str, Any]:
                         for name, groups in zip(names, batches)],
             "over_cap": over}
     directory = _link_directory(out, plan_id)
+    _remove_earlier_answers(out, plan_id)
     _write_document(THREAT_MODEL, os.path.join(directory, "plan.json"), plan, tp.LINKS_PLAN_SCHEMA, tp.validate_links_plan)
     if inputs:
         _link_directory(out, plan_id, "inputs")
@@ -3235,7 +3264,7 @@ def link_check(out: Any, plan_id: str, final: bool = False) -> tuple:
     plan = _read_document(THREAT_MODEL, _link_path(out, plan_id, "plan.json"), out, tp.LINKS_PLAN_SCHEMA, "the link plan")
     _, _, text, findings = _link_report(out)
     if _report_digest(text) != plan["threats_sha256"]:
-        raise StageError(2, THREAT_MODEL, "threats.md changed since link-plan", "run link-apply --none, and go on")
+        raise StageError(2, THREAT_MODEL, "threats.md changed since link-plan")
     links: List[Dict[str, str]] = []
     dropped: List[Dict[str, Optional[str]]] = []
     unchecked: List[str] = list(plan["over_cap"])
@@ -3261,7 +3290,7 @@ def link_check(out: Any, plan_id: str, final: bool = False) -> tuple:
     if retry:
         return 3, printed
     if plan["batches"] and not answered:
-        raise StageError(1, THREAT_MODEL, "no NEW finding got an answer about links", "run link-apply --none, and go on")
+        raise StageError(1, THREAT_MODEL, "no NEW finding got an answer about links")
     document = {"schema": tp.LINKS_CHECKED_SCHEMA, "threats_sha256": plan["threats_sha256"], "new": plan["new"],
                 "links": sorted(links, key=lambda link: tp.finding_sort_key(link["new"])), "dropped": dropped,
                 "unchecked": sorted(unchecked, key=tp.finding_sort_key)}
@@ -3289,8 +3318,8 @@ def link_apply(out: Any, plan_id: str, none: bool = False) -> Dict[str, Any]:
     """Write the split line and the table of ``links/checked.json`` into ``threats.md``, or with ``none`` the line of a step that failed, with no
     table and nothing read under ``links/`` (links §5 and §7).
 
-    A report with no baseline or no NEW finding is left alone. The file is replaced in one step and read back, and on any difference it stays, or is
-    put back, as it was: exit 1.
+    A report with no baseline or no NEW finding is left alone. Checked links that break a rule of §6 here, or count other NEW findings, are refused.
+    The file is replaced in one step and read back, and on any difference it stays, or is put back, as it was: exit 1.
     """
     out = _link_arguments(out, plan_id)
     path, raw, text, findings = _link_report(out)
@@ -3300,26 +3329,35 @@ def link_apply(out: Any, plan_id: str, none: bool = False) -> Dict[str, Any]:
     checked = None
     if not none:
         checked = _read_document(THREAT_MODEL, _link_path(out, plan_id, "checked.json"), out, tp.LINKS_CHECKED_SCHEMA, "the checked links")
+        if checked["new"] != new or tp.link_problems(checked["links"], findings)[1]:
+            raise StageError(1, THREAT_MODEL, "the checked links don't fit this report's findings, so threats.md was not changed")
     line, block = tp.render_links(findings, new) if checked is None else tp.render_links(
         findings, checked["new"], checked["links"], len(checked["unchecked"]))
-    try:
-        changed = tp.with_links(text, line, block)
-    except ValueError as exc:
-        raise StageError(2, THREAT_MODEL, "threats.md can't take the links: %s" % exc, "re-run /tachi.threat-model") from None
+    changed = _with_links(text, line, block)
     difference = _link_difference(text, changed, checked, line, block)
     if difference is not None:
-        raise StageError(1, THREAT_MODEL, difference + ", so threats.md was not changed", "run link-apply --none, and go on")
+        raise StageError(1, THREAT_MODEL, difference + ", so threats.md was not changed")
     printed = {"state": "unchanged", "links": len(checked["links"]) if checked is not None else 0, "new": new}
     if changed == text:
         return printed
     data = changed.encode("utf-8")
+    if len(data) > tp.MAX_AGENT_INPUT_BYTES:  # no reader takes a larger report
+        raise StageError(1, THREAT_MODEL, "threats.md would be over %d bytes with the links, so it was not changed" % tp.MAX_AGENT_INPUT_BYTES)
     try:
         tp.atomic_write(path, data)
     except OSError as exc:
-        raise StageError(1, THREAT_MODEL, "threats.md could not be written (%s)" % (exc.strerror or "error"), "check the disk and re-run") from None
-    if _read_capped(THREAT_MODEL, path, "re-run /tachi.threat-model", regular=True) != data:
-        tp.atomic_write(path, raw)
-        raise StageError(1, THREAT_MODEL, "threats.md didn't read back as written, so it was put back", "check the disk and re-run")
+        raise StageError(1, THREAT_MODEL, "threats.md could not be written (%s)" % (exc.strerror or "error")) from None
+    try:
+        written = _read_capped(THREAT_MODEL, path, "", regular=True)
+    except StageError:  # a file that can't be read back is a difference too
+        written = None
+    if written != data:
+        try:
+            tp.atomic_write(path, raw)
+        except OSError as exc:
+            raise StageError(1, THREAT_MODEL, "threats.md didn't read back as written and could not be put back (%s)"
+                             % (exc.strerror or "error")) from None
+        raise StageError(1, THREAT_MODEL, "threats.md didn't read back as written, so it was put back")
     return dict(printed, state="written")
 
 
@@ -3484,20 +3522,30 @@ def _run_reassess_check(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_link_plan(args: argparse.Namespace) -> int:
-    _emit(link_plan(args.out, args.plan))
-    return 0
-
-
-def _run_link_check(args: argparse.Namespace) -> int:
-    code, printed = link_check(args.out, args.plan, args.final)
+def _run_link(call: Callable[[], tuple], remedy: str = LINKS_REMEDY) -> int:
+    """Print a link subcommand's ``(code, object)``. A refusal keeps its code and reason and takes the step's own banner and remedy, because a
+    failed link step is not a failed run. A file system error that no call caught is an exit 1 of the same kind, never a traceback."""
+    try:
+        code, printed = call()
+    except StageError as exc:
+        exc.stage, exc.remedy = LINKS_BANNER, remedy
+        raise
+    except OSError as exc:
+        raise StageError(1, LINKS_BANNER, "a file under --out could not be written or removed (%s)" % (exc.strerror or "error"), remedy) from None
     _emit(printed)
     return code
 
 
+def _run_link_plan(args: argparse.Namespace) -> int:
+    return _run_link(lambda: (0, link_plan(args.out, args.plan)))
+
+
+def _run_link_check(args: argparse.Namespace) -> int:
+    return _run_link(lambda: link_check(args.out, args.plan, args.final))
+
+
 def _run_link_apply(args: argparse.Namespace) -> int:
-    _emit(link_apply(args.out, args.plan, args.none))
-    return 0
+    return _run_link(lambda: (0, link_apply(args.out, args.plan, args.none)), NONE_REMEDY if args.none else LINKS_REMEDY)
 
 
 def _run_baseline_index(args: argparse.Namespace) -> int:
