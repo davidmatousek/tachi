@@ -87,4 +87,6 @@ CI is green on the branch's last code commit, `ec2d1c75`: every workflow passed 
 
 **The hold (TW-HOLD, plan section 8).** #511 is still at Discover, and its measurement hasn't started, so the maintainer was asked at once rather than after 7 days. **Decision, 2026-12-28: keep the hold.** This PR stays unmerged while #511 is defined, planned and built, and the two merge back to back into one release (M-3). If #511 isn't ready by 2027-01-03, 7 calendar days from today, the maintainer is asked again.
 
+**The date (PRD-511 M-5, confirmed 2026-12-28).** 2027-01-03 governs over TW-HOLD's own date of 2027-01-04. The maintainer is also asked at once if #511's spike misses its measure, or its projection passes 3 eng-days. By default this PR then merges and releases alone, with version A notes.
+
 **R1's report and the release notes (DoD 3).** Given to the maintainer on 2026-12-28: R1's `threats.md` and `threat-report.md`, and `release-notes.md`. **Confirmation: open.** The merge (T037) needs it, and no agent can give it.
