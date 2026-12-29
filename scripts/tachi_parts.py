@@ -3244,7 +3244,7 @@ def validate_agp_plan(obj: Any) -> Dict[str, Any]:
         _enum(entry["condition"], AGP_CONDITIONS, "resolved.condition")
     ids = [entry["id"] for entry in new] + kept + [entry["id"] for entry in resolved]
     for finding_id in ids:
-        if not id_matches("finding", finding_id) or not finding_id.startswith("AGP-") or canonical_finding_id(finding_id) != finding_id:
+        if not _is_canonical_id(finding_id) or not finding_id.startswith("AGP-"):
             _fail("an ID is not a canonical AGP- ID")
     if len(set(ids)) != len(ids):
         _fail("new, kept and resolved name one ID twice")
@@ -3297,9 +3297,13 @@ def _cell(value: Any, what: str, limit: int) -> str:
     return value
 
 
+def _is_canonical_id(value: object) -> bool:
+    return id_matches("finding", value) and canonical_finding_id(value) == value
+
+
 def _canonical_id(value: Any, what: str) -> str:
     """A finding ID as code writes it under ``.tachi-build/``."""
-    if not id_matches("finding", value) or canonical_finding_id(value) != value:
+    if not _is_canonical_id(value):
         _fail("%s is not a canonical finding ID" % what)
     return value
 
@@ -4731,8 +4735,9 @@ def link_findings(parsers: Any, raw: Optional[bytes]) -> Dict[str, Dict[str, str
     return findings
 
 
-def _is_canonical_id(value: object) -> bool:
-    return id_matches("finding", value) and canonical_finding_id(value) == value
+def link_group(finding: Mapping[str, str]) -> Tuple[str, str]:
+    """What two findings must share to be linked: the category table and the component's name (links §1 and §6)."""
+    return finding["table"], _folded(finding["component"])
 
 
 def link_problems(entries: Iterable[Mapping[str, Any]], findings: Mapping[str, Mapping[str, str]],
@@ -4758,8 +4763,7 @@ def link_problems(entries: Iterable[Mapping[str, Any]], findings: Mapping[str, M
             rule = "source"
         elif target is not None and findings.get(target, {}).get("status") not in REFERENCE_STATUSES:
             rule = "target"
-        elif target is not None and (findings[new]["table"], _folded(findings[new]["component"])) != (
-                findings[target]["table"], _folded(findings[target]["component"])):
+        elif target is not None and link_group(findings[new]) != link_group(findings[target]):
             rule = "other-group"
         elif new in answered:
             rule = "second-link"

@@ -9567,18 +9567,14 @@ def map_run(stage, cli, root, monkeypatch, records, opened, outcomes=None):
     return h
 
 
-def files_of(directory):
-    return {str(path.relative_to(directory)): path.read_bytes() for path in Path(directory).rglob("*") if path.is_file()}
-
-
 def map_refused(h, problems):
     """``plan`` exits 3 with the contract's object, its one stderr line and no new or changed file in the run."""
-    before = files_of(h.out)
+    before = tree_state(h.out)
     res = needs(h.plan_cli(), 3, "plan --stage threats-md over a map that breaks a rule")
     assert res.json == {"problems": problems, "status": "refused"}
     assert res.out == h.stage.tp.dump_json(res.json), "stable JSON, as every other object"
     assert res.err == REFUSED_LINE % ("1 problem" if len(problems) == 1 else "%d problems" % len(problems))
-    assert files_of(h.out) == before
+    assert tree_state(h.out) == before
     return res
 
 

@@ -65,6 +65,7 @@ if sys.version_info < (3, 9):  # the floor, checked before any other import (ADR
     sys.exit(2)
 
 import argparse
+import collections
 import itertools
 import os
 import re
@@ -802,8 +803,8 @@ def link_events(run_dir: str, plan_id: str, text: str) -> Tuple[List[Dict[str, s
     notes = []
     dropped = checked["dropped"]
     if dropped:
-        rules_said = ", ".join("%s %d" % (rule, sum(entry["rule"] == rule for entry in dropped))
-                               for rule in tp.LINK_RULES if any(entry["rule"] == rule for entry in dropped))
+        counted = collections.Counter(entry["rule"] for entry in dropped)
+        rules_said = ", ".join("%s %d" % (rule, counted[rule]) for rule in tp.LINK_RULES if counted[rule])
         notes.append({"code": "links:dropped", "detail": "%s about links broke a rule and %s left out: %s. The findings themselves aren't affected."
                       % (_count(len(dropped), "answer"), "was" if len(dropped) == 1 else "were", rules_said)})
     if checked["unchecked"]:

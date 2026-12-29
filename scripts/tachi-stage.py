@@ -261,6 +261,17 @@ def _out_dir(stage: str, out: Any, missing_code: int = 1) -> str:
     return text
 
 
+def _refuse_link(stage: str, directory: str) -> None:
+    """Exit 2 for a link or a file in the place of ``directory``, which may be absent (KB 24)."""
+    if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
+        raise StageError(2, stage, "%s is a symbolic link or not a directory" % directory, "remove it and re-run")
+
+
+def _make_directory(stage: str, directory: str) -> None:
+    _refuse_link(stage, directory)
+    os.makedirs(directory, exist_ok=True)
+
+
 # The link step (F-511; contracts/links.md §1): its agent, and what one batch holds at most.
 LINKER = "tachi-repeat-linker"
 MAX_BATCH_NEW = 40
@@ -612,9 +623,7 @@ def _prepare_directories(stage: str, out: str, plan_id: str) -> None:
     this step makes lies under ``--out`` by identity.
     """
     for directory in (os.path.join(out, tp.BUILD_DIR), tp.stage_dir(out, stage)):
-        if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
-            raise StageError(2, stage, "%s is a symbolic link or not a directory" % directory, "remove it and re-run")
-        os.makedirs(directory, exist_ok=True)
+        _make_directory(stage, directory)
     try:
         os.mkdir(tp.plan_dir(out, stage, plan_id))
         for name in ("inputs", "parts", "preimage"):
@@ -2712,8 +2721,7 @@ def layers(out: Any, baseline: Any = None) -> Dict[str, Any]:
 
 def _listing(stage: str, directory: str) -> List[str]:
     """The names in ``directory``, sorted, and none when it is absent. A link or a file in its place is exit 2."""
-    if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
-        raise StageError(2, stage, "%s is a symbolic link or not a directory" % directory, "remove it and re-run")
+    _refuse_link(stage, directory)
     try:
         return sorted(os.listdir(directory))
     except FileNotFoundError:
@@ -2924,9 +2932,7 @@ def reassess_plan(out: Any, baseline: Any) -> Dict[str, Any]:
     plan, taken, (current, before) = _derive_plan(stage, out, inventory, path, raw, text)
 
     for directory in (reassess, os.path.join(reassess, "inputs")):
-        if os.path.islink(directory) or (os.path.lexists(directory) and not os.path.isdir(directory)):
-            raise StageError(2, stage, "%s is a symbolic link or not a directory" % directory, "remove it and re-run")
-        os.makedirs(directory, exist_ok=True)
+        _make_directory(stage, directory)
     _write_document(stage, os.path.join(reassess, "plan.json"), plan, tp.REASSESS_PLAN_SCHEMA, tp.validate_reassess_plan)
     copies = {True: (current or "").split("\n"), False: (before or "").split("\n")}  # by the sign of a changed line's number
     dispatches = []
@@ -3101,9 +3107,7 @@ def _link_directory(out: str, plan_id: str, *names: str) -> str:
     path = out
     for name in (tp.BUILD_DIR, THREAT_MODEL, plan_id, "links") + names:
         path = os.path.join(path, name)
-        if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
-            raise StageError(2, THREAT_MODEL, "%s is a symbolic link or not a directory" % path)
-        os.makedirs(path, exist_ok=True)
+        _make_directory(THREAT_MODEL, path)
     return path
 
 
@@ -3133,7 +3137,7 @@ def _input_order(finding_id: str) -> tuple:
 def _link_groups(findings: Dict[str, Dict[str, str]]) -> List[Dict[str, Any]]:
     """The groups of links §1: one component and one category table, with a NEW finding that isn't ``AGP-`` and an open carried one. In the
     template's table order, then by the group's first NEW finding."""
-    members: Dict[tuple, Dict[str, List[str]]] = {}
+    members: Dict[tuple, Dict[str, List[Dict[str, str]]]] = {}
     for finding_id in sorted(findings, key=_input_order):
         finding = findings[finding_id]
         if finding["status"] == "NEW" and not finding_id.startswith("AGP-"):
@@ -3142,14 +3146,11 @@ def _link_groups(findings: Dict[str, Dict[str, str]]) -> List[Dict[str, Any]]:
             side = "carried"
         else:
             continue
-        members.setdefault((finding["table"], rules.name_key(finding["component"])), {"new": [], "carried": []})[side].append(finding_id)
-    tables = [section.key for section in tp.THREATS_MD_SECTIONS if section.keyed == "prefixes"]
-    both = sorted(((tables.index(table), _input_order(held["new"][0]), table, held) for (table, _), held in members.items()
-                   if held["new"] and held["carried"]), key=lambda entry: entry[:2])
-    return [dict([("component", findings[held["new"][0]]["component"]), ("category", table)]
-                 + [(side, [{"id": finding_id, "threat": findings[finding_id]["threat"]} for finding_id in held[side]])
-                    for side in ("new", "carried")])
-            for _, _, table, held in both]
+        members.setdefault(tp.link_group(finding), {"new": [], "carried": []})[side].append({"id": finding_id, "threat": finding["threat"]})
+    tables = list(tp.CATEGORY_TITLES)
+    both = sorted(((table, held) for (table, _), held in members.items() if held["new"] and held["carried"]),
+                  key=lambda entry: (tables.index(entry[0]), _input_order(entry[1]["new"][0]["id"])))
+    return [dict({"component": findings[held["new"][0]["id"]]["component"], "category": table}, **held) for table, held in both]
 
 
 def _link_batches(groups: List[Dict[str, Any]]) -> tuple:
@@ -3326,18 +3327,18 @@ def link_apply(out: Any, plan_id: str, none: bool = False) -> Dict[str, Any]:
     new = len(_new_ids(findings))
     if not new or not parse_baseline_frontmatter(text)["has_baseline"]:
         return {"state": "none", "links": 0, "new": new}
-    checked = None
+    checked, links, unchecked = None, None, 0
     if not none:
         checked = _read_document(THREAT_MODEL, _link_path(out, plan_id, "checked.json"), out, tp.LINKS_CHECKED_SCHEMA, "the checked links")
         if checked["new"] != new or tp.link_problems(checked["links"], findings)[1]:
             raise StageError(1, THREAT_MODEL, "the checked links don't fit this report's findings, so threats.md was not changed")
-    line, block = tp.render_links(findings, new) if checked is None else tp.render_links(
-        findings, checked["new"], checked["links"], len(checked["unchecked"]))
+        links, unchecked = checked["links"], len(checked["unchecked"])
+    line, block = tp.render_links(findings, new, links, unchecked)
     changed = _with_links(text, line, block)
     difference = _link_difference(text, changed, checked, line, block)
     if difference is not None:
         raise StageError(1, THREAT_MODEL, difference + ", so threats.md was not changed")
-    printed = {"state": "unchanged", "links": len(checked["links"]) if checked is not None else 0, "new": new}
+    printed = {"state": "unchanged", "links": len(links or []), "new": new}
     if changed == text:
         return printed
     data = changed.encode("utf-8")

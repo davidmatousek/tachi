@@ -80,14 +80,8 @@ def linked_text(text, state="linked"):
                 links.extend(valid)
                 break
     assert len(links) > 1 and len(new) > len(links)
-    if state == "failed":
-        line, block = tp.render_links(findings, len(new), None)
-    elif state == "no-link":
-        line, block = tp.render_links(findings, len(new), [])
-    elif state == "unchecked":
-        line, block = tp.render_links(findings, len(new), links[:1], unchecked=len(new) - len(links))
-    else:
-        line, block = tp.render_links(findings, len(new), links)
+    shown, unchecked = {"linked": (links, 0), "unchecked": (links[:1], len(new) - len(links)), "no-link": ([], 0), "failed": (None, 0)}[state]
+    line, block = tp.render_links(findings, len(new), shown, unchecked)
     linked = tp.with_links(text, line, block)
     assert linked != text and tp.without_links(linked) == text and (block is None) == (state in ("failed", "no-link"))
     return linked
