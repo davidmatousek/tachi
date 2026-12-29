@@ -3,7 +3,11 @@ prd:
   number: 511
   topic: link-repeated-findings
   created: 2026-12-28
-  status: Approved
+  status: Delivered
+  delivered: 2026-12-28
+  pr: 513
+  merge_commit: 80d55d7d
+  release: 4.48.10        # patch, shared with #502; release PR #514, published
   type: feature
 triad:
   pm_signoff:
@@ -28,7 +32,9 @@ source:
 
 # PRD-511 — Link a NEW Finding That May Repeat a Carried One
 
-**Status**: Reviewed (v1.1, 2026-12-28). The Architect and the Team-Lead each approved v1.0 with concerns, which v1.1 folds in. Lead issue: [#511](https://github.com/davidmatousek/tachi/issues/511). Origin: PRD-502's NG-2, M-3 and OQ-6. **The maintainer confirmed M-1 to M-6 as recommended on 2026-12-28.** One `fix(511):` PR.
+**Status**: Delivered 2026-12-28 in one `fix(511):` patch PR, [#513](https://github.com/davidmatousek/tachi/pull/513), squash-merged as `80d55d7d` and released with #502 as v4.48.10 (release PR [#514](https://github.com/davidmatousek/tachi/pull/514)). #511 is closed; 38/38 tasks. Claims are those of the [v4.48.10 release notes](https://github.com/davidmatousek/tachi/releases/tag/v4.48.10). Measured on one example architecture, by AI readers: on the 253 held-out findings, no link was judged wrong and 1 or 2 of 137 repeats got no link; in the live run, 1 of 73 links was wrong. Shipped as known limitations, and disclosed: a link can point at a partial overlap (35 of 73 in the live run); the report's rows shorten the agents' text, and 76 of that run's 120 new rows left out a detail that could change the fix (#515, high priority). Follow-ups #515–#519. Retrospective: `specs/511-link-repeated-findings/delivery.md`.
+
+Reviewed (v1.1, 2026-12-28). The Architect and the Team-Lead each approved v1.0 with concerns, which v1.1 folds in. Lead issue: [#511](https://github.com/davidmatousek/tachi/issues/511). Origin: PRD-502's NG-2, M-3 and OQ-6. **The maintainer confirmed M-1 to M-6 as recommended on 2026-12-28.** One `fix(511):` PR.
 
 > This branch is based on #502's frozen tip, `446802a4`. The evidence is in #502's [`reproduction.md`](../../../specs/502-baseline-match-by-code/test-results/reproduction.md), `live-R1.md`, `live-R2.md`, `rulings.md` and `release-notes.md`. The reviews are the [architect's](../../../.aod/results/architect-511-prd.md) (AR-0 to AR-14) and the [feasibility check](../../../specs/511-link-repeated-findings/feasibility-check.md) (TL-1 to TL-12).
 

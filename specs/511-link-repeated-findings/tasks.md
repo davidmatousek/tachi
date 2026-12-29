@@ -188,7 +188,7 @@ These block every other lane.
   5. **Merge the release PR last.** Publish the notes in full with version B, without the editor's block and version A. Check that the release holds both fixes, and that #364, #468, #469 and #503 are still open.
 
   If #513 can't merge once #512 has, the release PR waits and the maintainer is asked.
-- [ ] T038 Close out, together with #502's T038: the ADR amendments' status with the merge SHAs; #511's labels and board; a comment on #468 that names the link step (S-10); follow-ups from T034; then `/aod.deliver 511` (X, with `architect` for the ADRs)
+- [X] T038 Close out, together with #502's T038: the ADR amendments' status with the merge SHAs; #511's labels and board; a comment on #468 that names the link step (S-10); follow-ups from T034; then `/aod.deliver 511` (X, with `architect` for the ADRs)
 
 ---
 

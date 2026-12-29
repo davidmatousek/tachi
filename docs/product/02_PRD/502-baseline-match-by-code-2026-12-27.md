@@ -3,8 +3,12 @@ prd:
   number: 502
   topic: baseline-match-by-code
   created: 2026-12-27
-  status: Approved
+  status: Delivered
   approved: 2026-12-27   # all three Triad roles APPROVED_WITH_CONCERNS; the maintainer confirmed M-1 to M-4 the same day
+  delivered: 2026-12-28
+  pr: 512
+  merge_commit: a910ef60
+  release: 4.48.10        # patch, shared with #511; release PR #514, published
   type: feature
 triad:
   pm_signoff:
@@ -34,7 +38,9 @@ bundle:
 
 # PRD-502 — No New Finding Is Filed Under an Old One
 
-**Status**: Approved (v1.3, 2026-12-27). The PM, the Architect and the Team-Lead each approved it with concerns, which are folded in, and the maintainer confirmed M-1 to M-4. Lead issue: [#502](https://github.com/davidmatousek/tachi/issues/502). Folds in [#475](https://github.com/davidmatousek/tachi/issues/475). One `fix(502):` patch PR.
+**Status**: Delivered 2026-12-28 in one `fix(502):` patch PR, [#512](https://github.com/davidmatousek/tachi/pull/512), squash-merged as `a910ef60` and released with #511 as v4.48.10 (release PR [#514](https://github.com/davidmatousek/tachi/pull/514)). 39/39 tasks. #475 closes by withdrawal: the similarity step is gone, and #511 takes over its purpose. Claims are those of the [v4.48.10 release notes](https://github.com/davidmatousek/tachi/releases/tag/v4.48.10). Shipped as known limitations, and disclosed: the report's rows shorten the agents' text, and 76 of one live run's 120 new rows left out a detail that could change the fix (#515, high priority); repeats build up, with 216 and then 342 open findings over two baseline runs in a row on `agentic-app`. Follow-ups #515–#519. Retrospective: `specs/502-baseline-match-by-code/delivery.md`.
+
+Approved (v1.3, 2026-12-27). The PM, the Architect and the Team-Lead each approved it with concerns, which are folded in, and the maintainer confirmed M-1 to M-4. Lead issue: [#502](https://github.com/davidmatousek/tachi/issues/502). Folds in [#475](https://github.com/davidmatousek/tachi/issues/475). One `fix(502):` patch PR.
 
 > Pointers are to `main` at `3fb2b1b6` (v4.48.9). The evidence is in [`reproduction.md`](../../../specs/502-baseline-match-by-code/test-results/reproduction.md). v1.1 folds in the PM, Architect and Team-Lead reviews of v1.0, and corrects v1.0's claim that threats were missing from the reports. v1.2 folds in their second reviews.
 

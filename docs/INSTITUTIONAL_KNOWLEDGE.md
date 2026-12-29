@@ -927,3 +927,72 @@ Captured during the structured delivery retrospective. The surprise: one 1 MB pa
 **Related**: Entry 28 (the last live run is a test, not the close-out), Entry 22 (gate on the compiled artifact).
 
 ---
+
+### Entry 30: F-502 No New Finding Is Filed Under an Old One — Delivery Retrospective (the written rule was the defect)
+
+## [Process improvement] - Reproduce a defect before you script its rule: the rule itself may be what drops the data
+
+**Date**: 2026-12-29 | **Category**: Process | **Feature**: F-502 (with F-511) | **Issues**: #502, #475, PR #512 (v4.48.10 via release PR #514)
+
+**Context**: Delivery retrospective for F-502. Estimated: 1.5 eng-days (floor 1.0, ceiling 3.0). Actual: 2 calendar days (2026-12-27 to 2026-12-28), with the wait for F-511.
+
+**Problem**:
+A live run had filed new findings under carried IDs. The issue read this as a model that broke the written rule (an identical location key, or similarity above 0.80), and asked for code to apply that rule. The obvious fix was to script it.
+
+Before any code was written, five baseline runs of v4.48.9 on real text showed something else. The rule caused most of the matches by itself. Its location key was built on each agent's own finding number, which restarts at 1 in every run. So an agent's third finding on a component "matched" the last run's third finding there, whatever either one said. In run C, all 67 filed findings had an equal key, and 19 of them stated a different threat. The similarity step was no better: the best score of 644 findings was 0.56. A script would have dropped findings more reliably.
+
+**Solution**:
+- Matching was withdrawn, not scripted. Every returned finding gets its own row and its own new ID, and code refuses an ID map that files or merges one.
+- The reproduction also set the severity. No threat was missing from a report altogether, so the issue stayed MEDIUM and wasn't raised to HIGH.
+- Before you compare records across runs, ask what each part of the key means in the next run. A counter that restarts is a position, not an identity.
+- When an issue's acceptance criteria name a mechanism ("code matches by X"), test X on real data first, and replace the criterion if X is wrong. #502's second criterion was replaced on 2026-12-28.
+
+**Why This Matters**:
+Moving a rule from a prompt into code makes its result stable. It doesn't make the rule right. A scripted wrong rule is harder to notice, because it gives the same wrong answer every time.
+
+**Tags**: #retrospective #delivery #process #workflow
+
+### Related Files:
+- `specs/502-baseline-match-by-code/test-results/reproduction.md` — the five runs, and what the finished reports lost
+- `specs/502-baseline-match-by-code/spec.md` — Feature specification
+- `specs/502-baseline-match-by-code/contracts/idmap-check.md` — the four rules that code applies
+- `specs/502-baseline-match-by-code/delivery.md` — Delivery document
+
+**Related**: Entry 31 (F-511, the links that replace the match), Entry 22 (gate on the compiled artifact).
+
+---
+
+### Entry 31: F-511 Link a NEW Finding That May Repeat a Carried One — Delivery Retrospective (measure first, then still read the live output)
+
+## [Process improvement] - Score a frozen prompt on held-out cases before you build on a model's judgment, then read what the live run writes
+
+**Date**: 2026-12-29 | **Category**: Process | **Feature**: F-511 (with F-502) | **Issues**: #511, PR #513 (v4.48.10 via release PR #514), #515
+
+**Context**: Delivery retrospective for F-511. Estimated: 2.1 eng-days at the define stage (floor 1.25, ceiling 3.7), and 0.70 at the tasks stage. Actual: 1 day (2026-12-28), about 0.49 eng-days.
+
+**Problem**:
+The feature depends on a judgment that no script could make: whether two findings state the same threat. If an agent judged badly, the whole build would be wasted. If it judged well on test data, that still wouldn't show what a user sees.
+
+**Solution**:
+- **Measure first.** The targets and the protocol were committed before the agent's text was drafted. The text was written against one judged run, then frozen by hash and scored three times on two others. It met every target (0% wrong links, 0.7% missed repeats), and the build started only then. A test pins the frozen text, so the score stays the shipped text's score.
+- **Doubt a perfect score.** Two simple baselines were scored the same way and did badly (21 of 88 and 21 of 90 links wrong). That showed the scorer could tell good from bad.
+- **Then read the live output against its source.** Two problems showed up only there:
+  - The closing message said that the new findings "are mostly not new threats" and sent the user to the unlinked ones first. It took a link for a verdict. Fixed words replaced it.
+  - The report's rows shorten the agents' text. In one run, 76 of 120 left out a detail that could change the fix. Every check on counts and IDs had passed. It is disclosed in the release notes and filed as #515.
+- **Clean results from one run don't cover the next.** Two of F-502's runs had kept nearly every threat text word for word (127 of 128, and 126 of 126). The same instruction kept none in L1, L2 or L3. Read again when the output varies, even if the prompt hasn't changed.
+
+**Why This Matters**:
+The measurement answers "can the model do this?", and it is cheap: $3.57 for the nine scoring sessions. It says nothing about the text around the result, which is what the user reads. Plan both, and leave room for a small fix wave after the live run (Entry 28).
+
+**Tags**: #retrospective #delivery #process #workflow
+
+### Related Files:
+- `specs/511-link-repeated-findings/test-results/spike.md` — the measurement and its limits
+- `specs/511-link-repeated-findings/test-results/reading-rows-L1.md` — the rows against the agents' replies
+- `specs/511-link-repeated-findings/test-results/rulings.md` — the closing message, and what the notes had to say
+- `specs/511-link-repeated-findings/spec.md` — Feature specification
+- `specs/511-link-repeated-findings/delivery.md` — Delivery document
+
+**Related**: Entry 30 (F-502, the match that the links replace), Entry 28 (the last live run is a test, not the close-out).
+
+---

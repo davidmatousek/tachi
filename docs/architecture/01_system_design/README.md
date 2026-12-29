@@ -4203,7 +4203,7 @@ flowchart TB
 
 ### Feature 502: baseline-match-by-code
 
-**Added**: 2026-12-27 (plan stage) · **Plan**: `specs/502-baseline-match-by-code/plan.md` · **ADRs**: amendments to ADR-018 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR. It merges back to back with #511.
+**Added**: 2026-12-27 (plan stage) · **Plan**: `specs/502-baseline-match-by-code/plan.md` · **ADRs**: amendments to ADR-018 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR, merged back to back with Feature 511's. **Status**: delivered 2026-12-28, 39 of 39 tasks. Merged as `a910ef60` (#512, 2026-12-28) and released in v4.48.10 (#514). It also closes #475: the similarity step is withdrawn, and Feature 511 takes over its purpose. Known limit: the rows shorten the agents' text and can leave out a detail that would change the fix (#515).
 
 #### Tech Stack
 
@@ -4257,7 +4257,7 @@ flowchart TB
 
 ### Feature 511: link-repeated-findings
 
-**Added**: 2026-12-28 (plan stage) · **Plan**: `specs/511-link-repeated-findings/plan.md` · **ADRs**: amendments to ADR-018 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR, stacked on #502's and released with it.
+**Added**: 2026-12-28 (plan stage) · **Plan**: `specs/511-link-repeated-findings/plan.md` · **ADRs**: amendments to ADR-018 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR, stacked on Feature 502's and released with it. **Status**: delivered 2026-12-28, 38 of 38 tasks. Merged as `80d55d7d` (#513, 2026-12-28) and released in v4.48.10 (#514). Known limits: a link is a suggestion and can be missing, wrong or point at a partial overlap; the link step has no time limit of its own (#468).
 
 #### Tech Stack
 
