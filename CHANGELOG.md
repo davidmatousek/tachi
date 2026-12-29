@@ -9,6 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Features 502 and 511 — Every New Finding Reported, and Linked When It May Be a Repeat (#502, #511) — fix(502), fix(511)
+
+On a run with a baseline, `/tachi.threat-model` could drop a new finding in favour of one it
+already had. Now every finding that the agents return is listed, and the report links the new ones
+that may repeat a carried one. Shipped together in v4.48.10 (#512 and #513). Closes #475 by
+withdrawing the similarity step it asked to script.
+
+**Added**
+- Links to likely repeats, on baseline runs: `### Possible Repeats` in Section 8 of `threats.md` and
+  in the threat report ("`S-21` may repeat `S-10`"), a line that splits the NEW count, and the
+  property `may-repeat` in `threats.sarif`. A new agent, `tachi-repeat-linker`, proposes the links,
+  and code checks that each one joins a NEW and a carried finding of the same component and
+  category. A link never changes a finding, a status, a rating or an alert, and a failed link step
+  never fails the run.
+- A note when the architecture file is unchanged since the baseline, so that no NEW finding comes
+  from a change to it.
+
+**Fixed**
+- A new finding is no longer dropped because another one seems to cover it. On v4.48.9, five
+  baseline runs of the agentic example dropped 260 of 644 returned findings. Each finding now has a
+  row and a new ID of its own. Code refuses an ID map that files or merges one, and checks the
+  finished `threats.md` again.
+
+**Changed**: NEW now means "Findings discovered in this run. Some may repeat findings carried from
+the baseline". Expect longer reports and more code-scanning alerts after each baseline run: two runs
+in a row on the agentic example gave 216 and then 342 open findings.
+
+**Removed**: Phase 3a's matching of new findings to carried ones, by location key or by similarity,
+and the similarity line in the Delta Summary.
+
+**Known limitations**: a report row can leave out details of its agent's finding, most often part of
+the mitigation (76 of 120 new rows in one live run, #515). A link is a suggestion: in that run 1 of
+73 was wrong and 35 pointed at a finding that overlaps only in part, and nobody looked for missed
+repeats. The link step has no time limit (#468).
+
+**Upgrading**: update your tachi clone, re-run `install.sh` and restart Claude Code. Baselines from
+earlier releases still load. Text that earlier runs dropped doesn't come back by itself. Full notes
+are in the v4.48.10 release.
+
+Closes #502, #511 and #475.
+
 ### Feature 488 — Scoring and Delta Rules (#488) — fix(488)
 
 Makes scoring and detection follow written rules that shipped code applies, instead of rules the
