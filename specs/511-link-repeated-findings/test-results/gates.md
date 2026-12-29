@@ -77,7 +77,19 @@ Coverage gate: 98.46% in total, rc 0. The other two lists don't read what change
 | 3.9 floor | 13493 | 0 | 1 | 0 | 13494 | 227 s |
 | Other workflows (14) | 476 | 0 | 2 | 0 | 478 | 256 s |
 
-`tachi-pytest.yml`'s list runs locally and in CI run 3, and the merge waits for both.
+| `tachi-pytest.yml` gated (23) | 878 | 0 | 1 | 0 | 879 | 774 s |
+
+**CI run 3** on `8299751c`: all six workflows are green, gitleaks included.
+
+## Merged and released, 2026-12-28
+
+| Step | Commit |
+|---|---|
+| #512, `fix(502)` | `a910ef60` |
+| #513, `fix(511)`, with the tree of the CI-green head | `80d55d7d` |
+| #514, v4.48.10, tagged and marked Latest | `8f7c9f53` |
+
+The release holds the notes in full with version B, word for word as the maintainer confirmed them. Every workflow is green on the release commit, and a fresh install from the tag works. #364, #468, #469 and #503 are still open.
 
 ## Projection (TW-PROJ)
 
