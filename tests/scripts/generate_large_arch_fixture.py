@@ -5507,6 +5507,9 @@ PR2R_PATTERNS = ("agent_collusion", "emergent_behavior", "temporal_attack", "tru
 # prefix, and the pattern finding is NEW (the world has them all carried). Every ID map entry is a plain final ID (idmap-check section 1): a
 # record lists the NEW findings that its agent keeps, and nothing that was filed under a carried finding or merged into another.
 PR2R_FORMS_RELABEL = (("OI-3", "LLM"), ("MI-2", "LLM"), ("TE-2", "AG"))
+# A planned dispatch that was cut short: (agent, why, findings it had listed, {component of a replacement: (why, findings listed)} for the
+# replacements that were cut short too). The agent's planned dispatch is split into one replacement for each component of its scope, and a
+# replacement that is cut short is repeated once (item O-alpha, "Lineage").
 PR2R_TRUNCATIONS = (
     ("tachi-agent-autonomy", "no_end_marker", 2, {"planner-agent": ("timed_out", 0)}),
     ("tachi-human-trust-exploitation", "agent_failed", 0, {"worker-2": ("overflow_error", 1)}),

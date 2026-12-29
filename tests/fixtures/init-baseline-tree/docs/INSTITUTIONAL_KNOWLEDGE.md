@@ -974,7 +974,7 @@ Moving a rule from a prompt into code makes its result stable. It doesn't make t
 The feature depends on a judgment that no script could make: whether two findings state the same threat. If an agent judged badly, the whole build would be wasted. If it judged well on test data, that still wouldn't show what a user sees.
 
 **Solution**:
-- **Measure first.** The targets and the protocol were committed before the agent's text was drafted. The text was written against one judged run, then frozen by hash and scored three times on two others. It met every target (0% wrong links, 0.7% missed repeats), and the build started only then. A test pins the frozen text, so the score stays the shipped text's score.
+- **Measure first.** The targets and the protocol were committed before the agent's text was drafted. The text was tried on one judged run, where it needed no tuning, then frozen by hash and scored three times on two others. It met every target (0% wrong links, 0.7% missed repeats), and the build started only then. A test pins the frozen text, so the score stays the shipped text's score.
 - **Doubt a perfect score.** Two simple baselines were scored the same way and did badly (21 of 88 and 21 of 90 links wrong). That showed the scorer could tell good from bad.
 - **Then read the live output against its source.** Two problems showed up only there:
   - The closing message said that the new findings "are mostly not new threats" and sent the user to the unlinked ones first. It took a link for a verdict. Fixed words replaced it.

@@ -4,5 +4,4 @@ v4.48.10 holds both: #512 is `a910ef60`, #513 is `80d55d7d`, and the release is 
 
 ## Next
 
-1. `/aod.document 511`: the hand-written CHANGELOG entry and the quality review.
-2. #503 (the wave watch), then #515 (the rows leave out details of the agents' findings), in a PR of its own. #515's live run also reads the links blind, because longer rows change what the link agent reads.
+The document stage is done too (2026-12-29). Next: #503 (the wave watch), then #515 (the rows leave out details of the agents' findings), in a PR of its own. #515's live run also reads the links blind, because longer rows change what the link agent reads.
