@@ -1,0 +1,43 @@
+# Quickstart: Live Runs and Local Checks
+
+## Local checks
+
+Run in a scratch clone, never in the shared checkout (#365).
+
+```bash
+python3 -m pytest tests/scripts/test_wave_wait.py -q
+/usr/bin/python3 --version   # on macOS: 3.9, the version whose clock the contract works around
+```
+
+## Set-up for every live run
+
+1. Install tachi from the branch's tip into a scratch project with `scripts/install.sh`, and commit it there with a neutral message.
+2. Start it in a clean environment. Leave `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` unset. Set both effort settings (the session's and the agents').
+3. Write down: that variable's state, the Claude Code version, the model, the effort and how it was started.
+4. For a lowered deadline, change `WATCH_SECONDS` and `WATCH_SECONDS_REASSESS` to 300 in the scratch project's script. That is six slices.
+5. A stuck agent is a stand-in under a roster name. It has one more tool, from a small local server that answers only when the tester creates a release file ([`probes.md`](test-results/probes.md), PB-2). It is stuck only when the table below says so.
+
+## The runs
+
+| # | Session | Input | Stuck agents | Must show |
+|---|---|---|---|---|
+| R1 | `claude -p`, 300 s | `arch-change` with its baseline | `tachi-spoofing` on a brief with two or more targets, never released. `tachi-tampering` on the re-assessment input, both attempts, released after the orchestrator's reply. `tachi-denial-of-service` on a brief with one target, never released | SC-1: each kind of wave timed out within one slice, while the agent is still stuck. The printed result is the run's summary. The process ends by itself. SC-4, SC-5 |
+| R2b | `claude -p`, 300 s | `ascii-web-api` | one agent, on every attempt | SC-1's second run: today's error is the printed result. SC-4 |
+| R2 | terminal, 300 s | `ascii-web-api` | one agent, on every attempt | SC-2: the run ends with today's error. SC-4 |
+| R4 | terminal | `ascii-web-api` | none | SC-2: through the trees and the report. SC-4 |
+| R3 | `claude -p`, maximum effort | large fixture with its baseline, one component changed | none | SC-3: no `timed_out` record. SC-6. Stopped when the waves are over |
+| O1 | `claude -p` | `agentic-app` with its baseline | none | SC-7, orchestrator over 10 minutes. SC-4 |
+| O2 | `claude -p` | as R3, default effort | none | SC-7 on the large system. SC-4, SC-5, SC-6 |
+| O3 | `claude -p` | as R1 | none | SC-7. SC-4, SC-5 |
+
+**Order.** R1, O1 and O3 first. O2 and R3 when R1's first wave was timed out correctly and O1 and O3 are through Phase 2 with no early report. R2, R2b and R4 as O1 and O3 finish.
+
+## What is read from each run
+
+For each wave: its kind, the number of agents, the time of the Agent calls and whether each returned at once, every watch call with its answer, every refused or moved call and what followed it, the time from the last return to its record, and any `timed_out` record.
+
+For each run: how the main session waited, the orchestrator's own time, any report before the last wave was over, the last message, the time from it to the process's exit, the exit code and the printed result.
+
+## Repeats after a repair
+
+The PRD's table in section 5 decides which runs count again.
