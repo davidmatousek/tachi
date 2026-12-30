@@ -11,7 +11,7 @@ python3 scripts/tachi-stage.py watch --out <out> DSP [DSP ...]
 python3 scripts/tachi-stage.py watch --pass reassess [--retry] --out <out> ROUTE [ROUTE ...]
 ```
 
-The arguments and their checks don't change, and no flag or setting is added. A call is one **slice**: it returns within `WATCH_SLICE_SECONDS`, 50. It checks every `WATCH_POLL_SECONDS`, 5, as today.
+The arguments and their checks don't change, and no flag or setting is added. A call is one **slice**: it returns within `WATCH_SLICE_SECONDS`, 50. It checks every `WATCH_POLL_SECONDS`, 5, as today. `watch` and `watch_reassess` gain one last argument, `slice_seconds`, whose default is `WATCH_SLICE_SECONDS`. Only tests pass it.
 
 | Outcome | Exit | Stdout |
 |---|---|---|
@@ -33,6 +33,12 @@ The arguments and their checks don't change, and no flag or setting is added. A 
 - **The deadline** is the earliest start among the names that are **still pending**, plus `WATCH_SECONDS` (5,400) or `WATCH_SECONDS_REASSESS` (1,800). So a repeated call, a further slice or a call with fewer names doesn't move it. A name of an earlier wave that already has its record doesn't pull it forward.
 - **Guards.** The plan's directory must already be there, or the call is exit 2. `waves/` is made in it through no link. A start that can't be written is exit 2, with the reason. A start file is read under the path guard, with a size cap. A link, a file that doesn't parse, one with other keys or one whose `name` isn't its file's is exit 2, with the file named. It is never taken for "no deadline", and never replaced.
 - **Declared.** `waves/<name>.json` joins the run's grammar in `tachi_parts.py`, so `close` doesn't report it. No other file is allowed in `waves/`.
+
+**Key sets** (`KEY_SETS` names; every key is required). The size cap is 4 KiB.
+
+| Name | Keys |
+|---|---|
+| `wave-start` | `schema`, `name`, `started_ms` |
 
 ## 3. The clock
 

@@ -2,7 +2,7 @@
 
 Claude Code 2.1.358, macOS, clean environment, medium effort, `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` unset. The main session ran on the default model (Opus 5.6), and the probe agents on Sonnet 5.6. A stand-in orchestrator starts one wave in the background and waits with a foreground watch in slices. It carries the new wait's rules in short form, and the stand-in command carries FR-10's and FR-11's. Record and exit times are seconds from the start of the process. Message times come from the transcript, whose clock starts one or two seconds later.
 
-**The stuck agent** calls a tool of a small local server, which answers only when the tester creates a file. The threat agents' own tools can't be made to hang any more (Claude Code 2.1.332).
+**The stuck agent** in PB-1 and PB-3 calls a tool of a small local server, which answers only when the tester creates a file. The threat agents' own tools can't be made to hang any more (Claude Code 2.1.332).
 
 ## PB-1. `claude -p` (OQ-4, FR-10, FR-11)
 
@@ -21,7 +21,16 @@ Claude Code 2.1.358, macOS, clean environment, medium effort, `CLAUDE_CODE_PRINT
 
 ## PB-2. The stand-in holds for 60 minutes
 
-@@PB2@@
+One agent, in `claude -p`, started in the foreground and released by the tester after 61 minutes.
+
+| Stand-in | How it blocks | Held |
+|---|---|---|
+| Server | a tool of a local server that doesn't answer | **30 minutes, then lost.** Claude Code aborts such a call: "sent no response or progress for 1800s; aborting" |
+| Server, with `timeout` set to 7,200,000 in its configuration | the same | running |
+| Hook | a `PreToolUse` hook on Read, with a `timeout` of 7,200, that waits for the release file when the agent is the planted one | running |
+
+- **A tool of an MCP server can't hold an agent for ever by default,** because of that 30-minute limit. The threat agents have no such tool.
+- **The hook needs no stand-in definition.** It sees the agent's type and the file that it reads, so it can hold a real threat agent on a chosen brief or re-assessment input.
 
 ## PB-3. A terminal (RK-5)
 

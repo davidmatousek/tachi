@@ -15,7 +15,7 @@ python3 -m pytest tests/scripts/test_wave_wait.py -q
 2. Start it in a clean environment. Leave `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` unset. Set both effort settings (the session's and the agents').
 3. Write down: that variable's state, the Claude Code version, the model, the effort and how it was started.
 4. For a lowered deadline, change `WATCH_SECONDS` and `WATCH_SECONDS_REASSESS` to 300 in the scratch project's script. That is six slices.
-5. A stuck agent is a stand-in under a roster name. It has one more tool, from a small local server that answers only when the tester creates a release file ([`probes.md`](test-results/probes.md), PB-2). It is stuck only when the table below says so.
+5. A stuck agent is held until the tester creates a release file, by a method that [`probes.md`](test-results/probes.md), PB-2, shows to hold for 60 minutes: a `PreToolUse` hook on Read, which leaves the real agent's definition as it is, or a stand-in under a roster name with a tool of a small local server whose `timeout` is raised. A server tool without that setting lets go after 30 minutes. It is stuck only when the table below says so.
 
 ## The runs
 
@@ -30,7 +30,7 @@ python3 -m pytest tests/scripts/test_wave_wait.py -q
 | O2 | `claude -p` | as R3, default effort | none | SC-7 on the large system. SC-4, SC-5, SC-6 |
 | O3 | `claude -p` | as R1 | none | SC-7. SC-4, SC-5 |
 
-**Order.** R1, O1 and O3 first. O2 and R3 when R1's first wave was timed out correctly and O1 and O3 are through Phase 2 with no early report. R2, R2b and R4 as O1 and O3 finish.
+**Order.** R1, O1 and O3 first. R3 when R1's first wave was timed out correctly and O1 and O3 are through Phase 2 with no early report. Then O2 when O3 has ended, R2b when O1 has ended, R2 when R1 has ended, and R4 when R2b has ended. At most four at once.
 
 **Conditions.** No run starts before PB-2 has shown that the stand-in holds for 60 minutes. All eight run on one Claude Code version, with its automatic update off. If R1 starts no coverage-gap wave, R1 counts for the other two kinds, and the gap gets a run of its own.
 
