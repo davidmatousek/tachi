@@ -6,8 +6,8 @@ triad:
     date: 2026-12-30
     status: APPROVED_WITH_CONCERNS
     notes: "0 high, 4 medium, 6 low (PM-1 to PM-10), all folded in as worded. S-4 accepted: the process ends by itself, so OQ-4 needn't go back to the maintainer. No ruling reopens M-1 to M-6. Full review: .aod/results/pm-503-spec.md"
-  architect_signoff: null  # added by /aod.project-plan
-  techlead_signoff: null   # added by /aod.tasks
+  architect_signoff: null  # required sign-off for spec.md is the PM's
+  techlead_signoff: null
 ---
 
 # Feature Specification: A Stuck Threat Agent Can't Hold a Run
@@ -120,7 +120,7 @@ FR-1 to FR-11 carry the PRD's numbers and meaning.
   - *Acceptance*: The shipped text says so, and a test pins it. Live: SC-4 counts the refusals and what followed each.
 - **FR-5. Returns first.** Every return the orchestrator holds, however it arrived, MUST be recorded before the watch is called again and before any timeout is recorded. Only a listed agent with no return is `timed_out`. An agent's record is written once.
   - *Acceptance*: US-2 scenario 2. A test shows that a record written during the last slice counts.
-- **FR-6. No early report.** The orchestrator MUST NOT report to its caller while an agent of the wave has neither returned nor timed out.
+- **FR-6. No early report.** The orchestrator MUST NOT report to its caller while an agent of the wave has neither returned nor timed out. S-7 has the one exception.
   - *Acceptance*: SC-7.
 - **FR-7. Unchanged.** Both deadlines, the 16-agent limit, the retry rules, the record format, the error text, `threats.md`, `threats.sarif` and every report MUST stay as they are. The attack-tree and report waves MUST keep today's way of waiting, in every kind of session. A wave may end up to one slice later than today.
   - *Acceptance*: The existing tests of these pass unchanged, apart from the ones that pin the watch itself. SC-2's second run goes through the tree and report stages.
@@ -182,6 +182,7 @@ These settle points that the PRD leaves open. None reopens a decision.
 | S-4 | OQ-4: when does the process end while an agent is still stuck? | **By itself, 10 minutes after the last message, with exit code 0 and the run's own summary as its result** ([`probes.md`](test-results/probes.md), 3 of 3). Claude Code says on the error stream that it is stopping a background task. So US-1's third criterion holds and needs no change. The probes ended with a summary. R2b shows the same for a run that ends with an error. A failed run's exit code is Claude Code's too, as today: a script must read the result, not the code. FR-9 item 5 gives this time and the setting that changes it |
 | S-5 | Should the orchestrator stop the stuck agent, now that Claude Code 2.1.349 may let an agent do that? | Not here, and it wasn't tried. It needs a further tool for the orchestrator, which NG-2 and the constraint on permissions rule out. It is noted on #468 |
 | S-6 | Does the wait depend on the number of agents or on the size of the system? | No. The same procedure and the same two deadlines hold for every wave |
+| S-7 | What if the watch itself fails? | The run fails at once, with an error that says agents may still be running, and doesn't wait for them. Nothing would bound that wait. This is the one exception to FR-6, which protects results, and this run has none to lose (PM and Architect, 2026-12-30) |
 
 ## Scope
 

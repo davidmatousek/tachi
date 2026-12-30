@@ -12,7 +12,7 @@ One new file kind. Its rules are in [`contracts/wave-wait.md`](contracts/wave-wa
 | `name` | string | the file's stem: a dispatch ID, `reassess-<route>` or `reassess-<route>.retry` |
 | `started_ms` | integer, 0 or more | the system clock of contract section 3, in whole milliseconds. No date: it has meaning only on this machine, since its last start |
 
-Written by the first watch call that runs and names the dispatch, and never rewritten unless the computer was restarted. Kept with the run, like every plan directory.
+Written by the first watch call that runs and finds the dispatch pending, and never rewritten unless the computer was restarted. Kept with the run, like every plan directory.
 
 ## Watch answer (stdout)
 

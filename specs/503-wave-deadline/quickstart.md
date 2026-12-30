@@ -32,11 +32,13 @@ python3 -m pytest tests/scripts/test_wave_wait.py -q
 
 **Order.** R1, O1 and O3 first. O2 and R3 when R1's first wave was timed out correctly and O1 and O3 are through Phase 2 with no early report. R2, R2b and R4 as O1 and O3 finish.
 
+**Conditions.** No run starts before PB-2 has shown that the stand-in holds for 60 minutes. All eight run on one Claude Code version, with its automatic update off. If R1 starts no coverage-gap wave, R1 counts for the other two kinds, and the gap gets a run of its own.
+
 ## What is read from each run
 
-For each wave: its kind, the number of agents, the time of the Agent calls and whether each returned at once, every watch call with its answer, every refused or moved call and what followed it, the time from the last return to its record, and any `timed_out` record.
+For each wave: its kind, the number of agents, the time of the Agent calls and whether each returned at once, every watch call with its answer, every refused or moved call and what followed it, the time from the last return to its record, its duration and its deadline; for a timeout, when the deadline passed, when the record was written and whether the agent was still stuck; the number of returns and of records; and in the re-assessment pass, the replies that end with the end marker outside a code fence.
 
-For each run: how the main session waited, the orchestrator's own time, any report before the last wave was over, the last message, the time from it to the process's exit, the exit code and the printed result.
+For each run: the permission mode, whether the run completed or its error, how the main session waited, the orchestrator's highest context, the orchestrator's own time, any report before the last wave was over, the last message, the time from it to the process's exit, the exit code and the printed result. For R3 and O2 also the slices of each wave and the tokens that the watch calls and their answers added. For R2 and R4 also the number of permission questions.
 
 ## Repeats after a repair
 
