@@ -57,7 +57,7 @@ Effort is in minutes of elapsed agent time. An eng-day is 426 minutes. For a liv
 **W0 and W1: setup and build (70).** T001 makes the worktrees first. At minute 4, T002, T003, T006, T011, T012, T014 and T015 start together. Lanes A, B and C work from the contract and wait for no other lane. If the pre-state is red, G stops the lanes that it affects.
 - **Ends, if nothing slips**: ADR 18, X 20, PM 14, C 38, F 39, A 50, B 51. The other 19 minutes are reserve.
 - **Gate**: each lane's own tests pass in its tree, on Python 3.11, and on 3.9 for a changed script. The pre-state is green. The stand-ins and the reader work on the probes' transcripts.
-- **Trip-wires**: TW-PLANT (T015), TW-515.
+- **Trip-wires**: TW-515 (TW-PLANT passed at the plan stage).
 
 **W2: integration and reviews (40).** T016, with the lanes in the order A, B, C. T017, T018 and T019 start together when T016's changed modules pass. They don't wait for the slowest gate list. Then T020, then T021, whose CI (run 1) goes on beside W3.
 - **Gate**: all gate lists pass, with at least 80% coverage on new code. No HIGH finding is open.
@@ -67,7 +67,7 @@ Effort is in minutes of elapsed agent time. An eng-day is 426 minutes. For a liv
 
 | Minute | Starts | When | Running |
 |---|---|---|---|
-| 0 | R1, O1, O3 | T020's commit is installed in all eight projects, and TW-PLANT has passed | 3 |
+| 0 | R1, O1, O3 | T020's commit is installed in all eight projects | 3 |
 | 10 | R3 | R1's first wave timed out correctly, and O1 and O3 are through Phase 2 with no early report | 4 |
 | 14 | O2 | O3 has ended | 4 |
 | 19 | R2b | O1 has ended | 4 |

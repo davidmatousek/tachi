@@ -27,8 +27,9 @@ One agent, in `claude -p`, started in the foreground and released by the tester 
 |---|---|---|
 | Server | a tool of a local server that doesn't answer | **30 minutes, then lost.** Claude Code aborts such a call: "sent no response or progress for 1800s; aborting" |
 | Server, with `timeout` set to 7,200,000 in its configuration | the same | running |
-| Hook | a `PreToolUse` hook on Read, with a `timeout` of 7,200, that waits for the release file when the agent is the planted one | running |
+| Hook | a `PreToolUse` hook on Read, with a `timeout` of 7,200, that waits for the release file when the agent is the planted one | **61 minutes, until it was released.** The agent then read its file and replied as usual |
 
+- **PB-2 passes with the hook** (Claude Code 2.1.358), so TW-PLANT is met. It was shown for an agent in the foreground. A stuck agent in the background was held for 21 minutes in PB-1 (x), by the server tool.
 - **A tool of an MCP server can't hold an agent for ever by default,** because of that 30-minute limit. The threat agents have no such tool.
 - **The hook needs no stand-in definition.** It sees the agent's type and the file that it reads, so it can hold a real threat agent on a chosen brief or re-assessment input.
 
