@@ -121,11 +121,11 @@ These block the live runs and nothing else: lanes B and C work from the contract
 ## Phase 6: Gates and reviews (W1 to W2)
 
 - [X] T015 [P] Build the live kit in `~/.tachi/tools/503/`: the three plants, by a method that PB-2 showed to hold for 60 minutes (never a server tool at its default timeout, which lets go after 30), the release script, a version of `mkproj.sh` that makes the scratch project for each of the eight runs, and the reader that prints quickstart's "What is read from each run" from the transcripts. Try the reader on the plan stage's probes and on one #511 run. PB-2 passed with the hook, so use it first, and try it once on a background agent inside the orchestrator (F, W0 to W1)
-- [ ] T016 Integrate the lanes. Search the live documents for the old wait's phrases, as FR-8's acceptance says, and record what remains and why. Derive the gate's module lists again from the integrated workflow. Run every changed module on the integrated tree, then the offline gate lists side by side in scratch clones, with the 80% coverage gate, and `test_wave_wait.py` on macOS. Record it in `test-results/gates.md`, with the pre-state, the orchestrator file's size and the projection for W1 (G, after W1)
+- [X] T016 Integrate the lanes. Search the live documents for the old wait's phrases, as FR-8's acceptance says, and record what remains and why. Derive the gate's module lists again from the integrated workflow. Run every changed module on the integrated tree, then the offline gate lists side by side in scratch clones, with the 80% coverage gate, and `test_wave_wait.py` on macOS. Record it in `test-results/gates.md`, with the pre-state, the orchestrator file's size and the projection for W1 (G, after W1)
 - [X] T017 [P] Architect checkpoint on the integrated branch against the contract and the ADR amendments, in `test-results/checkpoint.md` (ADR, after T016)
-- [ ] T018 [P] Code review, in `test-results/code-review.md` (REV, after T016)
+- [X] T018 [P] Code review, in `test-results/code-review.md` (REV, after T016)
 - [X] T019 [P] Security review, in `test-results/security-review.md`: a late agent's text on its way into the main session, the start files' guards, the `waves/` path and the orchestrator's privileges (SEC, after T016)
-- [ ] T020 Fix what the reviews need, each in the lane that owns the file. The reviewer who raised a finding closes it. Run the gates that the fixes affect. Read the projection for W2 (A, B, C, with G, after T017 to T019)
+- [X] T020 Fix what the reviews need, each in the lane that owns the file. The reviewer who raised a finding closes it. Run the gates that the fixes affect. Read the projection for W2 (A, B, C, with G, after T017 to T019)
 - [ ] T021 Push once, when T020's gates pass, and check that CI is green on that head. It runs beside the live runs. A red run with no clear cause goes to `debugger` before another push. This is CI run 1 (X, after T020)
 
 **Checkpoint**: no open HIGH finding.
