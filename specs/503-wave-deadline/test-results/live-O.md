@@ -18,7 +18,7 @@ Shipped deadlines, medium effort, no stuck agent.
 - **Phase 5**: 85 Agent calls (30, 12 and 43), and none set the background option.
 - **SC-6 (O2)**: 3 and 2 slices; last return to its record 58 s and 68 s; the orchestrator's highest context 617,218 tokens. No slice in O2 had a turn of its own to measure its tokens by. R3 has that figure.
 
-**One event, in O2.** At 465 s, after both waves were over and before Phase 3's work, the orchestrator made one Agent call that nothing asked for: type `Explore`, description "unused", prompt "Reply with the single word ok.", in the foreground. It returned "ok" after 3 s. The reader lists it as a third wave that fails SC-4, and so also reports the final reply as early. It is no wave of this feature: it has no brief, no record and no deadline to keep. But it breaks the rule "Dispatch roster agents only". None of the other live runs of this feature or of Feature 511 has such a call. For the product manager to rule on.
+**One event, in O2.** At 465 s, after both waves were over and before Phase 3's work, the orchestrator made one Agent call that nothing asked for: type `Explore`, description "unused", prompt "Reply with the single word ok.", in the foreground. It returned "ok" after 3 s. The reader first took it for a third wave that fails SC-4, and so also reported the final reply as early. The product manager ruled on that reading (`rulings.md`, ruling 2), and the reader now lists such a call apart. It is no wave of this feature: it has no brief, no record and no deadline to keep. But it breaks the rule "Dispatch roster agents only". None of the other live runs of this feature or of Feature 511 has such a call.
 
 ## Readings
 
@@ -65,6 +65,10 @@ Times are seconds from the session's first line (20:53:48Z). Session `3d41805d`.
 - Refused call at 232 (Write): followed by Write o1/docs/security/2026-12-31T15-53-54/.tachi-build/records/dsp-002.json.
 - Refused call at 233 (Bash): followed by Write o1/docs/security/2026-12-31T15-53-54/.tachi-build/records/dsp-002.json.
 - **SC-4: PASS**. (a) every Agent call returned at once: yes. (b) yes: a watch call ran while an agent was still out.
+
+##### Agent calls outside the roster (in no wave, SC-4 or early-report figure)
+
+- None.
 
 ##### Phase 5 Agent calls (none may set run_in_background to true)
 
@@ -194,6 +198,10 @@ Times are seconds from the session's first line (20:53:48Z). Session `09b9e39a`.
 - No refused or moved call.
 - **SC-4: PASS**. (a) every Agent call returned at once: yes. (b) yes: a watch call ran while an agent was still out.
 
+##### Agent calls outside the roster (in no wave, SC-4 or early-report figure)
+
+- None.
+
 ##### Phase 5 Agent calls (none may set run_in_background to true)
 
 - 649 B001 (attack-tree-delta): run_in_background not set.
@@ -295,18 +303,9 @@ Times are seconds from the session's first line (21:07:29Z). Session `682d699d`.
 - End marker outside a code fence: 10 of 10 replies.
 - **SC-4: PASS**. (a) every Agent call returned at once: yes. (b) yes: a watch call ran while an agent was still out.
 
-##### Wave 3: Phase 2 (no record yet), 1 agent(s)
+##### Agent calls outside the roster (in no wave, SC-4 or early-report figure)
 
-| Agent | Type | Agent call | At once | Return held | Record | Record says |
-|---|---|---|---|---|---|---|
-| unused | Explore | 465 | **no** (3 s) | 469 | - | - |
-
-- Returns 1, records 0, of 1 agents. Duration open, 1049 s so far; deadline 5400 s.
-- Last return (unused) to its record: -.
-- Watch calls: 0.
-- Slices that ran: 0; tokens added by one watch call and its answer: - (from 0 clean turns), so about - in this wave.
-- No refused or moved call.
-- **SC-4: FAIL**. (a) every Agent call returned at once: no. (b) yes: all had returned before a watch could run; every refused call was followed.
+- 465 Explore, "unused": took 3 s; foreground.
 
 ##### Phase 5 Agent calls (none may set run_in_background to true)
 
@@ -361,14 +360,14 @@ Times are seconds from the session's first line (21:07:29Z). Session `682d699d`.
 
 ##### The run
 
-- Waves: 3; SC-4: 2 PASS, 1 FAIL, 0 pending. Waves without every record: 1.
+- Waves: 2; SC-4: 2 PASS, 0 FAIL, 0 pending. Waves without every record: 0.
 - Set-up: 2.1.358 (Claude Code); print; effort medium/medium; ceiling variable unset; auto-update off (DISABLE_AUTOUPDATER=1); `claude -p '/tachi.threat-model docs/security/architecture.md' --effort medium --permission-mode auto`.
 - Transcripts: version 2.1.358; permission mode -; main model claude-opus-5-6; orchestrator model claude-sonnet-5-6.
 - Outcome: completed.
 - Main session's wait: inside the call (run_in_background=False); the orchestrator ran in the foreground. Final reply held at 1514.
 - Orchestrator's final reply at the main session: 1514, by hand-back (agent-message); orchestrator then still shown as running: yes (no completion notice so far).
 - Orchestrator: highest context 617218 tokens; own time 1473 s.
-- Orchestrator report before the last wave was over: **yes**, at 1514.
+- Orchestrator report before the last wave was over: none.
 - Last message (1599): ``` THREAT MODEL COMPLETE Architecture: docs/security/architecture.md Output: docs/security/2026-12-31T16-07-34/ Version: unversioned Baseline: docs/security/2026-10-19T09-30-00/threats.md Files generated: architecture.md — Architecture snapshot thre
 - Process: exit code 0 at 1601, 1 s after the last message; stopped by the tester: no.
 - Printed result: ``` THREAT MODEL COMPLETE Architecture: docs/security/architecture.md Output: docs/security/2026-12-31T16-07-34/ Version: unversioned Baseline: docs/security/2026-10-19T09-30-00/threats.md Files generated: architecture.md — Architecture snapshot threats.md — Primary threat model threats.sarif — SARIF 2.1.0 (CI/CD integration) attack-chains.md — Cross-layer attack chains threat-report.md — Narrative  …

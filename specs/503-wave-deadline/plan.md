@@ -83,6 +83,8 @@ The code is small: one function's loop, one kind of file, one clock. The weight 
 
 **PM-15's note:** "In Manual mode, Claude Code can ask you to approve the watch, a call that tachi repeats about once a minute while agents work. Approve it for the rest of the session, not once. It can ask again when a new group of agents starts. While a question is open, no agent is timed out."
 
+**Replaced on 2026-12-31** (T027, ruling 3): in a terminal, the lasting answer covers `python3 *`, not this one call. The guide and the release notes recommend a narrow rule instead ([`manual-mode.md`](test-results/manual-mode.md)).
+
 `check-threat-model.py`, the renderers, the schemas of `threats.md` and the 14 threat agents don't change.
 
 ## Data Flow

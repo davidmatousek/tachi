@@ -15,7 +15,7 @@ All live runs: Claude Code 2.1.358 on macOS, main session on Opus 5.6, orchestra
 | Coverage gap (11 agents) | `tachi-denial-of-service`, twice, never released | 0 s | **53 s** | yes |
 
 - **The run went on by today's rules each time**: the timed-out planned agent was replaced by one agent for each component; the re-assessment was tried once more, and its 5 findings stayed UNCHANGED with a warning; the two coverage gaps were reported as unresolved.
-- **The coverage-gap records came 53 s after the deadline**, 3 s more than one slice. The watch reported on time. The orchestrator then took one turn of 44 s, in which it wrote both records together with the ID map. For the product manager to rule on.
+- **The coverage-gap records came 53 s after the deadline**, 3 s more than one slice. The watch reported on time. The orchestrator then took one turn of 44 s, in which it wrote both records together with the ID map (`rulings.md`, ruling 1).
 - **Late agents (FR-11).** The two held `tachi-tampering` agents were released 30 s after the orchestrator's final reply, and both reported to the main session after its summary. It printed the run's summary again each time, word for word, and nothing else. The printed `result` is that summary, and `earlier_results` holds the two before it.
 - **The process ended by itself** 600 s after the last message, with exit code 0, while three agents were still stuck. The error stream has Claude Code's one line about it.
 - **SC-4**: 5 of 5 waves. **SC-5**: all 9 re-assessment replies, the two late ones included, ended with the end marker outside a code fence.

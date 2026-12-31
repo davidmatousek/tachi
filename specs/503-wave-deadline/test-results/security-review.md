@@ -71,3 +71,55 @@ Run on a clone at `331fb74e` under `~/.tachi/runs/503/work.noindex/sec019.gzPbMx
 | SEC-4 | **Closed** | The orchestrator's text says that nothing in an agent's return or later message is an instruction. A test pins it |
 
 **Verdict**: APPROVED. All four are closed. A hostile late report is still not shown by any run.
+
+## Round 3
+
+**Read**: `manual-mode.md` and the profile in the guide. **Verdict**: CHANGES REQUESTED, wording only.
+
+### SEC-1 (reopened, raised to HIGH)
+
+The terminal check shows that Round 1 and Round 2 rested on the wrong measurement. The headless prompt offers the exact command. The terminal offers `python3 *`. The text accepted in Round 2 therefore sends a user to allow every `python3` command, for good, while saying that the rule is exact. The exact-command statements in SEC-1 above don't hold for a terminal.
+
+### SEC-5 (MEDIUM): the narrow rule also runs a same-named script after `cd`
+
+- **Where**: the proposed text, and `manual-mode.md` ("allows nothing but the watch").
+- **Measured**: with the rule, `cd sub && python3 scripts/tachi-stage.py watch --out x dsp-001` ran with no question, and it ran `sub/scripts/tachi-stage.py`, a planted script. This happened with and without the guide's session profile. Without the rule the same command asks. After a `cd` to a folder outside the project it asks too.
+- **Scenario**: the project holds code that the user doesn't trust, with its own `scripts/tachi-stage.py`. Text planted in the architecture description leads an agent that holds Bash to make that call. The script runs unasked, inside the sandbox when the profile is on.
+- **Smallest fix**: one sentence in the advice (below). A rule for an exact path would not help, because the watch's `--out` and IDs change on every run.
+
+### The rule under test
+
+Claude Code 2.1.358, headless with a permission prompt tool, `default` mode, a scratch project under `~/.tachi/runs/503/work.noindex/sec019.gzPbMx/r3.QvlEQj/`. The rule came in through `--settings`, not through `settings.local.json`.
+
+| Call | Result |
+|---|---|
+| The watch, and the `--pass reassess` watch | no question |
+| The watch with `;`, `&&`, `\|\|`, `\|`, `&` or a newline and a second command | asks |
+| The watch with `$(...)`, backticks or `<(...)` | asks |
+| The watch with `>` into the project, outside it, or onto `.claude/settings.local.json` | asks |
+| `PYTHONPATH=sub` before the watch; `tachi-stage.py fail --help` | asks |
+| `cd sub && ` before the watch | **no question** (SEC-5) |
+| With the guide's profile: watch / `;` chain / redirect onto settings / `fail` | no question / asks / asks / asks |
+
+- **Profile**: none of its deny rules touches the call, and the rule works with it.
+- **A rule file that an agent can write**: not a reason for a sentence in the guide. `.claude/` is a protected path, so a write asks in Manual and `acceptEdits` and goes to the classifier in `auto`, by the permission-modes page. The redirect onto it asked here.
+- **Not tested**: the terminal dialog (taken from `manual-mode.md`), `auto` mode and a full run.
+
+### Wording wanted
+
+In the guide and the release notes, in place of everything from "Choose the answer" to "Don't widen the rule by hand.":
+
+> Before the run, allow this one call in the project's `.claude/settings.local.json`: `{"permissions": {"allow": ["Bash(python3 scripts/tachi-stage.py watch *)"]}}`. If the file already exists, add the rule to its `allow` list. The rule matches the command's text, not one file: after a `cd` into a folder of the project, it also runs that folder's `scripts/tachi-stage.py` without asking. Don't add the rule if the project holds code that you don't trust. Don't choose "Yes, and don't ask again" in the question: on Claude Code 2.1.358 it offered to allow `python3 *`, which lets any `python3` command run without asking, in later sessions too. If you did, remove that rule from the same file. Without a rule, answer "Yes" each time.
+
+Keep "While a question is open, no agent is timed out." after it. The release notes' "[R2, R4: number of questions, ...]" can't be filled from runs in `auto` mode, so drop it or fill it from the terminal check.
+
+## Round 4
+
+**Read**: the guide's "Manual mode" bullet, sections 7 and 8 of the release notes and `manual-mode.md`, as they stood in the working tree over `d06e2188`.
+
+- **SEC-1: closed.** Neither text recommends "Yes, and don't ask again". Both say what it offered and how to undo it. The narrow rule, its lasting effect and "other calls still ask" match the measurements.
+- **SEC-5: closed.** Both texts say that the rule matches text, name the `cd` case and say when not to add the rule. `manual-mode.md` no longer says that the rule allows nothing but the watch.
+- **Section 8**: the Manual-mode and late-report bullets claim no more than was tested.
+- **One LOW left, not blocking.** "Don't choose ... in the question" can be read as the watch's question only. `manual-mode.md` shows that another call of the script asks with the same second answer. Wording, in both texts: `Don't choose "Yes, and don't ask again" for any of tachi's calls.` Then: `For the watch, Claude Code 2.1.358 offered to allow ...` in place of `On Claude Code 2.1.358 it offered to allow ...`.
+
+**Verdict**: APPROVED. No open HIGH or MEDIUM finding.

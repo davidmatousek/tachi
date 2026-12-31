@@ -12,7 +12,7 @@ Shipped deadlines (5,400 and 1,800 s), maximum effort for the session and its ag
 | Re-assessment | 10 | 214 s | 1,800 s | 12% | 3 | about 452 (1 clean turn) | about 1,800 | 79 s |
 
 - No wave came near its deadline. The longest agent took 526 s.
-- **SC-6**: the wait added about 8,500 tokens to the orchestrator's context in this run, which stood at 506,913 when it was stopped. A slice that names one agent cost about 230 tokens in R1, and one that names many costs more, because the answer lists them.
+- **SC-6**: the wait added about 8,500 tokens to the orchestrator's context in this run. That context stood at 535,394 when the run was stopped. A slice that names one agent cost about 230 tokens in R1, and one that names many costs more, because the answer lists them.
 - **SC-4**: 2 of 2 waves. **SC-5**: 10 of 10.
 - The fixture's change led to no coverage-gap wave.
 

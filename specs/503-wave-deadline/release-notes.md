@@ -1,8 +1,8 @@
 ## [[release: version]](https://github.com/davidmatousek/tachi/compare/v4.48.10...v[release: version]) ([release: date])
 
-**`/tachi.threat-model` no longer loses a long `claude -p` run after 10 minutes, and an agent that hangs can no longer hold its threat analysis.**
+**`/tachi.threat-model` no longer loses a long `claude -p` run after 10 minutes, and an agent that hangs can no longer hold its threat analysis without end.**
 
-Both faults are about waiting. The rules for findings and ratings, and the format of the reports, don't change.
+Both faults are about waiting. How tachi finds and rates threats doesn't change, and neither do its report files.
 
 ### 1. What was wrong, and who is affected
 
@@ -10,7 +10,7 @@ Both faults are about waiting. The rules for findings and ratings, and the forma
 
 - **Affected:** `claude -p` runs on v4.48.10 and earlier, on Claude Code's default settings. We saw it on v4.48.9. Releases before v4.48.6 can be affected too, because the command never said how to start that agent.
 - **How often:** of 21 recorded `claude -p` runs of our own, one was lost this way. Six more needed longer than 10 minutes and finished only because we had lifted the limit. Your rate may differ.
-- **How to recognize it:** the run's output folder has no `threats.md`, and the error stream has a line that starts with `Background tasks still running`.
+- **How to recognize it:** the run's output folder has no `threats.md`, and the error stream has a line that starts with `Background tasks still running`. That line alone doesn't mean a lost run: see section 6.
 
 **The time limit for a stuck agent often didn't work.** tachi starts its threat agents in groups, and each group is meant to have a time limit. In many sessions the limit never started, so an agent that never returned could hold the run for as long as the session lasted.
 
@@ -19,7 +19,7 @@ Both faults are about waiting. The rules for findings and ratings, and the forma
 
 ### 2. What to do
 
-1. **Upgrade.** Update your tachi clone, run `<tachi-repo>/scripts/install.sh` again from your project's root, and restart Claude Code.
+1. **Upgrade.** Update your tachi clone (`git pull`), run `<tachi-repo>/scripts/install.sh` again from your project's root, and restart Claude Code.
 2. **If you set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` for tachi, remove it after the upgrade.** You no longer need it for this. With it, the process of a run with an agent that never returns doesn't end.
 3. **If you can't upgrade yet** and you use `claude -p`, set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`. It lifts the 10-minute limit, and needs Claude Code 2.1.182 or later. It puts no time limit on a stuck agent, so check on the run yourself.
 4. **Check your earlier unattended runs.** If an output folder has no `threats.md`, run that analysis again.
@@ -27,14 +27,16 @@ Both faults are about waiting. The rules for findings and ratings, and the forma
 ### 3. Correction of earlier release notes
 
 - **v4.48.6** said that a threat agent that doesn't return within 90 minutes is timed out and replaced. That wasn't true in every kind of session: see section 1. The isolated-operation guide said the same, and is corrected.
-- **v4.48.9** said that the limit never started in our test run, and that earlier releases were affected. It didn't say which sessions or which releases, and it didn't mention the 10-minute stop, which we hadn't found yet. Section 1 gives all three. The time limit of the re-assessment, which those notes didn't claim as tested live, now works as the table below says.
+- **v4.48.9** said that the limit never started in our test run, and that earlier releases were affected. It didn't say which sessions or which releases, and it didn't mention the 10-minute stop, which we hadn't found yet. Section 1 gives all three. Those notes also said that the time limit of the re-assessment wasn't shown live. It now is: see section 8.
 
 ### 4. What has a time limit now
+
+The [isolated-operation guide](https://github.com/davidmatousek/tachi/blob/main/docs/guides/ISOLATED_OPERATION_TACHI.md) calls these groups waves, and their limits deadlines.
 
 | Group of agents | Limit for each try | What happens when it passes |
 |---|---|---|
 | The threat analysis itself | 90 minutes, up to 3 tries | The stuck agent is replaced. After the third try, the run fails with an error that names the agent and its components |
-| The extra check of a component that the analysis didn't fully cover | 90 minutes, 1 try | The run goes on, with a warning that the gap stays open |
+| Extra checks, for a threat category that a component has no finding for | 90 minutes, 1 try | The run goes on, with a warning that the gap stays open |
 | The re-assessment of findings carried from a baseline | 30 minutes, 2 tries | The run goes on. The findings stay UNCHANGED, with a warning, and Section 8 of `threats.md` lists them |
 
 - **The longest wait for one agent is about 4.5 hours,** when it hangs on all three tries of the analysis. An agent that hangs once adds up to 90 minutes. A run with stuck agents in several groups can wait longer.
@@ -48,38 +50,49 @@ An agent that hangs in one of these steps still holds the run ([#468](https://gi
 - `/tachi.risk-score`
 - `/tachi.compensating-controls`
 
-**If one hangs:** exit with `/exit` and choose to stop the running tasks, start a new session, and run the command again. Give `/tachi.threat-model` a fresh output folder. The [isolated-operation guide](https://github.com/davidmatousek/tachi/blob/main/docs/guides/ISOLATED_OPERATION_TACHI.md) says how to recognize a hang, under "A stage that has hung".
+**If one hangs:** exit with `/exit` and choose to stop the running tasks, start a new session, and run the command again. With `claude -p`, end the process instead. Its agents end with it. Give `/tachi.threat-model` a fresh output folder. The guide says how to recognize a hang, under "A stage that has hung".
 
 **There is no time limit at all when Claude Code's background tasks are turned off** (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`). The limits above need background agents. We didn't test this setting.
 
 ### 6. If you run tachi from a script
 
-- **Read the printed result, not the exit code.** A run that succeeded prints `THREAT MODEL COMPLETE`. A run that failed prints `TACHI THREAT-MODEL FAILED`. In our tests, the exit code was [R1: exit code] for a run that completed and [R2b: exit code] for a run that failed. [R2b, if it is cut, in place of the last sentence: "In our test, the exit code was [R1: exit code] for a run that completed. We didn't test a failed `claude -p` run live."]
-- **The process can stay open after the result.** If an agent is still stuck when the run ends, `claude -p` at default settings ends by itself 10 minutes after the last message. In our tests that took [R1: time from the last message to the exit] and [R2b: time from the last message to the exit]. The error stream then has a line that starts with `Background tasks still running` and names the agent that Claude Code stopped. Allow for these 10 minutes in your job's own time limit. `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` changes the time.
-- **You can see the summary or the error twice.** When an agent reports after the run has ended, tachi prints the same text again. It is the same run, not a second one. Without this change, a late report replaced the JSON output's `result` with a comment on that report in our small-scale tests. With `--output-format json`, `result` holds the last text, and on Claude Code 2.1.353 or later `earlier_results` holds the ones before it. The default text output prints every one of them, in order.
+- **Read the printed result, not the exit code.** In our tests the exit code was 0 both for a run that completed and for a run that failed. The result of a completed run contains `THREAT MODEL COMPLETE`. The result of a failed run contains `TACHI THREAT-MODEL FAILED`.
+- **The process can stay open after the result.** If an agent is still stuck when the run ends, `claude -p` at default settings ends by itself 10 minutes after the last message. It did so in both of our tests. The error stream then has a line that starts with `Background tasks still running` and names the agents that Claude Code stopped. Allow for these 10 minutes in your job's own time limit. `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` changes the time.
+- **You can see the summary or the error twice.** When an agent reports after the run has ended, tachi prints the same text again. It is the same run, not a second one. This release added that repeat: in our small-scale tests without it, a comment on the late report took the place of the JSON output's `result`. With `--output-format json`, `result` holds the last text, and on Claude Code 2.1.353 or later `earlier_results` holds the ones before it. The default text output prints every one of them, in order.
 
 ### 7. What else you may notice
 
-- **A run can take a few minutes longer.** tachi now checks each group about once a minute, so a group can end up to 50 seconds later than before.
-- **More questions in Manual mode.** Claude Code can ask you to approve the watch, a call to `tachi-stage.py watch` that tachi repeats about once a minute while agents work. Choose the answer that also covers later calls ("Yes, and don't ask again"), not a single "Yes". The saved rule covers that exact command (this output folder and these agents), so it serves the rest of that group only. Expect a question for each new group and each run. Don't widen the rule by hand. While a question is open, no agent is timed out. [R2, R4: number of questions, and the answers that the prompt offered]
+- **A run can take a few minutes longer.** tachi now looks for results about once a minute, so a group can end up to 50 seconds later than before. In our runs, it took 22 to 79 seconds to notice a group's last result and write it down. Earlier releases needed the writing time too.
+- **More questions in Manual mode.** Manual mode is the one in which Claude Code asks before it runs a command. There, it can ask you to approve the watch, a call to `tachi-stage.py watch` that tachi repeats about once a minute while agents work. While a question is open, no agent is timed out.
+  - **Before the run,** allow this one call in the project's `.claude/settings.local.json`. If the file already exists, add the rule to its `allow` list:
+
+    ```json
+    {"permissions": {"allow": ["Bash(python3 scripts/tachi-stage.py watch *)"]}}
+    ```
+
+    The rule serves later runs too, until you remove it. tachi's other calls can still ask.
+  - **Don't add the rule if the project holds code that you don't trust.** It matches the command's text, not one file: after a `cd` into a folder of the project, it also runs that folder's `scripts/tachi-stage.py` without asking.
+  - **Don't choose "Yes, and don't ask again" for any of tachi's calls.** For the watch, Claude Code 2.1.358 offered to allow `python3 *`, which lets any `python3` command run without asking, in later sessions too. If you did, remove that rule from the same file.
+  - **Without a rule,** answer "Yes" each time.
 
 ### 8. How this was tested
 
-All live runs used Claude Code [all runs: version] on [all runs: operating system].
+We made eight live runs with Claude Code 2.1.358 on macOS, at medium effort except where the table says otherwise. All were in auto mode, in which Claude Code doesn't ask before each command.
 
-| Session | What we ran | Groups of agents tested | Result |
-|---|---|---|---|
-| `claude -p` | A run with agents made to hang, limits lowered to 5 minutes | [R1: groups in which an agent was timed out] | [R1: result] |
-| `claude -p` | A run with one agent that hung on every try, limits lowered to 5 minutes | The threat analysis | [R2b: result] |
-| `claude -p` | Three ordinary runs, one of them on a large system of about 25 components, normal limits and default effort | [O1, O2, O3: groups that ran] | [O1, O2, O3: result, and the longest time that the analysis took] |
-| `claude -p` | The same large system, normal limits, maximum effort, ended by us once these groups were done | [R3: groups that ran] | [R3: number of agents timed out by mistake] |
-| Terminal | A run with one agent that hung on every try, limits lowered to 5 minutes | The threat analysis | [R2: result] |
-| Terminal | An ordinary run, through the attack trees and the report | [R4: groups that ran] | [R4: result] |
+| Session | What we ran | What it showed |
+|---|---|---|
+| `claude -p` | One run with agents made to hang in all three groups, limits lowered to 5 minutes | Each stuck agent was timed out at the limit, and the run went on and completed. Two of them reported after the run had ended, and tachi printed the summary again |
+| `claude -p` | One run with an agent that hung on every try of the threat analysis, limits lowered to 5 minutes | The run failed after the third try, and printed the error |
+| `claude -p` | Three ordinary runs, one of them on a large system of about 25 components. Between them, all three groups ran | All three completed, with every agent's result recorded. The analysis took 13 to 25 minutes, longer than the 10 minutes that used to stop it |
+| `claude -p` | The same large system at maximum effort. We ended this run ourselves once its two groups were done, the analysis and the re-assessment | No agent was timed out by mistake. The slowest one took 9 minutes |
+| Terminal | One run with an agent that hung on every try of the threat analysis, limits lowered to 5 minutes | The run failed after the third try, and printed the error while the agents were still stuck |
+| Terminal | One ordinary run, through the attack trees and the report | It completed |
 
-- **Not tested:** VS Code, the desktop app and the Agent SDK. In a terminal, we made an agent hang only in the threat analysis.
-- **The timeouts were tested with lowered limits.** We never waited out a real limit of 90 or 30 minutes. The longest group that ran under the normal limits took [R3 or O2, the longer: duration of the longest group, and its limit].
-- [R1, only if the hang on both tries of the re-assessment is cut: "The second try of the re-assessment was tested by automated tests only."]
-- **Maximum effort on a large system** can still run out of context after the analysis ([#469](https://github.com/davidmatousek/tachi/issues/469)). This release doesn't change that.
+- **The timeouts were tested with lowered limits.** We never waited out a real limit of 90 or 30 minutes. The longest group that ran under the real limits took about 9 minutes, of its 90.
+- **Not tested:** VS Code, the desktop app, the Agent SDK, and live runs on Linux or Windows. In a terminal, only the threat analysis was tested: the other two groups didn't run there.
+- **Manual mode** was checked in a small session, with the watch alone. We didn't make a full run in it.
+- **Late reports** in our tests were ordinary ones. tachi tells Claude to follow nothing that a late report says, but we didn't test one that carries planted instructions.
+- **At maximum effort, a large system** can still run out of context after the analysis ([#469](https://github.com/davidmatousek/tachi/issues/469)). This release doesn't change that.
 
 ### Bug Fixes
 

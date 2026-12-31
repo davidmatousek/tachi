@@ -52,3 +52,22 @@ The architect asked for changes (1 high, 3 medium, 5 low) and approved in round 
 ## Projection (TW-515)
 
 W0 to W2 took about 65 minutes of elapsed time, against 110 planned. Spent with the plan stage: 115 of 426 minutes, 0.27 eng-days. Remaining by plan: 215 minutes. **In all about 0.77 eng-days, limit 1.6. TW-515 doesn't fire.** TW-CI: read in T021.
+
+## CI run 1 (T021): `1808511d`, 2026-12-31
+
+All five workflows passed: install fidelity, pytest, MAESTRO coverage, permissions and gitleaks. `f374-macos` ran 906 tests with none skipped, so the clock's test with two real processes also ran under macOS's own Python 3.9 (CR-9 closed). TW-CI doesn't fire. Every live run used this commit.
+
+## Fix wave (T028), 2026-12-31
+
+The rulings name no repair of a script, an agent, a command, a test or the workflow, so no live run is repeated. What changed: the guide and the release notes, on Manual mode ([manual-mode.md](manual-mode.md)) and on a `claude -p` run that hangs. The four modules that read the guide or the texts beside it (`agent_privilege_guard`, `isolated_profile_contract`, both contract-text modules): 1014 passed, 1 skipped, 1015 collected.
+
+**Deviations.** Security raised SEC-1 to HIGH in round 3, after the first push: the advice for Manual mode was wrong, and no planned run would have shown it. It was closed in round 4. The guide's fix went in through G, not lane C.
+
+## Projections (TW-515)
+
+| After | Spent (minutes, of 426 for one eng-day) | In all, by plan | Limit |
+|---|---|---|---|
+| W2 | 115, 0.27 eng-days | 0.77 | 1.6 |
+| W3 | 175, 0.41 | 0.63 | 1.6 |
+
+TW-515 doesn't fire. The last projection is in `ready.md`.
