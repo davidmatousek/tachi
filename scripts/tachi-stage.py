@@ -101,13 +101,16 @@ each agent that re-assesses them, ``reassess/inputs/<route>.json``, with the car
 agent's return, ``reassess/returns/<route>.json``, to the plan, one verdict at a time, and writes ``reassess/checked.json``: one outcome for every
 open baseline finding, which code decides. A return that can't be used leaves its findings unassessed and never fails the run.
 
-``watch`` is Phase 2's bound (ADR-050 D6; ``contracts/threat-model-records.md``, "The watch"). The orchestrator starts one in the
-background with each wave of threat-agent dispatches, naming the wave's dispatch IDs. It looks every ``WATCH_POLL_SECONDS`` for each
-dispatch's record under ``--out``, and exits 0 once every one has it, or exits 3 when ``WATCH_SECONDS`` have passed on the monotonic clock,
-printing the IDs that have none, so a dispatch whose agent never returns can't hold the run for good. It writes nothing, not even a stage
-record: the orchestrator writes each timed-out dispatch's record from that exit. The deadline is a constant and not an adopter setting, and
-:func:`watch`'s ``seconds`` and ``poll`` arguments are the one way a test sets a smaller one. ``watch --pass reassess`` (pr2 section 5) waits the same way for
-the return file of each route it names, at ``WATCH_SECONDS_REASSESS``, and with ``--retry`` for each retry file.
+``watch`` is the bound of a wave that has a deadline (ADR-050 D6; ``specs/503-wave-deadline/contracts/wave-wait.md``). The orchestrator starts a wave's
+agents in the background and calls ``watch`` in the foreground, naming the wave's dispatch IDs. One call is one slice: it looks every
+``WATCH_POLL_SECONDS`` for each dispatch's record under ``--out``, and returns within ``WATCH_SLICE_SECONDS``: exit 0 with ``done`` once every one has
+it, exit 0 with ``waiting`` when the slice ends first, and exit 3 with ``timed-out`` once the wave's deadline has passed, so a dispatch whose agent
+never returns can't hold the run for good. The deadline is kept across calls: a call that finds a name pending writes its start, once, as
+``waves/<name>.json`` under the run-level plan's directory, and the deadline is the earliest start among the pending names plus ``WATCH_SECONDS``.
+``_system_clock`` is the one clock of those starts, the same in every process on the machine. The watch writes the starts and nothing else, not even a
+stage record: the orchestrator writes each timed-out dispatch's record from that exit. The deadline and the slice are constants and not adopter
+settings, and :func:`watch`'s ``seconds``, ``poll`` and ``slice_seconds`` arguments are the one way a test sets smaller ones. ``watch --pass reassess``
+(pr2 section 5) waits the same way for the return file of each route it names, at ``WATCH_SECONDS_REASSESS``, and with ``--retry`` for each retry file.
 
 ``link-plan`` (F-511; ``specs/511-link-repeated-findings/contracts/links.md``) runs once ``threats.md`` is joined, on a run with a baseline. It
 groups the NEW and the open carried findings of each component and category table and writes, under the run-level plan's ``links/``, ``plan.json``
@@ -3363,16 +3366,33 @@ def link_apply(out: Any, plan_id: str, none: bool = False) -> Dict[str, Any]:
 
 
 # =============================================================================
-# watch (Phase 2's bound; ADR-050 D6, S1P-PM9; contracts/threat-model-records.md, "The watch")
+# watch (a wave's bound; ADR-050 D6, S1P-PM9; specs/503-wave-deadline/contracts/wave-wait.md)
 # =============================================================================
 
 # The deadline is 90 minutes, about four times the longest working child that a live run measured (ADR-050 D6). It is a constant and not an adopter
-# setting: a test sets a smaller one only through ``watch``'s arguments, and the live demonstration (T160) changes this one line in an installed copy.
+# setting: a test sets a smaller one only through ``watch``'s arguments, and a live demonstration changes this one line in an installed copy.
 WATCH_SECONDS = 5400
 # The re-assessment pass's deadline (pr2 section 5, P-7): provisional, until a live run's dispatch durations are in.
 WATCH_SECONDS_REASSESS = 1800
 WATCH_POLL_SECONDS = 5
+# How long one call waits at most (wave-wait §1): under the 60 seconds after which a terminal moves a command to the background.
+WATCH_SLICE_SECONDS = 50
 WATCH_STAGE = "threat-model"  # the banner of its refusals: Phase 2 belongs to the run-level stage
+WATCH_REMEDY = "re-run the command: a new run keeps its own start files"
+
+
+def _system_clock() -> float:
+    """Seconds on the one clock of every start and deadline (wave-wait §3). Every process on the machine reads the same clock, and it leaves out the
+    time that the computer sleeps, except in the second row.
+
+    ``time.monotonic()`` alone won't do: on macOS with Python 3.9 it starts at zero in each process, so a stored start would never grow old.
+    """
+    uptime = getattr(time, "CLOCK_UPTIME_RAW", None)
+    if uptime is not None:
+        return time.clock_gettime(uptime)
+    if sys.platform == "darwin" and sys.version_info < (3, 10):
+        return time.time()  # a 3.9 built against an old macOS SDK: the time of day counts sleep, but the deadline always passes
+    return time.monotonic()
 
 
 def _watch_ids(dispatch_ids: Any) -> List[str]:
@@ -3402,40 +3422,90 @@ def _recorded(out: str, dispatch_id: str) -> bool:
     return tp.path_guard_problem(os.path.join(out, tp.BUILD_DIR, "records", dispatch_id + ".json"), out) is None
 
 
-def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS, poll: float = WATCH_POLL_SECONDS) -> tuple:
-    """Wait until every named dispatch has its record, or ``seconds`` have passed, and return ``(code, printed)``. It writes nothing.
+def _waves_directory(out: str) -> str:
+    """``waves/`` under the directory of the run-level plan that ``current.json`` names. No plan, or a plan with no directory, is exit 2."""
+    plan_id = _current_plan(out, THREAT_MODEL)
+    if plan_id is None:
+        raise StageError(2, WATCH_STAGE, "there is no run-level plan under %s" % out, "correct --out, or re-run the command")
+    directory = tp.plan_dir(out, THREAT_MODEL, plan_id)
+    if os.path.islink(directory) or not os.path.isdir(directory):
+        raise StageError(2, WATCH_STAGE, "the run-level plan's directory %s is missing, or is a link" % directory, WATCH_REMEDY)
+    return os.path.join(directory, "waves")
 
-    Code 0 with ``{"status": "done", "pending": []}`` once every record is there, and code 3 with ``{"status": "timed-out", "pending": [...]}``, the IDs
-    that have none in the order they were given, when the deadline passes first. The records are looked at before the first sleep, so a wave that is
-    already recorded returns at once, and once more after each sleep, so a record that landed during the last one still counts. The deadline is
-    ``seconds`` on ``time.monotonic()`` from the point where the arguments have passed, and the last sleep is cut to what is left, so the exit comes
-    at the deadline and not a poll after it. ``seconds`` and ``poll`` are the function interface (ADR-050 D6): the command line takes neither.
+
+def _wave_start(out: str, waves: str, name: str, now_ms: int) -> int:
+    """When the wait for ``name`` began, in milliseconds: what ``waves/<name>.json`` holds, or ``now_ms``, written, when there is no file or when
+    the file's start is later than now, which means that the computer was restarted (wave-wait §2 and §3).
+
+    A file that is there and can't be accepted is exit 2 and stays as it is: it is never taken for "no deadline".
+    """
+    path = os.path.join(waves, name + ".json")
+    try:
+        found = tp.read_document(path, out, tp.WAVE_START_SCHEMA)
+    except tp.PartError as exc:
+        if exc.kind != "missing":
+            raise StageError(2, WATCH_STAGE, "the start file %s can't be used (%s)" % (path, exc.detail), WATCH_REMEDY) from None
+    else:
+        if found["name"] != name:
+            raise StageError(2, WATCH_STAGE, "the start file %s holds another name" % path, WATCH_REMEDY)
+        if found["started_ms"] <= now_ms:
+            return found["started_ms"]
+    try:
+        _make_directory(WATCH_STAGE, waves)
+        _write_document(WATCH_STAGE, path, {"schema": tp.WAVE_START_SCHEMA, "name": name, "started_ms": now_ms}, tp.WAVE_START_SCHEMA,
+                        tp.validate_wave_start)
+    except OSError as exc:
+        raise StageError(2, WATCH_STAGE, "the start file %s can't be written (%s)" % (path, exc.strerror or "error"), WATCH_REMEDY) from None
+    return now_ms
+
+
+def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS, poll: float = WATCH_POLL_SECONDS,
+          slice_seconds: float = WATCH_SLICE_SECONDS) -> tuple:
+    """One slice of the wait for every named dispatch's record, as ``(code, printed)``.
+
+    Code 0 with ``{"status": "done", "pending": []}`` once every record is there, code 0 with ``{"status": "waiting", "pending": [...]}`` when
+    ``slice_seconds`` have passed first, and code 3 with ``{"status": "timed-out", "pending": [...]}`` once the deadline has passed: the IDs that have
+    none, in the order they were given. The records are looked at before the first sleep, so a wave that is already recorded returns at once, and
+    once more after each sleep, so a record that landed during the last one still counts. The deadline is ``seconds`` after the earliest start among
+    the pending dispatches (``_wave_start``), so another call doesn't move it, and the last sleep is cut to what is left of the slice or the deadline.
+    ``seconds``, ``poll`` and ``slice_seconds`` are the function interface (ADR-050 D6): the command line takes none of them.
 
     ``--out`` is checked as the other commands check it, so a path that a document can't carry is exit 2, and so is a directory that isn't there:
     ``watch`` has no exit 1.
     """
     out = _out_dir(WATCH_STAGE, out, missing_code=2)
-    return _wait(_watch_ids(dispatch_ids), lambda dispatch_id: _recorded(out, dispatch_id), seconds, poll)
+    return _wait(out, _watch_ids(dispatch_ids), str, lambda dispatch_id: _recorded(out, dispatch_id), seconds, poll, slice_seconds)
 
 
-def _wait(names: List[str], there: Callable[[str], bool], seconds: float, poll: float) -> tuple:
-    """Look for every one of ``names`` until ``there`` finds them all, or ``seconds`` have passed: ``watch``'s ``(code, printed)``."""
-    deadline = time.monotonic() + seconds
+def _wait(out: str, names: List[str], start_name: Callable[[str], str], there: Callable[[str], bool], seconds: float, poll: float,
+          slice_seconds: float) -> tuple:
+    """Look for every one of ``names`` until ``there`` finds them all, the slice ends or the deadline passes: ``watch``'s ``(code, printed)``.
+    ``start_name`` gives the name of a name's start file. A name whose file is there needs no start, and doesn't count toward the deadline."""
+    waves = _waves_directory(out)
+    now = _system_clock()
+    slice_end = now + slice_seconds
+    pending = [name for name in names if not there(name)]
+    starts = {name: _wave_start(out, waves, start_name(name), int(now * 1000)) for name in pending}
     while True:
-        pending = [name for name in names if not there(name)]
+        pending = [name for name in pending if not there(name)]
         if not pending:
             return 0, {"status": "done", "pending": []}
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
+        now = _system_clock()
+        deadline = min(starts[name] for name in pending) / 1000 + seconds
+        if now >= deadline:
             return 3, {"status": "timed-out", "pending": pending}
-        time.sleep(min(poll, remaining))
+        if now >= slice_end:
+            return 0, {"status": "waiting", "pending": pending}
+        time.sleep(min(poll, deadline - now, slice_end - now))
 
 
-def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = WATCH_SECONDS_REASSESS, poll: float = WATCH_POLL_SECONDS) -> tuple:
+def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = WATCH_SECONDS_REASSESS, poll: float = WATCH_POLL_SECONDS,
+                   slice_seconds: float = WATCH_SLICE_SECONDS) -> tuple:
     """``watch`` for the re-assessment pass (pr2 section 5): wait for each route's return file, or with ``retry`` its retry file.
 
     ``routes`` are names of ``tachi_maestro_rules.ROUTE_NAMES``, at least one and none twice, else exit 2. A file counts as a dispatch's record
-    does: a regular file with no link on the way down from ``out``. It is never opened, and nothing is written.
+    does: a regular file with no link on the way down from ``out``. It is never opened. A route's start is ``reassess-<route>``, and its retry's is
+    ``reassess-<route>.retry``, so the retry gets its own deadline.
     """
     out = _out_dir(WATCH_STAGE, out, missing_code=2)
     names = list(routes)
@@ -3445,7 +3515,8 @@ def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = 
         if value not in maestro.ROUTE_NAMES or value in names[:position]:
             raise StageError(2, WATCH_STAGE, "%s is not a route name, or is named twice" % repr(value)[:60],
                              "name each route once, as reassess-plan printed it, such as spoofing")
-    return _wait(names, lambda route: tp.path_guard_problem(_return_path(out, route, retry), out) is None, seconds, poll)
+    return _wait(out, names, lambda route: "reassess-" + route + (".retry" if retry else ""),
+                 lambda route: tp.path_guard_problem(_return_path(out, route, retry), out) is None, seconds, poll, slice_seconds)
 
 
 # =============================================================================
@@ -3655,8 +3726,10 @@ def _build_parser() -> argparse.ArgumentParser:
             link.add_argument("--none", action="store_true", help="the step failed: write that links were not proposed, and remove any that are there")
         link.set_defaults(run=run)
 
-    waiting = commands.add_parser("watch", help="wait until every dispatch of a wave has its record or return, or the deadline passes")
-    waiting.add_argument("--out", required=True, help="the run's output directory; the files are looked for under it, and nothing is written")
+    waiting = commands.add_parser("watch", help="wait up to %d seconds for every dispatch of a wave to have its record or return; call it again "
+                                                "while it prints waiting" % WATCH_SLICE_SECONDS)
+    waiting.add_argument("--out", required=True, help="the run's output directory; the files are looked for under it, and only the wave's start "
+                                                      "files are written, under the run-level plan")
     waiting.add_argument("--pass", dest="pass_name", choices=("reassess",), help="wait for the re-assessment pass's returns, not Phase 2's records")
     waiting.add_argument("--retry", action="store_true", help="with --pass: wait for the retry wave's return files")
     waiting.add_argument("names", nargs="*", metavar="DSP_OR_ROUTE", help="the wave's dispatch IDs, 1 to 16 of them, such as dsp-001; with --pass, its route names")

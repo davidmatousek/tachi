@@ -3532,7 +3532,7 @@ def assert_evidence_spelled(project, results):
 def test_a_case_variant_gives_every_result_the_same_uri_on_a_real_case_insensitive_volume(rrs, entries, tmp_path, sarif_file):
     """KB 24, FR-E.2 and D16's macOS job: Section 16's fake volume holds this offline, and here the volume is real.
 
-    ``f374-macos`` runs this module alone, so it runs this case. It is skipped on a case-sensitive volume, as Section 6's
+    ``f374-macos`` runs this module, so it runs this case. It is skipped on a case-sensitive volume, as Section 6's
     real-volume case is. The body line names the architecture file in capitals, and the controls part cites its evidence
     in capitals too, so one URI is each result's, and one spelling is each evidence entry's.
     """
@@ -4189,7 +4189,7 @@ def test_threats_sarif_a_case_variant_body_line_gives_every_result_the_same_uri_
 
 
 def test_threats_sarif_a_case_variant_gives_every_result_the_same_uri_on_a_real_case_insensitive_volume(tsh, gen, tmp_path):
-    """The same case on the real volume (D16's ``f374-macos`` runs this module alone). Skipped on a case-sensitive volume."""
+    """The same case on the real volume (D16's ``f374-macos`` runs this module). Skipped on a case-sensitive volume."""
     if not _case_insensitive(tmp_path):
         pytest.skip("this volume is case-sensitive; the fake filesystem covers the case offline")
     project = tsh.Project(gen, tmp_path, body_line="DOCS/Other/ARCHITECTURE.md")

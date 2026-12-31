@@ -8031,19 +8031,20 @@ def test_a_baseline_with_windows_line_endings_reads_its_mark_line(stage, cli, ma
     assert real_marks(threats.read_text(encoding="utf-8")) == ["S-14, T-22"] and res.json["floor"] == "mark"
 
 
-# ---------------------------------------------------------------------------- watch: Phase 2's bound (T156; ADR-050 D6, S1P-PM9; threat-model-records.md, "The watch")
+# ---------------------------------------------------------------------------- watch: a wave's bound (T156; ADR-050 D6, S1P-PM9; Feature 503's wave-wait.md)
 #
-# ``watch --out DIR DSP [DSP ...]`` waits until each named dispatch has its record, and exits 3 with the IDs that have none if the deadline passes first.
-# It writes nothing. The orchestrator writes each timed-out dispatch's ``timed_out`` record from that exit, so no case here needs a record that validates
-# under that status, and none waits on T091b. The cases run in-process (H15) with ``time.monotonic`` and ``time.sleep`` replaced by a clock that only
-# counts, so none of them sleeps. A smaller deadline reaches the script only through the function interface (D6). A record here is a stand-in: the
-# watch looks at a file's kind and never at its content.
+# ``watch --out DIR DSP [DSP ...]`` is one slice of the wait: ``done`` once each named dispatch has its record, ``waiting`` (exit 0) when the slice ends
+# first, and exit 3 with the IDs that have none once the wave's deadline has passed. It writes each pending dispatch's start under the run-level plan,
+# and nothing else. The orchestrator writes each timed-out dispatch's ``timed_out`` record from that exit, so no case here needs a record that validates
+# under that status, and none waits on T091b. The cases run in-process (H15) with the script's ``_system_clock`` and ``time.sleep`` replaced by a clock
+# that only counts, so none of them sleeps. A smaller deadline reaches the script only through the function interface (D6). A record here is a
+# stand-in: the watch looks at a file's kind and never at its content. The starts' own rules are ``test_wave_wait.py``'s.
 
 WATCH_BANNER = "THREAT-MODEL"
 
 
 class WatchClock(object):
-    """``time.monotonic`` and ``time.sleep`` for a watch that must not wait: a sleep moves the clock on and does nothing else.
+    """The script's clock and ``time.sleep`` for a watch that must not wait: a sleep moves the clock on and does nothing else.
 
     ``after(n, action)`` runs ``action`` when the n-th sleep ends, so that a record can appear during the wait. A loop that sleeps more than ``RUNAWAY``
     times is not following its deadline and fails here, so a regression ends its case and never hangs the run.
@@ -8054,7 +8055,7 @@ class WatchClock(object):
     def __init__(self, start=1000.0):
         self.start, self.now, self.sleeps, self.actions = start, start, [], {}
 
-    def monotonic(self):
+    def read(self):
         return self.now
 
     def sleep(self, seconds):
@@ -8074,16 +8075,24 @@ class WatchClock(object):
 
 
 @pytest.fixture
-def clock(monkeypatch):
+def clock(stage, monkeypatch):
     fake = WatchClock()
-    monkeypatch.setattr(time, "monotonic", fake.monotonic)
+    monkeypatch.setattr(stage, "_system_clock", fake.read)
     monkeypatch.setattr(time, "sleep", fake.sleep)
     return fake
+
+
+def watch_plan(out):
+    """A run-level plan as the watch reads one: the pointer and the plan's directory. The watch keeps each wave's starts under it."""
+    directory = Path(out) / ".tachi-build" / THREAT_MODEL / FAKE_PLAN_ID
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory.parent / "current.json").write_text(json.dumps({"schema": "tachi.plan-pointer/1", "plan_id": FAKE_PLAN_ID}), encoding="utf-8")
 
 
 def watch_out(root):
     out = Path(root) / "run"
     out.mkdir()
+    watch_plan(out)
     return out
 
 
@@ -8104,6 +8113,15 @@ def watch_said(res, code, status, pending, behavior):
     assert res.code == code and res.err == "", "T156, %s: expected exit %d with nothing on stderr\n%s" % (behavior, code, res.describe())
     assert res.json == {"status": status, "pending": pending}, "T156, %s\n%s" % (behavior, res.describe())
     return res
+
+
+def watch_until_over(cli, out, *ids):
+    """Call ``watch`` again for as long as it says ``waiting``, as the orchestrator does: the last answer."""
+    for _ in range(200):
+        res = cli("watch", "--out", out, *ids)
+        if res.code != 0 or res.json["status"] != "waiting":
+            return res
+    pytest.fail("the watch still says waiting after 200 calls")
 
 
 def watch_refused(res, behavior, code=2):
@@ -8159,39 +8177,39 @@ def test_watch_keeps_waiting_while_any_one_record_is_missing(stage, cli, clock, 
 
 
 def test_watch_exits_3_at_the_deadline_and_names_the_dispatches_with_no_record_in_argument_order(stage, cli, clock, tmp_path):
-    """The deadline is the constant, 5,400 seconds from the watch's start, and the poll is 5. ``pending`` follows the arguments, not the sort order."""
+    """The deadline is the constant, 5,400 seconds from the first call, and the poll is 5. ``pending`` follows the arguments, not the sort order."""
     out = watch_out(tmp_path)
     watch_record(out, "dsp-002")
-    watch_said(cli("watch", "--out", out, "dsp-004", "dsp-002", "dsp-010", "dsp-003"), 3, "timed-out", ["dsp-004", "dsp-010", "dsp-003"],
-               "a deadline with one record of four")
-    assert clock.elapsed == 5400 and len(clock.sleeps) == 1080 and set(clock.sleeps) == {5}
+    watch_said(watch_until_over(cli, out, "dsp-004", "dsp-002", "dsp-010", "dsp-003"), 3, "timed-out", ["dsp-004", "dsp-010", "dsp-003"],
+               "three of four with no record")
+    assert clock.elapsed == 5400 and set(clock.sleeps) == {5}
 
 
 def test_watch_exits_3_naming_every_dispatch_when_none_has_a_record(stage, cli, clock, tmp_path):
     out = watch_out(tmp_path)
     ids = ["dsp-016", "dsp-001", "dsp-009"]
-    watch_said(cli("watch", "--out", out, *ids), 3, "timed-out", ids, "no record at all")
-    assert not (out / ".tachi-build").exists()
+    watch_said(watch_until_over(cli, out, *ids), 3, "timed-out", ids, "no record at all")
+    assert not (out / ".tachi-build" / "records").exists()
 
 
 def test_a_record_that_arrives_during_the_wait_leaves_the_pending_list(stage, cli, clock, tmp_path):
     out = watch_out(tmp_path)
     watch_record(out, "dsp-001")
     clock.after(2, lambda: watch_record(out, "dsp-003"))
-    watch_said(cli("watch", "--out", out, "dsp-003", "dsp-001", "dsp-002"), 3, "timed-out", ["dsp-002"], "dsp-003 recorded during the wait, dsp-002 never")
+    watch_said(watch_until_over(cli, out, "dsp-003", "dsp-001", "dsp-002"), 3, "timed-out", ["dsp-002"], "dsp-003 recorded during the wait, dsp-002 never")
     assert clock.elapsed == 5400
 
 
 @pytest.mark.parametrize("start", [0.0, 1000.0, 86400.5])
-def test_the_deadline_runs_from_the_watchs_own_start_on_the_monotonic_clock(stage, cli, clock, tmp_path, start):
+def test_the_deadline_runs_from_the_first_calls_start_on_the_systems_clock(stage, cli, clock, tmp_path, start):
     clock.start = clock.now = start
     out = watch_out(tmp_path)
-    watch_said(cli("watch", "--out", out, "dsp-001"), 3, "timed-out", ["dsp-001"], "a clock that starts at %r" % start)
+    watch_said(watch_until_over(cli, out, "dsp-001"), 3, "timed-out", ["dsp-001"], "a clock that starts at %r" % start)
     assert clock.elapsed == 5400
 
 
 def test_the_deadline_and_the_poll_are_the_documented_constants(stage):
-    assert stage.WATCH_SECONDS == 5400 and stage.WATCH_POLL_SECONDS == 5
+    assert stage.WATCH_SECONDS == 5400 and stage.WATCH_POLL_SECONDS == 5 and stage.WATCH_SLICE_SECONDS == 50
 
 
 # ---- the function interface: the one way a smaller deadline gets in (D6)
@@ -8231,7 +8249,7 @@ def test_watch_works_on_the_real_clock(stage, tmp_path):
     assert 0.1 <= time.monotonic() - started < 30
     started = time.monotonic()
     assert stage.watch(out, ["dsp-001", "dsp-002"], seconds=0.3, poll=0.05) == (3, {"status": "timed-out", "pending": ["dsp-002"]})
-    assert 0.3 <= time.monotonic() - started < 30
+    assert 0.29 <= time.monotonic() - started < 30  # a start is kept in whole milliseconds, so the deadline can come one early
 
 
 # ---- a record counts by its kind and its place, never by its content
@@ -8260,15 +8278,7 @@ def _plant_linked_records_directory(out, root):
     elsewhere = Path(root) / "other-records"
     elsewhere.mkdir()
     (elsewhere / "dsp-001.json").write_bytes(b"{}\n")
-    (Path(out) / ".tachi-build").mkdir()
     os.symlink(str(elsewhere), str(Path(out) / ".tachi-build" / "records"))
-
-
-def _plant_linked_build_directory(out, root):
-    elsewhere = Path(root) / "other-build"
-    (elsewhere / "records").mkdir(parents=True)
-    (elsewhere / "records" / "dsp-001.json").write_bytes(b"{}\n")
-    os.symlink(str(elsewhere), str(Path(out) / ".tachi-build"))
 
 
 NOT_A_RECORD = {
@@ -8276,7 +8286,6 @@ NOT_A_RECORD = {
     "a dangling link": _plant_dangling_link,
     "a directory": _plant_directory,
     "a link in the place of records/": _plant_linked_records_directory,
-    "a link in the place of .tachi-build/": _plant_linked_build_directory,
 }
 
 
@@ -8284,7 +8293,17 @@ NOT_A_RECORD = {
 def test_a_record_counts_only_as_a_regular_file_with_no_link_in_its_path(stage, cli, clock, tmp_path, kind):
     out = watch_out(tmp_path)
     NOT_A_RECORD[kind](out, tmp_path)
-    watch_said(cli("watch", "--out", out, "dsp-001"), 3, "timed-out", ["dsp-001"], "a record that is %s" % kind)
+    watch_said(cli("watch", "--out", out, "dsp-001"), 0, "waiting", ["dsp-001"], "a record that is %s" % kind)
+
+
+def test_a_link_in_the_place_of_the_build_directory_leaves_no_run_level_plan(stage, cli, clock, tmp_path):
+    out = watch_out(tmp_path)
+    watch_record(out, "dsp-001")
+    elsewhere = tmp_path / "other-build"
+    (out / ".tachi-build").rename(elsewhere)
+    os.symlink(str(elsewhere), str(out / ".tachi-build"))
+    watch_refused(cli("watch", "--out", out, "dsp-001"), "a .tachi-build/ that is a link")
+    assert clock.sleeps == []
 
 
 @pytest.mark.parametrize("content", [b"", b"not json at all", b"\xff\xfe\x00", b"{}\n"], ids=["empty", "text", "bytes", "object"])
@@ -8301,24 +8320,25 @@ def test_a_record_of_another_dispatch_counts_for_nothing(stage, cli, clock, tmp_
     (out / ".tachi-build" / "records" / "dsp-001.json.partial").write_bytes(b"{}\n")
     (out / ".tachi-build" / "briefs").mkdir()
     (out / ".tachi-build" / "briefs" / "dsp-001.json").write_bytes(b"{}\n")  # the brief is not the record
-    watch_said(cli("watch", "--out", out, "dsp-001"), 3, "timed-out", ["dsp-001"], "a brief, a partial file and another dispatch's record")
+    watch_said(watch_until_over(cli, out, "dsp-001"), 3, "timed-out", ["dsp-001"], "a brief, a partial file and another dispatch's record")
 
 
 def test_watch_takes_an_out_that_is_itself_a_link(stage, cli, clock, tmp_path):
     """The guard walks down from ``--out``, so a link in ``--out`` itself is fine: only what lies below it may not be one."""
     real = tmp_path / "real-run"
     real.mkdir()
+    watch_plan(real)
     watch_record(real, "dsp-001")
     os.symlink(str(real), str(tmp_path / "run-link"))
     watch_said(cli("watch", "--out", tmp_path / "run-link", "dsp-001"), 0, "done", [], "--out a link to the run directory")
 
 
-# ---- it writes nothing
+# ---- it writes the starts and nothing else
 
 @pytest.mark.parametrize("deadline", [False, True], ids=["exit-0", "exit-3"])
-def test_watch_writes_nothing_and_least_of_all_a_timed_out_record(stage, cli, clock, tmp_path, deadline):
-    """It exits 3 and names the dispatches. The orchestrator writes each one's ``timed_out`` record (ADR-050 D6), and the watch writes no record, no
-    stage record and no directory, so a dispatch that timed out has the one record the orchestrator wrote and no other."""
+def test_watch_writes_the_starts_and_nothing_else_and_never_a_timed_out_record(stage, cli, clock, tmp_path, deadline):
+    """It exits 3 and names the dispatches. The orchestrator writes each one's ``timed_out`` record (ADR-050 D6), and the watch writes no record and no
+    stage record, so a dispatch that timed out has the one record the orchestrator wrote and no other."""
     out = watch_out(tmp_path)
     ids = watch_ids(3)
     recorded = ids[:1] if deadline else ids
@@ -8326,10 +8346,11 @@ def test_watch_writes_nothing_and_least_of_all_a_timed_out_record(stage, cli, cl
         watch_record(out, dsp)
     (out / "threats.md").write_bytes(b"# a threat model\n")
     before = watch_tree_state(tmp_path)
-    assert cli("watch", "--out", out, *ids).code == (3 if deadline else 0)
-    assert watch_tree_state(tmp_path) == before
-    assert not (out / ".tachi-build" / THREAT_MODEL).exists()
-    assert sorted(path.name for path in (out / ".tachi-build" / "records").iterdir()) == [dsp + ".json" for dsp in recorded]
+    assert watch_until_over(cli, out, *ids).code == (3 if deadline else 0)
+    after = watch_tree_state(tmp_path)
+    waves = "run/.tachi-build/%s/%s/waves" % (THREAT_MODEL, FAKE_PLAN_ID)
+    assert sorted(set(after) - set(before)) == ([waves, waves + "/dsp-002.json", waves + "/dsp-003.json"] if deadline else [])
+    assert {path: after[path] for path in before if before[path][0] != "dir"} == {path: state for path, state in before.items() if state[0] != "dir"}
 
 
 # ---- what it refuses, before it waits
@@ -8429,7 +8450,8 @@ def test_watch_needs_an_out(stage, cli, clock, tmp_path):
 
 # ---- the deadline is not a setting
 
-@pytest.mark.parametrize("flag", [["--seconds", "1"], ["--deadline", "1"], ["--poll", "1"], ["--timeout", "1"]], ids=lambda flag: flag[0])
+@pytest.mark.parametrize("flag", [["--seconds", "1"], ["--deadline", "1"], ["--poll", "1"], ["--timeout", "1"], ["--slice-seconds", "1"]],
+                         ids=lambda flag: flag[0])
 def test_the_deadline_is_not_a_command_line_setting(stage, cli, clock, tmp_path, flag):
     out = watch_out(tmp_path)
     watch_record(out, "dsp-001")
@@ -8438,11 +8460,11 @@ def test_the_deadline_is_not_a_command_line_setting(stage, cli, clock, tmp_path,
     assert res.code == 2 and res.out == "" and "unrecognized arguments" in res.err and clock.sleeps == []
 
 
-@pytest.mark.parametrize("variable", ["WATCH_SECONDS", "WATCH_POLL_SECONDS", "TACHI_WATCH_SECONDS", "TACHI_WATCH_DEADLINE"])
+@pytest.mark.parametrize("variable", ["WATCH_SECONDS", "WATCH_POLL_SECONDS", "WATCH_SLICE_SECONDS", "TACHI_WATCH_SECONDS", "TACHI_WATCH_DEADLINE"])
 def test_the_deadline_is_not_an_environment_setting(stage, cli, clock, tmp_path, monkeypatch, variable):
     monkeypatch.setenv(variable, "1")
     out = watch_out(tmp_path)
-    watch_said(cli("watch", "--out", out, "dsp-001"), 3, "timed-out", ["dsp-001"], "%s set to 1" % variable)
+    watch_said(watch_until_over(cli, out, "dsp-001"), 3, "timed-out", ["dsp-001"], "%s set to 1" % variable)
     assert clock.elapsed == 5400 and set(clock.sleeps) == {5}
 
 

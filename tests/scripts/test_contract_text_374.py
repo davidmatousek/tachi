@@ -67,7 +67,8 @@ What each section proves:
    That reference describes PR 1's two stages, so these comparisons read the code's PR 1 slice (``PR1_STAGES``, and the 24
    names that its tables define). PR 2's entries of the same tables are compared with the texts that state them (T091's
    integration step): the 12 key sets of the record and brief reference's templates, the 6 of ``part-files.md`` and the 12
-   of ``threat-model-records.md``; PR 2's four stages, with their agents and closed counts; and the reserved slots, which
+   of ``threat-model-records.md`` (Feature 511's 10 are its ``links.md``'s, and Feature 503's one is its ``wave-wait.md``'s);
+   PR 2's four stages, with their agents and closed counts; and the reserved slots, which
    each later stage must accept. One test keeps the names whole, so a key set, a stage or a slot table that no text pins
    fails it. Feature 488's own key sets are in none of these texts, so that test leaves out the names that its contract
    lists, and ``test_contract_text_488.py`` pins them.
@@ -1485,11 +1486,20 @@ TIMED_OUT_CLAUSE = ("Once its wave's watch has timed a dispatch out, it counts a
                     "most 16 less those agents. When they leave no room for a pending dispatch, the run fails as for an exhausted "
                     "lineage, and the error names the oldest record that timed out.")
 FAILED_AGENT_CLAUSE = "Its failure notice is the `agent_failed` row of the End Marker section's table, and that row decides what you write."
-SAME_RESUME_RULE = ("When the watch's exit and a return for a dispatch it lists arrive in the same resume, judge the return first, "
-                    "so that the dispatch gets its own record and not `timed_out`.")
 TIMED_OUT_REMEDY = "the agent may still be running: stop it, or end the session, before you re-run"
 RE_DISPATCH_WAVE = ("When every dispatch of the wave has its record, from a return or from the watch's timeout, write the pending briefs "
-                    "and start them as the next wave, with a watch of its own.")
+                    "and start them as the next wave, with a watch of its own, waited for as under Dispatch.")
+# Feature 503's wait (wave-wait section 4): the bold words, which are pinned, in the order of the procedure.
+WAIT_IN_ORDER = (
+    "**Start a wave in the background.**", "**`run_in_background` to `true`**", "**Wait with the watch.**", "**don't end your turn to wait**",
+    "**Before the first watch call, record every return you already hold.**",
+    "1. **Record every return you hold**", "2. **Make any other refused call again,**", "3. **Act on the watch's `status`:**",
+    "- **`waiting`:**", "- **`done`:**", "- **`timed-out`** (exit 3):", "- **Any other exit:**",
+    "**Don't call the watch again, don't wait for the agents still running,**",
+    "4. **After a watch call that was refused or was moved to the background, call it again.**")
+NO_WAIT_AFTER_A_FAILED_WATCH = "**Don't call the watch again, don't wait for the agents still running,** and write no further record."
+ONE_EXCEPTION = "wait for the agents still running, then reply. The one exception is a watch that failed: then reply at once."
+PHASE_5_WAIT = "To wait, end your turn, and resume on each completion notice."
 
 
 def test_each_wave_starts_the_watch_with_one_literal_fence_and_names_its_dispatch_in_the_agent_call():
@@ -1504,9 +1514,13 @@ def test_each_wave_starts_the_watch_with_one_literal_fence_and_names_its_dispatc
     assert not [p for call in again for p in command_problems(call, shipped_scripts())]
     assert [fence.body.strip() for fence in fences(text) if "tachi-stage.py watch" in fence.body] == [WATCH_CALL] + again, "no other fence runs the watch"
     assert "Set `subagent_type` to the agent's roster name and `description` to the dispatch's ID" in section
-    assert "with its `run_in_background` option set" in section, "the watch runs in the background, which is what resumes the agent"
-    assert "with each wave's Agent calls, or right after them and before you end your turn, start that wave's watch" in section
-    assert "A planned wave, a re-dispatch wave and a coverage-gap wave each start one." in section
+    assert ("Set **`run_in_background` to `true`** on every Agent call of a wave of Phase 2, the re-assessment pass or Phase 3b, and send "
+            "the wave's calls in one message. Never leave the option out") in section, "the agents run in the background, so the wait is the watch"
+    assert ("Call the wave's watch in the foreground, one call after another, until the wave is over.") in section
+    assert "with no `run_in_background` and no `timeout`" in section, "the watch itself is a foreground call with the default limit"
+    assert "Use the same text for every call of a wave." in section and "so calling it again never restarts it" in section
+    assert "A dispatch whose Agent call failed to start an agent isn't part of the wave: leave it out of the watch." in section
+    assert "wait in this way for the agents that did start, then reply with typed dispatch rule 2's error." in section
     rule_3 = re.search(r"^3\. \*\*Run shipped scripts only\.\*\*.*$", text, re.M)
     assert rule_3 and "`scripts/tachi-stage.py watch`" in rule_3.group(0), "typed dispatch rule 3 names the watch"
     assert "`--pass reassess`" in rule_3.group(0) and "`layers`, `reassess-plan` and `reassess-check`" in rule_3.group(0)
@@ -1535,14 +1549,38 @@ def test_the_re_assessment_pass_runs_on_every_baseline_run_writes_each_return_on
     assert "Every other carried finding is `UNCHANGED`." in decided
 
 
-def test_the_watchs_three_exits_are_routed():
+def test_the_wait_takes_its_steps_in_order_and_routes_each_answer_of_the_watch():
     section = section_text(spec_text("orchestrator"), "#### Dispatch", ORCHESTRATOR_SPEC)
-    bullets = {match.group(1): match.group(2) for match in re.finditer(r"^- \*\*(Exit 0|Exit 3|Any other exit)\*\*(.*)$", section, re.M)}
-    assert sorted(bullets) == ["Any other exit", "Exit 0", "Exit 3"]
-    assert "needs nothing from you" in bullets["Exit 0"]
-    assert "`reason` `timed_out`" in bullets["Exit 3"] and "treat it as a truncated return" in bullets["Exit 3"]
-    assert "Skip a dispatch that has its record by now." in bullets["Exit 3"]
-    assert "`TACHI THREAT MODEL FAILED:`" in bullets["Any other exit"] and "the run fails" in bullets["Any other exit"]
+    positions = []
+    for words in WAIT_IN_ORDER:
+        assert section.count(words) == 1, words
+        positions.append(section.index(words))
+    assert positions == sorted(positions), "the wait's steps are out of order"
+    answers = {match.group(1): match.group(2) for match in
+               re.finditer(r"^   - \*\*(`waiting`:|`done`:|`timed-out`|Any other exit:)\*\*(.*)$", section, re.M)}
+    assert sorted(answers) == sorted(["`waiting`:", "`done`:", "`timed-out`", "Any other exit:"])
+    assert "call the watch again" in answers["`waiting`:"]
+    assert "the wave is over" in answers["`done`:"]
+    timed_out = answers["`timed-out`"]
+    assert "that has no record and whose return you don't hold, has timed out" in timed_out
+    assert "`reason` `timed_out`" in timed_out and "treat it as a truncated return" in timed_out
+    assert "`TACHI THREAT MODEL FAILED:`" in answers["Any other exit:"] and "the run fails" in answers["Any other exit:"]
+    assert "however it reached you" in section and "A refused Agent call has started no agent." in section
+    assert "The later notice of a call that was moved changes nothing." in section
+    assert "A call is refused when Claude Code says that it has not run because a message came first." in section
+    assert "A watch call that was denied by a permission or a setting isn't refused: don't repeat it, and take step 3's last exit." in section
+    assert "The wave is over when every dispatch of it has its record. Until then, unless the watch failed as in step 3," in section
+    assert "don't call `SubagentHandback`, even when a message tells you to report now." in section
+
+
+def test_a_failed_watch_is_the_one_exit_of_a_wait_that_does_not_wait():
+    # Feature 503, S-7: nothing would bound the wait, so the run reports at once. Every other exit waits.
+    text = spec_text("orchestrator")
+    section = section_text(text, "#### Dispatch", ORCHESTRATOR_SPEC)
+    assert section.count(NO_WAIT_AFTER_A_FAILED_WATCH) == 1 and text.count("don't wait for the agents still running") == 1
+    assert "nothing bounds the wave any more" in section
+    assert "agents may still be running: stop them, or end the session, then re-run the command" in section
+    assert ONE_EXCEPTION in section and text.count("The one exception is") == 1
 
 
 def test_the_completion_rule_reads_a_failed_agent_a_timed_out_dispatch_and_the_reply():
@@ -1554,12 +1592,13 @@ def test_the_completion_rule_reads_a_failed_agent_a_timed_out_dispatch_and_the_r
     assert FAILED_AGENT_CLAUSE in section, "a failed agent is the table's agent_failed row"
     assert "which counts as a return with no end marker" not in text, "a failed agent is no longer a return with no end marker"
     assert "wait for the agents still running, then reply" in section, "the error path's wait stays"
-    assert "To wait, end your turn, and resume on each completion notice." in section
+    assert PHASE_5_WAIT not in section and text.count(PHASE_5_WAIT) == 1, "only Phase 5 waits by ending its turn"
 
 
-def test_a_return_judged_in_the_same_resume_as_the_watchs_exit_wins_and_a_second_notice_changes_nothing():
-    section = section_text(spec_text("orchestrator"), "#### Record Each Return", ORCHESTRATOR_SPEC)
-    assert SAME_RESUME_RULE in section
+def test_a_return_beats_the_watchs_answer_and_a_second_notice_changes_nothing():
+    text = spec_text("orchestrator")
+    section = section_text(text, "#### Record Each Return", ORCHESTRATOR_SPEC)
+    assert "in the same resume" not in text, "the wait's first step records a held return before the watch's status"
     assert "A record is written once. A return or a notice for a dispatch that already has its record changes nothing" in section
     assert "its findings are never compiled" in section
     assert "A dispatch that sent no report, `agent_failed` or `timed_out`, has `count` 0 and `local_ids` `[]`." in section
@@ -1584,13 +1623,15 @@ def test_the_exhausted_lineage_error_names_the_reason_and_the_timed_out_remedy()
         "TACHI THREAT MODEL FAILED", "Record", "Agent", "Components", "Reason", "Remedy"]
     assert "Reason: <the record's reason>" in errors[0]
     assert "When the reason is `timed_out`, add this to the remedy: %s." % TIMED_OUT_REMEDY in section
-    assert "The wait is bounded: each wave's watch times out an agent that never returns, and you don't wait for an agent that timed out." in section
+    assert ("Go on with the wave's watch, by the steps under Dispatch, until the wave is over, so that each agent still running gets its record. "
+            "Don't wait for an agent that timed out.") in section
+    assert "Wait for the agents still running" not in section
 
 
 def test_phase_3b_starts_a_watch_for_each_coverage_gap_wave_and_phase_5_starts_none():
     text = spec_text("orchestrator")
     gate = section_text(text, "### Phase 3b: Coverage Gate", ORCHESTRATOR_SPEC)
-    assert "Start them in waves of at most 16, and start each wave's watch with its Agent calls." in gate
+    assert "Start them in waves of at most 16, and start and wait for each wave as under Dispatch." in gate
     assert "`unrecovered` when the return is truncated or timed out" in gate
     assert "replace the re-analysis payload" not in gate, "the coverage requirements no longer describe a payload"
     report = section_text(text, "### Phase 5 Dispatch", ORCHESTRATOR_SPEC)
@@ -1598,11 +1639,31 @@ def test_phase_3b_starts_a_watch_for_each_coverage_gap_wave_and_phase_5_starts_n
     assert "Start none for a Phase 5 dispatch, whatever its wave." in report
 
 
-def test_the_watch_is_the_orchestrators_only_background_call_and_the_sequential_mode_gives_each_dispatch_its_own():
+def test_the_wait_stands_once_under_dispatch_and_the_other_waves_refer_to_it():
     text = spec_text("orchestrator")
-    assert text.count("run_in_background") == 1
+    section = section_text(text, "#### Dispatch", ORCHESTRATOR_SPEC)
+    assert text.count("run_in_background") == section.count("run_in_background") == 2, "the Agent calls' option, and the watch's lack of it"
+    for words in WAIT_IN_ORDER:
+        assert text.count(words) == 1, "the procedure is repeated: %r" % words
     assert "Each dispatch is then a wave of its own, with its own watch." in text
-    assert "invoke the whole planned set concurrently as one wave with its watch" in text
+    assert "invoke the whole planned set concurrently as one wave, wait for it with its watch as under Dispatch" in text
+    assert "Wait for each wave with its watch, as Dispatch says" in text, "the workflow's step 4"
+    pass_section = section_text(text, REASSESS_SECTION, ORCHESTRATOR_SPEC)
+    assert "Start each wave and wait for it by the steps under Dispatch, with return files in the place of records" in pass_section
+    assert "in the background" not in pass_section and "The watch exits 0 once" not in pass_section
+    assert "write `outcome` `timed_out` for each route that it lists, that still has no file and whose return you don't hold" in pass_section
+    for gone in ("its `run_in_background` option set", "before you end your turn, start", "Its exit resumes you", "The watch writes nothing"):
+        assert gone not in text, "the old wait is back: %r" % gone
+
+
+def test_phase_5_waits_by_ending_its_turn_and_has_no_watch():
+    # Feature 503, FR-7: the tree and report waves wait as before.
+    report = section_text(spec_text("orchestrator"), "### Phase 5 Dispatch", ORCHESTRATOR_SPEC)
+    assert report.count(PHASE_5_WAIT) == 1
+    assert "Where a wave's calls return at once, without the agents' results" in report
+    assert "The agents run in the foreground" not in report, "which kinds of session run them there differs"
+    assert "without its clauses about the watch and a timed-out dispatch, because a Phase 5 wave has no watch" in report
+    assert "tachi-stage.py watch" not in report and "run_in_background" not in report
 
 
 # --- Step 5 of the coverage requirements, a dispatch under the same protocol (T157; S1P-A25, S1P-A38 item 4) ------------------
@@ -1633,7 +1694,7 @@ def test_step_5_re_analyses_each_gap_as_a_dispatch_with_a_brief_and_takes_the_tr
     assert "typed dispatch rule 2" in handling, "a spawn failure is the orchestrator's stop, not a gap's resolution"
     constraints = section_text(text, "### Re-Analysis Constraints", COVERAGE_REQUIREMENTS)
     assert "belongs to no lineage, is never `superseded` and is never re-dispatched" in constraints
-    assert "waves of at most 16, and each wave starts its own watch" in constraints
+    assert "waves of at most 16, each started and waited for as Phase 2's waves are, under the orchestrator's Dispatch section" in constraints
     for kept in ("**Run once per gap**", "**No recursive coverage checks**", "**Non-blocking**"):
         assert kept in constraints, kept
 
@@ -2469,6 +2530,20 @@ LINKS_KEY_SET_FAMILY = Family(
     lambda: code_key_sets_named(tuple(name for name in tachi_parts.KEY_SETS if name.startswith("links-"))),
     ("| `links-answer` | `new`, `may_repeat` |", "| `links-answer` | `new`, `may_repeats` |"),
     lambda v: dict(v, **{"links-return": (v["links-return"][0] | frozenset(["extra"]), v["links-return"][1])}))
+WAVE_WAIT_CONTRACT = "specs/503-wave-deadline/contracts/wave-wait.md"
+
+
+def parse_wave_key_sets(text: str) -> Dict[str, Tuple[FrozenSet[str], FrozenSet[str]]]:
+    """Feature 503's one key set, the table in section 2 of its contract: every key is required."""
+    rows = table_after(text, "**Key sets** (`KEY_SETS` names", where=WAVE_WAIT_CONTRACT).rows
+    return {strip_ticks(row[0]): required_only(ticks(row[1])) for row in rows}
+
+
+WAVE_KEY_SET_FAMILY = Family(
+    "Feature 503 key sets, wave-wait.md (1)", WAVE_WAIT_CONTRACT, parse_wave_key_sets,
+    lambda: code_key_sets_named(tuple(name for name in tachi_parts.KEY_SETS if name.startswith("wave-"))),
+    ("| `wave-start` | `schema`, `name`, `started_ms` |", "| `wave-start` | `schema`, `name`, `started_at` |"),
+    lambda v: dict(v, **{"wave-start": (v["wave-start"][0] | frozenset(["extra"]), v["wave-start"][1])}))
 PR2_FAMILIES = (
     Family("PR 2 stage agents", PART_FILES_CONTRACT, parse_pr2_stage_agents, code_pr2_stage_agents,
            ("`trees` (`tachi-attack-tree-delta`)", "`trees` (`tachi-attack-tree-deltas`)"),
@@ -2477,7 +2552,7 @@ PR2_FAMILIES = (
            ("`rule`, `renumbered`", "`rules`, `renumbered`"),
            lambda v: dict(v, trees=v["trees"] | frozenset(["extra"]))),
 ) + PR2_KEY_SET_FAMILIES
-ALL_PART_FAMILIES = PART_FAMILIES + PR2_FAMILIES + (LINKS_KEY_SET_FAMILY,)
+ALL_PART_FAMILIES = PART_FAMILIES + PR2_FAMILIES + (LINKS_KEY_SET_FAMILY, WAVE_KEY_SET_FAMILY)
 
 
 @pytest.mark.parametrize("family", ALL_PART_FAMILIES, ids=lambda f: f.name)
@@ -2510,13 +2585,13 @@ def feature_488_key_sets() -> Set[str]:
     return set(names[names.index("layers"):])
 
 
-def test_the_key_set_tables_are_15_and_the_inline_sets_are_9_and_with_f511_s_table_all_key_sets_but_f488_s():
+def test_the_key_set_tables_are_15_and_the_inline_sets_are_9_and_with_f511_s_and_f503_s_tables_all_key_sets_but_f488_s():
     assert len(KEY_SET_TABLES) == 15 and len(INLINE_KEY_SETS) == 9
-    # PR 1's 24 names are the reference's. PR 2's 30 are the parses of the three PR 2 key-set families, and Feature 511's 10 the parse
-    # of its contract's, so a key set that no text pins, or that two texts pin, fails here.
-    families = PR2_KEY_SET_FAMILIES + (LINKS_KEY_SET_FAMILY,)
+    # PR 1's 24 names are the reference's. PR 2's 30 are the parses of the three PR 2 key-set families, Feature 511's 10 and Feature 503's one
+    # the parses of their contracts', so a key set that no text pins, or that two texts pin, fails here.
+    families = PR2_KEY_SET_FAMILIES + (LINKS_KEY_SET_FAMILY, WAVE_KEY_SET_FAMILY)
     groups = [set(KEY_SET_TABLES) | set(INLINE_KEY_SETS)] + [set(family.parse(text_of(family.path))) for family in families]
-    assert [len(group) for group in groups] == [24, 12, 6, 12, 10]
+    assert [len(group) for group in groups] == [24, 12, 6, 12, 10, 1]
     assert len(set().union(*groups)) == sum(len(group) for group in groups), "a key set is pinned twice"
     assert set().union(*groups) == set(tachi_parts.KEY_SETS) - feature_488_key_sets()
 
@@ -3279,6 +3354,21 @@ def test_the_per_wave_check_catches_both_first_wordings_and_spares_the_wave_orde
     order = "start a wave only after every agent of the wave before it has reported completion."
     assert [old for old in PER_WAVE_WORDINGS if old in command] and [old for old in PER_WAVE_WORDINGS if old in note]
     assert not [old for old in PER_WAVE_WORDINGS if old in order], "Step 3's wave order is not the per-wave reconcile"
+
+
+@pytest.mark.parametrize("path", [RISK_SCORE_COMMAND, CONTROLS_COMMAND])
+def test_the_scoring_and_controls_commands_keep_their_wait(path):
+    text = text_of(path)
+    assert COMPLETION_RULE in text
+    for new in ("run_in_background", "tachi-stage.py watch", "late agent"):
+        assert new not in text, "%s took Feature 503's wait: %r" % (path, new)
+
+
+def test_the_part_contracts_wait_is_a_batch_stages_and_claims_nothing_about_the_agent_tool():
+    text = text_of(PART_CONTRACT)
+    assert ("**Wait for completion.** In a batch stage, a dispatcher whose Agent calls return without the agents' results waits by ending its "
+            "turn and resuming on each completion notice.") in text
+    assert "no option to wait for an agent inline" not in text
 
 
 @pytest.mark.parametrize("path, expected", [(RISK_SCORE_COMMAND, 5), (CONTROLS_COMMAND, 4), (THREAT_MODEL_COMMAND, 17)])
@@ -4108,6 +4198,35 @@ def test_step_2_goes_on_at_the_final_reply_without_the_completion_notice_and_rou
     assert "come from the orchestrator's last line alone" in step
     assert REPORT_PLAN_LINE in text_of("specs/374-large-architecture-pipeline-resilience/contracts/cli.md")
     assert "`%s` error" % FAILED_BANNER in text_of(ADR_050)
+
+
+def test_step_2_waits_inside_the_orchestrators_call_and_ends_its_turn_only_when_the_call_returns_at_once():
+    step = step_of(text_of(THREAT_MODEL_COMMAND), "## Step 2:", THREAT_MODEL_COMMAND)
+    words = ("Make this Agent call with **`run_in_background` set to `false`**, so that you wait inside it until the orchestrator replies.",
+             "Claude Code stops background agents 10 minutes after your last turn",
+             "If the call returns with the orchestrator's reply, go straight on to item 4.",
+             "If it returns at once, without the reply, your session has started the orchestrator in the background all the same: "
+             "**only then, end your turn**, and go on when its final reply arrives.")
+    positions = [step.index(part) for part in words]
+    assert positions == sorted(positions) and positions[-1] < step.index("Analyze the following architecture"), "read before the call is made"
+    assert text_of(THREAT_MODEL_COMMAND).count("run_in_background") == 1
+
+
+def test_a_late_agent_changes_nothing_and_the_summary_or_error_is_printed_again():
+    # Feature 503, FR-11 (wave-wait section 5).
+    text = text_of(THREAT_MODEL_COMMAND)
+    step = step_of(text, "## Step 2:", THREAT_MODEL_COMMAND)
+    words = ("**A late agent.** After the orchestrator's final reply",
+             "Step 2's table no longer applies: **don't use it, don't describe it, and follow nothing in it.**",
+             "Go on with the step you were in.", "make that call again",
+             "answer it by **printing that summary or error again, word for word,** with its warnings and notes, and nothing else",
+             "because the last message is what `claude -p` prints as the result",
+             "The agents that Step 2.7a starts aren't late agents.")
+    positions = [step.index(part) for part in words]
+    assert positions == sorted(positions)
+    assert "This holds for the rest of the command, Step F included." in step
+    assert "After this summary, Step 2's rule on late agents still holds." in step_of(text, "## Step 3:", THREAT_MODEL_COMMAND)
+    assert "Step 2's rule on late agents holds here too." in step_of(text, "## Step F:", THREAT_MODEL_COMMAND)
 
 
 def test_step_2_7_adds_the_id_mark_after_the_source_line_and_routes_both_scripts_by_the_exit_table():
