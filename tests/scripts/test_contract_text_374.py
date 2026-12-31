@@ -1585,9 +1585,10 @@ def test_the_shipped_wait_is_the_contracts_word_for_word():
         quoted = [line[1:].strip() for line in section.splitlines() if line.startswith(">")]
         quoted = [line for line in quoted if line and line != "(the fence)"]
         assert len(quoted) == {"4. ": 15, "5. ": 2}[number], len(quoted)
-        shipped = "\n".join(line.strip() for line in text_of(path).splitlines())
-        for line in quoted:
-            assert shipped.count(line) == 1, "%s differs from the contract: %r" % (path, line)
+        shipped = [line.strip() for line in text_of(path).splitlines()]
+        for line in quoted:  # the command's two paragraphs stand inside longer lines; the orchestrator's are whole lines
+            found = shipped.count(line) if path == ORCHESTRATOR_SPEC else "\n".join(shipped).count(line)
+            assert found == 1, "%s differs from the contract: %r" % (path, line)
 
 
 def test_a_failed_watch_is_the_one_exit_of_a_wait_that_does_not_wait():
