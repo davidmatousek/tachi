@@ -899,7 +899,7 @@ def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = 
   - **Amended (Feature 503, 2026-12-31;** `wave-wait.md` §1 and §2**).** It returns the same three forms as `watch`, and it writes the starts `reassess-<route>.json`, or `reassess-<route>.retry.json` with `retry`, and nothing else.
   - The constant is one unannotated line with nothing after it, as `WATCH_SECONDS` is. It is provisional: L6's measured durations can re-amend it, here, in ADR-050 D6 and in pr2 §5 together.
 - **Private names.** `_watch_ids(dispatch_ids) -> List[str]`, `_recorded(out, dispatch_id) -> bool`, `_run_watch(args) -> int` and `WATCH_STAGE`, the refusals' banner, aren't signatures of record. If T161 fires, it removes this section's names with the code.
-- **Tests** are in `tests/scripts/test_tachi_stage.py`, in-process with `time.monotonic` and `time.sleep` replaced (H15), with one real-interpreter case for the exit codes.
+- **Tests** are in `tests/scripts/test_tachi_stage.py`, in-process with `time.monotonic` and `time.sleep` replaced (H15), with one real-interpreter case for the exit codes. **Amended (Feature 503, 2026-12-31):** `_system_clock` is replaced and no longer `time.monotonic`, and `test_wave_wait.py` holds the slices, the start files and the clock.
   - **Amended (Feature 503, 2026-12-31;** `wave-wait.md` §6**).** The fake clocks replace the script's `_system_clock`, the one function that reads the time, and `tests/scripts/test_wave_wait.py` holds the wait's own cases.
 
 ## The persisted-inputs format: `risk-scores.md` §6 and `compensating-controls.md` §7

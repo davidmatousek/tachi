@@ -3426,7 +3426,7 @@ def _waves_directory(out: str) -> str:
     """``waves/`` under the directory of the run-level plan that ``current.json`` names. No plan, or a plan with no directory, is exit 2."""
     plan_id = _current_plan(out, THREAT_MODEL)
     if plan_id is None:
-        raise StageError(2, WATCH_STAGE, "there is no run-level plan under %s" % out, "correct --out, or re-run the command")
+        raise StageError(2, WATCH_STAGE, "there is no usable run-level plan under %s" % out, "correct --out, or re-run the command")
     directory = tp.plan_dir(out, THREAT_MODEL, plan_id)
     if os.path.islink(directory) or not os.path.isdir(directory):
         raise StageError(2, WATCH_STAGE, "the run-level plan's directory %s is missing, or is a link" % directory, WATCH_REMEDY)

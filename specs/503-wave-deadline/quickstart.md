@@ -23,7 +23,7 @@ python3 -m pytest tests/scripts/test_wave_wait.py -q
 |---|---|---|---|---|
 | R1 | `claude -p`, 300 s | `arch-change` with its baseline | `tachi-spoofing` on a brief with two or more targets, never released. `tachi-tampering` on the re-assessment input, both attempts, released after the orchestrator's reply. `tachi-denial-of-service` on a brief with one target, never released | SC-1: each kind of wave timed out within one slice, while the agent is still stuck. The printed result is the run's summary. The process ends by itself. SC-4, SC-5 |
 | R2b | `claude -p`, 300 s | `ascii-web-api` | one agent, on every attempt | SC-1's second run: today's error is the printed result. SC-4 |
-| R2 | terminal, 300 s | `ascii-web-api` | one agent, on every attempt | SC-2: the run ends with today's error. SC-4 |
+| R2 | terminal, 300 s | `ascii-web-api` | one agent, on every attempt, none of them released or stopped until 15 minutes after the command's last message | SC-2: the run ends with today's error, and the main session prints it while every stuck agent is still held. Record when the orchestrator's final reply reached the main session, by which kind of message, and whether the orchestrator was then still shown as running. SC-4 |
 | R4 | terminal | `ascii-web-api` | none | SC-2: through the trees and the report. SC-4 |
 | R3 | `claude -p`, maximum effort | large fixture with its baseline, one component changed | none | SC-3: no `timed_out` record. SC-6. Stopped when the waves are over |
 | O1 | `claude -p` | `agentic-app` with its baseline | none | SC-7, orchestrator over 10 minutes. SC-4 |

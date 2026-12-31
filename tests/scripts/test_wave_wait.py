@@ -39,7 +39,7 @@ class Clock(object):
     """The script's clock and its sleep: time passes only when the watch sleeps, or when a case moves ``now``."""
 
     def __init__(self):
-        self.start = self.now = 1000.0
+        self.start = self.now = 1000.25  # a start keeps its milliseconds
         self.sleeps, self.actions = [], {}
 
     def read(self):
@@ -130,7 +130,7 @@ class Wave(object):
         return json.loads(self.start_path(name).read_text(encoding="utf-8"))["started_ms"]
 
     def document(self, name, **changes):
-        return dict({"schema": "tachi.wave-start/1", "name": self.start_name(name), "started_ms": 1000000}, **changes)
+        return dict({"schema": "tachi.wave-start/1", "name": self.start_name(name), "started_ms": 1000250}, **changes)
 
 
 @pytest.fixture(params=KINDS)
@@ -260,6 +260,14 @@ def test_the_deadline_is_the_earliest_start_among_the_names_still_pending(wave, 
     clock.after(1, lambda: wave.land(earlier))
     assert wave.call([earlier, later], slice_seconds=1000) == timed_out([later])
     assert clock.elapsed == 50 + wave.seconds
+
+
+def test_a_name_added_later_does_not_move_the_deadline(wave, clock):
+    earlier, later = wave.names[:2]
+    wave.call([earlier])
+    clock.now = clock.start + 1000
+    assert wave.until_over([earlier, later]) == timed_out([earlier, later])
+    assert clock.elapsed == wave.seconds
 
 
 # ---- rule 3: a retry wave, and the pass's retry, get their own deadline
@@ -434,9 +442,11 @@ def test_a_refused_start_reaches_stderr_alone_from_the_command_line(wave, clock,
 
 # ---- rule 7: a start later than now is replaced, and each row of the clock's table is chosen where it should be
 
-def test_a_start_later_than_now_is_written_again_and_no_other(wave, clock):
+@pytest.mark.parametrize("ahead", [1, 10 ** 12])
+def test_a_start_later_than_now_is_written_again_and_no_other(wave, clock, ahead):
     wave.call()
-    wave.start_path(wave.names[0]).write_text(json.dumps(wave.document(wave.names[0], started_ms=10 ** 12)), encoding="utf-8")
+    later = int(clock.now * 1000) + ahead
+    wave.start_path(wave.names[0]).write_text(json.dumps(wave.document(wave.names[0], started_ms=later)), encoding="utf-8")
     others = [tree(wave.waves)[wave.start_path(name).name] for name in wave.names[1:]]
     began = clock.now
     assert wave.call() == waiting(wave.names)
@@ -474,7 +484,8 @@ def test_each_row_of_the_clock_table_is_chosen(stage, monkeypatch, platform, ver
 # ---- rule 8: two real processes share the clock
 
 INTERPRETERS = [sys.executable] + (["/usr/bin/python3"] if sys.platform == "darwin" and os.path.exists("/usr/bin/python3") else [])
-LOWERED = {"WATCH_SECONDS = 5400": "WATCH_SECONDS = 2", "WATCH_POLL_SECONDS = 5": "WATCH_POLL_SECONDS = 0.05",
+DEADLINE = ("\nWATCH_SECONDS = 5400\n", "\nWATCH_SECONDS = 2\n")  # lowered once the first process has answered, so a stalled machine can't time it out
+LOWERED = {"WATCH_POLL_SECONDS = 5": "WATCH_POLL_SECONDS = 0.05",
            "WATCH_SLICE_SECONDS = 50": "WATCH_SLICE_SECONDS = 0.1"}
 READ_THE_CLOCK = "import runpy, sys; print(runpy.run_path(sys.argv[1])['_system_clock']())"
 
@@ -503,6 +514,8 @@ def test_two_processes_share_the_clock_and_a_stored_start_times_out_in_the_secon
     assert first.returncode == 0 and json.loads(first.stdout)["status"] == "waiting", first.stderr
     started = wave.started("dsp-001")
     time.sleep(2.1)
+    assert source.count(DEADLINE[0]) == 1
+    script.write_text(source.replace(*DEADLINE), encoding="utf-8")
     second_reading = _python(interpreter, "-c", READ_THE_CLOCK, script)
     second = _python(interpreter, script, *wave.argv(["dsp-001"]))
 
