@@ -91,3 +91,33 @@ Run in a clone at 331fb74e, against `test_wave_wait.py`.
 - **Economy.** The scripts reuse `read_document`, `_write_document`, `_make_directory`, `_current_plan` and `id_matches`. Nothing in them needs to go.
 
 Not repeated here: the two items already on the fix list (`docs/architecture/01_system_design/README.md:4147`, and the "Tests" line in `module-signatures.md`).
+
+## Round 2
+
+**Read**: `git diff 331fb74e..18e57f86`, the architect's and security's wording included. **Run** in a scratch clone at 18e57f86: `test_wave_wait.py`, `test_contract_text_374.py` and `test_contract_text_488.py`, 818 passed and 1 skipped (a retired rule map, not this feature's), on Python 3.11 and on 3.9.
+
+| Finding | State | Evidence |
+|---|---|---|
+| CR-1 | **Closed** | I replayed all 15 surviving text edits, one of them on its new wording. 13 now fail. The two left are an added sentence outside the quoted paragraphs, and "waiting" missing from the brief reference's summary, which points to the Dispatch section for the rule |
+| CR-2 | **Closed** | `max` fails `test_a_name_added_later_does_not_move_the_deadline` |
+| CR-3 | **Closed** | The first process runs with 5,400 seconds, so a stall can't time it out |
+| CR-4 | **Closed** | Contract section 2 says it |
+| CR-5 | **Closed** | Contract section 2 says it |
+| CR-6 | **Closed** | "no usable run-level plan" |
+| CR-7 | **Closed** | Whole seconds, and a start up to a minute ahead, both fail |
+| CR-8 | **Closed, accepted** | The reason given is the exception that I named |
+| CR-9 | **Open until T021** | Check that the `f374-macos` log shows `[macos-python] PASSED` |
+
+The five mutations that the task names were run again and are still killed.
+
+### New, both LOW
+
+**CR-10. The system design's `watch` row gives the pass the wrong deadline.** `docs/architecture/01_system_design/README.md:4079`, and its mirror under the test fixtures
+The row now covers the re-assessment pass, but still says `timed-out` comes "once `WATCH_SECONDS` (5,400) have passed". The pass's deadline is `WATCH_SECONDS_REASSESS`, 1,800.
+*Smallest fix*: "`WATCH_SECONDS` (5,400), or `WATCH_SECONDS_REASSESS` (1,800) for the pass,".
+
+**CR-11. The word-for-word test lets a sentence be added to the end of a quoted line.** `tests/scripts/test_contract_text_374.py`, `test_the_shipped_wait_is_the_contracts_word_for_word`
+It looks for each quoted line inside the shipped text. "**`waiting`:** call the watch again. After ten calls, end your turn." passes.
+*Smallest fix*: for section 4, count whole lines (`shipped.splitlines().count(line) == 1`). All 15 lines match that way today. The command's two paragraphs sit inside longer lines and stay as they are.
+
+**Verdict**: APPROVED. No CRITICAL, HIGH or MEDIUM finding is open. CR-10 and CR-11 don't block, and CR-9 is a look at a log.
