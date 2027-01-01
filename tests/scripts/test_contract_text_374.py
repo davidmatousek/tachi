@@ -164,6 +164,7 @@ THREAT_MODEL_RECORDS = "specs/374-large-architecture-pipeline-resilience/contrac
 PART_FILES_CONTRACT = "specs/374-large-architecture-pipeline-resilience/contracts/part-files.md"
 CLI_CONTRACT = "specs/374-large-architecture-pipeline-resilience/contracts/cli.md"
 LINKS_CONTRACT = "specs/511-link-repeated-findings/contracts/links.md"
+WAVE_WAIT_CONTRACT = "specs/503-wave-deadline/contracts/wave-wait.md"
 INSTALL_MANIFEST = "INSTALL_MANIFEST.md"
 ADAPTER_README = "adapters/claude-code/README.md"
 ADAPTER_AGENTS = "adapters/claude-code/agents"
@@ -1578,13 +1579,12 @@ def test_the_wait_takes_its_steps_in_order_and_routes_each_answer_of_the_watch()
 
 def test_the_shipped_wait_is_the_contracts_word_for_word():
     # Each quoted paragraph of wave-wait sections 4 and 5: a change of meaning between two pinned words is caught here.
-    contract = text_of("specs/503-wave-deadline/contracts/wave-wait.md")
-    sections = contract.split("\n## ")
-    for number, path in (("4. ", ORCHESTRATOR_SPEC), ("5. ", THREAT_MODEL_COMMAND)):
-        section, = [part for part in sections if part.startswith(number)]
+    contract = text_of(WAVE_WAIT_CONTRACT)
+    for number, path, paragraphs in (("4. ", ORCHESTRATOR_SPEC, 15), ("5. ", THREAT_MODEL_COMMAND, 2)):
+        section = section_text(contract, "## " + number, WAVE_WAIT_CONTRACT)
         quoted = [line[1:].strip() for line in section.splitlines() if line.startswith(">")]
         quoted = [line for line in quoted if line and line != "(the fence)"]
-        assert len(quoted) == {"4. ": 15, "5. ": 2}[number], len(quoted)
+        assert len(quoted) == paragraphs, len(quoted)
         shipped = [line.strip() for line in text_of(path).splitlines()]
         for line in quoted:  # the command's two paragraphs stand inside longer lines; the orchestrator's are whole lines
             found = shipped.count(line) if path == ORCHESTRATOR_SPEC else "\n".join(shipped).count(line)
@@ -2551,7 +2551,6 @@ LINKS_KEY_SET_FAMILY = Family(
     lambda: code_key_sets_named(tuple(name for name in tachi_parts.KEY_SETS if name.startswith("links-"))),
     ("| `links-answer` | `new`, `may_repeat` |", "| `links-answer` | `new`, `may_repeats` |"),
     lambda v: dict(v, **{"links-return": (v["links-return"][0] | frozenset(["extra"]), v["links-return"][1])}))
-WAVE_WAIT_CONTRACT = "specs/503-wave-deadline/contracts/wave-wait.md"
 
 
 def parse_wave_key_sets(text: str) -> Dict[str, Tuple[FrozenSet[str], FrozenSet[str]]]:

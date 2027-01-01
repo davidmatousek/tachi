@@ -8350,7 +8350,8 @@ def test_watch_writes_the_starts_and_nothing_else_and_never_a_timed_out_record(s
     after = watch_tree_state(tmp_path)
     waves = "run/.tachi-build/%s/%s/waves" % (THREAT_MODEL, FAKE_PLAN_ID)
     assert sorted(set(after) - set(before)) == ([waves, waves + "/dsp-002.json", waves + "/dsp-003.json"] if deadline else [])
-    assert {path: after[path] for path in before if before[path][0] != "dir"} == {path: state for path, state in before.items() if state[0] != "dir"}
+    kept = {path: state for path, state in before.items() if state[0] != "dir"}  # a directory's time moves when waves/ is made in it
+    assert {path: after[path] for path in kept} == kept
 
 
 # ---- what it refuses, before it waits
