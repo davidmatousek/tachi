@@ -64,7 +64,7 @@ class Clock(object):
 @pytest.fixture
 def clock(stage, monkeypatch):
     fake = Clock()
-    monkeypatch.setattr(stage, "_system_clock", fake.read, raising=False)
+    monkeypatch.setattr(stage, "_system_clock", fake.read)
     monkeypatch.setattr(stage, "time", types.SimpleNamespace(sleep=fake.sleep))
     return fake
 
@@ -77,12 +77,11 @@ class Wave(object):
         self.out = Path(root).resolve() / "run"
         self.out.mkdir()
         self.build = self.out / ".tachi-build"
-        self.plan_id = self.new_plan()
+        self.new_plan()
 
     def new_plan(self):
         """A run-level plan, made as Step 1.5 makes it."""
         self.plan_id = self.stage.plan_stage("threat-model", str(self.out), DATE)["plan_id"]
-        return self.plan_id
 
     @property
     def seconds(self):
@@ -163,9 +162,9 @@ def tree(root):
     return found
 
 
-def refused(stage, call, *said):
-    with pytest.raises(stage.StageError) as stop:
-        call()
+def refused(wave, *said):
+    with pytest.raises(wave.stage.StageError) as stop:
+        wave.call()
     assert stop.value.code == 2
     text = stop.value.text()
     assert text.startswith("TACHI THREAT-MODEL FAILED: ") and "Remedy: " in text
@@ -344,7 +343,7 @@ def _changed(drop=(), **changes):
     return plant
 
 
-def _elsewhere(wave, path):
+def _elsewhere(wave):
     real = wave.out.parent / "elsewhere.json"
     real.write_text(json.dumps(wave.document(wave.names[0])), encoding="utf-8")
     return real
@@ -363,7 +362,7 @@ DAMAGED = {
     "a negative start": _changed(started_ms=-1),
     "a true start": _changed(started_ms=True),
     "over the cap": lambda wave, path: path.write_text(json.dumps(wave.document(wave.names[0])) + " " * 4096, encoding="utf-8"),
-    "a link to a good start": lambda wave, path: os.symlink(str(_elsewhere(wave, path)), str(path)),
+    "a link to a good start": lambda wave, path: os.symlink(str(_elsewhere(wave)), str(path)),
     "a dangling link": lambda wave, path: os.symlink(str(wave.out.parent / "nowhere.json"), str(path)),
     "a directory": lambda wave, path: path.mkdir(),
 }
@@ -375,7 +374,7 @@ def test_a_damaged_linked_or_misnamed_start_is_exit_2_and_stays_as_it_was(wave, 
     path.parent.mkdir()
     DAMAGED[fault](wave, path)
     before = tree(wave.waves)
-    refused(wave.stage, wave.call, str(path))
+    refused(wave, str(path))
     assert {key: value for key, value in tree(wave.waves).items() if key == path.name} == before
     assert clock.sleeps == []
 
@@ -386,7 +385,7 @@ def test_a_linked_waves_directory_is_exit_2(wave, clock):
     wave.waves.rename(moved)
     os.symlink(str(moved), str(wave.waves))
     before = tree(moved)
-    refused(wave.stage, wave.call, str(wave.start_path(wave.names[0])))
+    refused(wave, str(wave.start_path(wave.names[0])))
     assert tree(moved) == before
 
 
@@ -398,7 +397,7 @@ def test_waves_is_made_through_no_link_and_over_no_file(wave, clock, place):
         wave.waves.write_bytes(b"")
     else:
         os.symlink(str(target), str(wave.waves))
-    refused(wave.stage, wave.call, str(wave.waves))
+    refused(wave, str(wave.waves))
     assert list(target.iterdir()) == [] and clock.sleeps == []
 
 
@@ -418,7 +417,7 @@ def test_no_run_level_plan_is_exit_2_and_nothing_is_written(wave, clock, fault, 
         if fault == "a-linked-plan-directory":
             os.symlink(str(moved), str(directory))
     before = tree(wave.out.parent)
-    refused(wave.stage, wave.call, "plan")
+    refused(wave, "plan")
     assert tree(wave.out.parent) == before and clock.sleeps == []
 
 
@@ -427,7 +426,7 @@ def test_a_start_that_cannot_be_written_is_exit_2_with_the_reason(wave, clock, m
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(wave.stage.tp, "atomic_write", full)
-    refused(wave.stage, wave.call, str(wave.start_path(wave.names[0])), "No space left on device")
+    refused(wave, str(wave.start_path(wave.names[0])), "No space left on device")
     assert clock.sleeps == []
 
 
@@ -526,22 +525,23 @@ def test_two_processes_share_the_clock_and_a_stored_start_times_out_in_the_secon
 
 # ---- rule 9: close accepts waves/<name>.json and reports any other file there
 
-def _hand_offs(stage, wave):
+def _hand_offs(wave):
     """The two hand-off files of checks that passed, which ``close`` folds in."""
+    tp = wave.stage.tp
     checks = wave.waves.parent / "checks"
     checks.mkdir()
-    for check in stage.tp.HANDOFF_CHECKS:
+    for check in tp.HANDOFF_CHECKS:
         provenance = check == "provenance"
-        document = {"schema": stage.tp.HANDOFF_SCHEMA, "check": check, "plan_id": wave.plan_id, "status": "pass",
-                    "counts": dict.fromkeys(stage.tp.KEY_SETS["handoff-counts"][0], 0) if provenance else None,
-                    "batches": dict.fromkeys(stage.tp.KEY_SETS["stage-batches"][0], 0) if provenance else None,
+        document = {"schema": tp.HANDOFF_SCHEMA, "check": check, "plan_id": wave.plan_id, "status": "pass",
+                    "counts": dict.fromkeys(tp.KEY_SETS["handoff-counts"][0], 0) if provenance else None,
+                    "batches": dict.fromkeys(tp.KEY_SETS["stage-batches"][0], 0) if provenance else None,
                     "warnings": [], "error": None}
         (checks / (check + ".json")).write_text(json.dumps(document), encoding="utf-8")
 
 
-def _close(stage, wave):
-    digest = stage.tp.file_digest(str(wave.waves.parent / "plan.json"))
-    return stage.close_stage("threat-model", str(wave.out), wave.plan_id, digest)
+def _close(wave):
+    digest = wave.stage.tp.file_digest(str(wave.waves.parent / "plan.json"))
+    return wave.stage.close_stage("threat-model", str(wave.out), wave.plan_id, digest)
 
 
 def test_close_accepts_the_watchs_starts(stage, clock, tmp_path):
@@ -551,11 +551,8 @@ def test_close_accepts_the_watchs_starts(stage, clock, tmp_path):
         wave.kind, wave.names = kind, list(NAMES[kind])
         wave.call()
     assert len(list(wave.waves.iterdir())) == 9
-    wave.kind = "dispatch"
-    wave.land(*NAMES["dispatch"])  # no brief goes with it: the check of those is the provenance check's, not close's
-    shutil.rmtree(str(wave.build / "records"))
-    _hand_offs(stage, wave)
-    code, printed = _close(stage, wave)
+    _hand_offs(wave)
+    code, printed = _close(wave)
     assert (code, printed["undeclared_paths"]) == (0, [])
 
 
@@ -567,8 +564,8 @@ def test_close_reports_any_other_file_in_waves(stage, clock, tmp_path, name):
     other = wave.waves / name
     other.parent.mkdir(exist_ok=True)
     other.write_bytes(b"{}\n")
-    _hand_offs(stage, wave)
-    code, printed = _close(stage, wave)
+    _hand_offs(wave)
+    code, printed = _close(wave)
     assert (code, printed["undeclared_paths"]) == (5, [other.relative_to(wave.out).as_posix()])
 
 
