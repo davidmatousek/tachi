@@ -1204,6 +1204,13 @@ Reference: PRD #296, BLP-04 Adoption Push Wave 1 (Distribution Launch).
 
 ---
 
+## [4.48.11](https://github.com/davidmatousek/tachi/compare/v4.48.10...v4.48.11) (2027-01-01)
+
+
+### Bug Fixes
+
+* **503:** a stuck threat agent can't hold a run ([#521](https://github.com/davidmatousek/tachi/issues/521)) ([ebe8cf3](https://github.com/davidmatousek/tachi/commit/ebe8cf3393407929d0aae81195b5c1b3edf40c17)), closes [#503](https://github.com/davidmatousek/tachi/issues/503)
+
 ## [4.48.10](https://github.com/davidmatousek/tachi/compare/v4.48.9...v4.48.10) (2026-12-28)
 
 
