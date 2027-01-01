@@ -9,6 +9,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Feature 503 — A Stuck Threat Agent Can't Hold a Run (#503) — fix(503)
+
+Two faults in how `/tachi.threat-model` waits for its agents. A `claude -p` run could be stopped
+after 10 minutes with no report, and the time limit for a threat agent that never returns often
+didn't start. Shipped in v4.48.11 (#521). How tachi finds and rates threats doesn't change, and
+neither do its report files.
+
+**Fixed**
+- A long `claude -p` run is no longer stopped after 10 minutes. By default, `claude -p` stops
+  background work 10 minutes after Claude's last turn, and the command didn't say how to start the
+  agent that runs the analysis. A run that was started in the background and needed longer wrote no
+  `threats.md`, and its printed result read as a success. The command now waits inside the
+  orchestrator's call. Affected: `claude -p` on v4.48.10 and earlier. Of our 21 recorded `claude -p`
+  runs, one was lost this way and six more finished only because we had lifted the limit.
+- The deadline for a stuck agent now starts in `claude -p` too. From v4.48.6 to v4.48.10 it often
+  never started there, so an agent that never returned could hold the run for as long as the
+  session lasted. The orchestrator now starts each wave's agents in the background and calls
+  `tachi-stage.py watch` in the foreground, one call of at most 50 seconds after another. The watch
+  keeps each deadline in a small file under the run's plan, on a clock that every process shares,
+  so another call never restarts it. The deadlines and the retry rules are unchanged: 90 minutes
+  for each try of the threat analysis and of the coverage-gap checks, and 30 for the re-assessment
+  of carried findings. An agent that hangs on all three tries of the analysis holds it for about
+  4.5 hours before the run fails.
+
+**Changed**
+- When an agent reports after the run has ended, the report changes nothing, and the run's own
+  summary or error is printed again.
+- A run can take a few minutes longer: a wave can end up to 50 seconds later than before.
+- In Manual mode, Claude Code can ask you to approve the watch about once a minute. The release
+  notes give a narrow rule for `.claude/settings.local.json`. Don't choose "Yes, and don't ask
+  again" for any of tachi's calls: for the watch, Claude Code 2.1.358 offered to allow `python3 *`.
+- The isolated-operation guide and the permission tables say which stages have a deadline. The
+  release notes of v4.48.6 and v4.48.9 each carry a correction line.
+
+**Known limitations**: these steps still have no deadline (#468): the attack trees, the threat
+report and the links in `/tachi.threat-model`, `/tachi.risk-score` and
+`/tachi.compensating-controls`. No deadline applies when Claude Code's background tasks are turned
+off. tachi stops waiting for a stuck agent; it doesn't stop the agent. The timeouts were tested
+with limits lowered to 5 minutes, in `claude -p` and in a terminal on macOS. Not tested: VS Code,
+the desktop app and the Agent SDK (#524), a full run in Manual mode (#525), and live runs on Linux
+or Windows. `claude -p --bare` doesn't load tachi's commands (#523).
+
+**Upgrading**: update your tachi clone, re-run `install.sh` and restart Claude Code. If you set
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` for tachi, remove it. If the output folder of an earlier
+unattended run has no `threats.md`, run that analysis again. From a script, read the printed result
+(`THREAT MODEL COMPLETE` or `TACHI THREAT-MODEL FAILED`) and not the exit code, which was 0 for
+both in our tests. Full notes are in the v4.48.11 release.
+
+Closes #503.
+
 ### Features 502 and 511 — Every New Finding Reported, and Linked When It May Be a Repeat (#502, #511) — fix(502), fix(511)
 
 On a run with a baseline, `/tachi.threat-model` could drop a new finding in favour of one it
