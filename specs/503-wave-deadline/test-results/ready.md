@@ -52,3 +52,11 @@ Worth knowing before the first answer:
 - In one ordinary run (O2), the orchestrator started an agent that isn't one of tachi's. It did no harm there. It isn't fixed here, and goes to #408 (ruling 2).
 
 A no to question 2 doesn't hold the merge.
+
+## The maintainer's answers (2027-01-01)
+
+Yes to all three: R1's record and the release notes are confirmed (Definition of Done 3), the two correction lines are published word for word, and the merge and the release are approved. CI was green on the PR's last commit, `55c291f1` (point 9).
+
+- **Merged** as `ebe8cf33` (#521). **Released** as v4.48.11 (#522, `44894db1`) with `release-notes.md` as its text.
+- The release workflow failed once, with an empty error, while it opened the release PR. One re-run on the same commit succeeded. The cause isn't known.
+- The released version's live run passes: [`live-release.md`](live-release.md).

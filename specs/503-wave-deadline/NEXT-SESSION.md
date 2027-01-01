@@ -1,21 +1,18 @@
-# Feature 503: where the build stands (2026-12-31)
+# Feature 503: merged and released (2027-01-01)
 
-**29 of 31 tasks are done. T030 (merge and release) and T031 (close out) wait for the maintainer.** The branch is `503-wave-deadline`, PR #521 (draft), worktree `~/.tachi/wt/503`. Everything is pushed. Readiness, condition by condition: [`test-results/ready.md`](test-results/ready.md).
+v4.48.11 holds the fix: #521 is `ebe8cf33`, and the release is `44894db1` (#522). All 31 tasks are done, and #503 is closed.
 
 ## Next Actions
 
-1. **Read CI on the PR's last commit.** It must be green on all five workflows. It is CI run 2 of at most 3.
-2. **Get the maintainer's three answers** (the end of `ready.md`): R1's record and the release notes; the correction line on the v4.48.6 and v4.48.9 notes; the merge.
-3. **T030**, when they say to merge: check `main` for new commits; replace #503's first acceptance criterion with M-1's wording; `gh pr ready 521`; squash-merge with a subject that starts with `fix(503):`; merge the release PR; publish `release-notes.md` as the release's text, without its last part. Fill in the version and the date, and the generated Bug Fixes.
-4. **T031**: the ADR amendments' status with the merge SHA; comments on #468, #515, #408 and #360 and three new issues ([`rulings.md`](test-results/rulings.md), ruling 5); the reader on one `claude -p` run of the released version; `docs/devops/CI_CD_GUIDE.md` with its mirror; then `/aod.deliver 503`.
+1. **Read pytest on `main`** for `ebe8cf33` and `44894db1` (runs 53172649563 and 53174303775): the macOS jobs were still running when this was written. The same tree was green on the PR.
+2. **`/aod.deliver 503`.** It takes the branch `503-close-out` with it: the ADR's status, the CI guide with its mirror, the system design page and these records.
+3. Then **#515**, which branches from this merge and uses this feature's reader (`~/.tachi/tools/503/`, `KIT.md`).
 
-## Traps
+## Filed after the release
 
-- "Refs #N" in the squash body can become "closes #N" in the release PR. Name no other issue with a closing word.
-- `CI_CD_GUIDE.md` has a mirror in `tests/fixtures/init-baseline-tree/`: run `tests/fixtures/regenerate-baseline.sh` in the same commit.
-- File issues with plain `gh issue create`. The script of the kit overwrites an open issue whose title matches.
-- The maintainer's Claude sign-in on this machine ends between 2027-01-02 and 2027-01-05. T031's live run needs it.
+- New: #523 (`claude -p --bare` doesn't load tachi, and is to become the default), #524 (a live check in VS Code, the desktop app and the Agent SDK), #525 (a full run in Manual mode).
+- Comments: #468, #515, #408, #360.
 
-## Kept outside the repository
+## Kept
 
-The live kit and the reader (`~/.tachi/tools/503/`, with `KIT.md`), the eight runs (`~/.tachi/runs/503/live/`), the gate runner (`~/.tachi/runs/503/gate.py`) and the lane worktrees (`~/.tachi/wt/503-*`, commits also at `refs/503/*`). The lane worktrees can go once the PR is merged.
+The live runs (`~/.tachi/runs/503/`), the merge record (`~/.tachi/runs/503/merge/report.md`) and the lane worktrees `~/.tachi/wt/503-*`, which can go now.
