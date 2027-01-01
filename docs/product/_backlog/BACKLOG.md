@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-31T19:55:32Z.
+> Auto-generated from GitHub Issues on 2027-01-01T19:12:23Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -8,11 +8,14 @@
 
 | # | Title | ICE | Evidence | Updated |
 |---|-------|-----|----------|---------|
+| #525 | docs(guide): measure a full run in Manual mode and give narrow permission rules for tachi's scripts | — | — | 2027-01-01 |
+| #524 | test(threat-model): check the wave deadlines live in VS Code, the desktop app and the Agent SDK | — | — | 2027-01-01 |
+| #523 | defect(unattended): `claude -p --bare` does not load tachi, and bare mode is to become the default for `-p` | — | — | 2027-01-01 |
 | #519 | docs: stale agent and module counts in the developer guide, the architecture pages and the agent best practices | — | — | 2026-12-29 |
 | #518 | defect(stage): close doesn't report a linked directory under the run directory | — | — | 2026-12-29 |
 | #517 | defect(threat-model): a refused ID map's problem list can be cut in the session, and the orchestrator isn't told | — | — | 2026-12-29 |
 | #516 | defect(stage): baseline-index leaves out carried findings that sit in a split table | — | `specs/502-baseline-match-by-code/test-results/live-R3.md... | 2026-12-29 |
-| #515 | defect(threat-model): the report's rows leave out details of the agents' findings, most often part of the mitigation | — | `specs/511-link-repeated-findings/test-results/reading-ro... | 2026-12-29 |
+| #515 | defect(threat-model): the report's rows leave out details of the agents' findings, most often part of the mitigation | — | `specs/511-link-repeated-findings/test-results/reading-ro... | 2027-01-01 |
 | #509 | enhancement(threat-model): decide whether model-theft's runaway-cost severity floor should follow the likelihood and impact matrix | — | — | 2026-12-26 |
 | #508 | defect(risk-scorer): trust-zone name keywords match inside other words, which can move a reachability score | — | — | 2026-12-26 |
 | #507 | defect(threat-model): text written as JSON \u escapes can push a run file over its size cap | — | — | 2026-12-26 |
@@ -40,7 +43,7 @@
 | #471 | enhancement: the threat-model orchestrator still runs computation and an inline program outside the shipped scripts: classify the census and enforce rule 3 | — | — | 2026-12-20 |
 | #470 | defect(threat-model): Section 4c's RESOLVED rows are restated by the model, so one can be paraphrased: carry them from the baseline by reference | — | — | 2026-12-20 |
 | #469 | enhancement: at effort=max, /tachi.threat-model on a large baseline-aware system exceeds the orchestrator's context: write Section 7 by intra-run reference, then move Phase 2's reports to disk | — | — | 2026-12-20 |
-| #468 | enhancement: bound the scorer, controls, attack-tree and report batch stages, so an agent call that never returns can't hold a run | — | — | 2026-12-29 |
+| #468 | enhancement: bound the scorer, controls, attack-tree and report batch stages, so an agent call that never returns can't hold a run | — | — | 2027-01-01 |
 | #464 | defect(aod-scripts): board setup from a checkout without a board cache rewrites the Status field and clears every board item's Status | — | — | 2026-11-25 |
 | #463 | [POST-MERGE] F-374 PR 1: post-merge tail (large-architecture pipeline resilience, Track R) | Impact: 6 (the audit leads feed #364, which blocks the next minor release, and the SHA and the Code Scanning check close traceability and evidence gaps), Confidence: 9 (every input exists and each step is mechanical), Effort: 9 (hours: one comment, one docs commit, and an optional scratch-repository upload) = **24 / P1** | — | 2026-11-25 |
 | #461 | defect(stage): an output file that its owner can't read makes plan end in a traceback instead of the stage's failure message | — | — | 2026-11-24 |
@@ -86,7 +89,7 @@
 | #411 | enhancement: run the privilege guard and the installed-script test modules under Python 3.9 in CI | — | — | 2026-11-21 |
 | #410 | defect(extractors): a bad TACHI_MMDC_PUPPETEER_CONFIG ends extract-report-data.py with a traceback and exit 1, and is checked only when a diagram renders | — | — | 2026-11-21 |
 | #409 | enhancement: extend the privilege guard to dispatch targets in command and dispatcher bodies and to skill frontmatter | — | — | 2026-11-25 |
-| #408 | enhancement: bound the subagent types tachi-orchestrator and tachi-threat-report can start | — | - In F-391's attribution spike, `tachi-threat-report` sta... | 2026-11-25 |
+| #408 | enhancement: bound the subagent types tachi-orchestrator and tachi-threat-report can start | — | - In F-391's attribution spike, `tachi-threat-report` sta... | 2027-01-01 |
 | #407 | enhancement: evaluate claude --restricted as an isolated launch form for tachi | — | — | 2026-11-21 |
 | #406 | enhancement: validate the isolated-operation runbook live on Linux and WSL2 | — | — | 2026-11-21 |
 | #405 | enhancement: a /tachi.security-report path for runs with diagrams under the isolated session profile on macOS | — | — | 2026-11-21 |
@@ -95,8 +98,6 @@
 | #402 | defect(infographics): executive-architecture callouts send mitigation text when a finding's threat text is empty | — | — | 2026-11-21 |
 | #401 | enhancement: check the Gemini infographic request against its documented field list before sending | — | — | 2026-11-21 |
 | #400 | F-391 Part B landing: ship #396 (B2) after #364 merges | — | — | 2026-11-23 |
-| #399 | Run archive and provenance manifest: denial detection on Claude Code 2.1.330 transcripts (F-391 B1 follow-up) | — | — | 2026-11-21 |
-| #397 | Tracking: defects found in a large real-world adopter run on v4.48.1 | — | — | 2026-12-26 |
 
 ## Define
 
@@ -134,6 +135,5 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
-| #503 | defect(threat-model): the orchestrator's wave watch can be held behind its Agent calls and never run, so no wave deadline is armed | OPEN | 2026-12-30 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |

@@ -1,12 +1,11 @@
-# Feature 503: merged and released (2027-01-01)
+# Feature 503: closed (2027-01-01)
 
-v4.48.11 holds the fix: #521 is `ebe8cf33`, and the release is `44894db1` (#522). All 31 tasks are done, and #503 is closed.
+v4.48.11 holds the fix: #521 is `ebe8cf33`, and the release is `44894db1` (#522). All 31 tasks are done, and #503 is closed. Every workflow is green on `main` for both commits. The record is [`delivery.md`](delivery.md), and the lesson is KB Entry 32.
 
-## Next Actions
+## Next
 
-1. **Read pytest on `main`** for `ebe8cf33` and `44894db1` (runs 53172649563 and 53174303775): the macOS jobs were still running when this was written. The same tree was green on the PR.
-2. **`/aod.deliver 503`.** It takes the branch `503-close-out` with it: the ADR's status, the CI guide with its mirror, the system design page and these records.
-3. Then **#515**, which branches from this merge and uses this feature's reader (`~/.tachi/tools/503/`, `KIT.md`).
+1. `/aod.document 503`: the hand-written CHANGELOG entry and the quality review.
+2. **#515**, which branches from this merge and uses this feature's reader (`~/.tachi/tools/503/`, `KIT.md`).
 
 ## Filed after the release
 
@@ -15,4 +14,4 @@ v4.48.11 holds the fix: #521 is `ebe8cf33`, and the release is `44894db1` (#522)
 
 ## Kept
 
-The live runs (`~/.tachi/runs/503/`), the merge record (`~/.tachi/runs/503/merge/report.md`) and the lane worktrees `~/.tachi/wt/503-*`, which can go now.
+The live runs (`~/.tachi/runs/503/`) and the merge record (`~/.tachi/runs/503/merge/report.md`). The lane worktrees are removed, and each lane's last commit is kept at `refs/503/*`. The remote branch `503-wave-deadline` is deleted. The local branches `503-wave-deadline`, `503-close-out` and `503-lane-*` can go.

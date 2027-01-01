@@ -3,7 +3,11 @@ prd:
   number: 503
   topic: wave-deadline
   created: 2026-12-29
-  status: Approved
+  status: Delivered
+  delivered: 2027-01-01
+  pr: 521
+  merge_commit: ebe8cf33
+  release: 4.48.11        # patch, released alone; release PR #522, published
   type: feature
 triad:
   pm_signoff:
@@ -27,6 +31,8 @@ source:
 ---
 
 # PRD-503 — A Stuck Threat Agent Can't Hold a Run
+
+**Status**: Delivered 2027-01-01 in one `fix(503):` patch PR, [#521](https://github.com/davidmatousek/tachi/pull/521), squash-merged as `ebe8cf33` and released alone as v4.48.11 (release PR [#522](https://github.com/davidmatousek/tachi/pull/522)). #503 is closed; 31/31 tasks. Claims are those of the [v4.48.11 release notes](https://github.com/davidmatousek/tachi/releases/tag/v4.48.11). Shipped as known limits, and disclosed: the attack trees, the report, the links, `/tachi.risk-score` and `/tachi.compensating-controls` still have no deadline (#468); a large system at maximum effort can still run out of context after the analysis (#469); the timeouts were tested with limits lowered to 5 minutes, and VS Code, the desktop app, the Agent SDK and a full run in Manual mode weren't tested. Follow-ups #523–#525. Retrospective: `specs/503-wave-deadline/delivery.md`.
 
 **Version** 1.2 · **Priority** P1 (severity HIGH: the 10-minute stop. The missing deadline alone is MEDIUM) · **Issue** [#503](https://github.com/davidmatousek/tachi/issues/503) · **Evidence** [diagnosis](../../../specs/503-wave-deadline/test-results/diagnosis.md)
 

@@ -996,3 +996,39 @@ The measurement answers "can the model do this?", and it is cheap: $3.57 for the
 **Related**: Entry 30 (F-502, the match that the links replace), Entry 28 (the last live run is a test, not the close-out).
 
 ---
+
+### Entry 32: F-503 A Stuck Threat Agent Can't Hold a Run — Delivery Retrospective (probe before you specify)
+
+## [Process improvement] - When a defect sits in the platform's behavior, try the proposed fix in each kind of session before you write the spec
+
+**Date**: 2027-01-01 | **Category**: Process | **Feature**: F-503 | **Issues**: #503, PR #521 (v4.48.11 via release PR #522), #468, #523
+
+**Context**: Delivery retrospective for F-503. Estimated: 0.96 eng-days at the define stage (floor 0.52, ceiling 2.00), and 0.88 at the tasks stage (floor 0.49, ceiling 1.81). Actual: 2 days from the branch to the release (2026-12-30 to 2027-01-01), about 0.63 eng-days as projected at the end of W3.
+
+**Problem**:
+The issue named its own fix: start the watch before the Agent calls. It read as a small edit to the orchestrator's text. Nothing in the repository could show whether it would work, because the fault was in how Claude Code runs an agent's own Agent calls. That differs between a terminal and `claude -p`, and it had changed with a Claude Code release. Feature 374's demonstration of the deadline was right for the terminal, and covered no other kind of session.
+
+**Solution**:
+- **Read the past runs first.** The transcripts of 28 recorded runs held 38 waves. The watch was refused in 24 of 24 waves whose Agent calls blocked, and it started in 13 of 13 waves whose agents ran in the background. The runs differed in how the session was started, not only in the version.
+- **Try the proposed fix before you specify it.** Two probes of the issue's fix started the watch and still didn't bound the wave. Two other designs lost the wave. One bounded it, 3 of 3, and the spec was written for that one.
+- **Look one layer up.** The same reading found a worse fault that the issue didn't name: `claude -p` stops background work after 10 minutes, and the printed result reads as a success. 7 of our 21 recorded runs would have been lost at default settings. Our own run scripts had lifted that limit since F-502, which hid it. So every live run of this feature left the setting unset, and recorded that.
+- **Probe the open questions at the plan stage too.** Three more probes answered how the process ends while an agent is stuck, showed that the stand-in for a stuck agent holds for an hour, and set the slice length: in a terminal, a watch call of more than a minute can be moved to the background. Each answer became a rule of the contract before any shipped text changed.
+- **Say what the probes don't show, and still run the feature live.** The probes used two or three agents and short deadlines. Eight live runs then read 20 of 20 waves, and none of them needed a repair of a script, an agent or a command.
+- **Measure advice where the user will follow it.** Neither the probes nor the live runs showed that our Manual-mode advice was wrong. The security review had measured the permission question without a terminal, where Claude Code offers to allow the exact command. In a terminal it offers `python3 *`. The review asked for that check, and the advice was rewritten before the release.
+
+**Why This Matters**:
+An issue's proposed fix is a guess until it has run where the fault is. A spec written from this issue's text would have shipped a watch that bounds nothing, and it would have missed the fault that loses runs. The feature still came in under its estimate, at a projected 0.63 eng-days against 0.88. The maintainer reported no surprise.
+
+**Tags**: #retrospective #delivery #process #workflow
+
+### Related Files:
+- `specs/503-wave-deadline/test-results/diagnosis.md` — the past runs, the first probes and the 10-minute stop
+- `specs/503-wave-deadline/test-results/probes.md` — the plan-stage probes, and the clock
+- `specs/503-wave-deadline/test-results/rulings.md` — what the live runs showed, and what no run showed
+- `specs/503-wave-deadline/test-results/manual-mode.md` — the permission question, measured in a terminal
+- `specs/503-wave-deadline/spec.md` — Feature specification
+- `specs/503-wave-deadline/delivery.md` — Delivery document
+
+**Related**: Entry 31 (F-511, measure first, then still read the live output), Entry 28 (the last live run is a test, not the close-out).
+
+---
