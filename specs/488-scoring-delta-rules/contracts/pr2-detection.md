@@ -10,6 +10,8 @@ The item forms, the layer source, the verdict and return files, who decides and 
 
 **Amended 2026-12-28 (Feature 511).** `specs/511-link-repeated-findings/contracts/links.md` §8 adds the warnings `links:not-proposed` and `links:mismatch` and the notes `links:dropped` and `links:unchecked` to the closed lists here. Each change is marked "Feature 511".
 
+**Amended 2026-12-31 (Feature 503).** `specs/503-wave-deadline/contracts/wave-wait.md` governs how the pass's waves are waited for, and it replaces the watch's part of §5. Each change, in §5 and §12, is marked "Feature 503".
+
 - `<out>` in a command stands for `--out DIR`. §12 holds each command's exact arguments, exit codes and printed object.
 - §11 holds every key set, type and limit. Where an example and §11 differ, §11 governs.
 - Component and zone names are compared as `tachi_scoring_rules.name_key` compares them: casefolded, with whitespace collapsed. Finding IDs in every file under `.tachi-build/` that code writes are canonical, and IDs are compared in canonical form. `sections.json` keeps the baseline's spelling.
@@ -360,7 +362,9 @@ On the watch's exit 3 it writes `outcome: "timed_out"` for each listed route sti
 
 **The deadline (P-7).**
 - `tachi-stage.py watch --pass reassess --out '<out>' <route> …` is a mode of D6's watch. It takes 1 to 14 route names from `tachi_maestro_rules.ROUTE_NAMES` (closed set; anything else exits 2). It polls `{out}/.tachi-build/reassess/returns/<route>.json` with the same path guard. It exits 0 when every route has its file, or 3 at `WATCH_SECONDS_REASSESS` (1800, on its own unannotated constant line). It writes nothing.
+  - **Feature 503** (2026-12-31; `specs/503-wave-deadline/contracts/wave-wait.md` §1 to §3): a call is one slice of at most 50 s, and it can also answer `waiting` at exit 0. The 1800 s run from the wave's start, kept in `threat-model/<plan_id>/waves/reassess-<route>.json`, or `reassess-<route>.retry.json` for the retry. The watch writes those start files and nothing else.
 - The orchestrator starts it in the background with the pass's single wave, exactly as Phase 2's watch is started.
+  - **Feature 503** (2026-12-31; `wave-wait.md` §4): that no longer holds. The orchestrator starts the pass's Agent calls with `run_in_background` `true`, and calls the watch in the foreground, one call after another, until the wave is over, as for Phase 2's waves.
 - The retry: one, for a `failed` or `timed_out` route, in a second wave with its own watch. The retry's return goes to `returns/<route>.retry.json`, so no file is rewritten; that wave's watch takes `--retry` and polls the `.retry.json` names. `reassess-check` reads a route's retry file in place of its first file when the first is `failed` or `timed_out`, or missing, which counts as `failed` (ruling 45). A first file that is `invalid` is never replaced.
 - The first wave's Agent `description` is the route, and the retry's is `<route> retry`, so a late notice of the first attempt can't pass for the retry (ruling 47).
 - The pass's dispatches count toward D6's 16 in flight, including Phase 2 agents that timed out and may still be running.
@@ -701,10 +705,11 @@ def reassess_prompt(input_path: str, project_root: str) -> str: ...
 | `layers --out DIR (--baseline FILE \| --no-baseline)` | 0; 1 the inventory or the baseline is missing; 2 one is refused, or the baseline names too many components (§5, ruling 58) | `{"components": <n>, "agp": {"new": [IDs], "kept": [IDs], "resolved": [IDs]}}` |
 | `reassess-plan --out DIR --baseline FILE` | 0; 1 a file is missing; 2 a file is refused, a record is missing, a return exists, or the baseline names too many components (§5, ruling 58) | `{"state", "candidates": <n>, "left_out": <n>, "dispatches": [{"route", "agent_type", "prompt", "count"}]}` |
 | `reassess-check --out DIR --baseline FILE` | 0; 1 a file is missing; 2 a file is refused | `{"counts": {<outcome>: <n>}, "updated": [{"finding_id", "risk_level"}], "resolved": [IDs], "renames": [{"from", "to"}], "unassessed": <n>}` |
-| `watch --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]` | 0; 2 a usage or guard error; 3 the deadline passed | as Phase 2's watch, with routes in `pending` |
+| `watch --pass reassess [--retry] --out DIR ROUTE [ROUTE ...]` | 0 (Feature 503: also `waiting`); 2 a usage or guard error; 3 the deadline passed | as Phase 2's watch, with routes in `pending` |
 
 - `--baseline` names the baseline run's `threats.md`. It goes through `check_run_file`, as `baseline-index`'s does, and its directory is the baseline run's. `reassess-plan`'s and `reassess-check`'s baseline must have the digest that `agp.json` recorded.
 - Each command prints one JSON object, as `dump_json` writes it, and a refusal in ADR-050 D4's form.
 - `--retry` without `--pass` is exit 2. `--pass` takes only `reassess`. With it, the positional arguments are 1 to 14 routes, none twice.
 - With no dispatch, the orchestrator starts no watch and goes straight to `reassess-check`.
 - The function behind the mode is `watch_reassess(out, routes, retry=False, seconds=WATCH_SECONDS_REASSESS, poll=WATCH_POLL_SECONDS)`. `watch`'s signature doesn't change.
+  - **Feature 503** (2026-12-31; `specs/503-wave-deadline/contracts/wave-wait.md` §1): `watch_reassess` and `watch` now both gain one last argument, `slice_seconds`, whose default is `WATCH_SLICE_SECONDS`, 50. Only tests pass it.

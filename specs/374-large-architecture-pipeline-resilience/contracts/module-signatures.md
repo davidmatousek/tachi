@@ -861,6 +861,19 @@ def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS,
           poll: float = WATCH_POLL_SECONDS) -> Tuple[int, Dict[str, Any]]: ...
 ```
 
+**Amended (Feature 503, 2026-12-31;** `specs/503-wave-deadline/contracts/wave-wait.md` §1 to §3**).** `watch`, and the pass's `watch_reassess` below, gain one last argument, `slice_seconds`, which only tests pass. One constant joins them:
+
+```python
+# The longest that one call waits
+WATCH_SLICE_SECONDS: int = 50
+
+def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS, poll: float = WATCH_POLL_SECONDS,
+          slice_seconds: float = WATCH_SLICE_SECONDS) -> Tuple[int, Dict[str, Any]]: ...
+
+def watch_reassess(out: Any, routes: Any, retry: bool = False, seconds: float = WATCH_SECONDS_REASSESS,
+                   poll: float = WATCH_POLL_SECONDS, slice_seconds: float = WATCH_SLICE_SECONDS) -> Tuple[int, Dict[str, Any]]: ...
+```
+
 - **What it is.** The work of `tachi-stage.py watch`, which `main(argv)` routes to behind the thin `__main__` guard (`cli.md`; `threat-model-records.md`, "The watch"). It returns `(code, printed)`, and the command prints `printed` as its one JSON object:
   - `(0, {"status": "done", "pending": []})` once every named dispatch has its record;
   - `(3, {"status": "timed-out", "pending": [...]})` when the deadline passes first, with the IDs that have no record, in the order given.
@@ -868,7 +881,9 @@ def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS,
   - `out` goes through the entry's own `_out_dir(..., missing_code=2)`, as every `tachi-stage.py` subcommand checks `--out` (S1P-A42): D7's path rule, then a directory, and a directory that isn't there is 2 as well. T156's task line named the shared helper, but the contract's reading stands, because `tp.directory_argument` makes no D7 vet;
   - the IDs are 1 to `WAVE_SIZE` (16), each a full match of `tachi_parts`' dispatch pattern, none named twice. A bad ID is named as `repr` writes it, cut at 60 characters.
 - **How it waits.** The deadline is `seconds` on `time.monotonic()`, from the end of the checks. It looks once before the first sleep, so a wave that is already recorded returns at once, and once more after each sleep of `poll`. The last sleep is cut to what is left, so it returns at the deadline, and a record that lands during that sleep still counts. A record counts when its path passes D3's guard under `out` (`tp.path_guard_problem` is `None`): a regular file, with no link in its place or in the place of `records/` or `.tachi-build/`. The file is never opened.
+  - **Amended (Feature 503, 2026-12-31;** `wave-wait.md` §1 to §3**).** A call returns within `slice_seconds`, with `(0, {"status": "waiting", "pending": [...]})` when the deadline hasn't passed. `seconds` is counted from the wave's start, the earliest one among the names still pending, on the clock of §3 and no longer on `time.monotonic()` from the end of the checks. With no run-level plan it is exit 2 even when every record is there, and so is a linked `.tachi-build/`, under which no plan is read.
 - **What it doesn't do.** It writes nothing: no record, no stage record and no directory. The orchestrator writes each `timed_out` record from exit 3 (ADR-050 D6). It reads no environment variable, and the command line takes no deadline, so `seconds` and `poll` are the one way a test sets smaller ones.
+  - **Amended (Feature 503, 2026-12-31;** `wave-wait.md` §2**).** It writes the wave's start files, under the run-level plan's `waves/`, and nothing else.
 - **`WATCH_SECONDS`' line.** In the script it is the one line `WATCH_SECONDS = 5400`, unannotated and with nothing after it, because T160's live demonstration lowers the deadline to 300 by editing that line in an installed copy (ADR-050 D6). A W5′ re-amendment changes the value here, in ADR-050 D6 and in its Known limitations together.
 - **The re-assessment pass's mode (Feature 488 PR 2, 2026-12-23; pr2 §5, §12; ADR-050 D6). Accepted.** `watch`'s signature and behavior don't change. A second function serves `watch --pass reassess [--retry]`:
 
@@ -881,9 +896,11 @@ def watch(out: Any, dispatch_ids: Any, seconds: float = WATCH_SECONDS,
 
   - It takes 1 to 14 names of `tachi_parts.REASSESS_ROUTES`, none twice, and anything else is exit 2 before it waits.
   - It polls `reassess/returns/<route>.json` under `.tachi-build/`, or `<route>.retry.json` with `retry`, by the same path guard and clock as `watch`, and it returns the same two forms, with routes in `pending`. It writes nothing.
+  - **Amended (Feature 503, 2026-12-31;** `wave-wait.md` §1 and §2**).** It returns the same three forms as `watch`, and it writes the starts `reassess-<route>.json`, or `reassess-<route>.retry.json` with `retry`, and nothing else.
   - The constant is one unannotated line with nothing after it, as `WATCH_SECONDS` is. It is provisional: L6's measured durations can re-amend it, here, in ADR-050 D6 and in pr2 §5 together.
 - **Private names.** `_watch_ids(dispatch_ids) -> List[str]`, `_recorded(out, dispatch_id) -> bool`, `_run_watch(args) -> int` and `WATCH_STAGE`, the refusals' banner, aren't signatures of record. If T161 fires, it removes this section's names with the code.
-- **Tests** are in `tests/scripts/test_tachi_stage.py`, in-process with `time.monotonic` and `time.sleep` replaced (H15), with one real-interpreter case for the exit codes.
+- **Tests** are in `tests/scripts/test_tachi_stage.py`, in-process with `time.monotonic` and `time.sleep` replaced (H15), with one real-interpreter case for the exit codes. **Amended (Feature 503, 2026-12-31):** `_system_clock` is replaced and no longer `time.monotonic`, and `test_wave_wait.py` holds the slices, the start files and the clock.
+  - **Amended (Feature 503, 2026-12-31;** `wave-wait.md` §6**).** The fake clocks replace the script's `_system_clock`, the one function that reads the time, and `tests/scripts/test_wave_wait.py` holds the wait's own cases.
 
 ## The persisted-inputs format: `risk-scores.md` §6 and `compensating-controls.md` §7
 

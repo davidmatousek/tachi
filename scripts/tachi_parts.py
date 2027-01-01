@@ -208,6 +208,11 @@ message, exit code, reason string and cap it had (S1P-A11):
 * ``idmap_problems(records, counts, carried, planned, opened)``, the one place that holds the ID map's rules, their names (``IDMAP_RULES``),
   ``dispatch_sort_key(dispatch_id)``, ID order for dispatches, and ``printable_reason(text)``, for the loader's reason in a ``map-invalid`` problem.
 * ``ADVISORY_CODES`` gains ``architecture:unchanged``.
+
+**Added for Feature 503's wait (``specs/503-wave-deadline/contracts/wave-wait.md`` section 2):**
+
+* One record document, ``validate_wave_start`` (``tachi.wave-start/1``): when the wait for one dispatch, route or retry began. ``is_wave_name`` is the
+  closed set of the names, and the run grammar declares ``waves/<name>.json`` in the run-level plan's directory.
 """
 from __future__ import annotations
 
@@ -531,6 +536,9 @@ LINKS_RETURN_SCHEMA = "tachi.links-return/1"
 LINKS_CHECKED_SCHEMA = "tachi.links-checked/1"
 MAX_LINKS_BATCHES = 16
 LINK_RULES = ("bad-id", "source", "target", "other-group", "second-link")  # §6's, in the order they are applied
+# The wait's (F-503; contracts/wave-wait.md section 2).
+WAVE_START_SCHEMA = "tachi.wave-start/1"
+_PASS_WAVE_NAMES = frozenset("reassess-" + route + suffix for route in REASSESS_ROUTES for suffix in ("", ".retry"))
 
 
 class ThreatsMdSection(NamedTuple):
@@ -760,6 +768,8 @@ KEY_SETS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "links-checked": (("schema", "threats_sha256", "new", "links", "dropped", "unchecked"), ()),
     "links-link": (("new", "may_repeat"), ()),
     "links-dropped": (("batch", "rule", "new"), ()),
+    # The wait's (wave-wait §2).
+    "wave-start": (("schema", "name", "started_ms"), ()),
 }
 
 # The 24 flag fields: the `<field>` of `input:<field>:narrative-fallback` and `input:<field>:truncated`,
@@ -805,6 +815,7 @@ MAX_DOCUMENT_BYTES: Dict[str, int] = {
     LINKS_INPUT_SCHEMA: 1024 * 1024,
     LINKS_RETURN_SCHEMA: 256 * 1024,
     LINKS_CHECKED_SCHEMA: 4 * 1024 * 1024,
+    WAVE_START_SCHEMA: 4096,  # wave-wait §2
 }
 MAX_NESTING = 8
 MAX_INT_DIGITS = 20
@@ -3628,6 +3639,22 @@ def validate_links_checked(obj: Any) -> Dict[str, Any]:
     return obj
 
 
+def is_wave_name(value: object) -> bool:
+    """Whether ``value`` names a wait: a dispatch ID, ``reassess-<route>`` for the re-assessment pass or ``reassess-<route>.retry`` for its retry."""
+    return id_matches("dispatch", value) or (isinstance(value, str) and value in _PASS_WAVE_NAMES)
+
+
+def validate_wave_start(obj: Any) -> Dict[str, Any]:
+    """``tachi.wave-start/1``: when the wait for one name began, in milliseconds of the watch's clock (wave-wait §2). That ``name`` is the file name's is
+    the reader's."""
+    _check_keys(obj, "wave-start")
+    _schema(obj, WAVE_START_SCHEMA)
+    if not is_wave_name(obj["name"]):
+        _fail("name is not a dispatch ID or a re-assessment wait")
+    _int(obj["started_ms"], 0, None, "started_ms")
+    return obj
+
+
 _DOCUMENTS = {PLAN_SCHEMA: validate_plan, POINTER_SCHEMA: validate_pointer,
               BATCH_INPUT_SCHEMA: validate_batch_input, STAGE_RECORD_SCHEMA: validate_stage_record,
               DISPATCH_RECORD_SCHEMA: validate_dispatch_record, BRIEF_SCHEMA: validate_brief, IDMAP_SCHEMA: validate_idmap,
@@ -3637,7 +3664,8 @@ _DOCUMENTS = {PLAN_SCHEMA: validate_plan, POINTER_SCHEMA: validate_pointer,
               REASSESS_PLAN_SCHEMA: validate_reassess_plan, REASSESS_INPUT_SCHEMA: validate_reassess_input,
               REASSESS_RETURN_SCHEMA: validate_reassess_return, REASSESS_CHECKED_SCHEMA: validate_reassess_checked,
               LINKS_INPUT_SCHEMA: validate_links_input, LINKS_RETURN_SCHEMA: validate_links_return,
-              LINKS_PLAN_SCHEMA: validate_links_plan, LINKS_CHECKED_SCHEMA: validate_links_checked}
+              LINKS_PLAN_SCHEMA: validate_links_plan, LINKS_CHECKED_SCHEMA: validate_links_checked,
+              WAVE_START_SCHEMA: validate_wave_start}
 
 
 def read_document(path: object, out: object, schema: str) -> Dict[str, Any]:
@@ -3645,8 +3673,8 @@ def read_document(path: object, out: object, schema: str) -> Dict[str, Any]:
 
     ``schema`` is the document the caller expects, so a file that names another schema is ``invalid``: the
     key set is chosen by the caller's expectation and the file's own ``schema`` must agree (F5). Raises
-    ``ValueError`` for a ``schema`` that isn't one of the documents (``_DOCUMENTS``: the four of the batch plan, PR 2's eight records and section manifest, and
-    Feature 488's six and Feature 511's four), and
+    ``ValueError`` for a ``schema`` that isn't one of the documents (``_DOCUMENTS``: the four of the batch plan, PR 2's eight records and section manifest,
+    Feature 488's six, Feature 511's four and Feature 503's one), and
     ``PartError`` for anything wrong with the file.
     """
     if schema not in _DOCUMENTS:
@@ -3984,7 +4012,8 @@ def _threat_model_declared(relpath: str, plan_id: str) -> bool:
        ``reassess/plan.json``, ``reassess/checked.json`` and, for a route of ``REASSESS_ROUTES``, ``reassess/inputs/<route>.json``,
        ``reassess/returns/<route>.json`` and ``reassess/returns/<route>.retry.json``;
     4. ``.tachi-build/threat-model/current.json`` and, under ``.tachi-build/threat-model/<plan_id>/``, ``plan.json``, ``stage-record.json``, the two hand-off
-       files in ``checks/``, a canonical file in ``preimage/`` or ``failed/`` and the link step's files in ``links/`` (``_links_declared``);
+       files in ``checks/``, a canonical file in ``preimage/`` or ``failed/``, the link step's files in ``links/`` (``_links_declared``) and the watch's
+       ``waves/<name>.json``, for a name that ``is_wave_name`` passes;
     5. for each batch stage, ``.tachi-build/<stage>/current.json`` and, for any plan ID, D3's layout (``_layout_declared``), plus ``trees/<t>-attack-tree.md`` in
        ``trees``.
 
@@ -4013,6 +4042,8 @@ def _threat_model_declared(relpath: str, plan_id: str) -> bool:
             return True
         if tail[:1] == ["links"]:
             return _links_declared(tail[1:])
+        if tail[:1] == ["waves"]:
+            return len(tail) == 2 and tail[1].endswith(".json") and is_wave_name(tail[1][:-5])
         return len(tail) == 2 and ((tail[0] == "checks" and tail[1] in _RUN_CHECKS)
                                    or (tail[0] in ("preimage", "failed") and tail[1] in CANONICAL_OUTPUTS["threat-model"]))
     if rest[0] in BATCH_STAGES:

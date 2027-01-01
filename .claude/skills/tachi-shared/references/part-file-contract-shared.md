@@ -325,7 +325,7 @@ If your part won't fit in one Write, write a `tachi.overflow/1` object at your `
 
 `schema` selects the key set before any other check, so a well-formed overflow object is classified `overflow`, never `invalid`. Well-formed includes the match with the planned batch: an object whose `plan_id`, `batch_id`, `stage` or `agent_type` differs from the planned batch's is `invalid`. The error is advisory. It is counted, but no decision depends on it: a missing part triggers the same retry, narrower.
 
-<!-- tachi-reference-check: 7a1f8f3a -->
+<!-- tachi-reference-check: 7557ab5d -->
 
 ---
 
@@ -503,7 +503,7 @@ The model keeps no state of its own. The reconciler classifies each batch from t
 ### Limits
 
 - At most 16 batches are in flight per wave, which leaves margin under the platform's limit of 20.
-- **Wait for completion.** The Agent tool has no option to wait for an agent inline, so every dispatch runs in the background, and a dispatcher waits by ending its turn and resuming on each completion notice. The rule is ADR-050 D6's (its dated note under "Limits"), word for word: "Dispatch every wave that `plan` or the latest `reconcile` listed, in order, before you run `reconcile`. Run `reconcile` once, after every agent of those waves has reported completion. While an agent you dispatched is still running, don't run the renderer, report a result or end the stage. If you end your turn to wait, resume this loop on each completion notice."
+- **Wait for completion.** In a batch stage, a dispatcher whose Agent calls return without the agents' results waits by ending its turn and resuming on each completion notice. The rule is ADR-050 D6's (its dated note under "Limits"), word for word: "Dispatch every wave that `plan` or the latest `reconcile` listed, in order, before you run `reconcile`. Run `reconcile` once, after every agent of those waves has reported completion. While an agent you dispatched is still running, don't run the renderer, report a result or end the stage. If you end your turn to wait, resume this loop on each completion notice."
 - The scorer and controls dispatch one layer below the main session.
 
 ### Stage record keys

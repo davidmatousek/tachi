@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from . import generate_large_arch_fixture as gen
-from .test_tachi_stage import write_map
+from .test_tachi_stage import watch_plan, write_map
 from ..conftest import _load_hyphenated_script
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -701,15 +701,17 @@ def test_reassess_check_needs_both_of_its_flags(case, argv):
 # =============================================================================
 
 @pytest.fixture
-def clock(stage, monkeypatch):
-    """Time that passes only when the watch sleeps."""
+def clock(stage, case, monkeypatch):
+    """Time that passes only when the watch sleeps, over a run that has its run-level plan."""
+    watch_plan(case.out)
     state = types.SimpleNamespace(now=1000.0, sleeps=[])
 
     def sleep(seconds):
         state.sleeps.append(seconds)
         state.now += seconds
 
-    monkeypatch.setattr(stage, "time", types.SimpleNamespace(monotonic=lambda: state.now, sleep=sleep))
+    monkeypatch.setattr(stage, "_system_clock", lambda: state.now)
+    monkeypatch.setattr(stage, "time", types.SimpleNamespace(sleep=sleep))
     return state
 
 
@@ -719,6 +721,15 @@ def _tree(root):
 
 def _watch(case, *argv):
     return case.call("watch", "--pass", "reassess", "--out", case.out, *argv)
+
+
+def _until_over(case, *argv):
+    """The watch, called again for as long as it says ``waiting``: the last exit code."""
+    for _ in range(100):
+        code = _watch(case, *argv)
+        if code != 0 or case.printed["status"] != "waiting":
+            return code
+    pytest.fail("the watch still says waiting after 100 calls")
 
 
 def test_the_pass_watch_exits_0_once_every_named_route_has_its_file_and_writes_nothing(case, clock):
@@ -731,22 +742,27 @@ def test_the_pass_watch_exits_0_once_every_named_route_has_its_file_and_writes_n
 
 def test_the_pass_watch_exits_3_at_1800_seconds_and_names_the_routes_with_no_file_in_argument_order(case, clock):
     case.reply("spoofing")
-    assert _watch(case, "tool-abuse", "spoofing", "tampering") == 3, case.err
+    before = _tree(case.build)
+    assert _until_over(case, "tool-abuse", "spoofing", "tampering") == 3, case.err
     assert case.printed == {"status": "timed-out", "pending": ["tool-abuse", "tampering"]} and sum(clock.sleeps) == 1800
+    after = _tree(case.build)
+    assert sorted(Path(path).name for path in set(after) - set(before)) == ["reassess-tampering.json", "reassess-tool-abuse.json"]
+    assert {path: after[path] for path in before} == before
     assert not (case.build / "reassess" / "returns" / "tool-abuse.json").exists()
 
 
 def test_the_retry_watch_polls_the_retry_files_alone(case, clock):
     case.reply("spoofing", outcome="failed")
-    assert _watch(case, "--retry", "spoofing") == 3 and case.printed["pending"] == ["spoofing"]
+    assert _until_over(case, "--retry", "spoofing") == 3 and case.printed["pending"] == ["spoofing"]
     case.reply("spoofing", retry=True)
     assert _watch(case, "--retry", "spoofing") == 0, case.err
 
 
-def test_the_pass_watchs_function_takes_the_deadline_and_the_poll(stage, case, clock):
+def test_the_pass_watchs_function_takes_the_deadline_the_poll_and_the_slice(stage, case, clock):
     names = list(inspect.signature(stage.watch_reassess).parameters.values())
     assert [(entry.name, entry.default) for entry in names] == [("out", inspect.Parameter.empty), ("routes", inspect.Parameter.empty), ("retry", False),
-                                                                ("seconds", stage.WATCH_SECONDS_REASSESS), ("poll", stage.WATCH_POLL_SECONDS)]
+                                                                ("seconds", stage.WATCH_SECONDS_REASSESS), ("poll", stage.WATCH_POLL_SECONDS),
+                                                                ("slice_seconds", stage.WATCH_SLICE_SECONDS)]
     assert stage.watch_reassess(str(case.out), ["spoofing"], seconds=12, poll=5) == (3, {"status": "timed-out", "pending": ["spoofing"]})
     assert clock.sleeps == [5, 5, 2]
 
@@ -762,7 +778,7 @@ def test_a_link_in_a_returns_place_counts_for_nothing(case, clock):
     real = path.with_name("real.txt")
     path.rename(real)
     path.symlink_to(real)
-    assert _watch(case, "spoofing") == 3 and case.printed["pending"] == ["spoofing"]
+    assert _until_over(case, "spoofing") == 3 and case.printed["pending"] == ["spoofing"]
 
 
 @pytest.mark.parametrize("fault,argv", [

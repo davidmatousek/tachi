@@ -1,6 +1,6 @@
 # Backlog
 
-> Auto-generated from GitHub Issues on 2026-12-29T17:27:37Z.
+> Auto-generated from GitHub Issues on 2026-12-31T19:55:32Z.
 > Source of truth: GitHub Issues with `stage:*` labels.
 > Regenerate: `/aod.status` or `.aod/scripts/bash/backlog-regenerate.sh`
 
@@ -19,7 +19,6 @@
 | #506 | defect(threat-model): a damaged rating or cell in the baseline threats.md can fail the whole run when its finding is carried or resolved | — | — | 2026-12-26 |
 | #505 | enhancement(threat-model): measure the likelihood rubric's shift on more inputs | — | — | 2026-12-26 |
 | #504 | test(threat-model): give the arch-change fixture a line that is only reworded, and measure SC-4(b) live | — | — | 2026-12-26 |
-| #503 | defect(threat-model): the orchestrator's wave watch can be held behind its Agent calls and never run, so no wave deadline is armed | — | — | 2026-12-29 |
 | #498 | idea: move the rules the orchestrator computes in its prompt into scripts (risk matrix, coverage gate, matrix arithmetic, dedup), and record the architecture-graph idea | — | — | 2026-12-23 |
 | #497 | enhancement: bound the architecture comparison's name matching, which grows with component names times changed lines | — | — | 2026-12-23 |
 | #496 | defect(risk-scorer): a trust zone name with an encoded newline can add lines to a finding's Section 3 block | — | — | 2026-12-23 |
@@ -135,5 +134,6 @@
 
 | # | Title | State | Updated |
 |---|-------|-------|---------|
+| #503 | defect(threat-model): the orchestrator's wave watch can be held behind its Agent calls and never run, so no wave deadline is armed | OPEN | 2026-12-30 |
 | #484 | Raise stack-pack scaffold dependency floors past open Dependabot advisories | CLOSED | 2026-12-21 |
 | #466 | chore: update AOD-kit template to 7c06382 (retired-file removals, model settings, single-PR mode) | CLOSED | 2026-12-05 |

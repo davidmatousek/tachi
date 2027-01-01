@@ -421,6 +421,11 @@ def test_the_brief_dispatches_the_pass_as_orchestrator_md_does():
     section = pass_section()
     step = [line for line in section.splitlines() if line.startswith("2. Make one Agent call for each dispatch")]
     assert len(step) == 1 and "`description` is its `route`" in step[0] and "the rest as a further wave, each wave with its own watch" in step[0]
+    wait = [line for line in section.splitlines() if line.startswith("3. Start each wave")]
+    assert len(wait) == 1 and "wait for it as the orchestrator's Dispatch section says, with return files in the place of records" in wait[0]
+    assert "run_in_background" not in section, "the orchestrator's Dispatch section holds the wait, and the brief repeats none of it"
+    assert "A watch that fails ends the run as step 3 of the wait under the orchestrator's Dispatch section says." in section
+    assert "It writes nothing but its start files." in section
     retry = [line for line in section.splitlines() if line.strip().startswith("**One retry**")]
     assert len(retry) == 1 and "whose `description` is the route followed by ` retry`," in retry[0]
 

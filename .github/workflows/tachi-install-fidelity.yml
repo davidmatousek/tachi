@@ -52,9 +52,11 @@
 #   - f374-py39-floor (ubuntu-24.04, Python 3.9) runs the same list without
 #     coverage, so a shipped script or its tests can't use a later API (S-11,
 #     #396). 3.9 is pinned to an image that has it.
-#   - f374-macos (macos-latest, Python 3.11) runs test_sarif_identity.py alone,
-#     because its case-insensitive-volume case needs a real one (D7, KB 24).
-#     From W2 that module also drives render-risk-scores.py, on the project
+#   - f374-macos (macos-latest, Python 3.11) runs test_sarif_identity.py,
+#     because its case-insensitive-volume case needs a real one (D7, KB 24),
+#     and test_wave_wait.py (Feature 503), which both Linux jobs run too,
+#     because the watch's clock differs on macOS.
+#     From W2 test_sarif_identity.py also drives render-risk-scores.py, on the project
 #     harness of test_render_risk_scores.py (FR-E.2's two-run model), so a
 #     change to either module, the renderer or the planner reruns this job.
 #     From W3 it drives render-compensating-controls.py too, on the same
@@ -158,7 +160,7 @@ on:
       #     renderer's goldens compare (templates/tachi/**) and the shipped
       #     examples (examples/**: test_tachi_scoring_rules.py reads each
       #     sample's risk-scores.md, and test_sarif_identity.py, which
-      #     f374-macos runs alone, reads every examples/**/*.sarif).
+      #     f374-macos runs, reads every examples/**/*.sarif).
       #     W3 (T039) adds the controls renderer, which also matches
       #     scripts/*.py, and its test module, which reads the same output
       #     templates and imports helpers from test_render_risk_scores.py.
@@ -241,6 +243,12 @@ on:
       - specs/511-link-repeated-findings/contracts/links.md   # F-511 — the frozen sections and the key sets (input)
       - specs/511-link-repeated-findings/test-results/spike/FROZEN.json   # F-511 — the measured hashes (input)
       - specs/511-link-repeated-findings/test-results/spike/repeat-linker.frozen.md   # F-511 — the measured agent text (input)
+      # --- Feature 503 (T013): one new module for f374-offline,
+      #     f374-py39-floor and f374-macos, and the contract that the tests
+      #     read. Its other inputs match entries above: scripts/*.py and the
+      #     agent, command and skill texts ---
+      - tests/scripts/test_wave_wait.py               # F-503 — the watch's slices, start files and clock
+      - specs/503-wave-deadline/contracts/wave-wait.md   # F-503 — the wait's contract (input)
   push:
     branches: [main]
     paths: *fidelity_paths
@@ -400,6 +408,7 @@ jobs:
             --cov --cov-config=tests/scripts/coverage-f374.ini --cov-report=term-missing \
             tests/scripts/test_tachi_parts.py \
             tests/scripts/test_tachi_stage.py \
+            tests/scripts/test_wave_wait.py \
             tests/scripts/test_tachi_scoring_rules.py \
             tests/scripts/test_trust_resolver.py \
             tests/scripts/test_scoring_rules_488.py \
@@ -463,6 +472,7 @@ jobs:
           python3 -m pytest \
             tests/scripts/test_tachi_parts.py \
             tests/scripts/test_tachi_stage.py \
+            tests/scripts/test_wave_wait.py \
             tests/scripts/test_tachi_scoring_rules.py \
             tests/scripts/test_trust_resolver.py \
             tests/scripts/test_scoring_rules_488.py \
@@ -490,9 +500,11 @@ jobs:
             tests/scripts/test_cvss_category_defaults.py \
             -v
 
-  # F-374 (T022, T047, T039, T114, ADR-050 D16), W1 to W3 and PR 2's W2': the one module whose real
-  # case-insensitive-volume case needs a macOS runner (D7, KB 24), because macOS is the platform most adopters use. The
-  # other cases fake the filesystem and run on both Linux jobs above. From W2 the module also renders
+  # F-374 (T022, T047, T039, T114, ADR-050 D16), W1 to W3 and PR 2's W2', and Feature 503: the two modules with cases
+  # that need a macOS runner, because macOS is the platform most adopters use. test_wave_wait.py (Feature 503) is here
+  # for the watch's clock, which differs on macOS, with two real processes. test_sarif_identity.py's real
+  # case-insensitive-volume case needs one too (D7, KB 24). Its other cases fake the filesystem and run on both Linux
+  # jobs above. From W2 that module also renders
   # risk-scores.sarif through the renderer (FR-E.2), from W3 compensating-controls.sarif through the controls
   # renderer, and from PR 2 threats.sarif through generate-threats-sarif.py (T099), so its inputs are the two
   # renderers, the generator, the planner, the helpers they import, and test_render_risk_scores.py and
@@ -513,6 +525,9 @@ jobs:
       - name: Install pytest + pytest-timeout + PyYAML
         run: pip install 'pytest>=8' 'pytest-timeout>=2' 'pyyaml>=6'
 
-      - name: Run the SARIF identity suite on macOS (D7 case-insensitive volume)
+      - name: Run the SARIF identity and wave-wait suites on macOS (D7 case-insensitive volume, the watch's clock)
         run: |
-          python3 -m pytest tests/scripts/test_sarif_identity.py -v
+          python3 -m pytest \
+            tests/scripts/test_sarif_identity.py \
+            tests/scripts/test_wave_wait.py \
+            -v

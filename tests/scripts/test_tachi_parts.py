@@ -2321,6 +2321,8 @@ EXPECTED_KEY_SETS = {
     "links-checked": (["schema", "threats_sha256", "new", "links", "dropped", "unchecked"], []),
     "links-link": (["new", "may_repeat"], []),
     "links-dropped": (["batch", "rule", "new"], []),
+    # Feature 503's (wave-wait §2).
+    "wave-start": (["schema", "name", "started_ms"], []),
 }
 
 
@@ -6660,6 +6662,7 @@ PR2_DOCUMENTS = [
     ("tachi.links-return/1", "validate_links_return", lambda: valid_links_return(), 256 * 1024),
     ("tachi.links-plan/1", "validate_links_plan", lambda: valid_links_plan(), 4 * 1024 * 1024),
     ("tachi.links-checked/1", "validate_links_checked", lambda: valid_links_checked(), 4 * 1024 * 1024),
+    ("tachi.wave-start/1", "validate_wave_start", lambda: valid_wave_start(), 4096),
 ]
 
 
@@ -8285,6 +8288,9 @@ RUN_DECLARED = [
     # 4. the run-level plan's own files, and the link step's under its directory (links §4)
     RUN_DIR + "/links/plan.json", RUN_DIR + "/links/checked.json", RUN_DIR + "/links/inputs/links-001.json", RUN_DIR + "/links/inputs/links-016.json",
     RUN_DIR + "/links/returns/links-001.json", RUN_DIR + "/links/returns/links-016.retry.json",
+    # the watch's starts, under the run-level plan's directory (wave-wait §2)
+    RUN_DIR + "/waves/dsp-001.json", RUN_DIR + "/waves/dsp-9999.json",
+    *[RUN_DIR + "/waves/reassess-%s%s.json" % (route, suffix) for route in tachi_maestro_rules.ROUTE_NAMES for suffix in ("", ".retry")],
     BUILD + "/threat-model/current.json", RUN_DIR + "/plan.json", RUN_DIR + "/stage-record.json", RUN_DIR + "/checks/attack-chains.json",
     RUN_DIR + "/checks/provenance.json",
     *[RUN_DIR + "/%s/%s" % (where, name) for where in ("preimage", "failed") for name in ("threats.md", "threats.sarif", "threat-report.md", "attack-chains.md")],
@@ -8346,6 +8352,12 @@ RUN_UNDECLARED = [
     RUN_DIR + "/links/returns/links-001", RUN_DIR + "/links/returns/links-001.json.bak", RUN_DIR + "/links/returns/links-001.json\n",
     RUN_DIR + "/links/returns/sub/links-001.json", RUN_DIR + "/links/links-001.json", RUN_DIR + "/links/other/links-001.json",
     RUN_DIR + "/links/inputs/links-\u0660\u0660\u0661.json", batch_dir("report") + "/links/plan.json",
+    # the watch's: another plan or place, a name that is no wait's, and any other file in waves/
+    BUILD + "/threat-model/%s/waves/dsp-001.json" % BATCH_PLAN, BUILD + "/waves/dsp-001.json", batch_dir("report") + "/waves/dsp-001.json",
+    RUN_DIR + "/waves", RUN_DIR + "/waves/", RUN_DIR + "/waves/gen.py", RUN_DIR + "/waves/dsp-001", RUN_DIR + "/waves/dsp-001.json.bak",
+    RUN_DIR + "/waves/dsp-001.json\n", RUN_DIR + "/waves/dsp-1.json", RUN_DIR + "/waves/dsp-001.retry.json", RUN_DIR + "/waves/sub/dsp-001.json",
+    RUN_DIR + "/waves/spoofing.json", RUN_DIR + "/waves/reassess-unknown.json", RUN_DIR + "/waves/reassess-.json",
+    RUN_DIR + "/waves/reassess-spoofing.retry.retry.json", RUN_DIR + "/waves/dsp-\u0660\u0660\u0661.json",
     # a PR 1 stage's directory
     BUILD + "/risk-score/current.json", BUILD + "/risk-score/%s/plan.json" % RUN_PLAN, BUILD + "/compensating-controls/x.json",
     BUILD + "/compensating-controls/%s/staged/compensating-controls.md" % RUN_PLAN, BUILD + "/risk-score/%s/parts/B001.a1.json" % BATCH_PLAN,
@@ -10177,3 +10189,26 @@ def test_a_return_keeps_an_answer_that_the_link_rules_drop_so_one_bad_entry_does
 def test_the_link_rules_are_the_contracts_and_the_batch_limit_is_sixteen():
     assert tuple(_api("LINK_RULES")) == ("bad-id", "source", "target", "other-group", "second-link")
     assert _api("MAX_LINKS_BATCHES") == 16
+
+
+# ---------------------------------------------------------------------------- the watch's start files (Feature 503; wave-wait §2)
+
+def valid_wave_start(**override):
+    return dict({"schema": "tachi.wave-start/1", "name": "dsp-007", "started_ms": 1234567}, **override)
+
+
+@pytest.mark.parametrize("name", ["dsp-007", "dsp-1234", "reassess-spoofing", "reassess-tool-abuse.retry"])
+def test_a_wave_start_takes_each_form_of_name_and_a_start_of_zero(name):
+    doc = valid_wave_start(name=name, started_ms=0)
+    assert _api("validate_wave_start")(doc) is doc
+
+
+@pytest.mark.parametrize("doc", [
+    valid_wave_start(name="dsp-1"), valid_wave_start(name="spoofing"), valid_wave_start(name="reassess-unknown"),
+    valid_wave_start(name="dsp-007.retry"), valid_wave_start(name="dsp-007\n"), valid_wave_start(name=None), valid_wave_start(name=["dsp-007"]),
+    valid_wave_start(started_ms=-1), valid_wave_start(started_ms=True), valid_wave_start(started_ms="5"), valid_wave_start(started_ms=1.5),
+    valid_wave_start(started_ms=None), valid_wave_start(schema="tachi.wave-start/2"), valid_wave_start(extra=1),
+    {"schema": "tachi.wave-start/1", "name": "dsp-007"},
+])
+def test_a_wave_start_that_breaks_its_shape_is_refused(doc):
+    raises_invalid(_api("validate_wave_start"), doc)

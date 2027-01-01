@@ -4076,7 +4076,7 @@ PR 2 moves `/tachi.threat-model`'s whole files to shipped code. The orchestrator
 | `tachi-stage.py baseline-index` | entry mode, new | O | Read-only: one JSON line per baseline finding (ID, table, component, likelihood, impact, risk level, layer, OWASP reference, pattern) and no threat or mitigation text. Phases 0, 1a and 3 read the registry from it; a non-zero exit means a stateless run (D6 item O-β; rev. 4) |
 | `tachi-stage.py`'s PR 2 modes | entry, extended | O | The run-level `threat-model` plan (Step 1.5); the `threats-md`, `trees` and `report` batch stages in `plan` and `reconcile`; `close`, which folds in the checks' hand-off files, runs the declared-paths check and writes the run's record; `id-mark`, the ID high-water mark, so an ID is never reissued; and `fail`'s PR 2 fold (D4, D6, D11, RR3) |
 | The run-level `fail` sweep | entry behavior, new | O | `fail --stage threat-model` first closes each of `threats-md`, `trees` and `report` that has a plan and no record, with the run's reason and the plan's own counts, so a lost orchestrator context leaves no stage open; no output is written and the baseline is untouched (D6, RR3; rev. 4, S1P-A150) |
-| `tachi-stage.py watch` | entry mode, new | O | Waits until every dispatch of a Phase 2 wave has its record, or `WATCH_SECONDS` (5,400) passes, then exits 3 so the orchestrator writes a `timed_out` record for each missing one. It writes nothing. Phase 2 is the one bounded stage (D4 row 3, D6 item O-α; T156, T160) |
+| `tachi-stage.py watch` | entry mode, new | O | Bounds a wave of Phase 2, the re-assessment pass or Phase 3b. Each call is one slice of at most 50 s: it answers `done`, `waiting` (both exit 0) or, once `WATCH_SECONDS` (5,400) have passed since the wave's start, or `WATCH_SECONDS_REASSESS` (1,800) for the pass, `timed-out` (exit 3), and the orchestrator then records each missing agent as `timed_out`. It writes the wave's start files and nothing else. No other stage is bounded (D4 row 3, D6 item O-α; T156, T160; slices and start files since Feature 503) |
 | Dispatch records, briefs, the ID map and the Phase 1 tables | contract and schema, new | O | Each Phase 2 dispatch gets a brief and a record (`tachi.brief/1`, `tachi.dispatch-record/1`), with `tachi_parts.FIXED_PROMPT` as the one dispatch line and the end marker's predicate; the ID map (`tachi.idmap/1`) and the persisted inventory and dispatch table feed the checks (D11, D6 item O-α) |
 | `scripts/attack-chains.py` | entry, new | O | Phase 3.5's chains: `plan` forms them from Section 7 and the persisted inventory, `render` writes `attack-chains.md` with the orchestrator's titles and narratives for the surfaced chains, and `check` (Step 2.8) holds the outcome record to them (D13, R-19) |
 | `scripts/check-threat-model.py` | entry, new | O | Step 2.8's provenance, completeness, Section 6 and ID-reuse checks over the dispatch records, briefs, ID map and baseline; it writes only its hand-off file (`tachi.check-handoff/1`) (D12; FR-N4.5, FR-N4.6) |
@@ -4127,7 +4127,7 @@ flowchart TB
 ```
 
 - **What the model still writes** is the judgment: every NEW and UPDATED cell, each row's status, layer, OWASP reference and pattern, the chain narratives and the report's prose slots. Every heading, fixed table, count, carried cell, tree copy and SARIF field is the scripts' (ADR-050 D1).
-- **Bounds.** Phase 2 is bounded by `watch`. The scorer, controls, tree and report stages aren't, and the threat model at `effort=max` on the fixture's scale exceeds the orchestrator's context (ADR-050 Known limitations).
+- **Bounds.** Phase 2, the re-assessment pass and Phase 3b are bounded by `watch`. The scorer, controls, tree and report stages aren't, and the threat model at `effort=max` on the fixture's scale exceeds the orchestrator's context (ADR-050 Known limitations).
 
 #### Tech Stack
 
@@ -4144,7 +4144,7 @@ No new dependency. PyYAML stays optional and test-only, and `pytest-cov`, alread
 
 ### Feature 488: scoring-delta-rules
 
-**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026, ADR-031 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), and a note on ADR-047 · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings. **Status**: delivered 2026-12-26, 99 of 99 tasks. PR 1 merged as `dd9b0df4` (#489) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500), v4.48.9 (#501). Known limits: SC-4(b) is not claimed; the ID map could put a NEW finding under a carried ID (#502, fixed by Feature 502); the wave watch, which also bounds the pass, did not start in the live run (#503).
+**Added**: 2026-12-21 (plan stage) · **Plan**: `specs/488-scoring-delta-rules/plan.md` · **ADRs**: amendments to ADR-018, ADR-020, ADR-026, ADR-031 and [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), and a note on ADR-047 · **Nature**: `fix:` patch bundle in two PRs. PR 1 (Scoring, FR-1 to FR-9) moves the trust resolver, the entry-point raise, the architecture comparison and the one-time rule-change corrections into shipped code and removes the ±1.0 clamp. PR 2 (Detection, FR-10 to FR-20) adds the likelihood rubric, code-assigned layers and patterns, and a re-assessment pass for carried findings. **Status**: delivered 2026-12-26, 99 of 99 tasks. PR 1 merged as `dd9b0df4` (#489) and released in v4.48.8; PR 2 merged as `b9769ec5` (#500), v4.48.9 (#501). Known limits: SC-4(b) is not claimed; the ID map could put a NEW finding under a carried ID (#502, fixed by Feature 502); the wave watch, which also bounds the pass, did not start in the live run (#503, fixed by Feature 503).
 
 #### Tech Stack
 
@@ -4313,4 +4313,56 @@ flowchart TB
   TM --> CHK["Step 2.8: checks report the events"]
   CHK --> REP["Step 2.9: threat-report.md"]
   REP --> SAR["Step 2.10: threats.sarif, may-repeat"]
+```
+
+### Feature 503: wave-deadline
+
+**Added**: 2026-12-30 (plan stage) · **Plan**: `specs/503-wave-deadline/plan.md` · **ADRs**: an amendment to [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR. **Status**: in build. The wait's contract is `specs/503-wave-deadline/contracts/wave-wait.md`. Known limits: Phase 5's tree and report waves and the scoring, controls and link steps have no deadline (#468), no wave has one when Claude Code's background tasks are turned off, and a stuck agent isn't stopped.
+
+#### Tech Stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Shipped scripts | Python 3.9+, standard library | `tachi-stage.py watch` changes. No new script or subcommand |
+| Agent and command text | Markdown | `orchestrator.md` and `tachi.threat-model.md` |
+| Run files | JSON with closed, versioned keys | One schema, `tachi.wave-start/1` |
+| Tests and CI | pytest, GitHub Actions | One new module, `test_wave_wait.py`, joins the `paths:` list and three module lists, the macOS job among them |
+
+#### Components
+
+| Component | Change |
+|---|---|
+| `scripts/tachi_parts.py` | The `tachi.wave-start/1` schema with its keys, cap and validator; the run grammar's `waves/` clause and its docstring |
+| `scripts/tachi-stage.py` | The clock; the start files; the slice and its `waiting` answer, for both kinds of wave; the header, docstrings, comments and `--help` |
+| `.claude/agents/tachi/orchestrator.md` | The Dispatch section's wait, the re-assessment pass, Phase 3b, sequential mode, and Phase 5's own waiting sentence |
+| `.claude/commands/tachi.threat-model.md` | Step 2: how the orchestrator is started. One rule on late agents, which holds to the end of the command |
+| `.claude/skills/tachi-shared/references/` | `dispatch-record-brief-shared.md` (the pass's watch), `part-file-contract-shared.md` (how a dispatcher waits; the completion rule stays word for word) |
+| `.claude/skills/tachi-orchestration/references/coverage-requirements.md` | How a coverage-gap wave is waited for |
+| `docs/guides/ISOLATED_OPERATION_TACHI.md`, `docs/standards/CLAUDE_PERMISSIONS.md` | What a stage that has hung looks like now, both deadlines, and the `waves/` path |
+| `.github/workflows/tachi-install-fidelity.yml` | The new module and the contract |
+| Architecture pages | System design (with its mirror), tech stack, the index |
+| ADR-050, and five contracts of F-374 and F-488 | Dated amendments |
+
+`check-threat-model.py`, the renderers, the schemas of `threats.md` and the 14 threat agents don't change.
+
+#### Data Flow
+
+```mermaid
+flowchart TB
+  MS["Main session: Agent call, run_in_background false"] --> ORC["Orchestrator"]
+  ORC -->|"one message, run_in_background true"| AG["The wave's agents, up to 16"]
+  AG -.->|"returns arrive between slices, or with a refused call"| REC
+  ORC --> REC["Record every return held"]
+  REC --> W["watch: one slice, at most 50 s"]
+  W -->|"a name with no start"| ST["waves/NAME.json: written once"]
+  ST --> W
+  W -->|"waiting, exit 0"| REC
+  W -->|"done, exit 0"| OVER["Wave over"]
+  W -->|"timed-out, exit 3"| TO["Record the listed agents that have no return as timed_out"]
+  TO --> OVER
+  OVER --> NEXT["Retry wave, next phase, or today's error"]
+  NEXT --> REPLY["Final reply"]
+  REPLY --> SUM["Main session: remaining steps, then summary or error"]
+  AG -.->|"a late agent, after the reply"| LATE["Not used. The summary or error is printed again"]
+  SUM --> LATE
 ```

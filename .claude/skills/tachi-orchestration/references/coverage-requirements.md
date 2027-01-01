@@ -184,7 +184,7 @@ An agent that can't be spawned is not a row of this table: it is the stop of typ
 - **Run once per gap**: Each gap gets exactly one re-analysis attempt. No retry loops.
 - **No recursive coverage checks**: Do not re-run the coverage gate after re-analysis. The gate runs once, dispatches once, and reports results.
 - **Non-blocking**: The coverage gate produces warnings, not errors. The pipeline always continues to Risk Level Validation regardless of gap resolution outcomes.
-- **No lineage**: A re-analysis dispatch belongs to no lineage, is never `superseded` and is never re-dispatched. The dispatches run in waves of at most 16, and each wave starts its own watch with its Agent calls, as Phase 2's waves do.
+- **No lineage**: A re-analysis dispatch belongs to no lineage, is never `superseded` and is never re-dispatched. The dispatches run in waves of at most 16, each started and waited for as Phase 2's waves are, under the orchestrator's Dispatch section.
 
 ### Updated Coverage Gate Output
 
