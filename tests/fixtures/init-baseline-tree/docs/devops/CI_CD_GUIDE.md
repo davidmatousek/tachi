@@ -645,6 +645,8 @@ The guard needs no network and writes nothing outside its self-test's temp direc
 
 **Extended in Features 502 and 511** (every new finding under its own ID, and links from new findings that may repeat a carried one; PR #512, `fix(502)`, and PR #513, `fix(511)`, both merged 2026-12-28, released together in v4.48.10 via #514). `f374-offline` and `f374-py39-floor` gain two offline modules, both from F-511: `test_repeat_links.py` and `test_links_change_nothing.py`. F-502 adds no module. Both features change the `paths:` list. No workflow or job is added.
 
+**Extended in Feature 503** (a stuck threat agent can't hold a run; PR #521, `fix(503)`, merged 2027-01-01 and released in v4.48.11 via #522). `f374-offline`, `f374-py39-floor` and `f374-macos` gain one module, `test_wave_wait.py`. `paths:` gains it and the contract it is read with, `specs/503-wave-deadline/contracts/wave-wait.md`. No workflow or job is added.
+
 | Property | Value |
 |----------|-------|
 | Workflow file | `.github/workflows/tachi-install-fidelity.yml` |
@@ -664,20 +666,20 @@ The guard needs no network and writes nothing outside its self-test's temp direc
 
 ### The three F-374 jobs
 
-**Added in Feature 374** (PR 1, PR #423; ADR-050 D16). Wired in W1 (T022), with `test_tachi_scoring_rules.py` and `test_render_risk_scores.py` added in W2 (T047) and `test_render_compensating_controls.py` in W3 (T039). PR 2 (PR #425, merged) added `test_threats_md_join.py`, `test_threats_sarif.py`, `test_chain_script.py` and `test_report_assembly.py` in W2′ (T114) and `test_threat_model_checks.py` in W3′ (T098). F-488 added `test_trust_resolver.py`, `test_scoring_rules_488.py` and `test_contract_text_488.py` in PR #489, and `test_maestro_rules.py`, `test_pattern_synthesis.py`, `test_pattern_classification_rules.py`, `test_likelihood_rubric.py` and `test_reassessment_pass.py` in PR #500. F-511 added `test_repeat_links.py` and `test_links_change_nothing.py` in PR #513.
+**Added in Feature 374** (PR 1, PR #423; ADR-050 D16). Wired in W1 (T022), with `test_tachi_scoring_rules.py` and `test_render_risk_scores.py` added in W2 (T047) and `test_render_compensating_controls.py` in W3 (T039). PR 2 (PR #425, merged) added `test_threats_md_join.py`, `test_threats_sarif.py`, `test_chain_script.py` and `test_report_assembly.py` in W2′ (T114) and `test_threat_model_checks.py` in W3′ (T098). F-488 added `test_trust_resolver.py`, `test_scoring_rules_488.py` and `test_contract_text_488.py` in PR #489, and `test_maestro_rules.py`, `test_pattern_synthesis.py`, `test_pattern_classification_rules.py`, `test_likelihood_rubric.py` and `test_reassessment_pass.py` in PR #500. F-511 added `test_repeat_links.py` and `test_links_change_nothing.py` in PR #513. F-503 added `test_wave_wait.py` in PR #521.
 
 | Job | Runner | Python | What it runs |
 |-----|--------|--------|--------------|
 | `f374-offline` | `ubuntu-latest` | 3.11 | The module list below under `pytest-cov`, then the `tachi_parsers.py` ratchet |
 | `f374-py39-floor` | `ubuntu-24.04` | 3.9 | The same list without coverage and without `test_sarif_common_affected_assets.py`. 3.9 is pinned to `ubuntu-24.04` because `actions/setup-python` has no 3.9 build for `ubuntu-latest` |
-| `f374-macos` | `macos-latest` | 3.11 | `tests/scripts/test_sarif_identity.py` alone |
+| `f374-macos` | `macos-latest` | 3.11 | `tests/scripts/test_sarif_identity.py` and `tests/scripts/test_wave_wait.py` |
 
-The module list is `test_tachi_parts.py`, `test_tachi_stage.py`, `test_tachi_scoring_rules.py`, `test_trust_resolver.py`, `test_scoring_rules_488.py`, `test_maestro_rules.py`, `test_pattern_synthesis.py`, `test_pattern_classification_rules.py`, `test_likelihood_rubric.py`, `test_reassessment_pass.py`, `test_render_risk_scores.py`, `test_render_compensating_controls.py`, `test_threats_md_join.py`, `test_threats_sarif.py`, `test_chain_script.py`, `test_report_assembly.py`, `test_threat_model_checks.py`, `test_repeat_links.py`, `test_links_change_nothing.py`, `test_runtime_floor_374.py`, `test_tachi_parsers.py`, `test_sarif_identity.py`, `test_fixture_374.py`, `test_contract_text_374.py`, `test_contract_text_488.py`, `test_reference_paths.py` (added by #487) and `test_cvss_category_defaults.py`, all under `tests/scripts/`. `f374-offline` also runs `test_sarif_common_affected_assets.py`, so that `sarif_common.py`'s coverage counts that module's tests.
+The module list is `test_tachi_parts.py`, `test_tachi_stage.py`, `test_wave_wait.py`, `test_tachi_scoring_rules.py`, `test_trust_resolver.py`, `test_scoring_rules_488.py`, `test_maestro_rules.py`, `test_pattern_synthesis.py`, `test_pattern_classification_rules.py`, `test_likelihood_rubric.py`, `test_reassessment_pass.py`, `test_render_risk_scores.py`, `test_render_compensating_controls.py`, `test_threats_md_join.py`, `test_threats_sarif.py`, `test_chain_script.py`, `test_report_assembly.py`, `test_threat_model_checks.py`, `test_repeat_links.py`, `test_links_change_nothing.py`, `test_runtime_floor_374.py`, `test_tachi_parsers.py`, `test_sarif_identity.py`, `test_fixture_374.py`, `test_contract_text_374.py`, `test_contract_text_488.py`, `test_reference_paths.py` (added by #487) and `test_cvss_category_defaults.py`, all under `tests/scripts/`. `f374-offline` also runs `test_sarif_common_affected_assets.py`, so that `sarif_common.py`'s coverage counts that module's tests.
 
 1. **`f374-offline` — the coverage gate (its first step).** `python3 -m pytest --cov --cov-config=tests/scripts/coverage-f374.ini --cov-report=term-missing <the list>`. The config's `include` names thirteen new or rewritten shipped scripts (F-488 PR 2 added `tachi_maestro_rules.py`, T045): PR 1's seven, `tachi_parts.py`, `tachi_scoring.py`, `sarif_common.py`, `tachi-stage.py`, `tachi_scoring_rules.py`, `render-risk-scores.py` and `render-compensating-controls.py`, and PR 2's five, `join-threats-md.py`, `attack-chains.py`, `assemble-report.py`, the rewritten `generate-threats-sarif.py` (T114) and `check-threat-model.py` (T098). It sets `fail_under = 80` with `precision = 2`, so a total of 79.6% fails rather than rounding up to a pass (constitution VI and VII). Only in-process runs count: the gated tests load each entry through `tests/conftest.py`'s `_load_hyphenated_script` and call its `main(argv)`, and coverage's subprocess support stays off, so a subprocess run adds nothing (H15). A script joins `include` in the commit that wires its tests into the job.
 2. **`f374-offline` — the ratchet (its second step).** `tachi_parsers.py` is extended, not new, and its legacy code would dominate its figure, so it is held to the floor that T001 measured (44.9%, `specs/374-large-architecture-pipeline-resilience/test-results/prestate.md`) instead of 80%: `python3 -m pytest --cov=scripts --cov-report= tests/scripts/test_tachi_parsers.py`, then `python3 -m coverage report --include=scripts/tachi_parsers.py --precision=1 --show-missing --fail-under=44.9`. The floor and the check count the same tests, so each new parser function's unit tests go in `test_tachi_parsers.py`. The floor is never lowered within the bundle.
 3. **`f374-py39-floor` — the runtime floor (spec S-11).** The shipped scripts run on Python 3.9 and later, so their tests run on 3.9 too, and a later API in a script or a test fails here. No coverage runs: the gate runs once, in `f374-offline`.
-4. **`f374-macos` — the case-insensitive volume (ADR-050 D7, KB Entry 24).** Three of the module's cases need a real case-insensitive volume, and macOS is the platform most adopters use; the other cases fake the filesystem and also run in both Linux jobs. The module renders `risk-scores.sarif` and `compensating-controls.sarif` through both renderers, on `test_render_risk_scores.py`'s project harness (FR-E.2's two-run model). Since PR 2 (T099) it also drives `generate-threats-sarif.py`, on `test_threats_sarif.py`'s project, so a change to either renderer, the generator, the planner, the helpers they import, or either harness reruns this job.
+4. **`f374-macos` — the case-insensitive volume (ADR-050 D7, KB Entry 24) and the watch's clock (ADR-050 D6).** Three of `test_sarif_identity.py`'s cases need a real case-insensitive volume, and macOS is the platform most adopters use; the other cases fake the filesystem and also run in both Linux jobs. That module renders `risk-scores.sarif` and `compensating-controls.sarif` through both renderers, on `test_render_risk_scores.py`'s project harness (FR-E.2's two-run model). Since PR 2 (T099) it also drives `generate-threats-sarif.py`, on `test_threats_sarif.py`'s project, so a change to either renderer, the generator, the planner, the helpers they import, or either harness reruns this job. `test_wave_wait.py` runs here too (F-503), because on macOS's own Python 3.9 `time.monotonic()` starts at zero in each process. One of its cases starts two real processes, under this job's Python and under `/usr/bin/python3`.
 
 **Lock-step (KB Entry 3).** A module, the surfaces it reads, its `paths:` entries and its invocation line in each `f374-*` job that runs it land in one commit, and the two module lists stay one list apart from the one extra module. At PR 1's W4 push the gate measured 96.35% against 80%, and the ratchet 83.4% against 44.9% (`specs/374-large-architecture-pipeline-resilience/test-results/ci-pr1.md`). At PR 2's W4′ (T127), over the twelve scripts, the gate measured 98.14% and the ratchet 85.9% (`specs/374-large-architecture-pipeline-resilience/test-results/ci-pr2.md`).
 
@@ -764,6 +766,7 @@ python3 -m pytest \
   --cov --cov-config=tests/scripts/coverage-f374.ini --cov-report=term-missing \
   tests/scripts/test_tachi_parts.py \
   tests/scripts/test_tachi_stage.py \
+  tests/scripts/test_wave_wait.py \
   tests/scripts/test_tachi_scoring_rules.py \
   tests/scripts/test_trust_resolver.py \
   tests/scripts/test_scoring_rules_488.py \
@@ -799,8 +802,8 @@ python3 -m coverage report --include=scripts/tachi_parsers.py --precision=1 --sh
 # f374-py39-floor: the step 1 list under Python 3.9, without --cov and without
 # test_sarif_common_affected_assets.py
 
-# f374-macos (its three real-volume cases need a case-insensitive volume, as macOS's default is)
-python3 -m pytest tests/scripts/test_sarif_identity.py -v
+# f374-macos (three real-volume cases need a case-insensitive volume, as macOS's default is; the watch's clock differs on macOS)
+python3 -m pytest tests/scripts/test_sarif_identity.py tests/scripts/test_wave_wait.py -v
 ```
 
 ### Rollback note (v4.48.1 patch release)
@@ -819,6 +822,7 @@ python3 -m pytest tests/scripts/test_sarif_identity.py -v
 | F-488 (PR 2) | #500 | No job added. The same two jobs gain `test_maestro_rules.py`, `test_pattern_synthesis.py`, `test_pattern_classification_rules.py`, `test_likelihood_rubric.py` and `test_reassessment_pass.py`; the coverage gate's `include` gains `tachi_maestro_rules.py`; `paths:` gains seven entries (T045, T057, T070). `tests/conftest.py`'s test-ID limit applies to every workflow that runs pytest |
 | F-502 | #512 | No job or module added. `paths:` widens `.claude/commands/tachi.*.md` to `.claude/commands/**` and `adapters/claude-code/**` to `adapters/**`, and gains three entries (`docs/architecture/**` and two contract inputs) (T017) |
 | F-511 | #513 | No job added. `f374-offline` and `f374-py39-floor` gain `test_repeat_links.py` and `test_links_change_nothing.py`; the coverage gate's `include` does not change; `paths:` gains five entries (the two modules and three inputs) (T022) |
+| F-503 | #521 | No job added. `f374-offline`, `f374-py39-floor` and `f374-macos` gain `test_wave_wait.py`; the coverage gate's `include` does not change; `paths:` gains two entries (the module and its contract) (T013) |
 
 **Reference**: `specs/373-adopter-install-output-fidelity/spec.md` NFR-7. Contract: `specs/373-adopter-install-output-fidelity/contracts/manifest-completeness.md`. No adopter-facing environment variables introduced; one test-only CI variable (`TACHI_REQUIRE_TYPST`) — see `docs/devops/environment-variables.md` → "F-373 Report-Posture Typst Gate".
 

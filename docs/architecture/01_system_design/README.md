@@ -4317,7 +4317,7 @@ flowchart TB
 
 ### Feature 503: wave-deadline
 
-**Added**: 2026-12-30 (plan stage) · **Plan**: `specs/503-wave-deadline/plan.md` · **ADRs**: an amendment to [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR. **Status**: in build. The wait's contract is `specs/503-wave-deadline/contracts/wave-wait.md`. Known limits: Phase 5's tree and report waves and the scoring, controls and link steps have no deadline (#468), no wave has one when Claude Code's background tasks are turned off, and a stuck agent isn't stopped.
+**Added**: 2026-12-30 (plan stage) · **Plan**: `specs/503-wave-deadline/plan.md` · **ADRs**: an amendment to [ADR-050](../02_ADRs/ADR-050-large-architecture-output-authority.md), written in the build's first wave · **Nature**: one `fix:` patch PR. **Status**: merged 2027-01-01 as `ebe8cf33` (#521) and released in v4.48.11 (#522). The wait's contract is `specs/503-wave-deadline/contracts/wave-wait.md`. Known limits: Phase 5's tree and report waves and the scoring, controls and link steps have no deadline (#468), no wave has one when Claude Code's background tasks are turned off, and a stuck agent isn't stopped.
 
 #### Tech Stack
 
