@@ -5054,7 +5054,7 @@ def test_a_move_that_fails_is_exit_4_and_names_the_file(tmp_path, monkeypatch):
     assert stops(moved, laid) == (4, "the move of risk-scores.md onto its canonical name failed (an input/output error)", _api("RETRY_REMEDY"), None, "/kept")
 
 
-def test_the_walk_lists_each_file_under_out_in_a_fixed_order_and_enters_no_linked_directory(tmp_path):
+def test_the_walk_lists_each_file_and_linked_directory_under_out_in_a_fixed_order(tmp_path):
     out = tmp_path / "out"
     for name in ("b", "a"):
         (out / name).mkdir(parents=True)
@@ -5063,12 +5063,27 @@ def test_the_walk_lists_each_file_under_out_in_a_fixed_order_and_enters_no_linke
     os.symlink(str(out / "b"), str(out / "linked"))
     os.symlink("nowhere", str(out / "dangling"))
     walked = list(_api("walk_out")(str(out)))
-    assert [relpath for relpath, _size, _mtime in walked] == ["dangling", "z.txt", "a/1.txt", "a/2.txt", "b/x.txt"]
-    assert [size for _relpath, size, _mtime in walked][1:] == [5, 5, 5, 5] and all(isinstance(mtime, int) and mtime >= 0 for _r, _s, mtime in walked)
+    # A link to a directory is listed under its own name and not entered: ``b/x.txt`` appears once, not again under ``linked``.
+    assert [relpath for relpath, _size, _mtime in walked] == ["dangling", "linked", "z.txt", "a/1.txt", "a/2.txt", "b/x.txt"]
+    sizes = {relpath: size for relpath, size, _mtime in walked}
+    assert [sizes[name] for name in ("z.txt", "a/1.txt", "a/2.txt", "b/x.txt")] == [5, 5, 5, 5]
+    assert all(isinstance(mtime, int) and mtime >= 0 for _r, _s, mtime in walked)
 
 
 def snapshot_of(out):
     return {_api("snapshot_key")(relpath): [size, mtime] for relpath, size, mtime in _api("walk_out")(str(out))}
+
+
+def test_a_linked_directory_under_out_is_an_undeclared_path_and_is_not_entered(tmp_path):
+    """#518: SR-5. A link to a directory that a run leaves under ``out`` is a path the run wrote, and its target is not walked."""
+    laid = lay_out_plan(tmp_path)
+    out = Path(laid.out)
+    plan = dict(laid.plan, out_snapshot=snapshot_of(out))
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "inner").mkdir(parents=True)
+    (elsewhere / "inner" / "kept.txt").write_text("outside the run", encoding="utf-8")
+    os.symlink(str(elsewhere), str(out / "linked"))
+    assert _api("undeclared_paths")("risk-score", laid.out, plan) == (["linked"], [])
 
 
 def test_a_file_that_is_new_or_changed_since_the_plan_and_not_declared_is_found(tmp_path):
