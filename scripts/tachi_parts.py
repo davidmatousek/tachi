@@ -4527,14 +4527,19 @@ def stage_and_move(stage: str, out: str, plan_id: str, files: Mapping[str, str],
 
 
 def walk_out(out: str) -> Iterable[Tuple[str, int, int]]:
-    """``(relative path, size, mtime_ns)`` for every file under ``out``, in a fixed order. Links to directories aren't followed."""
+    """``(relative path, size, mtime_ns)`` for every file and symlink under ``out``, in a fixed order.
+
+    A symbolic link to a directory is named here and not entered, so a linked directory that a run leaves under ``out`` is reported (SR-5, #518)
+    without its target being walked.
+    """
     for directory, subdirs, files in os.walk(out):
-        subdirs.sort()
-        for name in sorted(files):
+        linked = [name for name in subdirs if os.path.islink(os.path.join(directory, name))]
+        subdirs[:] = sorted(name for name in subdirs if name not in linked)
+        for name in sorted(files + linked):
             path = os.path.join(directory, name)
             try:
                 status = os.lstat(path)
-            except OSError:  # pragma: no cover  (a file removed while the walk runs)
+            except OSError:  # pragma: no cover  (an entry removed while the walk runs)
                 continue
             yield os.path.relpath(path, out).replace(os.sep, "/"), status.st_size, max(0, status.st_mtime_ns)
 

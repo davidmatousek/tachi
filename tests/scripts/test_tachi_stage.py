@@ -5259,6 +5259,22 @@ def test_close_declares_the_files_a_run_writes_and_lists_every_other_new_file(st
     assert rec["warnings"] == [], "undeclared paths are listed, not warned of: the code is the exit 5 and the status (D4)"
 
 
+def test_close_lists_a_linked_directory_under_the_run_directory_and_does_not_enter_it(stage, cli, tmp_path):
+    """SR-5 (#518): ``close`` names a symbolic link to a directory among the undeclared paths, and never follows it."""
+    h = RunDir(stage, cli, tmp_path)
+    needs(h.plan_cli(), 0, "the run-level plan")
+    h.write_handoff("attack-chains")
+    h.write_handoff("provenance")
+    elsewhere = h.root / "elsewhere"
+    (elsewhere / "inner").mkdir(parents=True)
+    (elsewhere / "inner" / "kept.txt").write_text("outside the run\n", encoding="utf-8")
+    os.symlink(str(elsewhere), str(h.out / "linked"))
+    needs(h.close(), 5, "close, listing a linked directory")
+    rec = h.record()
+    assert rec["undeclared_paths"] == ["linked"]
+    assert rec["warnings"] == [], "the link is listed, not warned of"
+
+
 def test_close_lists_a_file_that_changed_since_the_plan_and_not_one_that_was_already_there(stage, cli, tmp_path):
     """The snapshot is the baseline of "new or changed": an adopter's own file that the run never touched is not the run's to explain."""
     h = RunDir(stage, cli, tmp_path)
